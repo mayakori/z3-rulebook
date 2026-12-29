@@ -76,7 +76,8 @@ impl Profile {
         let work = project.canonicalize()?.join(".harness/dev");
         let webview = checked(&work.join("webview"), webview)?;
         let data = checked(&work.join("appdata"), data)?;
-        let config = checked(&work.join("appdata/config"), &data.join("config"))?;
+        let config = work.join("appdata/config");
+        checked(&config, &data.join("config"))?;
         Ok(Self {
             webview,
             config,
@@ -90,6 +91,10 @@ impl Profile {
             .ok()
             .and_then(|bytes| std::str::from_utf8(&bytes).ok()?.parse().ok())
             .filter(|p: &u16| (50..=200).contains(p) && p % 10 == 0)
+    }
+
+    pub fn appdata(&self) -> &Path {
+        self.config.parent().expect("validated appdata/config")
     }
 
     pub fn save_zoom(&self, percent: u16) -> io::Result<()> {
@@ -151,6 +156,18 @@ mod tests {
                 format!("출력 상한 — Rulegraph{suffix}")
             );
         }
+    }
+
+    #[test]
+    fn f03_launcher_appdata_keeps_the_verified_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join(".harness/dev");
+        let data = work.join("appdata");
+        let web = work.join("webview");
+        fs::create_dir_all(data.join("config")).unwrap();
+        fs::create_dir_all(&web).unwrap();
+        let p = Profile::new(tmp.path(), &data, &web, "F03".into(), 1420).unwrap();
+        assert_eq!(p.appdata(), data.canonicalize().unwrap());
     }
 
     #[test]

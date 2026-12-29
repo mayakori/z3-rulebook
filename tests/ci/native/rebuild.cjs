@@ -27,6 +27,7 @@ const fs = require("node:fs"),
   path = require("node:path"),
   assert = require("node:assert/strict");
 const { setTimeout: delay } = require("node:timers/promises");
+const { finishPicker } = require("./picker.cjs");
 scenario("REBUILD", async () => {
   const [a, b] = await startPair("rebuild");
   meta.windows = [snapshot(a), snapshot(b)];
@@ -128,6 +129,14 @@ scenario("REBUILD", async () => {
         assert.equal(await a.page.evaluate(() => document.documentElement.dataset.rgTest), tag);
         assert.equal(await nonce(a), a.nonce);
         assert.ok(tree(a).some((e) => e.pid === a.procID));
+        // After a real process restart, accept the first picker without typing a path.
+        assert.equal(await a.page.locator("#start").isVisible(), true);
+        assert.equal((await state(a)).folder, "");
+        row.firstPicker = await finishPicker(a, true, "#start");
+        const reopened = await state(a);
+        assert.equal(reopened.folder, path.basename(dir));
+        assert.equal(reopened.active, "t");
+        row.firstPickerRestored = true;
         await delay(200);
         row.peerAfter = await assertPeer(b, bstate);
         row.peerHash = hash(b.exe);

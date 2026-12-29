@@ -1,11 +1,16 @@
+#[cfg(test)]
+#[path = "personal_tests.rs"]
+mod personal_tests;
+
 use crate::{
     catalog::{Catalog, Document, Kind},
-    markdown,
+    markdown, personal,
     report::Report,
-    AppHandle, WebviewWindow,
+    storage, AppHandle, WebviewWindow,
 };
 use notify::{EventKind, RecursiveMode, Watcher};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -25,6 +30,7 @@ struct Folder {
     dirty: Arc<AtomicBool>,
     watcher: Option<notify::RecommendedWatcher>,
     unavailable: bool,
+    personal: Option<personal::Store>,
 }
 
 fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
@@ -36,6 +42,9 @@ fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatc
                 !matches!(e.kind, EventKind::Access(_))
                     && (e.paths.is_empty()
                         || e.paths.iter().any(|p| {
+                            if storage::personal_path(p) {
+                                return false;
+                            }
                             let ext = p
                                 .extension()
                                 .unwrap_or_default()
@@ -82,6 +91,8 @@ pub struct View {
     #[serde(flatten)]
     catalog: Catalog,
     watching: bool,
+    personal: Value,
+    keybindings: Value,
 }
 
 #[derive(Serialize)]
@@ -101,17 +112,104 @@ pub struct Detail {
     nodes: Vec<Document>,
     related: Vec<Document>,
     report: Report,
+    keybindings: Value,
+    #[serde(rename = "appZoom")]
+    app_zoom: Value,
 }
 
 const LOCK_ERROR: &str = "폴더 정보를 읽을 수 없습니다.";
 
+// A local hint for the native chooser. It is never an instruction to open,
+// register or scan a folder and never goes in the portable workspace.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LastFolder {
+    path: PathBuf,
+    identity: String,
+}
+
+impl LastFolder {
+    const FILE: &'static str = "last-folder.json";
+
+    fn directory(config: &Path, create: bool) -> std::io::Result<PathBuf> {
+        use std::{fs, io::Error, path::Component};
+        let invalid = || Error::other("설정 경로를 확인할 수 없습니다.");
+        let parent = config
+            .parent()
+            .filter(|p| p.is_absolute())
+            .ok_or_else(invalid)?;
+        let base = parent.canonicalize()?;
+        // Tauri supplies an ordinary Windows path. The launcher already
+        // validated a canonical root, which must not be redirected later.
+        if matches!(parent.components().next(), Some(Component::Prefix(p)) if p.kind().is_verbatim())
+            && base != parent
+        {
+            return Err(invalid());
+        }
+        let dir = base.join(config.file_name().ok_or_else(invalid)?);
+        if create && !dir.try_exists()? {
+            fs::create_dir(&dir)?;
+        }
+        if storage::is_link(&fs::symlink_metadata(&dir)?) || dir.canonicalize()? != dir {
+            return Err(invalid());
+        }
+        Ok(dir)
+    }
+
+    fn load(config: &Path, scope: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+        let config = Self::directory(config, false).ok()?;
+        let bytes = storage::read(&config, Path::new(Self::FILE), 256 * 1024).ok()?;
+        let saved: Self = serde_json::from_slice(&bytes).ok()?;
+        if !saved.path.is_absolute() || storage::personal_path(&saved.path) {
+            return None;
+        }
+        if let Some(scope) = scope {
+            let fixtures = Path::new(scope);
+            if !fixtures.is_absolute()
+                || saved.path.parent() != Some(&fixtures.canonicalize().ok()?)
+            {
+                return None;
+            }
+        }
+        (personal::identity(&saved.path).ok()? == saved.identity).then_some(saved.path)
+    }
+
+    fn save(config: &Path, root: &Path) -> std::io::Result<()> {
+        let config = Self::directory(config, true)?;
+        let file = config.join(Self::FILE);
+        if file.try_exists()? {
+            storage::checked_path(&config, Path::new(Self::FILE))?;
+        }
+        let saved = Self {
+            path: root.to_owned(),
+            identity: personal::identity(root)?,
+        };
+        let mut pending = tempfile::NamedTempFile::new_in(config)?;
+        serde_json::to_writer(&mut pending, &saved)?;
+        pending.as_file().sync_all()?;
+        pending.persist(file)?;
+        Ok(())
+    }
+}
+
 impl Folder {
+    fn personal(&self) -> Value {
+        self.personal
+            .as_ref()
+            .map(personal::Store::view)
+            .unwrap_or_else(
+                || json!({"available":false, "notice":"폴더의 프로필이 확정되지 않아 개인 설정을 저장하지 않습니다."}),
+            )
+    }
     fn view(&self) -> View {
+        let personal = self.personal();
         View {
             project: self.id.clone(),
             revision: self.revision,
             catalog: self.catalog.clone(),
             watching: self.watcher.is_some(),
+            keybindings: personal["keybindings"].clone(),
+            personal,
         }
     }
 
@@ -128,12 +226,18 @@ impl Folder {
             watcher,
             revision: 1,
             unavailable: false,
+            personal: None,
         })
     }
 
     fn update(&mut self) -> Result<(), String> {
         self.revision += 1;
-        match Catalog::read(&self.root) {
+        // A new directory at the same path must not inherit this live sheet.
+        let same_folder = self
+            .personal
+            .as_ref()
+            .map_or(Ok(()), personal::Store::current);
+        match same_folder.and_then(|_| Catalog::read(&self.root)) {
             Ok(catalog) => {
                 if self.unavailable || self.watcher.is_none() {
                     self.watcher = watch(&self.root, &self.dirty)
@@ -151,6 +255,9 @@ impl Folder {
     }
 
     fn detail(&self, id: &str) -> Result<Detail, String> {
+        if let Some(store) = &self.personal {
+            store.current()?;
+        }
         if self.unavailable {
             return Err("원본 폴더를 확인할 수 없습니다.".into());
         }
@@ -211,7 +318,10 @@ impl Folder {
                 }
             }
         }
+        let personal = self.personal();
         Ok(Detail {
+            keybindings: personal["keybindings"].clone(),
+            app_zoom: personal["appZoom"].clone(),
             revision: self.revision,
             project: self.id.clone(),
             doc: doc.clone(),
@@ -389,13 +499,32 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
 }
 
 impl Workspace {
-    fn select_scoped(
+    fn picker_location(
         &self,
-        root: PathBuf,
         scope: Option<&std::ffi::OsStr>,
-    ) -> Result<View, String> {
+        config: Option<&Path>,
+    ) -> Option<PathBuf> {
+        self.picker_start(scope)
+            .or_else(|| LastFolder::load(config?, scope))
+    }
+
+    // Only a successful open replaces current. Copy the path before the
+    // modal picker starts so cancellation and polling never need its lock.
+    fn picker_start(&self, scope: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+        let state = self.current.lock().ok()?;
+        let folder = state.as_ref()?;
+        if folder.unavailable || !folder.root.is_dir() {
+            return None;
+        }
+        if let Some(store) = &folder.personal {
+            store.current().ok()?;
+        }
+        Self::scoped_root(folder.root.clone(), scope).ok()
+    }
+
+    fn scoped_root(root: PathBuf, scope: Option<&std::ffi::OsStr>) -> Result<PathBuf, String> {
         let Some(scope) = scope else {
-            return self.select(root);
+            return Ok(root);
         };
         let fixtures = Path::new(scope);
         let selected = root.canonicalize().map_err(|e| e.to_string())?;
@@ -410,15 +539,75 @@ impl Workspace {
         {
             return Err("실앱 검사는 전용 예제 복사본만 열 수 있습니다.".into());
         }
-        self.select(selected)
+        Ok(selected)
+    }
+    fn select_scoped(
+        &self,
+        root: PathBuf,
+        scope: Option<&std::ffi::OsStr>,
+    ) -> Result<View, String> {
+        self.select(Self::scoped_root(root, scope)?)
     }
 
     pub fn select(&self, root: PathBuf) -> Result<View, String> {
+        self.open(root, None, |_| None)
+    }
+
+    // Installed caller must already hold F04's lease for this folder and profile.
+    pub(crate) fn select_registered_scoped(
+        &self,
+        root: PathBuf,
+        scope: Option<&std::ffi::OsStr>,
+        profile_id: &str,
+        dir: &Path,
+    ) -> Result<View, String> {
+        let id = Uuid::parse_str(profile_id).map_err(|_| "등록된 프로필 ID를 확인해 주세요.")?;
+        self.select_registered(Self::scoped_root(root, scope)?, id, dir)
+    }
+    fn select_registered(&self, root: PathBuf, id: Uuid, dir: &Path) -> Result<View, String> {
+        let profile = dir.canonicalize().map_err(|e| e.to_string())?;
+        if !dir.is_absolute()
+            || !profile.is_dir()
+            || !profile.ends_with(id.to_string())
+            || storage::is_link(&dir.symlink_metadata().map_err(|e| e.to_string())?)
+        {
+            return Err("등록된 프로필의 저장 경로를 확인해 주세요.".into());
+        }
+        self.open(root, None, |path| {
+            Some(personal::Store::installed(path, id, &profile))
+        })
+    }
+    fn select_development(&self, root: PathBuf, data: &Path) -> Result<View, String> {
+        self.open(root, Some(&data.join("config")), |path| {
+            Some(personal::Store::development(path, data))
+        })
+    }
+    fn open(
+        &self,
+        root: PathBuf,
+        config: Option<&Path>,
+        bind: impl FnOnce(&Path) -> Option<personal::Store>,
+    ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
-        let folder = Folder::new(root)?;
+        let mut folder = Folder::new(root)?;
+        folder.personal = bind(&folder.root);
+        if let Some(config) = config {
+            if LastFolder::save(config, &folder.root).is_err() {
+                eprintln!("다음 실행의 폴더 선택 위치를 저장하지 못했습니다.");
+            }
+        }
         let view = folder.view();
         *state = Some(folder);
         Ok(view)
+    }
+    fn save(&self, project: &str, change: personal::Change) -> Result<Value, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let store = state
+            .as_mut()
+            .filter(|f| f.id == project && !f.unavailable)
+            .and_then(|f| f.personal.as_mut())
+            .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
+        store.save(change)
     }
     pub fn forget(&self, label: &str) {
         if let Ok(mut readers) = self.readers.lock() {
@@ -469,14 +658,22 @@ fn folder_flags(isolated: bool) -> windows::Win32::UI::Shell::FILEOPENDIALOGOPTI
 }
 
 #[cfg(all(feature = "desktop", not(test), not(windows)))]
-fn pick_folder(_: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
-    Ok(rfd::FileDialog::new()
-        .set_title("Rulegraph 데이터 폴더 열기")
-        .pick_folder())
+fn pick_folder(
+    scope: Option<std::ffi::OsString>,
+    current: Option<PathBuf>,
+) -> Result<Option<PathBuf>, String> {
+    let mut dialog = rfd::FileDialog::new().set_title("Rulegraph 데이터 폴더 열기");
+    if let Some(dir) = current.or_else(|| scope.map(PathBuf::from)) {
+        dialog = dialog.set_directory(dir);
+    }
+    Ok(dialog.pick_folder())
 }
 
 #[cfg(all(feature = "desktop", not(test), windows))]
-fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
+fn pick_folder(
+    scope: Option<std::ffi::OsString>,
+    current: Option<PathBuf>,
+) -> Result<Option<PathBuf>, String> {
     use std::os::windows::ffi::OsStringExt;
     use windows::{
         core::{w, HRESULT, HSTRING},
@@ -510,10 +707,29 @@ fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, Str
                     CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 dialog.SetOptions(dialog.GetOptions()? | folder_flags(scope.is_some()))?;
                 dialog.SetTitle(w!("Rulegraph 데이터 폴더 열기"))?;
-                if let Some(dir) = &scope {
-                    let start: IShellItem =
-                        SHCreateItemFromParsingName(&HSTRING::from(dir.as_os_str()), None)?;
-                    dialog.SetFolder(&start)?;
+                let set_folder = |dir: &std::ffi::OsStr| -> windows::core::Result<()> {
+                    // canonicalize returns extended paths; use the Shell's
+                    // ordinary drive or UNC spelling for its initial view.
+                    let name = match dir.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+                        Some(path) => match path.strip_prefix(r"UNC\") {
+                            Some(share) => HSTRING::from(format!(r"\\{share}")),
+                            None if path.as_bytes().get(1) == Some(&b':') => HSTRING::from(path),
+                            None => HSTRING::from(dir),
+                        },
+                        None => HSTRING::from(dir),
+                    };
+                    let start: IShellItem = SHCreateItemFromParsingName(&name, None)?;
+                    dialog.SetFolder(&start)
+                };
+                // A stale hint must not prevent choosing a replacement.
+                // In isolated runs always fall back to the fixtures root.
+                let opened = current
+                    .as_ref()
+                    .is_some_and(|p| set_folder(p.as_os_str()).is_ok());
+                if !opened {
+                    if let Some(root) = &scope {
+                        set_folder(root)?;
+                    }
                 }
                 if let Err(e) = dialog.Show(None) {
                     if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
@@ -543,13 +759,28 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
             } else {
                 std::env::var_os("RULEGRAPH_CI_DATA_ROOT")
             };
-            let Some(root) = pick_folder(scope.clone())? else {
+            let state = window.state::<Workspace>();
+            let dev = window.try_state::<crate::dev::Profile>();
+            let config = if let Some(profile) = &dev {
+                Some(profile.appdata().join("config"))
+            } else if cfg!(feature = "custom-protocol") {
+                window.path().app_local_data_dir().ok()
+            } else {
+                None
+            };
+            let current = state.picker_location(scope.as_deref(), config.as_deref());
+            let Some(root) = pick_folder(scope.clone(), current)? else {
                 return Ok(None);
             };
-            window
-                .state::<Workspace>()
-                .select_scoped(root, scope.as_deref())
-                .map(Some)
+            if let Some(dev) = dev {
+                let root = Workspace::scoped_root(root, scope.as_deref())?;
+                return state.select_development(root, dev.appdata()).map(Some);
+            }
+            if let Some(config) = config {
+                let root = Workspace::scoped_root(root, scope.as_deref())?;
+                return state.open(root, Some(&config), |_| None).map(Some);
+            }
+            state.select_scoped(root, scope.as_deref()).map(Some)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -558,6 +789,18 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
     {
         Ok(None)
     }
+}
+
+#[tauri::command]
+pub async fn save_personal(
+    window: WebviewWindow,
+    project: String,
+    change: personal::Change,
+) -> Result<Value, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || window.state::<Workspace>().save(&project, change))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -576,6 +819,10 @@ pub async fn refresh_folder(
         };
         let dirty = folder.dirty.swap(false, Ordering::AcqRel);
         if force
+            || folder
+                .personal
+                .as_ref()
+                .is_some_and(|s| s.current().is_err())
             || dirty
             || folder.unavailable
             || folder.catalog.needs_retry

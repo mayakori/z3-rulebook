@@ -5,6 +5,7 @@ mod caption;
 mod catalog;
 mod dev;
 mod markdown;
+mod personal;
 mod report;
 mod storage;
 mod workspace;
@@ -224,6 +225,7 @@ fn main() {
             set_app_zoom,
             dev_zoom,
             workspace::choose_folder,
+            workspace::save_personal,
             workspace::refresh_folder,
             workspace::open_article,
             workspace::read_article

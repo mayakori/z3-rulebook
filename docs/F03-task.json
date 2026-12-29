@@ -1,0 +1,15 @@
+{
+  "task_id": "F03",
+  "objective": "Review F03 changes since 70d0a5c for folder-scoped single-sheet persistence and recovery. Exclude inherited AGENTS.md and docs/TODO.md edits.",
+  "scope": {"allowed_paths": ["src/", "src-tauri/src/", "tests/ci/", "tests/frontend/", "docs/F03-task.json", "docs/F03.md"]},
+  "acceptance_criteria": [
+    "Restore by unique document ID across reopens, isolate folders and development worktrees, keep graph and application zoom separate.",
+    "Use a confirmed installed profile supplied by F04. Enforce Q19 at open and write, keep source data and the Git index intact, and prefer committed local fallback.",
+    "Apply Q20 before reading or writing. Preserve conflicting, damaged and interrupted data, retry the latest unsaved edit, and avoid taking ownership on ambiguous Q18 moves.",
+    "Preserve the existing viewer, launcher, command routing and CI checks. Exercise recovery and Git only in temporary fixtures.",
+    "Verify the committed application using isolated native CI. Record pending F04 and F05 integration separately."
+  ],
+  "required_checks": ["tests", "lint", "rust", "frontend"],
+  "max_retries": 0,
+  "review_required": true
+}
