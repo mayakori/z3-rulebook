@@ -1,0 +1,351 @@
+/* Use the workbench's strip, buttons, status colors and shared scrollbars. */
+#rg-workbench.workspace #settings {
+  flex: none;
+  gap: var(--step);
+  padding: 0 12px;
+}
+#rg-workbench.workspace #issues { flex: 1; width: auto; }
+#rg-workbench #settings-sheet {
+  width: min(808px, calc(100vw - 32px));
+  height: min(776px, calc(100dvh - 40px));
+  max-height: none;
+  font-size: 13px;
+  overflow: hidden;
+}
+#rg-workbench #settings-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+#settings-sheet .strip { flex: none; z-index: 1; }
+#rg-workbench #settings-sheet .strip {
+  padding: 0 8px 0 14px;
+  gap: 20px;
+}
+#settings-sheet [role=tablist] { align-self: stretch; margin-right: auto; }
+#rg-workbench #settings-sheet [role=tab] {
+  width: auto;
+  padding: 0 12px;
+  height: 100%;
+  color: var(--main);
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: inset 0 -2px var(--main);
+}
+#rg-workbench #settings-sheet [data-close-settings] {
+  border-radius: 3px;
+  color: var(--soft);
+}
+#rg-workbench #settings-sheet [data-close-settings]:hover {
+  color: var(--ink);
+  background: var(--stroke);
+}
+#shortcut-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.ks-map-box {
+  flex: none;
+  padding: 10px 14px 12px;
+  border-bottom: var(--hair);
+}
+.ks-map-head, .ks-legend, .ks-legend span, .ks-toolbar, .ks-field,
+.ks-controls, .ks-bottom, .ks-keys, #shortcut-conflicts div {
+  display: flex;
+  align-items: center;
+}
+.ks-map-head {
+  justify-content: space-between;
+  gap: var(--pad);
+  padding: 0 0 8px;
+}
+.ks-map-head strong { font-weight: 620; }
+.ks-legend {
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--soft);
+}
+.ks-legend span { gap: 5px; }
+.ks-legend span::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+.ks-legend .bound::before { background: var(--wash); border-color: var(--main); }
+.ks-legend .other::before { background: var(--subtle); border-bottom: 3px solid var(--faint); }
+.ks-legend .conflict::before { background: var(--hotbg); border-color: var(--hotline); }
+#shortcut-map {
+  --key-gap: 4px;
+  display: grid;
+  gap: var(--key-gap);
+  padding: var(--pad);
+  background: var(--surface);
+  border: var(--hair);
+  border-radius: 4px;
+  user-select: none;
+}
+#shortcut-map > div { display: flex; margin-inline: calc(-0.5 * var(--key-gap)); }
+#shortcut-map > div > * {
+  flex: var(--units) 0 0;
+  margin-inline: calc(0.5 * var(--key-gap));
+}
+#rg-workbench #shortcut-map button {
+  position: relative;
+  height: 30px;
+  margin-inline: calc(0.5 * var(--key-gap));
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: 540 12px/1 var(--font);
+  color: var(--ink);
+  letter-spacing: 0;
+}
+#rg-workbench #shortcut-map button[data-state=other] {
+  border-bottom-color: var(--faint);
+  box-shadow: inset 0 -1px var(--faint);
+}
+#rg-workbench #shortcut-map button[data-state=bound] {
+  border-color: color-mix(in srgb, var(--main) 60%, var(--line));
+  background: var(--wash);
+  color: var(--main);
+  font-weight: 700;
+}
+#rg-workbench #shortcut-map [data-mod][aria-pressed=true] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: white;
+}
+#rg-workbench #shortcut-map button[data-state=conflict] {
+  color: var(--hot);
+  border-color: var(--hotline);
+  background: var(--hotbg);
+}
+#shortcut-map small {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  min-width: 14px;
+  padding-inline: 3px;
+  border-radius: 8px;
+  background: var(--hot);
+  color: var(--paper);
+  font: 700 10px/14px var(--font);
+}
+#rg-workbench #shortcut-map button:enabled:hover { border-color: var(--main); color: var(--main); background: var(--wash); }
+#rg-workbench #shortcut-map [data-key][aria-pressed=true] {
+  outline: 2px solid var(--main);
+  outline-offset: 0;
+}
+#shortcut-conflicts {
+  flex: none;
+  padding: 6px 14px;
+  max-height: 88px;
+  overflow: auto;
+  background: var(--hotbg);
+  border-bottom: 1px solid var(--hotborder);
+  color: var(--hot);
+  font-size: 12px;
+}
+#shortcut-conflicts div { gap: 5px; flex-wrap: wrap; }
+#shortcut-conflicts div + div { margin-top: 4px; }
+#shortcut-conflicts span { color: var(--ink); }
+.ks-toolbar {
+  flex: none;
+  gap: var(--pad);
+  padding: 9px 14px;
+  border-bottom: var(--hair);
+}
+.ks-modes {
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  border: var(--hair);
+  background: var(--surface);
+  border-radius: 4px;
+}
+#rg-workbench .ks-modes button {
+  min-width: 44px;
+  height: 24px;
+  border-radius: 3px;
+  font-size: 12px;
+  color: var(--soft);
+}
+#rg-workbench .ks-modes button[aria-pressed=true] {
+  background: var(--paper);
+  color: var(--main);
+  font-weight: 650;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.ks-field {
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 0 var(--pad);
+  height: 30px;
+  color: var(--soft);
+}
+.ks-field:focus-within { border-color: var(--main); background: var(--paper); }
+#rg-workbench #shortcut-name, #rg-workbench #shortcut-key {
+  flex: 1;
+  height: 100%;
+  outline: none;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 450;
+  justify-content: start;
+}
+#rg-workbench #shortcut-key { color: var(--soft); overflow: auto hidden; }
+#shortcut-name::placeholder { color: var(--soft); }
+#shortcut-count { font-size: 11.5px; white-space: nowrap; }
+#rg-workbench #settings-sheet [data-reset-keys] {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 12px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: none;
+}
+#settings-sheet [data-reset-keys] span { color: var(--soft); font-size: 11px; }
+#settings-sheet [data-reset-keys]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: var(--hotpill);
+  z-index: -1;
+}
+#settings-sheet [data-reset-keys].holding::before {
+  transform: scaleX(1);
+  transition: transform var(--hold) linear;
+}
+#rg-workbench #settings-sheet [data-reset-keys]:is(:hover,.holding) { color: var(--hot); border-color: var(--hotline); }
+#shortcut-list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+#shortcut-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--pad);
+  min-height: 50px;
+  padding: 6px 14px;
+  border-bottom: var(--hair);
+}
+#shortcut-list li:hover { background: var(--subtle); }
+#shortcut-list [data-conflict=true] { background: var(--hotbg); }
+.ks-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 8px;
+  flex: 1;
+  min-width: 0;
+}
+.ks-title strong { font-weight: 580; word-break: keep-all; }
+.ks-title code {
+  flex-basis: 100%;
+  font: 11.5px/16px var(--mono);
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.ks-custom, .ks-error {
+  color: var(--main);
+  font-size: 11px;
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.ks-error { color: var(--hot); }
+#rg-workbench .ks-error .rg-i { width: 13px; height: 13px; }
+.ks-controls { gap: var(--step); }
+#rg-workbench .ks-controls button, #rg-workbench .ks-switch {
+  color: var(--soft);
+  border-radius: 3px;
+  height: var(--icon);
+  width: var(--icon);
+}
+#rg-workbench .ks-controls button:not([data-clear-key]) {
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+#rg-workbench .ks-controls [data-bind] {
+  gap: 4px;
+  width: 180px;
+  height: auto;
+  min-height: 30px;
+  padding: 4px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+#rg-workbench .ks-controls button:enabled:hover, #rg-workbench .ks-controls button[data-capturing=true] {
+  color: var(--main);
+  border-color: var(--main);
+  background: var(--wash);
+}
+#rg-workbench .ks-controls [data-clear-key]:enabled:hover { color: var(--hot); background: var(--hotpill); }
+#rg-workbench .ks-controls .rg-i, #rg-workbench .ks-toolbar .rg-i { width: 14px; height: 14px; }
+#rg-workbench .ks-switch { width: auto; font-size: 12px; }
+.ks-switch::after {
+  content: "";
+  width: 26px;
+  height: 15px;
+  background: radial-gradient(circle at 8px 50%, white 5px, transparent 6px) var(--faint);
+  border-radius: 10px;
+}
+.ks-switch[aria-checked=true]::after {
+  background: radial-gradient(circle at 18px 50%, white 5px, transparent 6px) var(--brand);
+}
+#settings-sheet i { font-style: normal; color: var(--soft); }
+#shortcut-empty { margin: auto; color: var(--soft); padding: 24px; }
+.ks-bottom {
+  border-top: var(--hair);
+  background: var(--surface);
+  gap: 5px;
+  padding: 6px 14px;
+  min-height: 34px;
+  color: var(--soft);
+  font-size: 12px;
+}
+#shortcut-status { margin-left: auto; text-align: right; }
+#rg-workbench #shortcut-retry { color: var(--main); }
+@container rg (max-width: 660px) {
+  #rg-workbench.workspace #settings { padding: 0 8px; }
+  #rg-workbench.workspace #settings span, #shortcut-count, #settings-sheet [data-reset-keys] span { display: none; }
+  .ks-toolbar, .ks-map-box, #shortcut-list li, .ks-bottom { padding-inline: 8px; }
+  .ks-legend { gap: 8px; }
+  #shortcut-map { --key-gap: 2px; padding: 4px; }
+  #rg-workbench #shortcut-map button { font-size: 10px; height: 25px; }
+  #rg-workbench .ks-controls [data-bind] { width: 128px; }
+  #rg-workbench .ks-modes button { min-width: 34px; }
+  .ks-bottom { flex-wrap: wrap; }
+}
+@container rg (max-width: 440px) {
+  #rg-workbench #settings-sheet { width: calc(100vw - 12px); }
+  .ks-map-head strong { display: none; }
+  #shortcut-list li { flex-wrap: wrap; }
+  .ks-title { flex-basis: 100%; }
+  .ks-controls { margin-left: auto; }
+  #rg-workbench #shortcut-map button { font-size: 9px; }
+}
+@media (max-height: 560px) {
+  #rg-workbench #settings-sheet { height: calc(100dvh - 12px); overflow: auto; }
+  #shortcut-panel { display: block; flex: none; }
+  #shortcut-list { max-height: 64dvh; }
+  #rg-workbench #shortcut-map button { height: 24px; }
+}

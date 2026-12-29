@@ -1,4 +1,4 @@
-import { DEFAULT_KEYBINDINGS, keyEventToSpec, normKey, parseWhen, resolveKeymap } from "./keymap.js";
+import { DEFAULT_KEYBINDINGS, keyEventToSpec, normKey, parseWhen, readKeybindings, resolveKeymap } from "./keymap.js";
 
 export function createCommandRegistry(context = () => ({}), changed = () => {}) {
   const entries = new Map();
@@ -46,7 +46,7 @@ function editing(el) {
 const owner = Symbol.for("rulegraph.shortcuts.dispose");
 
 export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = () => ({}) } = {}) {
-  let bindings = resolveKeymap(defaults, []);
+  let overrides = [], bindings = resolveKeymap(defaults, overrides);
   const locals = new Map(), globals = new Map();
   const captures = [];
   // Focus can change on the first Enter. Until keyup, prevent its repeats
@@ -90,7 +90,8 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
   }
 
   function applyKeybindings(contents) {
-    bindings = resolveKeymap(defaults, contents);
+    overrides = readKeybindings(contents);
+    bindings = resolveKeymap(defaults, overrides);
     compile();
   }
 
@@ -179,6 +180,7 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
 
   return {
     commands, start, capture, applyKeybindings, runGlobal,
+    keymap: () => structuredClone({ overrides, effective: bindings }),
     setContext(provider) { viewContext = provider; },
     widgetBlocked: (event) => unavailable(event) || repeating(event) || captures.length > 0,
     globalBindings: () => globalActive() ? [...globals.values()] : [],

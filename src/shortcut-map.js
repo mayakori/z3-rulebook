@@ -1,0 +1,117 @@
+import { e } from "./common.js";
+import { normKey, parseKey } from "./keymap.js";
+
+const modifiers = ["Ctrl", "Shift", "Alt", "Meta"];
+const labels = {
+  Escape: "Esc", Meta: "⊞", Backspace: "⌫", Minus: "−", Plus: "+", Delete: "Del",
+};
+const layout = [
+  "Escape :0.75 F1 F2 F3 F4 :0.5 F5 F6 F7 F8 :0.5 F9 F10 F11 F12 :0.25 Delete",
+  "` 1 2 3 4 5 6 7 8 9 0 Minus Plus Backspace:2",
+  "Tab:1.5 Q W E R T Y U I O P [ ] \\:1.5",
+  "Caps:1.75 A S D F G H J K L ; ' Enter:2.25",
+  "Shift:2.25 Z X C V B N M , . / Shift:2.75",
+  "Ctrl:1.25 Meta:1.25 Alt:1.25 Space:6.25 Alt:1.25 Meta:1.25 Menu:1.25 Ctrl:1.25",
+];
+
+function label(part) {
+  return Object.hasOwn(labels, part) ? labels[part] : part.length === 1 ? part.toUpperCase() : part;
+}
+
+export function caps(spec) {
+  return spec.split("+").map((part) => "<kbd>" + e(label(part)) + "</kbd>").join("<i>+</i>");
+}
+
+export function heldModifiers(ev) {
+  const released = ev.type === "keyup" ? ev.key : "";
+  return modifiers.filter((mod) =>
+    ev[mod.toLowerCase() + "Key"] && released !== (mod === "Ctrl" ? "Control" : mod),
+  ).join("+");
+}
+
+function parts(spec) {
+  return spec ? spec.split("+") : [];
+}
+
+export function matches(spec, query) {
+  if (!query) return true;
+  if (!spec) return false;
+  if (parseKey(query)) return normKey(spec) === normKey(query);
+  const parsed = parseKey(spec);
+  return parsed && modifiers.every((mod) => parsed[mod.toLowerCase()] === parts(query).includes(mod));
+}
+
+// Group only registered commands. Include aliases in search and in conflict
+// badges, in the same order used to resolve a key in the window.
+export function keyGroups(bindings, commands) {
+  const groups = new Map();
+  for (const binding of bindings) {
+    const command = commands.get(binding.command);
+    if (!command) continue;
+    for (const spec of [binding.key, ...(binding.aliases || [])]) {
+      const key = normKey(spec);
+      if (!groups.has(key)) groups.set(key, { spec, titles: [] });
+      groups.get(key).titles.push(command.title);
+    }
+  }
+  return groups;
+}
+
+function keyButton(item) {
+  const [key, width = 1] = item.split(":");
+  const style = 'style="--units:' + width + '"';
+  if (!key) return "<span " + style + "></span>";
+  const attr = modifiers.includes(key) ? "data-mod" : "data-key";
+  const control = ["Caps", "Menu"].includes(key)
+    ? "disabled" : attr + '="' + e(key.toLowerCase()) + '" aria-pressed="false"';
+  return '<button type="button" tabindex="-1" ' + style + " " + control +
+    ' aria-label="' + e(key) + '" value="' + e(key) + '">' +
+    e(label(key)) + "<small hidden></small></button>";
+}
+
+export function keyboardMap(board, pick) {
+  board.innerHTML = layout.map((row) => "<div>" + row.split(" ").map(keyButton).join("") + "</div>").join("");
+  const buttons = new Map([...board.querySelectorAll("[data-key]")].map((b) => [b.dataset.key, b]));
+  let active, main, searching;
+
+  board.addEventListener("click", (ev) => {
+    const button = ev.target.closest("button:enabled");
+    if (!button) return;
+    const key = button.value;
+    if (button.dataset.mod) {
+      if (!active.has(key)) active.add(key);
+      else if (searching) active.delete(key);
+    } else {
+      main = main === key.toLowerCase() ? "" : key.toLowerCase();
+    }
+    const keys = modifiers.filter((mod) => active.has(mod));
+    if (main) keys.push(buttons.get(main)?.value || main);
+    pick(keys.join("+"));
+  });
+
+  return (groups, query, initial) => {
+    const parsed = parseKey(query);
+    searching = !!query;
+    active = new Set(initial ? ["Ctrl"] : parts(query).filter((part) => modifiers.includes(part)));
+    main = parsed?.key || "";
+    for (const button of board.querySelectorAll("[data-mod]"))
+      button.setAttribute("aria-pressed", String(active.has(button.value)));
+    const byMain = new Map();
+    for (const [key, { titles }] of groups) {
+      const name = key.split("+").at(-1);
+      if (!byMain.has(name)) byMain.set(name, []);
+      byMain.get(name).push(...titles);
+    }
+    for (const [name, button] of buttons) {
+      const combo = [...active, button.value].join("+");
+      const titles = groups.get(normKey(combo))?.titles || [];
+      button.dataset.state = titles.length > 1 ? "conflict" : titles.length ? "bound" :
+        byMain.has(name) ? "other" : "free";
+      button.setAttribute("aria-pressed", String(name === main));
+      button.title = [combo, ...titles].join(" · ");
+      const count = button.querySelector("small");
+      count.hidden = titles.length < 2;
+      count.textContent = count.hidden ? "" : String(titles.length);
+    }
+  };
+}

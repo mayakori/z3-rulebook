@@ -14,6 +14,7 @@ import { createBoard } from "./board.js";
 import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
+import { installShortcutSettings } from "./shortcut-settings.js";
 
 const lib = $("#rg-lib"),
   side = $("#rg-inspect"),
@@ -22,6 +23,7 @@ const lib = $("#rg-lib"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
   layoutPanes = installPanes($("#work"), shortcuts.widgetBlocked);
+export const shortcutSettings = installShortcutSettings(dropdown.close);
 let catalog,
   index,
   problems,
@@ -358,8 +360,7 @@ function reportContent() {
 function apply(data) {
   const reset = catalog?.project !== data.project;
   const next = indexDocs(data.docs);
-  if (reset || Object.hasOwn(data, "keybindings"))
-    shortcuts.applyKeybindings(data.keybindings);
+  shortcutSettings.bindProject(data);
   if (reset) {
     state = initial();
     filter.value = "";
