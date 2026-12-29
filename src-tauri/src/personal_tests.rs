@@ -413,3 +413,19 @@ fn missing_root_and_foreign_profile_are_never_claimed() {
     assert!(app.select_registered(missing.clone(), f.id, &f.pc).is_err());
     assert!(!missing.exists());
 }
+
+#[test]
+fn main_and_bound_reader_receive_only_their_profile_keybindings() {
+    let f=Fixture::new();
+    fs::write(f.root.join("t.md"), "---\n종류: 노드\n이름: 터빈\nID: t\n---").unwrap();
+    let app=Workspace::default();
+    let keys=json!([{"command":"-tab.close"}]);
+    save(&app,&f.open(&app),json!({"keybindings":keys})).unwrap();
+    let v=f.open(&app);
+    assert_eq!(serde_json::to_value(&v).unwrap()["keybindings"],keys);
+    let state=app.current.lock().unwrap();
+    let detail=serde_json::to_value(state.as_ref().unwrap().detail("t").unwrap()).unwrap();
+    assert_eq!(detail["keybindings"],keys);
+    assert!(detail.get("workspace").is_none());
+    assert!(detail.get("personal").is_none());
+}

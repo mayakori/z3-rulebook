@@ -106,6 +106,7 @@ cases = [
   { key = "RECOVER", test = "workspace::personal_tests::restart_obeys_commit_marker_in_both_locations_even_for_first_save", input = "두 위치의 신규·기존 파일 교체 오류 및 완료 전후 중단", expected = "실패 즉시 복구, 완료 전 이전 상태, 완료 후 새 값, 재복구 가능" },
   { key = "STOP", test = "workspace::personal_tests::interrupted_write_never_overwrites_a_conflict_or_spills_to_pc", input = "중단 후 외부 파일 변경, 완료 모순, 추적 전환, 기록 손상", expected = "설정 복구 필요, 파일·기록 보존, 우회 저장 금지" },
   { key = "OWNER", test = "workspace::personal_tests::missing_root_and_foreign_profile_are_never_claimed", input = "Git 없는 폴더, 기존 개인 파일을 다른 프로필로 열기, 유실된 루트", expected = "제외 규칙만 준비, 임의 승계·재생성 없음" },
+  { key = "KEYS", test = "workspace::personal_tests::main_and_bound_reader_receive_only_their_profile_keybindings", input = "등록된 폴더의 키 변경 목록을 연 뒤 해당 노드 상세 열기", expected = "F05의 keybindings에 같은 배열 전달, 상세에 개인 작업 공간 노출 없음" },
 ]
 
 [[behavior]]
