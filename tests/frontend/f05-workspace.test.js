@@ -146,6 +146,40 @@ test("F05 switches folder bindings without leaking aliases or reinstalling zoom"
   expect(find("[data-el=t]")).toBeNull();
 });
 
+test("F05 typing wins over custom zoom letters without losing standard zoom chords", async () => {
+  await load("edit", [
+    { command: "app.zoomIn", key: "J" },
+    { command: "app.zoomReset", key: "Backspace" },
+  ]);
+  filter.focus();
+  expect(press(filter, "j")).toBe(false);
+  expect(press(filter, "Backspace")).toBe(false);
+  expect(press(filter, "-", { ctrlKey: true })).toBe(true);
+  await vi.waitFor(() => expect(zoom()).toEqual([["set_app_zoom", { percent: 90 }]]));
+  board.focus();
+  expect(press(board, "j")).toBe(true);
+  await vi.waitFor(() => expect(zoom().at(-1)).toEqual(["set_app_zoom", { percent: 100 }]));
+});
+
+test("F05 toolbar command shares one toggle with the keyboard and skips repeats", async () => {
+  await load("toolbar", [{ command: "verification.toggle", key: "F8" }]);
+  const toggle = find("#issues");
+  const panel = find("#review");
+  const run = vi.spyOn(common.shortcuts.commands.get("verification.toggle"), "run");
+  toggle.click();
+  expect(panel.hidden).toBe(false);
+  expect(press(document.activeElement, "F8")).toBe(true);
+  expect(panel.hidden).toBe(true);
+  expect(press(toggle, "F8")).toBe(true);
+  expect(document.activeElement.dataset.open).toBe("c");
+  press(document.activeElement, "F8", { repeat: true });
+  expect(panel.hidden).toBe(false);
+  expect(run).toHaveBeenCalledTimes(3);
+  press(document.activeElement, "Escape");
+  expect(document.activeElement).toBe(toggle);
+  expect(articles()).toEqual([]);
+});
+
 test("F05 modal and IME zoom never reach IPC and pagehide detaches the store", async () => {
   await load("closing");
   const dialog = find("#help-sheet");

@@ -143,6 +143,20 @@ test("F05 keeps a single listener through restarts replacements and pagehide", (
   expect(current).toHaveBeenCalledOnce();
 });
 
+test("F05 reads a single live snapshot and ignores hidden modal ancestors", () => {
+  document.body.innerHTML = '<section hidden><div role="dialog" aria-modal="true"></div></section>';
+  const getContext = vi.fn(() => ({ busy: false }));
+  const store = createShortcuts({ defaults: [{ command: "x", key: "F3", when: "!busy" }], getContext });
+  const run = vi.fn();
+  store.commands.register({ id: "x", title: "예시", enabled: (ctx) => !ctx.busy, run });
+  start(store);
+  expect(press("F3")).toBe(true);
+  expect(getContext).toHaveBeenCalledOnce();
+  document.querySelector("section").hidden = false;
+  expect(press("F3")).toBe(false);
+  expect(run).toHaveBeenCalledOnce();
+});
+
 test("F05 separates session capture and global presses from local keydown", async () => {
   let allowed = true;
   const combo = "Ctrl+Alt+`";

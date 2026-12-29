@@ -40,7 +40,20 @@ test("F05 serializes zoom keys without taking Ctrl Insert or extra modifiers", (
   expect(ctrl("_", "Minus", true)).not.toBe("Ctrl+Minus");
   expect(ctrl("+", "NumpadAdd", true)).toBe("Ctrl+Shift+Plus");
   expect(normKey("Ctrl+=")).toBe(normKey("Ctrl+Plus"));
+  expect(normKey("Ctrl+Shift+=")).toBe(normKey("Ctrl+Plus"));
   expect(normKey("Ctrl+-")).toBe(normKey("ctrl+minus"));
+});
+
+test("F05 editing a key keeps the priority of appended commands", () => {
+  const previous = [
+    { command: "newer", key: "F4", when: "!busy" },
+    { command: "existing", key: "F4" },
+  ];
+  const desired = new Map([
+    ["existing", { key: "F4", global: false }], ["newer", { key: "F4", global: false }],
+  ]);
+  const updated = computeOverrides(desired, [], previous, new Set(desired.keys()));
+  expect(resolveKeymap([], updated).map((b) => b.command)).toEqual(["newer", "existing"]);
 });
 
 test("F05 compiles only the when grammar and warns once per unknown name", () => {

@@ -671,7 +671,8 @@ given = "창 복원과 앱 배율 기본 키맵, 파일 본문 또는 개인 설
 keep = "기본 목록과 미등록 항목 보존. 해석 중 파일 쓰기 없음."
 cases = [
   { key = "SPEC", test = "F05 normalizes one key and round trips exact modifiers", input = "수정키 순서·대소문자·단독 키와 연속 입력", expected = "네 수정키와 주 키 하나 왕복, 잘못된 조합은 제외" },
-  { key = "ZOOM", test = "F05 serializes zoom keys without taking Ctrl Insert or extra modifiers", input = "일반 키와 숫자패드, Shift+=, Ctrl+Insert", expected = "Plus·Minus·0 표준화, 복사 키와 추가 수정키 구분" },
+  { key = "ZOOM", test = "F05 serializes zoom keys without taking Ctrl Insert or extra modifiers", input = "일반 키와 숫자패드, Ctrl+Shift+= 이벤트와 설정 문자열, Ctrl+Insert", expected = "Plus·Minus·0 표준화, 복사 키와 추가 수정키 구분" },
+  { key = "ORDER", test = "F05 editing a key keeps the priority of appended commands", input = "추가 명령과 등록 순서가 다를 때 같은 키 재적용", expected = "초기 추가 순서와 최종 승자 유지" },
   { key = "WHEN", test = "F05 compiles only the when grammar and warns once per unknown name", input = "이름·부정·논리곱, 잘못된 문법과 미등록 이름 반복", expected = "허용 문법만 처리, 미상은 1회 경고하고 거짓, 부정하면 참" },
   { key = "LOAD", test = "F05 reads missing corrupt and mixed settings without rewriting them", input = "파일 누락, 잘못된 JSON, 배열에 정상·오류 혼합", expected = "기본값 복귀 또는 오류 항목만 제외, 원본 유지" },
   { key = "MERGE", test = "F05 patches defaults in place and respects explicit fields and unbinds", input = "기존 키 교체, 추가, 해제와 잘못된 항목", expected = "위치·생략 필드 유지, 명시한 값만 변경" },
@@ -693,6 +694,7 @@ cases = [
   { key = "WINNER", test = "F05 chooses the last registered candidate in list order without fallback", input = "앞 항목 수정, 마지막 조건 반전, 미등록 명령 등록과 해제", expected = "최종 순서의 승자만 실행, 조건 불충족 시 기본 동작 유지" },
   { key = "FOCUS", test = "F05 checks live focus guards IME and consumed events before dispatch", input = "입력 요소·대화상자·한글 조합·처리된 키와 반복", expected = "조건을 만족하는 첫 키만 1회 호출" },
   { key = "LIFETIME", test = "F05 keeps a single listener through restarts replacements and pagehide", input = "네 번 교체·재시작·다른 인스턴스·옛 해제 함수·창 종료", expected = "대상당 리스너 1개, 종료 뒤 호출 0회" },
+  { key = "MODAL", test = "F05 reads a single live snapshot and ignores hidden modal ancestors", input = "상위 요소가 숨겨진 도움말을 열기 전후 F3", expected = "실행 조건과 when을 한 시점에 읽고 열린 동안만 차단" },
   { key = "CAPTURE", test = "F05 separates session capture and global presses from local keydown", input = "두 세션에 같은 조합, 중첩 캡처 도중 재배정, 중복 해제와 반복", expected = "세션별 1회, 캡처 동안 중단, 해제 후 최신 키만 복원" },
   { key = "GLOBAL", test = "F05 filters unsupported globals and keeps only the last eligible binding", input = "동일 키와 로컬 전용 명령·미등록 항목", expected = "전역 허용된 마지막 명령만 호출, 종료 후 호출 0회" },
 ]
@@ -712,6 +714,8 @@ cases = [
   { key = "WIDGET", test = "F05 preserves widget precedence capture and modal focus", input = "드롭다운 방향키와 Esc, 캡처, 대화상자", expected = "위젯이 소비한 키와 캡처 도중 배율 호출 0회" },
   { key = "FOLDER", test = "F05 switches folder bindings without leaking aliases or reinstalling zoom", input = "서로 다른 설정의 폴더 3개에서 재배정·해제·복원", expected = "기존 키와 별칭 해제, 앱 110%와 그래프 115% 독립, 기본 키 복원" },
   { key = "DISPOSE", test = "F05 modal and IME zoom never reach IPC and pagehide detaches the store", input = "대화상자·조합·소비된 확대와 종료 후 키·저장소 이벤트", expected = "배율 IPC 0회" },
+  { key = "TYPING", test = "F05 typing wins over custom zoom letters without losing standard zoom chords", input = "검색란에 사용자 배율 키 J·Backspace 및 Ctrl+Minus, 노드 뷰에서 J", expected = "편집 키 유지, 기본 축소로 90%, 노드 뷰에서 100%" },
+  { key = "TOGGLE", test = "F05 toolbar command shares one toggle with the keyboard and skips repeats", input = "검증 결과 버튼 클릭 뒤 F8과 반복, Esc", expected = "토글 3회, 메뉴에서 닫은 뒤 버튼으로 복귀, 문서 열기 0회" },
 ]
 
 [[behavior]]
