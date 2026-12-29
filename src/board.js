@@ -85,7 +85,7 @@ function curve(from, to, label) {
   return `M ${a.x} ${a.y} C ${control(a)}, ${control(b)}, ${b.x} ${b.y}`;
 }
 
-export function createBoard({ select, highlight, clearSelection }) {
+export function createBoard({ select, highlight, clearSelection, changed = () => {} }) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
     vertices = $("#rg-vertices");
@@ -392,7 +392,7 @@ export function createBoard({ select, highlight, clearSelection }) {
   board.addEventListener("contextmenu", (ev) => ev.preventDefault());
   window.addEventListener("blur", cancel);
   const cameras = new Map();
-  for (const [tool, id, title, run] of [
+  for (const [tool, id, title, changeCamera] of [
     ["fit", "graph.fit", "화면에 맞추기", fit],
     ["reset", "graph.zoomReset", "노드 뷰 100%로 복원", () => zoom(1)],
     ["in", "graph.zoomIn", "노드 뷰 확대", () => zoom(camera.z * 1.15)],
@@ -400,8 +400,12 @@ export function createBoard({ select, highlight, clearSelection }) {
   ]) {
     cameras.set(tool, id);
     shortcuts.commands.register({
-      id, title, run, repeat: true,
+      id, title, repeat: true,
       enabled: (ctx) => ctx.rulesView && !drag && !ctx.menuOpen,
+      run() {
+        changeCamera();
+        changed();
+      },
     });
   }
   board.addEventListener("click", (ev) => {
