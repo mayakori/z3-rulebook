@@ -283,6 +283,29 @@ fn direct_selection_updates_recents_but_restoration_does_not() {
 }
 
 #[test]
+fn quit_all_skips_a_closed_profile_with_a_directory_instead_of_a_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let a = register(&s, tmp.path(), "A");
+    let b = register(&s, tmp.path(), "B");
+    let first = open(&s, &a);
+    let closed = open(&s, &b);
+    let path = closed.dir.join("profile.lock");
+    closed.finish().unwrap();
+    drop(closed);
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(s.acquire(&b).is_err());
+    let targets = s.quit_all().unwrap();
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].session_id, first.session_id);
+    first.finish().unwrap();
+    drop(first);
+    assert_eq!(restoring(&s), vec![a]);
+    assert!(path.is_dir());
+}
+
+#[test]
 fn broken_peer_lock_does_not_block_healthy_sessions() {
     let tmp = tempfile::tempdir().unwrap();
     let s = store(tmp.path());

@@ -89,6 +89,7 @@ cases = [
   { key="MISSING", test="f04_tests::missing_profile_isolated_without_recreating_data", input="발전량 경로 누락과 정상 재료 동시 복원", expected="이름·원인 안내, 누락 폴더 생성 없음, 재료만 정상 열림" },
   { key="CORRUPT", test="f04_tests::corrupt_registry_is_preserved", input="손상 등록부로 기동·폴더 열기", expected="덮어쓰기·새 프로필 대체 금지" },
   { key="BAD_LOCK", test="f04_tests::broken_peer_lock_does_not_block_healthy_sessions", input="B 잠금 파일이 디렉터리로 바뀜", expected="B만 거부하고 A 시작·종료 가능" },
+  { key="CLOSED_LOCK", test="f04_tests::quit_all_skips_a_closed_profile_with_a_directory_instead_of_a_lock", input="B 종료 후 잠금 위치가 디렉터리로 교체되고 A에서 전체 종료", expected="B 재열기는 거부, 실행 중인 A 한 개만 기록하고 종료, 손상 경로 보존" },
   { key="RELEASE", test="f04_tests::release_during_activation_allows_a_new_claim", input="소유자 기록 삭제 후 잠금 해제 중 요청", expected="PROFILE_IN_USE 오판 없이 다시 기동 가능" },
   { key="RECENT", test="f04_tests::direct_selection_updates_recents_but_restoration_does_not", input="A→B→A 직접 선택 후 B 자동 복원", expected="최근 순서 A·B 유지, 복원 목록은 B" },
   { key="RENAME", test="f04_tests::display_name_changes_do_not_move_or_merge_profiles", input="A와 B를 같은 표시 이름으로 변경", expected="로컬 이름만 변경, 폴더·두 프로필·실행 ID·복원 목록 유지" },
