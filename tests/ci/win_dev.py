@@ -28,42 +28,31 @@ SUITES = {
 
 
 def installed_evidence(row):
-    lengths = {"profileIds": 2, "pids": 2, "webviews": 2, "sessionIds": 3}
+    distinct = {"sessionIds": 4, "pids": 2, "windows": 2}
     required = {
-        "startCount": 1,
         "cancelled": 0,
-        "activated": True,
+        "independentViews": True,
+        "externalChanges": [True, True],
+        "reportChanges": [True, True],
         "siblingUpdated": True,
+        "folderSwitch": True,
+        "missing": True,
         "remaining": 0,
     }
-    proof = {
-        "sequential",
-        "together",
-        "missing",
-        "targetHwnd",
-        "activeHwnd",
-        "focusRoot",
-    }
-    if not (lengths.keys() | required.keys() | proof) <= row.keys():
+    if not (distinct.keys() | required.keys() | {"folders", "restored"}) <= row.keys():
         return "BLOCKED"
-    if not row["targetHwnd"]:
-        return "BLOCKED"
-    for key, count in lengths.items():
-        if not isinstance(row[key], list) or len(row[key]) != count:
+    for key, count in distinct.items():
+        values = row[key]
+        if not isinstance(values, list) or len(values) != count:
             return "BLOCKED"
-        if not all(row[key]) or len(set(row[key])) != count:
+        if not all(values) or len(set(values)) != count:
             return "FAIL"
-    a, b = row["profileIds"]
-    required.update(
-        activeHwnd=row["targetHwnd"],
-        focusRoot=row["targetHwnd"],
-        sequential=[a],
-        together=[a, b],
-        missing=[b],
-        webviews=[f"profiles/{a}/webview", f"profiles/{b}/webview"],
-    )
+    folders = row["folders"]
+    if not isinstance(folders, list) or len(folders) != 2 or not all(folders):
+        return "BLOCKED"
+    if folders[0] != folders[1] or row["restored"] != folders:
+        return "FAIL"
     return "PASS" if all(row[k] == v for k, v in required.items()) else "FAIL"
-
 
 def validate(case, state, events, attempts):
     """Evaluate the driver's verdict together with independent host observations."""
