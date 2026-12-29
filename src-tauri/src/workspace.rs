@@ -1,3 +1,7 @@
+#[cfg(test)]
+#[path = "personal_tests.rs"]
+mod personal_tests;
+
 use crate::{
     catalog::{Catalog, Document, Kind},
     markdown,

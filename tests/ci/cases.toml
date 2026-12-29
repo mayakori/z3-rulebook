@@ -2,6 +2,7 @@
 schema = 1
 [targets]
 F01 = "Rulegraph barebone 0.1.0"
+F03 = "Rulegraph F03 / 단일 시트와 개인 설정"
 D02 = "Rulegraph dev 0.1.0 / worktree isolation"
 preview = "Rulegraph preview 0.1.0"
 D03 = "Q28 CI 1"
@@ -70,6 +71,34 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "F03_VIEW"
+scope = "F03"
+decisions = ["Q02-022","Q04-005","Q01-020","Q19-004","Q20-006"]
+runner = "vitest"
+source = "tests/frontend/personal.test.js"
+dependencies = ["src/workspace.js","src/board.js","src/personal.js","src/app-zoom.js"]
+given = "발전 설비의 단일 시트와 응답 순서를 제어하는 모의 IPC"
+keep = "경로와 원본을 저장하지 않고 그래프 배율과 앱 배율을 분리한다."
+cases = [
+  { key = "REOPEN", test = "F03 reopens a moved turbine and hidden oil generator by ID with independent zoom", input = "증기터빈 이동, 석유 발전기 숨김, 출력 상한 선택, 확대·이동 후 B 경유 A 재열기", expected = "이름이 바뀐 t만 선택, 배치·숨김·카메라·명제 복원, 앱 확대만 별도 저장" },
+  { key = "CONFLICT", test = "F03 rejects ambiguous IDs and keeps the camera on refresh", input = "중복 t로 복원 후 충돌 해소", expected = "중복 선택 보류, 고유 ID 재연결과 카메라 유지, 자동 덮어쓰기 없음" },
+  { key = "RETRY", test = "F03 serializes edits and retries the newest failed snapshot before switching", input = "첫 저장 응답 지연 중 선택과 확대, 다음 쓰기 실패 후 재시도", expected = "한 번에 한 요청, 최신 상태와 안내 유지, 재시도 성공 후 폴더 분리" },
+]
+
+[[behavior]]
+id = "F03_STORE"
+scope = "F03"
+decisions = ["Q19-001","Q19-002","Q19-003","Q19-004","Q20-006","Q02-022","B00-006"]
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs"]
+given = "임시 데이터 폴더·로컬 프로필·워크트리와 첫 커밋 전의 임시 Git 저장소"
+keep = "실제 사용자 폴더와 저장소를 건드리지 않는다. 기록과 개인 파일을 원본에 넣지 않는다."
+cases = [
+  { key = "SOURCE", test = "workspace::personal_tests::private_files_are_never_sources_or_article_images", input = "개인 폴더에 원본 후보와 참조된 이미지, 개인 폴더 직접 열기", expected = "ID 등록·이미지 읽기·직접 열기 차단" },
+]
 
 [[behavior]]
 id = "DEMO"
