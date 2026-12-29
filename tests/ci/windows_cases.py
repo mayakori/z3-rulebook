@@ -118,6 +118,7 @@ def scale_verdict(item):
         "shortDistance",
         "beforeClick",
         "afterClick",
+        "downTargets",
         "emulated",
         "deviceScale",
     }
@@ -136,6 +137,7 @@ def scale_verdict(item):
         or item["shortDistance"] != 4
         or item["beforeClick"] is not None
         or item["afterClick"] != "t"
+        or item["downTargets"] != ["t", "t"]
         or not math.isfinite(item["deviceScale"])
         or abs(item["deviceScale"] - expected) >= 0.01
         or any(not math.isfinite(e) or abs(e) > 1 for e in item["error"])

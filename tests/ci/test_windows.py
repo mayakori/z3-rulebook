@@ -87,6 +87,7 @@ def dpi_sample():
             "threshold": 5,
             "beforeClick": None,
             "afterClick": "t",
+            "downTargets": ["t", "t"],
             "cancelled": True,
             "captureReleased": True,
         }
@@ -103,6 +104,15 @@ def test_dpi_drag_and_capture():
     row = dpi_sample()
     rows = row["scales"]
     assert validate("DPI", row) == "PASS"
+    assert (
+        validate(
+            "DPI", dict(row, scales=[*rows, dict(rows[2], downTargets=[None, "t"])])
+        )
+        == "FAIL"
+    )
+    missing = deepcopy(row)
+    del missing["scales"][2]["downTargets"]
+    assert validate("DPI", missing) == "BLOCKED"
     for i in range(len(rows)):
         assert validate("DPI", dict(row, scales=rows[:i] + rows[i + 1 :])) == "BLOCKED"
     assert validate("DPI", dict(row, scales=rows[:-1] + [rows[-2]])) == "BLOCKED"

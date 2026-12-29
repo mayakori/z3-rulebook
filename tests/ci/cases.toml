@@ -586,7 +586,7 @@ keep = "실제 창을 열지 않고 판정 로직만 검사"
 cases = [
   { key="FOLDER", test="test_native_folder_transactions", input="폴더 취소·새 문서 ID 오류", expected="상태 손실과 오연결 검출" },
   { key="READER", test="test_distinct_native_readers", input="중복 핸들, 시간 초과, 창 잔존 또는 관측 누락", expected="재사용·지연·잔존은 실패, 누락은 보류" },
-  { key="DPI", test="test_dpi_drag_and_capture", input="배율 조합 누락, 좌표 오차 1px 및 초과, 캡처 잔존", expected="경계 유지, 초과와 잔존 검출" },
+  { key="DPI", test="test_dpi_drag_and_capture", input="배율 조합·대상 증거 누락, 좌표 오차 1px 및 초과, 잘못된 누름 대상, 캡처 잔존", expected="4px와 5px 조작 모두 실제 대상 노드에서 시작, 누락 보류, 오연결과 잔존 실패" },
   { key="EVIDENCE", test="test_missing_win_evidence_never_claims_success", input="배율·해제 측정 누락 또는 일부만 관측한 잔존 자원", expected="미검증 원인별 보류, 확인된 잔존은 실패 우선" },
   { key="REPORT", test="test_real_report_evidence", input="판정·수치·미판정 사유 누락, 잘못된 명제, HTML 실행", expected="누락 보류, 오연결과 실행 실패" },
   { key="SOLVER", test="test_bad_report_is_a_failure_not_an_unavailable_desktop", input="검증기 결과의 대상 명제 불일치", expected="보고서 검사를 실패 처리하고 독립된 후속 검사 유지" },

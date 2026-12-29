@@ -75,6 +75,31 @@ async function scale(p, app, graph) {
   assert.equal(actual.value, app);
   return actual;
 }
+// A WebView2 zoom response can precede the board's ResizeObserver. Do not
+// reuse coordinates measured before a selection change or during relayout.
+async function stableNode(p) {
+  let previous;
+  return wait(
+    "stable and hittable node t",
+    async () => {
+      const hit = await p.evaluate(() => {
+        const node = document.querySelector('[data-el="t"]');
+        if (!node) return null;
+        const { left, top, width, height } = node.getBoundingClientRect();
+        const x = Math.round(left + width / 2),
+          y = Math.round(top + height / 2);
+        if (document.elementFromPoint(x, y)?.closest("[data-el]") !== node) return null;
+        return { x: left, y: top, width, height };
+      });
+      const stable = hit && JSON.stringify(previous) === JSON.stringify(hit);
+      previous = hit;
+      return stable && hit;
+    },
+    3000,
+    50,
+  );
+}
+
 async function measure(s, app, graph, virtualScale) {
   const p = s.page;
   const nativeBefore = screen(s);
@@ -84,9 +109,7 @@ async function measure(s, app, graph, virtualScale) {
     JSON.stringify({ nativeBefore, app, graph, actual }),
   );
   const box = () => p.locator("[data-el=t]").boundingBox();
-  const initial = await box();
-  const x = Math.round(initial.x + initial.width / 2),
-    y = Math.round(initial.y + initial.height / 2);
+  await stableNode(p);
   const position = () =>
     p.evaluate(() => {
       const card = document.querySelector("[data-el=t]");
@@ -107,10 +130,15 @@ async function measure(s, app, graph, virtualScale) {
   const selected = () => p.evaluate(() => document.querySelector(".rg-active")?.dataset.el ?? null);
   const beforeClick = await selected();
   assert.equal(beforeClick, null);
+  const initial = await stableNode(p);
+  const x = Math.round(initial.x + initial.width / 2),
+    y = Math.round(initial.y + initial.height / 2);
   const record = await p.evaluateHandle(() => {
     const board = document.querySelector("#rg-board");
-    const log = {};
+    const log = { downTargets: [] };
     const handler = (ev) => {
+      if (ev.type === "pointerdown")
+        log.downTargets.push(ev.target.closest("[data-el]")?.dataset.el ?? null);
       log[ev.type] = [ev.clientX, ev.clientY];
       log.id = ev.pointerId;
     };
@@ -127,6 +155,8 @@ async function measure(s, app, graph, virtualScale) {
     await p.mouse.down();
     await p.mouse.move(x + 4, y);
     const short = await record.evaluate((r) => r.read());
+    note("click", app, graph, virtualScale, initial, short);
+    assert.deepEqual(short.downTargets, ["t"]);
     assert.ok(short.captured);
     const distance = (ev) => Math.hypot(...ev.pointermove.map((value, i) => value - ev.pointerdown[i]));
     const shortDistance = distance(short);
@@ -139,6 +169,9 @@ async function measure(s, app, graph, virtualScale) {
     await p.mouse.down();
     await p.mouse.move(x + 5, y);
     const edge = await record.evaluate((r) => r.read());
+    note("drag", app, graph, virtualScale, edge);
+    assert.deepEqual(edge.downTargets, ["t", "t"]);
+    assert.ok(edge.captured);
     const threshold = distance(edge);
     assert.equal(threshold, 5);
     assert.notDeepEqual(await position(), original);
@@ -177,6 +210,7 @@ async function measure(s, app, graph, virtualScale) {
       shortDistance,
       beforeClick,
       afterClick,
+      downTargets: edge.downTargets,
       delta,
       error,
       click: beforeClick === null && afterClick === "t",
