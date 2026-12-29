@@ -177,6 +177,17 @@ pub fn guarded(root: &Path, relative: &Path, before: &[u8]) -> io::Result<fs::Fi
 // The only write in the reader. The caller must first verify both versions of
 // the frontmatter. Write an adjacent temp file, never truncate the user's file.
 pub fn register(root: &Path, relative: &Path, before: &[u8], after: &[u8]) -> io::Result<()> {
+    replace_with_ticket(root, relative, before, after, uuid::Uuid::new_v4())
+}
+
+// The transaction journal supplies a durable backup name before displacement.
+pub(crate) fn replace_with_ticket(
+    root: &Path,
+    relative: &Path,
+    before: &[u8],
+    after: &[u8],
+    ticket: uuid::Uuid,
+) -> io::Result<()> {
     let target = checked_path(root, relative)?;
     let mut pending = pending_file(
         target
@@ -195,7 +206,7 @@ pub fn register(root: &Path, relative: &Path, before: &[u8], after: &[u8]) -> io
         .as_file()
         .set_permissions(original.metadata()?.permissions())?;
     drop(original);
-    install(root, relative, before, pending, || {})
+    install_with_ticket(root, relative, before, pending, ticket, || {})
 }
 
 #[cfg(not(windows))]
@@ -304,6 +315,7 @@ fn registration_staging_dies_with_its_writer() {
 
 // Stage the actual file at the instant of the rename. Check those bytes,
 // then publish only if no other writer has taken the original path.
+#[cfg(test)]
 fn install(
     root: &Path,
     relative: &Path,
@@ -311,10 +323,27 @@ fn install(
     pending: NamedTempFile,
     after_move: impl FnOnce(),
 ) -> io::Result<()> {
+    install_with_ticket(
+        root,
+        relative,
+        before,
+        pending,
+        uuid::Uuid::new_v4(),
+        after_move,
+    )
+}
+fn install_with_ticket(
+    root: &Path,
+    relative: &Path,
+    before: &[u8],
+    pending: NamedTempFile,
+    ticket: uuid::Uuid,
+    after_move: impl FnOnce(),
+) -> io::Result<()> {
     let target = checked_path(root, relative)?;
     // If a launcher dies between the two moves, retain the complete original
     // name as well as its bytes. The backup directory sits beside the document.
-    let dir = target.with_file_name(format!(".rulegraph-id-{}.bak", uuid::Uuid::new_v4()));
+    let dir = target.with_file_name(format!(".rulegraph-id-{ticket}.bak"));
     let backup = dir.join(
         target
             .file_name()

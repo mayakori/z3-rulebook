@@ -637,3 +637,293 @@ fn snapshot_sees_sibling_edits_before_poll_and_ignores_identical_rescans() {
     stale["ifRevision"] = original["revision"].clone();
     assert_eq!(f.send(stale)["error"]["code"], "STALE_STATE");
 }
+
+#[test]
+fn review_resolves_names_only_after_opening_the_target_folder() {
+    let f = Fixture::new();
+    let other = f._tmp.path().join("other");
+    fs::create_dir(&other).unwrap();
+    for (id, name) in [("c", "전혀 다른 항목"), ("target", "출력 상한")] {
+        fs::write(
+            other.join(format!("{id}.md")),
+            format!("---\nID: {id}\n종류: 세부문서\n이름: {name}\n---\n{name}\n"),
+        )
+        .unwrap();
+    }
+    let out = f.run(
+        "plan.apply",
+        json!({"resolve":{"doc":{"name":"출력 상한","count":1}},"actions":[
+            {"command":"folder.open","args":{"folder":other}},
+            {"command":"document.read","args":{"documentId":{"ref":"doc"}}}
+        ]}),
+    );
+    assert_eq!(
+        out["steps"][1]["result"]["documents"][0]["documentId"],
+        "target"
+    );
+}
+
+#[test]
+fn review_recovery_between_displacement_and_install() {
+    let f = Fixture::new();
+    let path = f.root.join("자료/석유 공급망 설계.md");
+    let original = fs::read(&path).unwrap();
+    let saved=f.run("change.apply",json!({"operations":[{"op":"update","id":"supply","documentVersion":f.version("supply"),"body":"future"}]}));
+    let id = saved["changeId"].as_str().unwrap();
+    let dir = f
+        ._tmp
+        .path()
+        .join("local/history")
+        .join(crate::personal::identity(&f.root.canonicalize().unwrap()).unwrap());
+    let backup = path
+        .parent()
+        .unwrap()
+        .join(format!(".rulegraph-id-{id}.bak"));
+    fs::create_dir(&backup).unwrap();
+    fs::write(&path, &original).unwrap();
+    fs::rename(&path, backup.join(path.file_name().unwrap())).unwrap();
+    fs::rename(dir.join(format!("{id}.json")), dir.join("pending.json")).unwrap();
+    let answer = f.run("document.read", json!({"documentId":"supply"}));
+    assert_eq!(
+        answer["documents"][0]["source"]
+            .as_str()
+            .unwrap()
+            .as_bytes(),
+        original
+    );
+    assert!(!dir.join("pending.json").exists());
+    assert!(!backup.exists());
+}
+
+#[test]
+fn review_launch_is_not_inherited_by_rebuilt_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let ticket = Uuid::new_v4().to_string();
+    let (first, next) = (Uuid::new_v4(), Uuid::new_v4());
+    let meta = json!({"mode":"dev","launch":ticket});
+    let a = crate::pipe::Server::bind(dir.path(), first, meta.clone()).unwrap();
+    assert_eq!(
+        crate::pipe::metadata(dir.path(), first).unwrap()["meta"]["launch"],
+        ticket
+    );
+    drop(a);
+    let _b = crate::pipe::Server::bind(dir.path(), next, meta).unwrap();
+    assert!(crate::pipe::metadata(dir.path(), next).unwrap()["meta"]["launch"].is_null());
+}
+
+#[test]
+fn review_case_variant_links_block_image_removal() {
+    let f = Fixture::new();
+    let path = "자료/설비.PNG";
+    let one = Uuid::new_v4().to_string();
+    let two = Uuid::new_v4().to_string();
+    f.run("change.apply",json!({"operations":[
+        {"op":"create","id":one,"path":"one.md","fields":{"종류":"세부문서","이름":"first"},"body":"![A](자료/설비.PNG)"},
+        {"op":"asset.create","path":path,"data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}
+    ]}));
+    f.run("change.apply",json!({"operations":[{"op":"create","id":two,"path":"two.md","fields":{"종류":"세부문서","이름":"second"},"body":"![B](자료/설비.png)"}]}));
+    let image = f.run("asset.read", json!({"documentId":one,"path":path}));
+    let r = f.send(f.raw(
+        "change.apply",
+        json!({"operations":[
+          {"op":"update","id":one,"documentVersion":f.version(&one),"body":"removed"},
+          {"op":"asset.delete","path":path,"sha256":image["sha256"]}
+        ]}),
+    ));
+    assert_eq!(r["error"]["code"], "BROKEN_REFERENCE");
+    assert!(f.root.join(path).is_file());
+}
+
+#[test]
+fn review_paged_plan_keeps_progress_and_final_receipt() {
+    let f = Fixture::new();
+    let path = f.root.join("자료/석유 공급망 설계.md");
+    let text = fs::read_to_string(&path).unwrap() + "\n" + &"본문".repeat(15000);
+    fs::write(path, text).unwrap();
+    let mut f = f;
+    f.project = serde_json::to_value(f.ws.select(f.root.clone()).unwrap()).unwrap()["project"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let req = f.raw(
+        "plan.apply",
+        json!({"actions":[
+          {"command":"document.read","args":{"documentId":"supply"}},
+          {"command":"document.open","by":"agent","limit":{"documentId":"c"}}
+        ]}),
+    );
+    let id = req["requestId"].clone();
+    let first = f.send(req);
+    assert_eq!(first["result"]["encoding"], "base64-json");
+    let get = || f.run("request.get", json!({"targetRequestId":id}));
+    assert_eq!(get()["status"], "waitingForAgent");
+    assert_eq!(first["result"]["nextStep"], 2);
+    let done=f.run("plan.step",json!({"planId":id,"step":2,"action":{"command":"document.open","args":{"documentId":"c"}}}));
+    assert_eq!(done["status"], "completed");
+    assert_eq!(get()["response"]["result"], done);
+    assert_eq!(f.ui.0.get(), 1);
+}
+
+#[test]
+fn review_pending_run_is_part_of_the_revision() {
+    let f = Fixture::new();
+    f.run(
+        "verification.begin",
+        json!({"runId":Uuid::new_v4().to_string()}),
+    );
+    let stale = f.raw(
+        "verification.begin",
+        json!({"runId":Uuid::new_v4().to_string()}),
+    );
+    let sibling = Uuid::new_v4().to_string();
+    f.run("verification.begin", json!({"runId":sibling}));
+    assert_eq!(f.send(stale)["error"]["code"], "STALE_STATE");
+    assert_eq!(f.run("verification.get", json!({}))["runId"], sibling);
+}
+
+#[test]
+fn review_large_deletion_must_fit_recovery_budget_before_staging() {
+    use sha2::{Digest, Sha256};
+    let mut f = Fixture::new();
+    let image = vec![0_u8; 10 * 1024 * 1024];
+    let sha = format!("{:x}", Sha256::digest(&image));
+    let mut text = String::from("---\nID: collection\n종류: 세부문서\n이름: 자료\n---\n");
+    let mut ops = vec![];
+    for i in 0..5 {
+        let filename = format!("sample{i}.png");
+        fs::write(f.root.join(&filename), &image).unwrap();
+        text += &format!("![image]({filename})\n");
+        ops.push(json!({"op":"asset.delete","path":filename,"sha256":sha}));
+    }
+    fs::write(f.root.join("links.md"), text).unwrap();
+    f.project = serde_json::to_value(f.ws.select(f.root.clone()).unwrap()).unwrap()["project"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ops.push(json!({"op":"delete","id":"collection","documentVersion":f.version("collection")}));
+    let reply = f.send(f.raw("change.stage", json!({"operations":ops})));
+    assert_eq!(reply["error"]["code"], "REQUEST_TOO_LARGE");
+    assert_eq!(fs::read(f.root.join("sample0.png")).unwrap(), image);
+}
+
+#[test]
+fn review_multi_file_gap_recovers_later_backup_before_reverting_earlier_file() {
+    let f = Fixture::new();
+    let file_a = f.root.join("자료/강화율별 시뮬레이션.md");
+    let file_b = f.root.join("자료/석유 공급망 설계.md");
+    let a = fs::read(&file_a).unwrap();
+    let b = fs::read(&file_b).unwrap();
+    let saved=f.run("change.apply",json!({"operations":[
+      {"op":"update","id":"simulation","documentVersion":f.version("simulation"),"body":"future A"},
+      {"op":"update","id":"supply","documentVersion":f.version("supply"),"body":"future B"}
+    ]}));
+    let id = saved["changeId"].as_str().unwrap();
+    let dir = f
+        ._tmp
+        .path()
+        .join("local/history")
+        .join(crate::personal::identity(&f.root.canonicalize().unwrap()).unwrap());
+    let backup = file_b
+        .parent()
+        .unwrap()
+        .join(format!(".rulegraph-id-{id}.bak"));
+    fs::create_dir(&backup).unwrap();
+    fs::write(&file_b, &b).unwrap();
+    fs::rename(&file_b, backup.join(file_b.file_name().unwrap())).unwrap();
+    fs::rename(dir.join(format!("{id}.json")), dir.join("pending.json")).unwrap();
+    f.run("document.read", json!({"documentId":"supply"}));
+    assert_eq!(fs::read(file_a).unwrap(), a);
+    assert_eq!(fs::read(file_b).unwrap(), b);
+    assert!(!backup.exists());
+    assert!(!dir.join("pending.json").exists());
+}
+
+#[test]
+fn review_publisher_checks_the_run_after_the_ui_step() {
+    struct Interleaved<'a> {
+        file: PathBuf,
+        other: &'a str,
+        ui: &'a Surface,
+    }
+    impl Ui for Interleaved<'_> {
+        fn call(&self, cmd: &str, a: &Value, p: Option<&str>) -> Result<Value, String> {
+            if cmd == "document.open" {
+                fs::write(
+                    &self.file,
+                    json!({"v":2,"state":"pending","runId":self.other}).to_string(),
+                )
+                .unwrap();
+            }
+            self.ui.call(cmd, a, p)
+        }
+    }
+    let f = Fixture::new();
+    f.run(
+        "verification.begin",
+        json!({"runId":Uuid::new_v4().to_string()}),
+    );
+    let path = f.root.join(".gamerules/verification.json");
+    let other = Uuid::new_v4().to_string();
+    let q = f.raw(
+        "plan.apply",
+        json!({"actions":[
+          {"command":"document.open","args":{"documentId":"c"}},
+          {"command":"verification.begin","args":{"v":2,"runId":Uuid::new_v4().to_string()}}
+        ]}),
+    );
+    let receipt = f.svc.handle(
+        &f.ws,
+        &Interleaved {
+            file: path.clone(),
+            other: &other,
+            ui: &f.ui,
+        },
+        q,
+    );
+    assert_eq!(receipt["exitCode"], 6, "{receipt}");
+    assert_eq!(receipt["result"]["outcome"], "partial");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap()["runId"],
+        other
+    );
+}
+
+#[test]
+fn review_unreadable_report_keeps_folder_and_document_access() {
+    let f = Fixture::new();
+    let other = f._tmp.path().join("oversized");
+    fs::create_dir_all(other.join(".gamerules")).unwrap();
+    fs::write(
+        other.join("note.md"),
+        "---\nID: n\n종류: 세부문서\n이름: 문서\n---\n읽기 가능\n",
+    )
+    .unwrap();
+    fs::File::create(other.join(".gamerules/verification.json"))
+        .unwrap()
+        .set_len(crate::storage::MAX_REPORT + 1)
+        .unwrap();
+    let opened = f.run("folder.open", json!({"folder":other}));
+    let mut f = f;
+    f.project = opened["project"].as_str().unwrap().into();
+    assert_eq!(f.run("app.state", json!({}))["report"]["state"], "invalid");
+    assert_eq!(
+        f.run("document.read", json!({"documentId":"n"}))["documents"][0]["content"],
+        "읽기 가능\n"
+    );
+    let write = f.raw(
+        "verification.begin",
+        json!({"runId":Uuid::new_v4().to_string()}),
+    );
+    assert_ne!(f.send(write)["exitCode"], 0);
+    assert_eq!(
+        other
+            .join(".gamerules/verification.json")
+            .metadata()
+            .unwrap()
+            .len(),
+        crate::storage::MAX_REPORT + 1
+    );
+    assert!(f.run("folder.open", json!({"folder":f.root}))["applied"]
+        .as_bool()
+        .unwrap());
+}

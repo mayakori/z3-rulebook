@@ -89,6 +89,24 @@ fn sessions(dir: &Path) -> Vec<V> {
         .collect()
 }
 #[cfg(windows)]
+fn bound_session(dir: &Path, ticket: &str) -> Res<Option<V>> {
+    let key = api::uuid(ticket)?;
+    let id = match fs::read_to_string(dir.join(format!("bound-{key}"))) {
+        Ok(id) => api::uuid(&id)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("REQUEST_NOT_FOUND".into()),
+    };
+    let Ok(entry) = pipe::metadata(dir, id) else {
+        return Ok(None);
+    };
+    if entry["meta"]["launch"] != ticket {
+        return Err("TARGET_CHANGED".into());
+    }
+    let mut meta = entry["meta"].clone();
+    meta["sessionId"] = json!(id.to_string());
+    Ok(Some(meta))
+}
+#[cfg(windows)]
 fn dispatch(mut q: V) -> Res<V> {
     let dir = pipe::directory()?;
     if q["command"] == "sessions" {
@@ -99,7 +117,7 @@ fn dispatch(mut q: V) -> Res<V> {
         let marker = dir.join(format!("launch-{key}"));
         let entry = fs::read_to_string(&marker).map_err(|_| "REQUEST_NOT_FOUND")?;
         let id = entry.lines().nth(1).ok_or("REQUEST_NOT_FOUND")?;
-        let live = sessions(&dir).into_iter().find(|m| m["launch"] == id);
+        let live = bound_session(&dir, id)?;
         if live.is_none()
             && marker
                 .metadata()
@@ -252,7 +270,7 @@ fn start(dir: &Path, q: &mut V) -> Res<()> {
     };
     let start = Instant::now();
     let id = loop {
-        if let Some(meta) = sessions(dir).into_iter().find(|m| m["launch"] == ticket) {
+        if let Some(meta) = bound_session(dir, &ticket)? {
             if meta["mode"] != mode {
                 return Err("TARGET_CHANGED".into());
             }

@@ -68,8 +68,10 @@ struct Page {
     series: String,
 }
 struct Plan {
+    report_version: Option<String>,
     id: String,
     project: Option<String>,
+    resolve_after_open: Option<V>,
     steps: Vec<V>,
     results: Vec<V>,
     stage: Option<String>,
@@ -78,6 +80,7 @@ struct Plan {
 }
 #[derive(Default)]
 struct Inner {
+    report_version: Option<String>,
     version: u64,
     signature: Option<String>,
     plan: Option<Plan>,
@@ -226,7 +229,17 @@ impl Service {
                 offset: 0,
                 series: now_id(),
             };
-            answer["result"] = state.page(page);
+            let mut chunk = state.page(page);
+            // The paging envelope must also carry the state used by request.get
+            // and by the original plan's receipt when a later step completes.
+            for key in [
+                "status", "nextStep", "planId", "project", "outcome", "exitCode",
+            ] {
+                if let Some(value) = answer["result"].get(key) {
+                    chunk[key] = value.clone();
+                }
+            }
+            answer["result"] = chunk;
         }
         if api::mutates(cmd) || cmd == "change.preview" {
             let mut records = self.receipts.lock().unwrap();
@@ -291,9 +304,25 @@ impl Service {
                 v["catalogVersion"] = json!(format!("{:x}", content.finalize()));
                 v["report"] =
                     json!({"state":f.catalog.report.state,"issues":f.catalog.report.issues.len()});
+                // The renderer collapses every pending run to the same summary.
+                // Keep the actual run in the state used to guard publication.
+                // An invalid report may not prevent opening a folder. Keep it
+                // distinct from a missing file. Writers re-read under lock.
+                let Ok(bytes) = catalog::report_bytes(&f.root) else {
+                    v["report"]["state"] = json!("invalid");
+                    v["report"]["version"] = json!("unreadable");
+                    return Ok(());
+                };
+                let report = bytes
+                    .as_deref()
+                    .and_then(|b| parse_json(b).ok())
+                    .unwrap_or_default();
+                v["report"]["runId"] = report["runId"].clone();
+                v["report"]["version"] = json!(bytes.as_deref().map(digest));
                 Ok(())
             })?;
         }
+        state.report_version = v["report"]["version"].as_str().map(str::to_owned);
         let signature = catalog::digest(&v.to_string());
         if state.signature.as_ref().is_some_and(|s| s != &signature) {
             state.version += 1
@@ -436,7 +465,7 @@ impl Service {
         }
         let result = if matches!(cmd, "plan.apply" | "plan.step") {
             let plan = if cmd == "plan.apply" {
-                Plan::prepare(ws, project, id, a)?
+                Plan::prepare(ws, project, id, a, state.report_version.clone())?
             } else {
                 let p = state.plan.as_ref().ok_or("REQUEST_NOT_FOUND")?;
                 if a["planId"] != p.id || a["step"] != p.results.len() + 1 {
@@ -471,6 +500,12 @@ impl Service {
             }
             ui.call("flush", &json!({}), project)?;
             let p = ui.open(ws, root, project)?;
+            state.report_version = with_folder(ws, Some(&p), |f| {
+                Ok(match catalog::report_bytes(&f.root) {
+                    Ok(bytes) => bytes.as_deref().map(digest),
+                    Err(_) => Some("unreadable".into()),
+                })
+            })?;
             ui.call("sync", &json!({}), Some(&p))?;
             return Ok(json!({"project":p,"applied":true}));
         }
@@ -569,6 +604,9 @@ impl Service {
             let result = if matches!(cmd, "app.state" | "sheet.get" | "window.get") {
                 self.snapshot(ws, ui, state)
             } else {
+                // Keep the admitted version across UI delays and agent round
+                // trips. Only our own successful writes advance it.
+                state.report_version = plan.report_version.clone();
                 self.action(ws, ui, state, plan.project.as_deref(), cmd, &args)
             };
             let r = match result {
@@ -584,6 +622,18 @@ impl Service {
             if cmd == "folder.open" {
                 plan.project = Some(string(&r, "project")?.into())
             }
+            if matches!(
+                cmd,
+                "folder.open"
+                    | "verification.begin"
+                    | "verification.publish"
+                    | "verification.clear"
+                    | "change.apply"
+                    | "change.commit"
+                    | "change.restore"
+            ) {
+                plan.report_version = state.report_version.clone();
+            }
             if cmd == "change.stage" {
                 plan.stage = Some(string(&r, "stageId")?.into())
             }
@@ -595,6 +645,13 @@ impl Service {
             }
             plan.results
                 .push(json!({"command":cmd,"status":"done","result":r}));
+            if let Some(spec) = plan.resolve_after_open.take() {
+                if let Err(reason) =
+                    Plan::resolve(ws, plan.project.as_deref(), &spec, &mut plan.steps)
+                {
+                    return Ok(plan.stop(&reason));
+                }
+            }
         }
         Ok(
             json!({"status":"completed","outcome":"applied","project":plan.project,"planId":plan.id,"steps":plan.results}),
@@ -627,14 +684,41 @@ impl Plan {
         }
         json!({"planId":self.id,"project":self.project,"status":"completed","outcome":if self.results.is_empty(){"failed"}else{"partial"},"exitCode":api::code(reason),"error":api::error(reason)["error"],"steps":steps})
     }
-    fn prepare(ws: &Workspace, project: Option<String>, id: &str, a: &V) -> Res<Self> {
+    fn prepare(
+        ws: &Workspace,
+        project: Option<String>,
+        id: &str,
+        a: &V,
+        report_version: Option<String>,
+    ) -> Res<Self> {
         let mut steps = a["actions"].as_array().unwrap().clone();
         if steps.is_empty() || steps.len() > 64 {
             return Err("INVALID_REQUEST".into());
         }
+        // A reference belongs to the destination catalog. A blank startup
+        // window has no catalog, and a previous one may reuse the same IDs.
+        let resolve_after_open = if steps[0]["command"] == "folder.open" {
+            Some(a["resolve"].clone())
+        } else {
+            Self::resolve(ws, project.as_deref(), &a["resolve"], &mut steps)?;
+            None
+        };
+        Ok(Self {
+            report_version,
+            id: id.into(),
+            project,
+            resolve_after_open,
+            steps,
+            results: Vec::new(),
+            stage: None,
+            preview: None,
+            run: None,
+        })
+    }
+    fn resolve(ws: &Workspace, project: Option<&str>, spec: &V, steps: &mut [V]) -> Res<()> {
         let mut refs: HashMap<String, String> = HashMap::new();
-        if let Some(spec) = a["resolve"].as_object() {
-            with_folder(ws, project.as_deref(), |f| {
+        if let Some(spec) = spec.as_object() {
+            with_folder(ws, project, |f| {
                 for linked in [false, true] {
                     for (name, filter) in spec {
                         if filter.get("linkedFrom").is_some() != linked {
@@ -688,15 +772,7 @@ impl Plan {
             }
             api::check_args(&cmd, &step["args"])?;
         }
-        Ok(Self {
-            id: id.into(),
-            project,
-            steps,
-            results: vec![],
-            stage: None,
-            preview: None,
-            run: None,
-        })
+        Ok(())
     }
     fn check_input(&self, action: &V) -> Res<()> {
         let step = &self.steps[self.results.len()];

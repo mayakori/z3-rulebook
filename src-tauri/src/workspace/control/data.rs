@@ -178,12 +178,22 @@ fn publisher(f: &Folder) -> Res<Vec<fs::File>> {
     }
     Ok(locks)
 }
-fn begin(f: &Folder, run: &str, v: u64, existing: bool, prior_run: &V) -> Res<()> {
+fn begin(
+    f: &Folder,
+    run: &str,
+    v: u64,
+    existing: bool,
+    prior_run: &V,
+    expected: &mut Option<String>,
+) -> Res<()> {
     api::uuid(run)?;
     if !matches!(v, 1 | 2) {
         return Err("UNSUPPORTED_VERSION".into());
     }
     let prior = catalog::report_bytes(&f.root)?;
+    if prior.as_deref().map(digest) != *expected {
+        return Err("STALE_STATE".into());
+    }
     if let Some(ref old) = prior {
         let record = parse_json(old)?;
         if record["runId"] == run {
@@ -198,7 +208,9 @@ fn begin(f: &Folder, run: &str, v: u64, existing: bool, prior_run: &V) -> Res<()
     }
     let bytes = serde_json::to_vec(&json!({"v":v,"state":"pending","runId":run})).unwrap();
     validate_report(f, &bytes)?;
-    write_report(f, &bytes, prior.as_deref())
+    write_report(f, &bytes, prior.as_deref())?;
+    *expected = Some(digest(&bytes));
+    Ok(())
 }
 fn validate_path(root: &Path, rel: &str) -> Res<PathBuf> {
     if rel.is_empty()
@@ -310,6 +322,8 @@ fn rewrite(source: &str, op: &V) -> Res<String> {
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub(super) struct Draft {
+    #[serde(default)]
+    ticket: Option<String>,
     project: String,
     identity: String,
     stamp: String,
@@ -435,12 +449,16 @@ fn stage(f: &Folder, ops: &V, uploads: &HashMap<String, Upload>) -> Res<Draft> {
         docs.push(doc);
         new.insert(path.to_owned(), body);
     }
-    if new.values().map(String::len).sum::<usize>() > 64 * 1024 * 1024 {
+    if [&old, &new]
+        .iter()
+        .any(|files| files.values().map(String::len).sum::<usize>() > 64 * 1024 * 1024)
+    {
         return Err("REQUEST_TOO_LARGE".into());
     }
     index(&docs)?;
     check_assets(&f.root, &docs, &old, &new)?;
     Ok(Draft {
+        ticket: None,
         project: f.id.clone(),
         identity: personal::identity(&f.root).map_err(err)?,
         stamp: stamp(f)?,
@@ -484,7 +502,13 @@ fn read_optional(root: &Path, file: &str) -> Res<Option<String>> {
         )),
     }
 }
-fn replace(root: &Path, path: &str, old: Option<&String>, new: Option<&String>) -> Res<()> {
+fn replace(
+    root: &Path,
+    path: &str,
+    old: Option<&String>,
+    new: Option<&String>,
+    ticket: Uuid,
+) -> Res<()> {
     let target = validate_path(root, path)?;
     if old == new {
         return Ok(());
@@ -497,10 +521,14 @@ fn replace(root: &Path, path: &str, old: Option<&String>, new: Option<&String>) 
         }
     };
     match (old, new) {
-        (Some(before), Some(after)) => {
-            storage::register(root, Path::new(path), &bytes(before)?, &bytes(after)?)
-                .map_err(err)?
-        }
+        (Some(before), Some(after)) => storage::replace_with_ticket(
+            root,
+            Path::new(path),
+            &bytes(before)?,
+            &bytes(after)?,
+            ticket,
+        )
+        .map_err(err)?,
         (None, Some(after)) => {
             let mut temp =
                 tempfile::NamedTempFile::new_in(target.parent().unwrap()).map_err(err)?;
@@ -539,6 +567,44 @@ fn paths(d: &Draft) -> BTreeSet<&String> {
     d.old.keys().chain(d.new.keys()).collect()
 }
 fn rollback(root: &Path, d: &Draft) -> Res<()> {
+    let ticket = d.ticket.as_deref().map(api::uuid).transpose()?;
+    for path in paths(d) {
+        let mut actual = read_optional(root, path)?;
+        // A failed replace may leave the previous file in its private backup
+        // directory with no file at the original path. Recover only when the
+        // journal, path and bytes agree. Never overwrite an unrelated edit.
+        if let (Some(key), Some(before), Some(after)) = (ticket, d.old.get(path), d.new.get(path)) {
+            let target = Path::new(path);
+            let dir = target.with_file_name(format!(".rulegraph-id-{key}.bak"));
+            let backup = dir.join(target.file_name().ok_or("RECOVERY_REQUIRED")?);
+            if root.join(&backup).try_exists().map_err(err)? {
+                let bytes = storage::read(root, &backup, storage::MAX_REPORT).map_err(err)?;
+                let matches = |expected: &String| {
+                    if is_image(path) {
+                        STANDARD.encode(&bytes) == *expected
+                    } else {
+                        expected.as_bytes() == bytes
+                    }
+                };
+                if !matches(before) && !matches(after) {
+                    return Err("RECOVERY_REQUIRED".into());
+                }
+                if actual.is_none() {
+                    replace(root, path, None, Some(before), key)?;
+                    actual = read_optional(root, path)?;
+                }
+                if actual.as_ref() != Some(before) && actual.as_ref() != Some(after) {
+                    return Err("RECOVERY_REQUIRED".into());
+                }
+                let guard = storage::guarded(root, &backup, &bytes).map_err(err)?;
+                fs::remove_file(root.join(&backup)).map_err(err)?;
+                drop(guard);
+                let _ = fs::remove_dir(root.join(dir));
+            }
+        }
+    }
+    // Multiple files in a directory share a transaction ticket. Finish
+    // recovering the displaced file before reusing its backup directory.
     for path in paths(d) {
         let actual = read_optional(root, path)?;
         if actual.as_ref() == d.old.get(path) {
@@ -547,13 +613,19 @@ fn rollback(root: &Path, d: &Draft) -> Res<()> {
         if actual.as_ref() != d.new.get(path) {
             return Err("RECOVERY_REQUIRED".into());
         }
-        replace(root, path, d.new.get(path), d.old.get(path))?;
+        replace(
+            root,
+            path,
+            d.new.get(path),
+            d.old.get(path),
+            ticket.unwrap_or_else(Uuid::new_v4),
+        )?;
     }
     Ok(())
 }
+const MAX_JOURNAL: u64 = 256 * 1024 * 1024;
 fn load_record(dir: &Path, key: &str) -> Res<Draft> {
-    let bytes =
-        storage::read(dir, Path::new(key), 256 * 1024 * 1024).map_err(|_| "REQUEST_NOT_FOUND")?;
+    let bytes = storage::read(dir, Path::new(key), MAX_JOURNAL).map_err(|_| "REQUEST_NOT_FOUND")?;
     serde_json::from_slice(&bytes).map_err(|_| "RECOVERY_REQUIRED".into())
 }
 fn recover(root: &Path, dir: &Path, identity: &str) -> Res<()> {
@@ -634,6 +706,7 @@ fn inverse(f: &Folder, base: &Path, key: &str) -> Res<Draft> {
     index(&docs)?;
     check_assets(&f.root, &docs, &d.new, &d.old)?;
     Ok(Draft {
+        ticket: None,
         project: f.id.clone(),
         identity,
         stamp: stamp(f)?,
@@ -646,7 +719,13 @@ fn inverse(f: &Folder, base: &Path, key: &str) -> Res<Draft> {
         assets: d.assets,
     })
 }
-fn commit(f: &mut Folder, base: &Path, d: &Draft, args: &V) -> Res<V> {
+fn commit(
+    f: &mut Folder,
+    base: &Path,
+    d: &Draft,
+    args: &V,
+    expected: &mut Option<String>,
+) -> Res<V> {
     let dir = history(base, &d.identity)?;
     if d.identity != personal::identity(&f.root).map_err(err)? || d.project != f.id {
         return Err("TARGET_CHANGED".into());
@@ -659,16 +738,22 @@ fn commit(f: &mut Folder, base: &Path, d: &Draft, args: &V) -> Res<V> {
             return Err("STALE_STATE".into());
         }
     }
-    let change = now_id();
+    let ticket = Uuid::new_v4();
+    let change = ticket.to_string();
     let pending = dir.join("pending.json");
     let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(err)?;
     let mut backup = d.clone();
+    backup.ticket = Some(change.clone());
     backup.run = args["runId"].clone();
     serde_json::to_writer(&mut tmp, &backup).map_err(err)?;
+    // Escaped Markdown and encoded image bytes count toward the *read* limit.
+    if tmp.as_file().metadata().map_err(err)?.len() > MAX_JOURNAL {
+        return Err("REQUEST_TOO_LARGE".into());
+    }
     tmp.as_file().sync_all().map_err(err)?;
     let _publisher = if d.verify { Some(publisher(f)?) } else { None };
     if d.verify {
-        begin(f, string(args, "runId")?, 2, true, &d.run)?;
+        begin(f, string(args, "runId")?, 2, true, &d.run, expected)?;
     }
     tmp.persist_noclobber(&pending)
         .map_err(|_| "RECOVERY_REQUIRED")?;
@@ -678,7 +763,7 @@ fn commit(f: &mut Folder, base: &Path, d: &Draft, args: &V) -> Res<V> {
             .keys()
             .chain(d.old.keys().filter(|k| !d.new.contains_key(*k)))
         {
-            replace(&f.root, path, d.old.get(path), d.new.get(path))?;
+            replace(&f.root, path, d.old.get(path), d.new.get(path), ticket)?;
         }
         for path in paths(d) {
             if read_optional(&f.root, path)?.as_ref() != d.new.get(path) {
@@ -764,12 +849,22 @@ fn verify(f: &Folder, state: &mut Inner, cmd: &str, a: &V) -> Res<V> {
     let _publisher = publisher(f)?;
     let run = string(a, "runId")?;
     api::uuid(run)?;
-    let old = catalog::report_bytes(&f.root)?;
-    let previous = current_report(f)?;
     if cmd == "verification.begin" {
-        begin(f, run, a["v"].as_u64().unwrap_or(2), false, &V::Null)?;
+        begin(
+            f,
+            run,
+            a["v"].as_u64().unwrap_or(2),
+            false,
+            &V::Null,
+            &mut state.report_version,
+        )?;
         return Ok(json!({"runId":run,"state":"pending"}));
     }
+    let old = catalog::report_bytes(&f.root)?;
+    if old.as_deref().map(digest) != state.report_version {
+        return Err("STALE_STATE".into());
+    }
+    let previous = parse_json(old.as_deref().ok_or("TARGET_CHANGED")?)?;
     if previous["runId"] != run {
         return Err("TARGET_CHANGED".into());
     }
@@ -781,6 +876,7 @@ fn verify(f: &Folder, state: &mut Inner, cmd: &str, a: &V) -> Res<V> {
         )
         .map_err(|_| "STALE_STATE")?;
         fs::remove_file(f.root.join(REPORT)).map_err(err)?;
+        state.report_version = None;
         return Ok(json!({"state":"none"}));
     }
     let bytes = match (a.get("report"), a["uploadId"].as_str()) {
@@ -804,6 +900,7 @@ fn verify(f: &Folder, state: &mut Inner, cmd: &str, a: &V) -> Res<V> {
     }
     let checked = validate_report(f, &bytes)?;
     write_report(f, &bytes, old.as_deref())?;
+    state.report_version = Some(digest(&bytes));
     if let Some(k) = a["uploadId"].as_str() {
         state.uploads.remove(k);
     }
@@ -944,7 +1041,7 @@ pub(super) fn execute(f: &mut Folder, base: &Path, state: &mut Inner, cmd: &str,
                 stage(f, &a["operations"], &state.uploads)?
             };
             if cmd == "change.apply" {
-                commit(f, base, &d, a)
+                commit(f, base, &d, a, &mut state.report_version)
             } else {
                 let id = now_id();
                 let receipt = if cmd == "change.stage" {
@@ -966,7 +1063,7 @@ pub(super) fn execute(f: &mut Folder, base: &Path, state: &mut Inner, cmd: &str,
             if !d.reviewed {
                 return Err("TARGET_CHANGED".into());
             }
-            let result = commit(f, base, d, a);
+            let result = commit(f, base, d, a, &mut state.report_version);
             if result.is_ok() {
                 state.drafts.retain(|_, v| v.project != f.id);
             }
@@ -974,7 +1071,7 @@ pub(super) fn execute(f: &mut Folder, base: &Path, state: &mut Inner, cmd: &str,
         }
         "change.restore" => {
             let d = inverse(f, base, string(a, "changeId")?)?;
-            commit(f, base, &d, a)
+            commit(f, base, &d, a, &mut state.report_version)
         }
         "verification.publish" | "verification.begin" | "verification.clear" => {
             verify(f, state, cmd, a)
@@ -1008,7 +1105,23 @@ fn linked(docs: &[Document]) -> HashSet<String> {
 fn check_assets(root: &Path, docs: &[Document], old: &Files, new: &Files) -> Res<()> {
     let refs = linked(docs);
     for name in old.keys().filter(|s| is_image(s)) {
-        if !new.contains_key(name) && refs.contains(name) {
+        if new.contains_key(name) {
+            continue;
+        }
+        let original = storage::checked_path(root, Path::new(name))
+            .and_then(|p| p.canonicalize())
+            .ok();
+        if refs.iter().any(|link| {
+            link == name
+                || cfg!(windows) && link.to_lowercase() == name.to_lowercase()
+                || original.as_ref().is_some_and(|source| {
+                    storage::checked_path(root, Path::new(link))
+                        .and_then(|p| p.canonicalize())
+                        .as_ref()
+                        .ok()
+                        == Some(source)
+                })
+        }) {
             return Err(format!("BROKEN_REFERENCE:{name}"));
         }
     }

@@ -181,10 +181,24 @@ fn create(id: Uuid, first: bool) -> io::Result<File> {
     }
 }
 impl Server {
-    pub fn bind(dir: &Path, id: Uuid, meta: V) -> io::Result<Self> {
+    pub fn bind(dir: &Path, id: Uuid, mut meta: V) -> io::Result<Self> {
         let file = create(id, true)?;
         let path = dir.join(format!("{id}.json"));
         let pid = std::process::id();
+        if let Some(nonce) = meta["launch"].as_str() {
+            let ticket = api::uuid(nonce).map_err(|_| io::ErrorKind::InvalidData)?;
+            // A Rust rebuild inherits the dev launcher's environment. Only
+            // the first process may respond to this launch, even after exit.
+            let mut claim = tempfile::NamedTempFile::new_in(dir)?;
+            claim.write_all(id.to_string().as_bytes())?;
+            claim.as_file().sync_all()?;
+            if let Err(e) = claim.persist_noclobber(dir.join(format!("bound-{ticket}"))) {
+                if e.error.kind() != io::ErrorKind::AlreadyExists {
+                    return Err(e.error);
+                }
+                meta["launch"] = V::Null;
+            }
+        }
         let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
         serde_json::to_writer(
             &mut tmp,
