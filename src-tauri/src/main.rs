@@ -217,16 +217,19 @@ fn main() {
         || compare
         || arg.as_deref() == Some(std::ffi::OsStr::new("--preview"));
     let workspace = Workspace::default();
-    #[cfg(windows)]
-    let installed = if cfg!(feature = "custom-protocol") && !preview {
-        let Some(start) = sessions::desktop::bootstrap(&workspace) else {
-            return;
-        };
-        Some(start)
-    } else {
-        None
-    };
     let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = if cfg!(feature = "custom-protocol") && !preview {
+        let (session, script) = sessions::bootstrap(&workspace);
+        let builder = builder.manage(script);
+        if let Some(session) = session {
+            builder.manage(session)
+        } else {
+            builder
+        }
+    } else {
+        builder
+    };
     #[cfg(windows)]
     let builder = builder.on_page_load(|webview, _| caption::sync(&webview.window(), None));
     builder
@@ -238,30 +241,18 @@ fn main() {
             workspace::choose_folder,
             workspace::refresh_folder,
             workspace::open_article,
-            workspace::read_article,
-            #[cfg(windows)]
-            sessions::desktop::session_list,
-            #[cfg(windows)]
-            sessions::desktop::show_start,
-            #[cfg(windows)]
-            sessions::desktop::open_session,
-            #[cfg(windows)]
-            sessions::desktop::create_session,
-            #[cfg(windows)]
-            sessions::desktop::rename_session,
-            #[cfg(windows)]
-            sessions::desktop::quit_all
+            workspace::read_article
         ])
         .on_window_event(move |w, event| {
             #[cfg(windows)]
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
-                    if let Some(lease) = w.try_state::<sessions::Lease>() {
-                        if let Err(reason) = lease.finish() {
+                    if let Some(session) = w.try_state::<sessions::Session>() {
+                        if let Err(reason) = session.finish() {
                             api.prevent_close();
                             if let Some(main) = w.get_webview_window("main") {
-                                let message = serde_json::json!(format!("세션 종료 기록을 저장하지 못했습니다. {reason}"));
-                                let _ = main.eval(format!("document.querySelector('footer').hidden=false;document.querySelector('#status').textContent={message}"));
+                                let msg = serde_json::json!(format!("세션 종료 기록을 저장하지 못했습니다. {reason}"));
+                                let _ = main.eval(format!("document.querySelector('footer').hidden=false;document.querySelector('#status').textContent={msg}"));
                             }
                         }
                     }
@@ -293,11 +284,6 @@ fn main() {
                     .ok_or("Rulegraph 개발 실행기를 사용하세요.")?;
                 app.manage(dev::Profile::load(&config.identifier, port)?);
             }
-            #[cfg(windows)]
-            let reply = installed.map(|start| {
-                app.manage(start.lease);
-                start.reply
-            });
             let dashboard = dev::window(
                 app,
                 "main",
@@ -320,15 +306,7 @@ fn main() {
             .min_inner_size(680., 510.)
             .center()
             .prevent_overflow()
-            .build();
-            #[cfg(windows)]
-            if let Some(reply) = reply {
-                let result = dashboard.as_ref().map_err(|e| e.to_string())
-                    .and_then(sessions::desktop::ready);
-                sessions::desktop::respond(reply, &result)?;
-                result?;
-            }
-            let dashboard = dashboard?;
+            .build()?;
             // This optional demo opens the same windows as the two UI commands.
             if compare {
                 let power = show_document(&dashboard, "c", false)?;

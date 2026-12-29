@@ -13,7 +13,6 @@ import { createBoard } from "./board.js";
 import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
-import { installed, installSessions } from "./sessions.js";
 
 const lib = $("#rg-lib"),
   side = $("#rg-inspect"),
@@ -367,15 +366,12 @@ function apply(data) {
   problemNodes = new Set(
     [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
   );
-  const title = installed?.name || data.folder;
-  $("#folder").textContent = title;
+  $("#folder").textContent = data.folder;
   $("#folder").hidden = false;
   $("#folder").title = data.folder;
-  if (!installed) {
-    $("#choose span").textContent = "폴더 변경";
-    $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + data.folder;
-  }
-  document.title = title + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
+  $("#choose span").textContent = "폴더 변경";
+  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + data.folder;
+  document.title = data.folder + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
   $("#issues").title = summary;
@@ -503,9 +499,13 @@ window.addEventListener("pagehide", () => clearInterval(interval), {
 
 // A dev reload keeps the native folder open. Store view state only, per tab
 // and native project token. Never reopen a path supplied by browser storage.
-if (installed) {
-  installSessions(notice);
-  if (installed.role === "session") load("poll");
+const restore = window.__RULEGRAPH_RESTORE__;
+if (restore?.opened) {
+  load("poll").then(() => {
+    if (restore.error) notice(restore.error);
+  });
+} else if (restore?.error) {
+  notice(restore.error);
 } else if (import.meta.hot && location.hostname === "127.0.0.1") {
   const key = "rulegraph.dev.view";
   window.addEventListener("pagehide", () => {

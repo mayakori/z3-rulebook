@@ -65,7 +65,13 @@ fn f04_replacement_folder_cannot_inherit_installed_access() {
     std::fs::create_dir(&root).unwrap();
     app.manage(run.session);
     let state = app.state::<Workspace>();
-    state.select(root.clone()).unwrap();
+    state
+        .select_installed(
+            crate::sessions::FolderRef::capture(&root).unwrap(),
+            None,
+            &app.state::<crate::sessions::Session>(),
+        )
+        .unwrap();
     assert!(invoke(&main, "choose_folder", json!({})).is_ok());
     std::fs::rename(&root, temp.path().join("original")).unwrap();
     std::fs::create_dir(&root).unwrap();

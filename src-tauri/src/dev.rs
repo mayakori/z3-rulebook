@@ -108,11 +108,8 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
 ) -> WebviewWindowBuilder<'a, R, M> {
     let builder = WebviewWindowBuilder::new(app, label, url);
     #[cfg(all(windows, feature = "desktop", not(test)))]
-    if let Some(lease) = app.try_state::<crate::sessions::Lease>() {
-        return builder
-            .title(title)
-            .data_directory(lease.webview.clone())
-            .initialization_script(crate::sessions::desktop::init(&lease));
+    if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {
+        return builder.title(title).initialization_script(&script.0);
     }
     let Some(profile) = app.try_state::<Profile>() else {
         return builder.title(title);

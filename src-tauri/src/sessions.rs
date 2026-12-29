@@ -1,18 +1,13 @@
-//! Installed edition only. The registry is a single atomic snapshot. Open files
-//! determine liveness, including the interval before the first HWND is ready.
+//! Installed restart state only. A shared handle counts running applications.
+//! The only serialized operation is a short update to the local restart list.
 use crate::storage;
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File, OpenOptions, TryLockError},
     io,
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
-
-const BUSY: &str = "PROFILE_IN_USE · 프로필 잠금은 있지만 창을 확인할 수 없습니다.";
-
-#[cfg(all(windows, feature = "desktop", not(test)))]
-pub mod desktop;
 
 type Result<T> = std::result::Result<T, String>;
 fn error(e: impl std::fmt::Display) -> String {
@@ -20,133 +15,39 @@ fn error(e: impl std::fmt::Display) -> String {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Profile {
-    pub profile_id: String,
-    pub folder: PathBuf,
-    pub name: String,
+pub struct FolderRef {
+    pub path: PathBuf,
     identity: String,
 }
+impl FolderRef {
+    pub fn capture(path: &Path) -> Result<Self> {
+        let path = path.canonicalize().map_err(error)?;
+        if !path.is_dir() {
+            return Err("데이터 폴더가 아닙니다.".into());
+        }
+        Ok(Self {
+            identity: identity(&path)?,
+            path,
+        })
+    }
 
-impl Profile {
-    pub fn validate_folder(&self, folder: &Path) -> Result<()> {
-        if self.folder == folder
-            && folder.is_dir()
-            && identity(folder).as_ref() == Ok(&self.identity)
+    pub fn validate(&self) -> Result<()> {
+        if self.path.is_absolute()
+            && self.path.is_dir()
+            && self.path.canonicalize().as_ref().ok() == Some(&self.path)
+            && identity(&self.path).as_ref() == Ok(&self.identity)
         {
-            Ok(())
-        } else {
-            Err(format!("{} · 데이터 폴더를 확인할 수 없습니다. 저장된 세션 열기에서 폴더를 다시 선택하세요.", self.name))
+            return Ok(());
         }
+        let label = self
+            .path
+            .file_name()
+            .unwrap_or(self.path.as_os_str())
+            .to_string_lossy();
+        Err(format!(
+            "{label} · 데이터 폴더가 없거나 바뀌었습니다. 폴더를 다시 선택하세요."
+        ))
     }
-}
-
-#[derive(Default, Serialize, Deserialize)]
-pub struct Registry {
-    pub profiles: Vec<Profile>,
-    pub restore: Vec<String>,
-    #[serde(default)]
-    pub recent: Vec<String>,
-    #[serde(default)]
-    closing: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Owner {
-    pub pid: u32,
-    pub hwnd: usize,
-    pub instance: String,
-    pub session_id: Option<String>,
-}
-
-#[derive(Clone)]
-pub struct Store(PathBuf);
-
-pub struct Lease {
-    store: Store,
-    _lock: File,
-    instance: String,
-    pub dir: PathBuf,
-    pub webview: PathBuf,
-    pub profile: Option<Profile>,
-    pub session_id: Option<String>,
-}
-
-pub enum Start {
-    Restore(Vec<String>, File),
-    Blank(Lease),
-    Existing(PathBuf),
-}
-
-pub enum Open {
-    New(Lease),
-    Existing(PathBuf),
-}
-
-fn directory(path: &Path) -> Result<()> {
-    if let Err(e) = fs::create_dir(path) {
-        if e.kind() != io::ErrorKind::AlreadyExists {
-            return Err(error(e));
-        }
-    }
-    let metadata = fs::symlink_metadata(path).map_err(error)?;
-    if !metadata.is_dir() || storage::is_link(&metadata) {
-        return Err(format!("프로필 경로를 확인하세요. {}", path.display()));
-    }
-    Ok(())
-}
-
-fn options() -> OpenOptions {
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
-    }
-    options
-}
-
-fn exclusive(path: &Path) -> Result<Option<File>> {
-    let mut opts = options();
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        opts.share_mode(0);
-    }
-    let file = match opts.open(path) {
-        #[cfg(windows)]
-        Err(e) if e.raw_os_error() == Some(32) => return Ok(None),
-        result => result.map_err(error)?,
-    };
-    if storage::is_link(&file.metadata().map_err(error)?) {
-        return Err("잠금 파일이 링크입니다.".into());
-    }
-    #[cfg(not(windows))]
-    match file.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
-        Err(e) => return Err(error(e)),
-    }
-    Ok(Some(file))
-}
-
-fn publish(path: &Path, value: &impl Serialize) -> Result<()> {
-    let mut temp = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(error)?;
-    serde_json::to_writer(&mut temp, value).map_err(error)?;
-    temp.as_file().sync_all().map_err(error)?;
-    temp.persist(path).map_err(error)?;
-    Ok(())
-}
-
-fn load<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<T> {
-    let bytes = storage::read(dir, Path::new(name), 16 * 1024 * 1024).map_err(error)?;
-    serde_json::from_slice(&bytes).map_err(error)
-}
-
-fn valid_id(id: &str) -> bool {
-    Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id)
 }
 
 // The volume and file index identify the directory through junctions, short
@@ -183,369 +84,232 @@ fn identity(folder: &Path) -> Result<String> {
     Ok(format!("{}-{}", meta.dev(), meta.ino()))
 }
 
-fn folder_name(name: &str) -> Result<&str> {
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_uppercase();
-    if name.is_empty()
-        || name.trim() != name
-        || name.ends_with('.')
-        || name.chars().count() > 120
-        || name
-            .chars()
-            .any(|c| c.is_control() || r#"\/:*?"<>|"#.contains(c))
-        || matches!(
-            stem.as_str(),
-            "NUL" | "CON" | "PRN" | "AUX" | "CONIN$" | "CONOUT$"
-        )
-        || ["COM", "LPT"].iter().any(|p| {
-            stem.strip_prefix(p)
-                .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
-        })
-    {
-        return Err("새 폴더에 사용할 이름을 입력하세요.".into());
-    }
-    Ok(name)
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    key: String,
+    folder: FolderRef,
 }
 
-impl Store {
-    pub fn new(root: PathBuf) -> Result<Self> {
-        if !root.is_absolute() {
-            return Err("로컬 프로필 위치를 확인하세요.".into());
-        }
-        directory(&root)?;
-        let root = root.canonicalize().map_err(error)?;
-        directory(&root.join("profiles"))?;
-        Ok(Self(root))
-    }
+#[derive(Default, Serialize, Deserialize)]
+struct Snapshot {
+    open: Vec<Entry>,
+    pending: Vec<Entry>,
+    last: Option<FolderRef>,
+}
 
-    fn gate(&self) -> Result<File> {
-        let file = options()
-            .open(self.0.join("registry.lock"))
-            .map_err(error)?;
-        file.lock().map_err(error)?;
-        Ok(file)
-    }
+const FILE: &str = "sessions.json";
 
-    pub fn read(&self) -> Result<Registry> {
-        if !self.0.join("registry.json").try_exists().map_err(error)? {
-            return Ok(Registry::default());
-        }
-        let data: Registry = load(&self.0, "registry.json")
-            .map_err(|e| format!("프로필 등록 목록을 읽을 수 없습니다. {e}"))?;
-        let mut ids = std::collections::HashSet::new();
-        if data.profiles.iter().any(|p| {
-            !valid_id(&p.profile_id) || !p.folder.is_absolute() || !ids.insert(&p.profile_id)
-        }) {
-            return Err("프로필 등록 목록을 확인하세요.".into());
-        }
-        Ok(data)
-    }
-
-    fn save(&self, reg: &Registry) -> Result<()> {
-        publish(&self.0.join("registry.json"), reg)
-    }
-
-    pub fn register(&self, path: &Path) -> Result<Profile> {
-        let folder = path.canonicalize().map_err(error)?;
-        if !folder.is_dir() {
-            return Err("데이터 폴더가 아닙니다.".into());
-        }
-        let key = identity(&folder)?;
-        let _guard = self.gate()?;
-        let mut reg = self.read()?;
-        if let Some(existing) = reg.profiles.iter_mut().find(|p| p.identity == key) {
-            if existing.folder != folder && !locked(&self.dir(Some(existing)))? {
-                // Only an explicit native picker selection may repair a missing
-                // path, and only for this same physical directory.
-                existing.folder = folder;
-                let profile = existing.clone();
-                self.save(&reg)?;
-                return Ok(profile);
-            }
-            return Ok(existing.clone());
-        }
-        let profile = Profile {
-            profile_id: Uuid::new_v4().to_string(),
-            name: folder
-                .file_name()
-                .unwrap_or(folder.as_os_str())
-                .to_string_lossy()
-                .into_owned(),
-            folder,
-            identity: key,
+impl Snapshot {
+    fn load(root: &Path) -> Result<Self> {
+        let bytes = match storage::read(root, Path::new(FILE), 4 * 1024 * 1024) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(error(e)),
         };
-        reg.profiles.push(profile.clone());
-        self.save(&reg)?;
-        Ok(profile)
+        serde_json::from_slice(&bytes).map_err(|_| "이전 세션 기록을 읽을 수 없습니다.".into())
     }
 
-    pub fn create(&self, selected: Option<&Path>, name: &str) -> Result<Option<Profile>> {
-        let Some(parent) = selected else {
-            return Ok(None);
-        };
-        let folder = parent
-            .canonicalize()
-            .map_err(error)?
-            .join(folder_name(name)?);
-        fs::create_dir(&folder).map_err(error)?;
-        self.register(&folder).map(Some)
-    }
-
-    fn dir(&self, profile: Option<&Profile>) -> PathBuf {
-        match profile {
-            None => self.0.join("start"),
-            Some(p) => self.0.join("profiles").join(&p.profile_id),
-        }
-    }
-
-    fn claim(&self, profile: Option<Profile>) -> Result<Open> {
-        let dir = self.dir(profile.as_ref());
-        directory(&dir)?;
-        let Some(lock) = exclusive(&dir.join("profile.lock"))? else {
-            return Ok(Open::Existing(dir));
-        };
-        let status = dir.join("owner.json");
-        if status.try_exists().map_err(error)? {
-            fs::remove_file(status).map_err(error)?;
-        }
-        let webview = dir.join("webview");
-        directory(&webview)?;
-        directory(&dir.join("cache"))?;
-        Ok(Open::New(Lease {
-            store: self.clone(),
-            _lock: lock,
-            instance: Uuid::new_v4().to_string(),
-            session_id: profile.as_ref().map(|_| Uuid::new_v4().to_string()),
-            webview,
-            dir,
-            profile,
-        }))
-    }
-
-    pub fn acquire(&self, id: &str) -> Result<Open> {
-        let profile = self
-            .read()?
-            .profiles
-            .into_iter()
-            .find(|p| p.profile_id == id)
-            .ok_or_else(|| format!("등록된 세션을 찾을 수 없습니다. {id}"))?;
-        profile.validate_folder(&profile.folder)?;
-        let _guard = self.gate()?;
-        let reg = self.read()?;
-        self.check_closing(&reg)?;
-        self.claim(Some(profile))
-    }
-
-    pub fn remember(&self, id: &str) -> Result<()> {
-        let _guard = self.gate()?;
-        let mut reg = self.read()?;
-        if !reg.profiles.iter().any(|p| p.profile_id == id) {
-            return Err("등록된 프로필이 아닙니다.".into());
-        }
-        reg.recent.retain(|item| item != id);
-        reg.recent.insert(0, id.to_string());
-        self.save(&reg)
-    }
-
-    // Ignore stale ownership records after an abrupt exit. A lock *without*
-    // an owner is still exclusive, but is never a target for window messages.
-    fn live(&self, reg: &Registry) -> Vec<(String, Owner)> {
-        let mut alive = Vec::new();
-        for profile in &reg.profiles {
-            let dir = self.dir(Some(profile));
-            // A broken peer must not veto a healthy profile. Its own claim
-            // will surface the error. Quit-all separately checks every lock.
-            if let Ok(Some(owner)) = owner(&dir) {
-                alive.push((profile.profile_id.clone(), owner));
-            }
-        }
-        alive
-    }
-
-    fn check_closing(&self, reg: &Registry) -> Result<()> {
-        if reg.closing && (!self.live(reg).is_empty() || owner(&self.dir(None))?.is_some()) {
-            return Err("앱 전체 종료가 진행 중입니다.".into());
-        }
+    fn save(&self, root: &Path) -> Result<()> {
+        let mut temp = tempfile::NamedTempFile::new_in(root).map_err(error)?;
+        serde_json::to_writer(&mut temp, self).map_err(error)?;
+        temp.as_file().sync_all().map_err(error)?;
+        temp.persist(root.join(FILE)).map_err(error)?;
         Ok(())
     }
 
-    pub fn startup(&self) -> Result<Start> {
-        let _guard = self.gate()?;
-        let mut reg = self.read()?;
-        self.check_closing(&reg)?;
-        if reg.closing {
-            reg.closing = false;
-            self.save(&reg)?;
-        }
-        let start = self.dir(None);
-        if locked(&start)? {
-            return Ok(Start::Existing(start));
-        }
-        if !reg.restore.is_empty() && self.live(&reg).is_empty() {
-            if let Some(guard) = exclusive(&self.0.join("restore.lock"))? {
-                return Ok(Start::Restore(reg.restore, guard));
-            }
-        }
-        self.blank()
+    fn remove(&mut self, id: Uuid) -> Option<FolderRef> {
+        let index = self.open.iter().position(|e| e.key == id.to_string())?;
+        Some(self.open.remove(index).folder)
     }
 
-    fn blank(&self) -> Result<Start> {
-        match self.claim(None)? {
-            Open::New(lease) => Ok(Start::Blank(lease)),
-            Open::Existing(dir) => Ok(Start::Existing(dir)),
-        }
+    fn put(&mut self, id: Uuid, folder: &FolderRef) {
+        self.remove(id);
+        self.last = None;
+        self.open.push(Entry {
+            key: id.to_string(),
+            folder: folder.clone(),
+        });
     }
+}
 
-    pub fn quit_all(&self) -> Result<Vec<Owner>> {
-        let _guard = self.gate()?;
-        let mut reg = self.read()?;
-        // Do not freeze a partial snapshot or close the initiator while
-        // another profile is still starting without a verifiable window.
-        let _restore = exclusive(&self.0.join("restore.lock"))?
-            .ok_or("세션을 복원하는 중입니다. 잠시 후 다시 시도하세요.")?;
-        for dir in reg
-            .profiles
-            .iter()
-            .map(|p| self.dir(Some(p)))
-            .chain([self.dir(None)])
+pub struct Session {
+    pub id: Uuid,
+    root: PathBuf,
+    _running: File,
+}
+pub struct Startup {
+    pub session: Session,
+    pub previous: Option<FolderRef>,
+    pub children: Vec<String>,
+}
+
+impl Session {
+    pub fn start(base: &Path, ticket: Option<&str>) -> Result<Startup> {
+        if !base.is_absolute() {
+            return Err("로컬 저장 위치를 확인하세요.".into());
+        }
+        match fs::create_dir(base) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(error(e)),
+        }
+        if storage::is_link(&fs::symlink_metadata(base).map_err(error)?) {
+            return Err("세션 기록 위치가 링크입니다.".into());
+        }
+        let root = base.canonicalize().map_err(error)?;
+        let _guard = storage::scan_guard(&root).map_err(error)?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true);
+        #[cfg(windows)]
         {
-            if locked(&dir)? && owner(&dir)?.is_none() {
-                return Err(BUSY.into());
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+        }
+        let running = options.open(root.join("running.lock")).map_err(error)?;
+        if storage::is_link(&running.metadata().map_err(error)?) {
+            return Err("실행 확인 파일이 링크입니다.".into());
+        }
+        // Nobody else holds a shared handle on a cold start. Conversion and
+        // snapshot updates are atomic with respect to other launches.
+        let first = match running.try_lock() {
+            Ok(()) => {
+                running.unlock().map_err(error)?;
+                true
             }
-        }
-        let (ids, mut owners): (Vec<_>, Vec<_>) = self.live(&reg).into_iter().unzip();
-        if let Some(start) = owner(&self.dir(None))? {
-            owners.push(start);
-        }
-        #[cfg(all(windows, feature = "desktop", not(test)))]
-        for target in &owners {
-            desktop::checked_window(target)?;
-        }
-        if !ids.is_empty() {
-            reg.restore = ids;
-        }
-        reg.closing = true;
-        self.save(&reg)?;
-        Ok(owners)
-    }
-}
-
-fn locked(dir: &Path) -> Result<bool> {
-    let path = dir.join("profile.lock");
-    match fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
-        // A real directory cannot be an open exclusive lock file. Leave
-        // the damaged path intact: claiming this profile will still fail.
-        Ok(meta) if meta.is_dir() && !storage::is_link(&meta) => return Ok(false),
-        Err(e) => return Err(error(e)),
-        _ => {}
-    }
-    directory(dir)?;
-    Ok(exclusive(&path)?.is_none())
-}
-
-fn owner(dir: &Path) -> Result<Option<Owner>> {
-    if !locked(dir)? || !dir.join("owner.json").try_exists().map_err(error)? {
-        return Ok(None);
-    }
-    load(dir, "owner.json").map(Some)
-}
-
-// Never wait while holding registry.lock. A releasing process can lose its
-// HWND before Windows releases the exclusive file handle.
-pub fn wait_owner(dir: &Path) -> Result<Option<Owner>> {
-    use std::time::{Duration, Instant};
-    let start = Instant::now();
-    loop {
-        if let Some(target) = owner(dir)? {
-            return Ok(Some(target));
-        }
-        if !locked(dir)? {
-            return Ok(None);
-        }
-        if start.elapsed() >= Duration::from_secs(10) {
-            return Err(BUSY.into());
-        }
-        std::thread::sleep(Duration::from_millis(40));
-    }
-}
-
-impl Lease {
-    pub fn title(&self) -> String {
-        let name = self
-            .profile
-            .as_ref()
-            .map_or("세션 열기", |p| p.name.as_str());
-        format!("{name} — Rulegraph")
-    }
-
-    pub fn rename(&self, name: &str) -> Result<()> {
-        let name = name.trim();
-        if name.is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
-            return Err("세션 이름은 1~120자로 입력하세요.".into());
-        }
-        let id = &self
-            .profile
-            .as_ref()
-            .ok_or("작업 세션이 아닙니다.")?
-            .profile_id;
-        let _guard = self.store.gate()?;
-        let mut reg = self.store.read()?;
-        let profile = reg
-            .profiles
-            .iter_mut()
-            .find(|p| &p.profile_id == id)
-            .ok_or("등록된 프로필이 아닙니다.")?;
-        profile.name = name.to_owned();
-        self.store.save(&reg)
-    }
-
-    pub fn ready(&self, hwnd: usize) -> Result<()> {
-        let _guard = self.store.gate()?;
-        let mut reg = self.store.read()?;
-        self.store.check_closing(&reg)?;
-        let owner = Owner {
-            pid: std::process::id(),
-            hwnd,
-            instance: self.instance.clone(),
-            session_id: self.session_id.clone(),
+            Err(TryLockError::WouldBlock) => false,
+            Err(e) => return Err(error(e)),
         };
-        publish(&self.dir.join("owner.json"), &owner)?;
-        if self.profile.is_some() {
-            reg.closing = false;
-            reg.restore = self
-                .store
-                .live(&reg)
+        running.lock_shared().map_err(error)?;
+        let id = Uuid::new_v4();
+        let mut snapshot = Snapshot::load(&root)?;
+        let mut children = Vec::new();
+        let previous = if let Some(ticket) = ticket {
+            let index = snapshot
+                .pending
+                .iter()
+                .position(|e| e.key == ticket && Uuid::parse_str(ticket).is_ok())
+                .ok_or("만료된 복원 요청입니다.")?;
+            Some(snapshot.pending.remove(index).folder)
+        } else if first {
+            // Do not deduplicate. Two former processes may share one source.
+            let mut prior = std::mem::take(&mut snapshot.open)
                 .into_iter()
-                .map(|(id, _)| id)
-                .collect();
-            self.store.save(&reg)?;
+                .chain(std::mem::take(&mut snapshot.pending))
+                .map(|e| e.folder)
+                .chain(snapshot.last.take());
+            let previous = prior.next();
+            for folder in prior {
+                let key = Uuid::new_v4().to_string();
+                children.push(key.clone());
+                snapshot.pending.push(Entry { key, folder });
+            }
+            previous
+        } else {
+            None
+        };
+        if let Some(folder) = &previous {
+            snapshot.put(id, folder);
+            snapshot.save(&root)?;
+        }
+        Ok(Startup {
+            session: Self {
+                id,
+                root,
+                _running: running,
+            },
+            previous,
+            children,
+        })
+    }
+
+    fn update(&self, change: impl FnOnce(&mut Snapshot) -> bool) -> Result<()> {
+        let _guard = storage::scan_guard(&self.root).map_err(error)?;
+        let mut snapshot = Snapshot::load(&self.root)?;
+        if change(&mut snapshot) {
+            snapshot.save(&self.root)?;
         }
         Ok(())
+    }
+
+    pub fn selected(&self, folder: &FolderRef) -> Result<()> {
+        folder.validate()?;
+        self.update(|s| {
+            s.put(self.id, folder);
+            true
+        })
+    }
+
+    pub fn forget(&self) -> Result<()> {
+        self.update(|s| s.remove(self.id).is_some())
     }
 
     pub fn finish(&self) -> Result<()> {
-        let _guard = self.store.gate()?;
-        let mut reg = self.store.read()?;
-        if let Some(profile) = &self.profile {
-            if !reg.closing {
-                reg.restore = self
-                    .store
-                    .live(&reg)
-                    .into_iter()
-                    .map(|(id, _)| id)
-                    .filter(|id| *id != profile.profile_id)
-                    .collect();
-                if reg.restore.is_empty() {
-                    reg.restore.push(profile.profile_id.clone());
-                }
-                self.store.save(&reg)?;
+        self.update(|s| {
+            let Some(folder) = s.remove(self.id) else {
+                return false;
+            };
+            if s.open.is_empty() && s.pending.is_empty() {
+                s.last = Some(folder);
             }
-        }
-        fs::remove_file(self.dir.join("owner.json")).map_err(error)
+            true
+        })
     }
+}
+
+#[cfg(all(windows, feature = "desktop", not(test)))]
+pub struct StartupScript(pub String);
+
+#[cfg(all(windows, feature = "desktop", not(test)))]
+pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScript) {
+    use std::{env, process::Command};
+    const TICKET: &str = "RULEGRAPH_RESTORE_TICKET";
+    let ticket = env::var(TICKET).ok();
+    env::remove_var(TICKET);
+    let start = env::var_os("LOCALAPPDATA")
+        .ok_or_else(|| "로컬 저장 위치를 찾을 수 없습니다.".to_string())
+        .and_then(|root| Session::start(&Path::new(&root).join("GameRules"), ticket.as_deref()));
+    let mut opened = false;
+    let mut errors = Vec::new();
+    let session = match start {
+        Ok(Startup {
+            session,
+            previous,
+            children,
+        }) => {
+            // Child requests can claim only entries selected by the first
+            // launcher, never a path from an argument or browser storage.
+            for key in children {
+                if let Err(e) =
+                    env::current_exe().and_then(|exe| Command::new(exe).env(TICKET, key).spawn())
+                {
+                    errors.push(format!("추가 창을 복원할 수 없습니다. {e}"));
+                }
+            }
+            if let Some(folder) = previous {
+                let scope = env::var_os("RULEGRAPH_CI_DATA_ROOT");
+                match workspace.select_installed(folder, scope.as_deref(), &session) {
+                    Ok(_) => opened = true,
+                    Err(reason) => {
+                        errors.push(reason);
+                        if let Err(e) = session.forget() {
+                            errors.push(e);
+                        }
+                    }
+                }
+            }
+            Some(session)
+        }
+        Err(reason) => {
+            errors.push(format!("세션을 복원할 수 없습니다. {reason}"));
+            None
+        }
+    };
+    let id = session.as_ref().map(|s| s.id).unwrap_or_else(Uuid::new_v4);
+    let result = serde_json::json!({ "opened": opened, "error": errors.join(" ") });
+    (
+        session,
+        StartupScript(format!(
+            "window.__RULEGRAPH_SESSION_ID__ = '{id}'; window.__RULEGRAPH_RESTORE__ = {result};"
+        )),
+    )
 }

@@ -20,6 +20,8 @@ use uuid::Uuid;
 struct Folder {
     id: String,
     root: PathBuf,
+    #[cfg(any(test, all(windows, feature = "desktop")))]
+    binding: Option<crate::sessions::FolderRef>,
     catalog: Catalog,
     revision: u64,
     dirty: Arc<AtomicBool>,
@@ -122,6 +124,8 @@ impl Folder {
         let catalog = Catalog::read(&root)?;
         Ok(Self {
             root,
+            #[cfg(any(test, all(windows, feature = "desktop")))]
+            binding: None,
             id: Uuid::new_v4().to_string(),
             catalog,
             dirty,
@@ -388,26 +392,21 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn validate_binding(window: &WebviewWindow, folder: &Folder) -> Result<(), String> {
+fn validate_binding(folder: &Folder) -> Result<(), String> {
     #[cfg(any(test, all(windows, feature = "desktop")))]
-    if let Some(lease) = window.try_state::<crate::sessions::Lease>() {
-        return lease
-            .profile
-            .as_ref()
-            .ok_or("작업 세션이 아닙니다.")?
-            .validate_folder(&folder.root);
+    if let Some(selected) = &folder.binding {
+        return selected.validate();
     }
     Ok(())
 }
 
 impl Workspace {
-    pub(crate) fn select_scoped(
-        &self,
+    fn checked_selection(
         root: PathBuf,
         scope: Option<&std::ffi::OsStr>,
-    ) -> Result<View, String> {
+    ) -> Result<PathBuf, String> {
         let Some(scope) = scope else {
-            return self.select(root);
+            return Ok(root);
         };
         let fixtures = Path::new(scope);
         let selected = root.canonicalize().map_err(|e| e.to_string())?;
@@ -422,7 +421,33 @@ impl Workspace {
         {
             return Err("실앱 검사는 전용 예제 복사본만 열 수 있습니다.".into());
         }
-        self.select(selected)
+        Ok(selected)
+    }
+
+    fn select_scoped(
+        &self,
+        root: PathBuf,
+        scope: Option<&std::ffi::OsStr>,
+    ) -> Result<View, String> {
+        self.select(Self::checked_selection(root, scope)?)
+    }
+
+    #[cfg(any(test, all(windows, feature = "desktop")))]
+    pub(crate) fn select_installed(
+        &self,
+        target: crate::sessions::FolderRef,
+        scope: Option<&std::ffi::OsStr>,
+        session: &crate::sessions::Session,
+    ) -> Result<View, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        target.validate()?;
+        let selected = Self::checked_selection(target.path.clone(), scope)?;
+        let mut folder = Folder::new(selected)?;
+        session.selected(&target)?;
+        folder.binding = Some(target);
+        let view = folder.view();
+        *state = Some(folder);
+        Ok(view)
     }
 
     pub fn select(&self, root: PathBuf) -> Result<View, String> {
@@ -547,25 +572,22 @@ pub(crate) fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<Pa
 #[tauri::command]
 pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String> {
     main_only(&window)?;
-    #[cfg(any(test, all(windows, feature = "desktop")))]
-    if window.try_state::<crate::sessions::Lease>().is_some() {
-        return Err("파일 메뉴에서 세션 열기를 선택하세요.".into());
-    }
     #[cfg(all(feature = "desktop", not(test)))]
     {
         tauri::async_runtime::spawn_blocking(move || {
-            let scope = if cfg!(feature = "custom-protocol") {
-                None
-            } else {
-                std::env::var_os("RULEGRAPH_CI_DATA_ROOT")
-            };
+            let scope = std::env::var_os("RULEGRAPH_CI_DATA_ROOT");
             let Some(root) = pick_folder(scope.clone())? else {
                 return Ok(None);
             };
-            window
-                .state::<Workspace>()
-                .select_scoped(root, scope.as_deref())
-                .map(Some)
+            let workspace = window.state::<Workspace>();
+            #[cfg(windows)]
+            if let Some(session) = window.try_state::<crate::sessions::Session>() {
+                let target = crate::sessions::FolderRef::capture(&root)?;
+                return workspace
+                    .select_installed(target, scope.as_deref(), &session)
+                    .map(Some);
+            }
+            workspace.select_scoped(root, scope.as_deref()).map(Some)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -590,7 +612,7 @@ pub async fn refresh_folder(
         let Some(folder) = state.as_mut() else {
             return Ok(None);
         };
-        if let Err(e) = validate_binding(&window, folder) {
+        if let Err(e) = validate_binding(folder) {
             folder.unavailable = true;
             return Err(e);
         }
@@ -622,7 +644,7 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
             .as_ref()
             .filter(|f| f.id == project)
             .ok_or("다른 데이터 폴더가 열렸습니다. 기존 상세 창을 닫아 주세요.")?;
-        validate_binding(&window, folder)?;
+        validate_binding(folder)?;
         if !folder.unavailable && revision == folder.revision {
             return Ok(None);
         }
@@ -653,7 +675,7 @@ pub async fn open_article(
             .as_ref()
             .filter(|f| !f.unavailable && f.id == project)
             .ok_or("폴더를 다시 확인해 주세요.")?;
-        validate_binding(&window, folder)?;
+        validate_binding(folder)?;
         let item = folder
             .catalog
             .find(&id)
