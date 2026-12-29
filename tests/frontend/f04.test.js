@@ -2,8 +2,10 @@ import { expect, test, vi } from "vitest";
 import { mount, find } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
+const layout = document.body.innerHTML;
 async function boot(role) {
   vi.resetModules();
+  document.body.innerHTML = layout;
   vi.stubGlobal("__RULEGRAPH_INSTALLED__", { role, name: "발전 설비" });
   ipc.mockImplementation(async (cmd) => {
     if (cmd === "session_list") return {
@@ -34,8 +36,10 @@ test("F04 empty start only fetches recent profiles and restore errors", async ()
   expect(ipc).toHaveBeenCalledTimes(1);
   find("[data-profile]").click();
   await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("open_session", { profileId: "a" }));
+  await vi.waitFor(() => expect(find("#start").disabled).toBe(false));
   find("#start").click();
   await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("open_session", {}));
+  await vi.waitFor(() => expect(find("#new-session").disabled).toBe(false));
   find("#new-session").click();
   find("#session-name").value = "재료";
   find("#create-session").click();
@@ -53,6 +57,7 @@ test("F04 installed workspace opens a separate session without switching its fol
   expect(ipc.mock.calls.some(([cmd]) => cmd === "choose_folder")).toBe(false);
   expect(find("#work").hidden).toBe(false);
   expect(find("#quit-all").textContent).toContain("앱 전체 종료");
+  await vi.waitFor(() => expect(find("#quit-all").disabled).toBe(false));
   find("#quit-all").click();
   await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("quit_all", {}));
 });
