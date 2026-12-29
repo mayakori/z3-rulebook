@@ -88,9 +88,23 @@ cases = [
   { key="QUIT", test="f04_tests::sequential_quit_all_and_crash_keep_distinct_restore_sets", input="빈 창 닫기, 재료 먼저 종료·전체 종료·강제 종료", expected="빈 창 제외, 순차 종료는 마지막 프로필, 전체·비정상 종료는 두 프로필 복원" },
   { key="MISSING", test="f04_tests::missing_profile_isolated_without_recreating_data", input="발전량 경로 누락과 정상 재료 동시 복원", expected="이름·원인 안내, 누락 폴더 생성 없음, 재료만 정상 열림" },
   { key="CORRUPT", test="f04_tests::corrupt_registry_is_preserved", input="손상 등록부로 기동·폴더 열기", expected="덮어쓰기·새 프로필 대체 금지" },
+  { key="BAD_LOCK", test="f04_tests::broken_peer_lock_does_not_block_healthy_sessions", input="B 잠금 파일이 디렉터리로 바뀜", expected="B만 거부하고 A 시작·종료 가능" },
   { key="RESELECT", test="f04_tests::explicit_reselection_uses_the_actual_directory", input="없어진 위치의 실제 폴더를 명시적으로 재선택", expected="현재 선택 경로를 열고 이전 경로는 생성하지 않음" },
   { key="PENDING", test="f04_tests::profile_without_a_window_cannot_be_lost_on_quit", input="창 등록 전 배타 잠금이 있는 동안 전체 종료 후 재시도", expected="PROFILE_IN_USE, 등록 완료 후 두 창을 기록하고 종료 도중 추가 기동 차단" },
   { key="BAD_ID", test="f04_tests::one_bad_restore_entry_does_not_disable_valid_profiles", input="경로 모양의 잘못된 복원 ID와 정상 프로필", expected="잘못된 항목만 거부, 정상 세션 유지와 외부 쓰기 0건" },
+]
+
+[[behavior]]
+id = "F04_IPC"
+scope = "F04"
+runner = "rust"
+source = "src-tauri/src/ipc_tests.rs"
+dependencies = ["src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs"]
+decisions = ["B00-003","B00-006","Q28-002"]
+given = "설치판에서 폴더를 확정한 뒤 같은 위치에 새 원본을 둠"
+keep = "실제 폴더 잠금을 벗어나는 베어본 폴더 전환과 문서 등록 방지"
+cases = [
+  { key="BOUND", test="ipc_tests::f04_replacement_folder_cannot_inherit_installed_access", input="폴더 변경 IPC와 같은 경로의 다른 폴더 재조회", expected="둘 다 거부, 새 폴더 문서에 ID 쓰기 0건" },
 ]
 
 [[behavior]]
@@ -117,6 +131,7 @@ given = "설치판 시작 화면과 노드 0개인 작업 세션, 모의 IPC"
 keep = "시작 화면은 규칙·검증 결과를 읽지 않는다. 폴더 열기와 개발판 전환을 구분한다."
 cases = [
   { key="START", test="F04 empty start only fetches recent profiles and restore errors", input="목록·실패 안내, 새 세션 취소와 확정, 최근·저장된 세션 열기", expected="선택 전 등록 요청 없음, 경로 대신 등록 ID 또는 기본 선택창 요청" },
+  { key="LATE", test="F04 active start receives late restore failures without refocus", input="복원 중 추가 실행 후 포커스 변화 없이 복원 실패", expected="기존 시작 창에서 실패 항목만 갱신" },
   { key="OPEN", test="F04 installed workspace opens a separate session without switching its folder", input="빈 데이터 폴더 복원, 세션 열기와 전체 종료", expected="현재 작업 유지, 새 시작 화면 요청 및 앱 전체 종료 1회" },
 ]
 

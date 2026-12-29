@@ -57,6 +57,40 @@ fn invoke(source: &WebviewWindow, cmd: &str, args: Value) -> Result<(), Value> {
 }
 
 #[test]
+fn f04_replacement_folder_cannot_inherit_installed_access() {
+    let (app, main) = fixture();
+    let temp = tempfile::tempdir().unwrap();
+    let store = crate::sessions::Store::new(temp.path().join("local")).unwrap();
+    let root = temp.path().join("설비");
+    std::fs::create_dir(&root).unwrap();
+    let id = store.register(&root).unwrap().profile_id;
+    let crate::sessions::Open::New(lease) = store.acquire(&id).unwrap() else {
+        panic!();
+    };
+    app.manage(lease);
+    let state = app.state::<Workspace>();
+    state.select(root.clone()).unwrap();
+    assert!(invoke(&main, "choose_folder", json!({})).is_err());
+    std::fs::rename(&root, temp.path().join("original")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    let doc = root.join("new.md");
+    let text = "---\n종류: 노드\n이름: 바뀐 폴더\n---";
+    std::fs::write(&doc, text).unwrap();
+    let refresh = || {
+        invoke(
+            &main,
+            "refresh_folder",
+            json!({"project":"","revision":0,"force":true}),
+        )
+    };
+    assert!(
+        refresh().is_err(),
+        "the active profile no longer owns this directory"
+    );
+    assert_eq!(std::fs::read_to_string(doc).unwrap(), text);
+}
+
+#[test]
 fn zoom_accepts_only_supported_steps_in_main_and_detail_windows() {
     let (app, main) = fixture();
     request(&main, "c", false).unwrap();

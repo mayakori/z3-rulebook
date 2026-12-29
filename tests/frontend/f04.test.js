@@ -3,11 +3,15 @@ import { mount, find } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
 const layout = document.body.innerHTML;
-async function boot(role) {
+async function boot(role, restoring = false) {
   vi.resetModules();
   document.body.innerHTML = layout;
   vi.stubGlobal("__RULEGRAPH_INSTALLED__", { role, name: "발전 설비" });
   ipc.mockImplementation(async (cmd) => {
+    if (cmd === "session_list" && restoring) {
+      restoring = false;
+      return { profiles: [], failures: [], restoring: true };
+    }
     if (cmd === "session_list") return {
       profiles: [{ profileId: "a", name: "<발전량>", folder: "D:/A" }],
       failures: ["재료 · 데이터 폴더가 없습니다."],
@@ -20,6 +24,14 @@ async function boot(role) {
   });
   await import("../../src/workspace.js");
 }
+
+test("F04 active start receives late restore failures without refocus", async () => {
+  await boot("start", true);
+  await vi.waitFor(() => expect(find("#restore-errors").textContent).toContain("재료"), {
+    timeout: 1500,
+  });
+  expect(ipc.mock.calls.map(([cmd]) => cmd)).toEqual(["session_list", "session_list"]);
+});
 
 test("F04 empty start only fetches recent profiles and restore errors", async () => {
   await boot("start");

@@ -233,6 +233,26 @@ fn corrupt_registry_is_preserved() {
 }
 
 #[test]
+fn broken_peer_lock_does_not_block_healthy_sessions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let a = register(&s, tmp.path(), "A");
+    let b = register(&s, tmp.path(), "B");
+    let bad = open(&s, &b);
+    let lock = bad.dir.join("profile.lock");
+    drop((open(&s, &a), bad));
+    fs::remove_file(&lock).unwrap();
+    fs::create_dir(&lock).unwrap();
+    assert_eq!(restoring(&s).len(), 2);
+    assert!(s.acquire(&b).is_err());
+    let good = open(&s, &a);
+    good.finish().unwrap();
+    drop(good);
+    assert_eq!(restoring(&s), vec![a]);
+    assert!(lock.is_dir());
+}
+
+#[test]
 fn explicit_reselection_uses_the_actual_directory() {
     let tmp = tempfile::tempdir().unwrap();
     let store = store(tmp.path());
