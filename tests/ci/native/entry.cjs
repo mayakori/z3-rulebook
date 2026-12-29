@@ -42,5 +42,12 @@ console.log = (...a) => fs.appendFileSync(path.join(dir, "driver.log"), util.for
 process.on("uncaughtExceptionMonitor", (e) => console.log(e.stack));
 global.checkDesktop = checkDesktop;
 global.runFolder = dir;
-checkDesktop("automation");
-require("./" + op + ".cjs");
+// Check the driver's own drive namespace before opening any native picker.
+// No user paths or drive letters go into evidence.
+const { remoteDriveCount } = require("./lifetime.cjs");
+const drives = kernel.func("uint32 __stdcall GetLogicalDrives()")();
+const driveType = kernel.func("uint32 __stdcall GetDriveTypeW(str16)");
+const remoteDrives = remoteDriveCount(drives, driveType);
+checkDesktop("automation", null, process.pid, { remoteDrives });
+if (remoteDrives === 0) require("./" + op + ".cjs");
+else console.log("BLOCKED: local-only drive namespace unavailable");

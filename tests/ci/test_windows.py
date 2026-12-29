@@ -18,6 +18,7 @@ def validate(name, row):
         "samples": 9,
         "notReadable": 0,
         "testInput": 0,
+        "remoteDrives": 0,
         "changedInput": 0,
         "testPidsForeground": 0,
         "desktopAbsent": True,
@@ -185,6 +186,40 @@ def test_real_report_evidence():
     )
     results[0]["claim"] = "other"
     assert validate("REPORT", row) == "FAIL"
+
+
+def test_native_driver_does_not_inherit_user_drives(monkeypatch):
+    import sys
+
+    import pytest
+
+    if sys.platform != "win32":
+        pytest.skip("Win32 process creation")
+
+    from . import desktop
+
+    def capture(user, domain, password, mode, exe, command, flags, env, cwd, si, out):
+        assert user == "RGTest-0123456789ab" and domain == "." and not password
+        assert mode == 2
+        assert flags == 0x08000404
+        assert env and exe == "node" and cwd == "win-dev-test"
+        assert si._obj.lpDesktop == r"WinSta0\RGTest-0123456789ab"
+        assert out._obj is process
+        return False
+
+    start, process = desktop.Startup(), desktop.Process()
+    start.lpDesktop = r"WinSta0\RGTest-0123456789ab"
+    monkeypatch.setattr(desktop, "create_isolated", capture)
+    with pytest.raises(OSError):
+        desktop.start_driver("node", "driver", "win-dev-test", start, process)
+    for invalid in [
+        r"WinSta0\Default",
+        "RGTest-0123456789ab",
+        r"X\RGTest-0123456789ab",
+    ]:
+        start.lpDesktop = invalid
+        with pytest.raises(ValueError):
+            desktop.start_driver("node", "driver", "win-dev-test", start, process)
 
 
 def test_full_native_memory_budget():

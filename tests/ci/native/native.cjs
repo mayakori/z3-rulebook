@@ -147,8 +147,8 @@ async function freePort() {
     });
   });
 }
-async function urlText(url) {
-  const resp = await fetch(url, { signal: AbortSignal.timeout(1200) });
+async function urlText(url, headers) {
+  const resp = await fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(1200) });
   if (!resp.ok) throw Error("HTTP " + resp.status);
   return resp.text();
 }
@@ -396,7 +396,7 @@ async function selectFolder(s, dir, inspect = false, waitForLoad = true) {
   assert.ok(released !== null && released <= 10000, "picker cleanup exceeded 10 seconds");
   return elapsed;
 }
-async function stop(s, kill = false) {
+async function stop(s, kill = false, remaining) {
   if (!s || !live.has(s)) return;
   // Disconnect our CDP transport. The actual app must still be running.
   if (s.browser?.isConnected()) await s.browser.close();
@@ -427,6 +427,16 @@ async function stop(s, kill = false) {
     if (!kill) assert.equal(s.code, 0, "exit status " + s.tag);
     note("stop", s.tag, kill ? "planned interruption" : s.code, Date.now() - s.stopAt);
     live.delete(s);
+  } catch (error) {
+    // Snapshot before cleanup can destroy the evidence of which process waited.
+    if (remaining) note("stop failed", s.tag, {
+      elapsed: Date.now() - s.stopAt,
+      launcher: s.proc.pid,
+      app: s.pid,
+      launcherExited: s.closed,
+      stillRunning: remaining(),
+    });
+    throw error;
   } finally {
     if (!s.closed) s.proc.kill("SIGKILL");
     if (s.browser?.isConnected()) await s.browser.close().catch(() => {});

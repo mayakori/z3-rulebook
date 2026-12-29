@@ -9,6 +9,47 @@ import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
 import testEnvironment from "./ci/native/environment.cjs";
 
+test("server shutdown distinguishes port reuse from the original instance", async () => {
+  const { serverRelease } = await import("./ci/native/lifetime.cjs");
+  const id = "156a7cd7-5057-43d8-b7a3-99dfbdc8818e";
+  const peer = "a66ce7da-4cb1-44c1-8d3c-5946ad183de1";
+  const fail = (code) => async () => {
+    throw Object.assign(new Error("fetch failed"), { cause: { code } });
+  };
+  assert.equal(await serverRelease(id, fail("ECONNREFUSED")), "closed");
+  assert.equal(await serverRelease(id, async () => peer), "reused");
+  await assert.rejects(serverRelease(id, async () => id));
+  await assert.rejects(serverRelease(id, async () => "not a Rulegraph server"));
+  await assert.rejects(serverRelease(undefined, async () => peer));
+  await assert.rejects(serverRelease(id, fail("ETIMEDOUT")));
+  await assert.rejects(serverRelease(id, fail("ECONNRESET")));
+});
+
+test("a new server's response time is separate from original process release", async () => {
+  const { releaseEvidence } = await import("./ci/native/lifetime.cjs");
+  const id = "156a7cd7-5057-43d8-b7a3-99dfbdc8818e";
+  let clock = 10800;
+  const check = (remaining) => releaseEvidence(remaining, 1000, id, async () => {
+    clock += 400;
+    return "a66ce7da-4cb1-44c1-8d3c-5946ad183de1";
+  }, () => clock);
+  assert.deepEqual(await check([]), { elapsed: 9800, server: "reused", serverCheckMs: 400 });
+  assert.deepEqual(await check([[8, "node.exe"]]), {
+    elapsed: 10200, server: "unverified", serverCheckMs: 0,
+  });
+  assert.equal((await check([])).elapsed, 10200);
+});
+
+test("isolated drive checks require every visible type to be known", async () => {
+  const { remoteDriveCount } = await import("./ci/native/lifetime.cjs");
+  assert.equal(remoteDriveCount(0, () => 3), null);
+  for (const unknown of [0, 1, 7]) {
+    assert.equal(remoteDriveCount(5, (root) => root === "C:\\" ? unknown : 3), null);
+  }
+  assert.equal(remoteDriveCount(5, () => 3), 0);
+  assert.equal(remoteDriveCount(4 | (1 << 25), (root) => root === "Z:\\" ? 4 : 3), 1);
+});
+
 test("an exited generation is distinguished from two live app images", async () => {
   const { currentImage } = await import("./ci/native/lifetime.cjs");
   const first = { Id: 1, HasExited: true };

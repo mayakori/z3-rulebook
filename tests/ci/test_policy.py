@@ -31,6 +31,7 @@ def test_native_gate_requires_inactive_desktop_and_complete_attempts():
         "id": "QA",
         "samples": 8,
         "testInput": 0,
+        "remoteDrives": 0,
         "notReadable": 0,
         "changedInput": 0,
         "testPidsForeground": 0,
@@ -47,6 +48,11 @@ def test_native_gate_requires_inactive_desktop_and_complete_attempts():
         )
     ]
     assert validate(case, isolated, events, observations) == "PASS"
+    for count in [False, None, 1, -1, "0"]:
+        assert (
+            validate(case, dict(isolated, remoteDrives=count), events, observations)
+            == "BLOCKED"
+        )
     assert (
         validate(
             case,

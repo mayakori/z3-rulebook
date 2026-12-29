@@ -3,6 +3,7 @@
 import ctypes as c
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import time
@@ -71,7 +72,24 @@ close = win(u, "CloseDesktop", w.BOOL, H)
 fg = win(u, "GetForegroundWindow", H)
 pidof = win(u, "GetWindowThreadProcessId", D, H, P)
 seq = win(u, "GetClipboardSequenceNumber", D)
-createproc = win(k, "CreateProcessW", w.BOOL, S, S, P, P, w.BOOL, D, P, S, P, P)
+create_isolated = win(
+    c.WinDLL("advapi32", use_last_error=True),
+    "CreateProcessWithLogonW",
+    w.BOOL,
+    S,
+    S,
+    S,
+    D,
+    S,
+    S,
+    D,
+    P,
+    S,
+    P,
+    P,
+)
+environment = win(k, "GetEnvironmentStringsW", P)
+free_environment = win(k, "FreeEnvironmentStringsW", w.BOOL, P)
 closeh = win(k, "CloseHandle", w.BOOL, H)
 wait = win(k, "WaitForSingleObject", D, H, D)
 exitcode = win(k, "GetExitCodeProcess", w.BOOL, H, P)
@@ -109,6 +127,39 @@ def exists(desk):
 
 
 HERE = pathlib.Path(__file__).resolve().parent
+
+
+def start_driver(node, command, root, si, child):
+    # The desktop isolates windows, but mapped drives belong to a logon session.
+    # Use the same local token with a new network logon for the entire test tree.
+    # The generated desktop label is disposable. No account or password is needed.
+    station_name, _, tag = (si.lpDesktop or "").partition("\\")
+    if station_name.lower() != "winsta0" or not re.fullmatch(
+        r"RGTest-[a-f0-9]{12}", tag
+    ):
+        raise ValueError("private desktop required")
+    logon_netcredentials_only = 2
+    # CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED
+    flags = 0x08000404
+    block = check(environment())
+    try:
+        check(
+            create_isolated(
+                tag,
+                ".",
+                "",
+                logon_netcredentials_only,
+                node,
+                command,
+                flags,
+                block,
+                str(root),
+                c.byref(si),
+                c.byref(child),
+            )
+        )
+    finally:
+        free_environment(block)
 
 
 def run(root, dest, case, executable=None):
@@ -188,20 +239,7 @@ def run(root, dest, case, executable=None):
         bounds = Limits()
         bounds.flags = 0x2000
         check(limit(owner, 9, c.byref(bounds), c.sizeof(bounds)))
-        check(
-            createproc(
-                node,
-                command,
-                None,
-                None,
-                False,
-                0x08000004,
-                None,
-                str(root),
-                c.byref(si),
-                c.byref(child),
-            )
-        )
+        start_driver(node, command, root, si, child)
         if not assign(owner, child.process):
             terminate(child.process, 3)
             raise c.WinError(c.get_last_error())
@@ -275,6 +313,8 @@ def run(root, dest, case, executable=None):
                 for line in (dest / "events.jsonl").read_text("utf-8").splitlines()
             ]
             for event in events:
+                if event.get("role") == "automation" and event.get("pid") == child.pid:
+                    state["remoteDrives"] = event.get("remoteDrives")
                 if event.get("pid"):
                     owned.add(event["pid"])
                 owned.update(event.get("pids", []))

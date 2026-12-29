@@ -503,6 +503,9 @@ cases = [
   { key = "PROCESS_EXIT", test = "a missing profile is excused only after that WebView process exits", input = "조회 중 종료한 WebView2와 실행 중 경로 누락·오연결", expected = "경로 누락과 종료가 함께 확인된 경우만 구분하고 살아 있는 WebView2 프로필은 필수" },
   { key = "IMAGE_EXIT", test = "an exited generation is distinguished from two live app images", input = "종료한 이전 실행 파일과 두 개의 활성 프로세스, 서로 다른 종료 증거", expected = "두 방법 모두 종료를 확인한 경우만 구분, 중복 활성 및 증거 불일치는 실패" },
   { key = "STARTUP", test = "app startup waits share one deadline independent of interaction timeouts", input = "앱 초기화 중 16.6초·29.999초·30초 경과", expected = "최초 시작과 재빌드의 준비 시간은 30초 중 남은 시간만 사용하고 일반 동작 제한은 유지" },
+  { key = "PORT_REUSE", test = "server shutdown distinguishes port reuse from the original instance", input = "종료 직후 포트 거부, 다른 인스턴스, 기존 서버, 불명 응답, 연결 오류", expected = "거부와 새 Rulegraph 서버를 구분하고 기존 서버, 불명 응답, 시간 초과 및 연결 초기화는 실패" },
+  { key = "EXIT_CLOCK", test = "a new server's response time is separate from original process release", input = "해제 9.8초 뒤 새 서버의 응답 0.4초, 프로세스 잔존 또는 10.2초 해제", expected = "원래 자원 해제까지의 시간과 확인 시간을 각각 보존하고 잔존 프로세스는 해제 인정 금지" },
+  { key = "DRIVE_TYPES", test = "isolated drive checks require every visible type to be known", input = "목록 없음, 유형 불명, 로컬 전용, 원격 혼합", expected = "유형 불명은 증거 없음, 원격 0건은 전부 확인된 로컬 드라이브에서만 인정" },
 ]
 
 [[behavior]]
@@ -706,7 +709,7 @@ cases = [
   { key = "INVENTORY", test = "test_skip_missing_and_unregistered", input = "건너뜀·누락과 미등록 결과 주입", expected = "건너뛴 사례와 누락은 미검증, 미등록 검사 검출" },
   { key = "HARNESS", test = "test_empty_or_incomplete_harness", input = "정상 하네스에서 필수 항목 삭제 후 실패 추가", expected = "PASS → BLOCKED → FAIL, 빈 결과는 BLOCKED" },
   { key = "MIXED", test = "test_mixed_builds_never_pass", input = "검사 도중 커밋·입력 변경이나 지문 누락", expected = "시작과 끝이 동일한 작업 사본에서만 통과" },
-  { key = "WIN_DESKTOP", test = "test_native_gate_requires_inactive_desktop_and_complete_attempts", input = "비활성 데스크톱 소속, 3회 중단 시점, 임시 파일, 폴더 선택창 스레드와 프로세스 정리 측정 누락·10초 경계 및 포커스 검증", expected = "정리 시간 누락·비정상 수치는 보류, 잘못된 화면·사용자 간섭·누수·10초 초과는 차단" },
+  { key = "WIN_DESKTOP", test = "test_native_gate_requires_inactive_desktop_and_complete_attempts", input = "비활성 데스크톱 소속, 네트워크 드라이브 분리 증거, 3회 중단 시점, 임시 파일, 폴더 선택창 스레드와 프로세스 정리 측정 누락·10초 경계 및 포커스 검증", expected = "정리 시간 누락·비정상 수치는 보류, 잘못된 화면·사용자 간섭·누수·10초 초과는 차단" },
   { key = "READERS", test = "test_runner_reports_keep_only_safe_fields", input = "미실행·실패와 비공개 문자열이 있는 결과 파싱", expected = "실패와 미실행 구분, 원문 제외, 허용한 숫자만 보존" },
 ]
 
@@ -775,10 +778,11 @@ scope = "D03"
 runner = "pytest"
 source = "tests/ci/test_windows.py"
 decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-008","Q28-009","Q28-012","Q28-013","Q28-023","Q28-024","Q28-040","Q28-049"]
-dependencies = ["tests/ci/win_dev.py","tests/ci/policy.py","tests/ci/windows_cases.py","tests/ci/run.py","tests/ci/trend.py"]
+dependencies = ["tests/ci/win_dev.py","tests/ci/policy.py","tests/ci/windows_cases.py","tests/ci/run.py","tests/ci/trend.py","tests/ci/desktop.py","tests/ci/native/entry.cjs"]
 given = "비활성 데스크톱 실측 형식의 정상·오류·누락 자료"
 keep = "실제 창을 열지 않고 판정 로직만 검사"
 cases = [
+  { key="ISOLATED_DRIVES", test="test_native_driver_does_not_inherit_user_drives", input="검사 전용 데스크톱에서 네트워크 드라이브를 분리한 실행 요청 실패", expected="호출자 로컬 권한과 작업 경로와 환경 보존, 일시 정지 상태로만 시작하고 실패 시 일반 세션으로 대체하지 않음" },
   { key="FOLDER", test="test_native_folder_transactions", input="폴더 취소·새 문서 ID 오류·작업명 불일치·창 제목 관측 누락", expected="상태 손실·오연결·제목 변경은 실패, 제목 증거 누락은 보류" },
   { key="READER", test="test_distinct_native_readers", input="중복 핸들, 시간 초과, 창 잔존 또는 관측 누락", expected="재사용·지연·잔존은 실패, 누락은 보류" },
   { key="DPI", test="test_dpi_drag_and_capture", input="배율 조합·대상 증거 누락, 좌표 오차 1px 및 초과, 잘못된 누름 대상, 캡처 잔존", expected="4px와 5px 조작 모두 실제 대상 노드에서 시작, 누락 보류, 오연결과 잔존 실패" },
