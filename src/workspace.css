@@ -261,7 +261,21 @@
   font-size: 13px;
   margin-bottom: 6px;
 }
-#rg-workbench #session-name {
+#rg-workbench #rename-session form {
+  padding: 16px;
+  width: min(360px, 84vw);
+  font-size: 13px;
+}
+#rg-workbench #rename-session p {
+  color: var(--hot);
+  margin-block: 8px;
+}
+#rg-workbench #save-name {
+  height: var(--bar);
+  border: var(--hair);
+  margin-left: auto;
+}
+#rg-workbench :is(#session-name, #display-name) {
   width: 100%;
   background: var(--paper);
   border: var(--hair);

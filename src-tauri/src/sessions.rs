@@ -470,6 +470,27 @@ pub fn wait_owner(dir: &Path) -> Result<Option<Owner>> {
 }
 
 impl Lease {
+    pub fn rename(&self, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
+            return Err("세션 이름은 1~120자로 입력하세요.".into());
+        }
+        let id = &self
+            .profile
+            .as_ref()
+            .ok_or("작업 세션이 아닙니다.")?
+            .profile_id;
+        let _guard = self.store.gate()?;
+        let mut reg = self.store.read()?;
+        let profile = reg
+            .profiles
+            .iter_mut()
+            .find(|p| &p.profile_id == id)
+            .ok_or("등록된 프로필이 아닙니다.")?;
+        profile.name = name.to_owned();
+        self.store.save(&reg)
+    }
+
     pub fn ready(&self, hwnd: usize) -> Result<()> {
         let _guard = self.store.gate()?;
         let mut reg = self.store.read()?;

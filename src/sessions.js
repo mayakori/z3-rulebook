@@ -47,7 +47,42 @@ export function installSessions(notice) {
     const open = $("#choose").cloneNode(true);
     open.removeAttribute("id");
     open.onclick = $("#choose").onclick;
+    $("#file-menu div").insertAdjacentHTML("afterbegin",
+      '<button id="rename" class="rg-tool">세션 이름 변경</button>');
     $("#file-menu div").prepend(open);
+    $(".rg-window").insertAdjacentHTML("beforeend",
+      '<dialog id="rename-session" aria-labelledby="rename-title">' +
+      '<div class="strip"><h2 id="rename-title">세션 이름 변경</h2>' +
+      '<button aria-label="닫기">' + ic("close") + '</button></div>' +
+      '<form><label>표시 이름<input id="display-name" required maxlength="120"></label>' +
+      '<p role="alert"></p><button id="save-name" class="rg-tool">저장</button></form></dialog>');
+    const dialog = $("#rename-session");
+    const input = $("#display-name");
+    const message = dialog.querySelector("p");
+    dialog.querySelector(".strip button").onclick = () => dialog.close();
+    $("#rename").onclick = () => {
+      menu.open = false;
+      input.value = installed.name;
+      message.textContent = "";
+      dialog.showModal();
+      input.select();
+    };
+    dialog.querySelector("form").onsubmit = async (event) => {
+      event.preventDefault();
+      const name = input.value.trim();
+      $("#save-name").disabled = true;
+      try {
+        await invoke("rename_session", { name });
+        installed.name = name;
+        $("#folder").textContent = name;
+        document.title = name + " — Rulegraph";
+        dialog.close();
+      } catch (reason) {
+        message.textContent = String(reason);
+      } finally {
+        $("#save-name").disabled = false;
+      }
+    };
     $("#welcome").hidden = true;
     return;
   }

@@ -248,6 +248,8 @@ fn main() {
             #[cfg(windows)]
             sessions::desktop::create_session,
             #[cfg(windows)]
+            sessions::desktop::rename_session,
+            #[cfg(windows)]
             sessions::desktop::quit_all
         ])
         .on_window_event(move |w, event| {

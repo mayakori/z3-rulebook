@@ -273,6 +273,14 @@ pub fn session_list(window: WebviewWindow) -> Result<Value> {
 }
 
 #[tauri::command]
+pub fn rename_session(window: WebviewWindow, name: String) -> Result<()> {
+    local(&window, false)?.rename(&name)?;
+    window
+        .set_title(&format!("{} — Rulegraph", name.trim()))
+        .map_err(error)
+}
+
+#[tauri::command]
 pub fn show_start(window: WebviewWindow) -> Result<()> {
     let lease = local(&window, false)?;
     if lease.profile.is_none() {
