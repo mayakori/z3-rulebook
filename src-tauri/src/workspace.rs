@@ -426,6 +426,20 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
 }
 
 impl Workspace {
+    // Only a successful open replaces current. Copy the path before the
+    // modal picker starts so cancellation and polling never need its lock.
+    fn picker_start(&self, scope: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+        let state = self.current.lock().ok()?;
+        let folder = state.as_ref()?;
+        if folder.unavailable || !folder.root.is_dir() {
+            return None;
+        }
+        if let Some(store) = &folder.personal {
+            store.current().ok()?;
+        }
+        Self::scoped_root(folder.root.clone(), scope).ok()
+    }
+
     fn scoped_root(root: PathBuf, scope: Option<&std::ffi::OsStr>) -> Result<PathBuf, String> {
         let Some(scope) = scope else {
             return Ok(root);
@@ -554,14 +568,22 @@ fn folder_flags(isolated: bool) -> windows::Win32::UI::Shell::FILEOPENDIALOGOPTI
 }
 
 #[cfg(all(feature = "desktop", not(test), not(windows)))]
-fn pick_folder(_: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
-    Ok(rfd::FileDialog::new()
-        .set_title("Rulegraph 데이터 폴더 열기")
-        .pick_folder())
+fn pick_folder(
+    scope: Option<std::ffi::OsString>,
+    current: Option<PathBuf>,
+) -> Result<Option<PathBuf>, String> {
+    let mut dialog = rfd::FileDialog::new().set_title("Rulegraph 데이터 폴더 열기");
+    if let Some(dir) = current.or_else(|| scope.map(PathBuf::from)) {
+        dialog = dialog.set_directory(dir);
+    }
+    Ok(dialog.pick_folder())
 }
 
 #[cfg(all(feature = "desktop", not(test), windows))]
-fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
+fn pick_folder(
+    scope: Option<std::ffi::OsString>,
+    current: Option<PathBuf>,
+) -> Result<Option<PathBuf>, String> {
     use std::os::windows::ffi::OsStringExt;
     use windows::{
         core::{w, HRESULT, HSTRING},
@@ -595,10 +617,29 @@ fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, Str
                     CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 dialog.SetOptions(dialog.GetOptions()? | folder_flags(scope.is_some()))?;
                 dialog.SetTitle(w!("Rulegraph 데이터 폴더 열기"))?;
-                if let Some(dir) = &scope {
-                    let start: IShellItem =
-                        SHCreateItemFromParsingName(&HSTRING::from(dir.as_os_str()), None)?;
-                    dialog.SetFolder(&start)?;
+                let set_folder = |dir: &std::ffi::OsStr| -> windows::core::Result<()> {
+                    // canonicalize returns extended paths; use the Shell's
+                    // ordinary drive or UNC spelling for its initial view.
+                    let name = match dir.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+                        Some(path) => match path.strip_prefix(r"UNC\") {
+                            Some(share) => HSTRING::from(format!(r"\\{share}")),
+                            None if path.as_bytes().get(1) == Some(&b':') => HSTRING::from(path),
+                            None => HSTRING::from(dir),
+                        },
+                        None => HSTRING::from(dir),
+                    };
+                    let start: IShellItem = SHCreateItemFromParsingName(&name, None)?;
+                    dialog.SetFolder(&start)
+                };
+                // A stale hint must not prevent choosing a replacement.
+                // In isolated runs always fall back to the fixtures root.
+                let opened = current
+                    .as_ref()
+                    .is_some_and(|p| set_folder(p.as_os_str()).is_ok());
+                if !opened {
+                    if let Some(root) = &scope {
+                        set_folder(root)?;
+                    }
                 }
                 if let Err(e) = dialog.Show(None) {
                     if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
@@ -628,10 +669,11 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
             } else {
                 std::env::var_os("RULEGRAPH_CI_DATA_ROOT")
             };
-            let Some(root) = pick_folder(scope.clone())? else {
+            let state = window.state::<Workspace>();
+            let current = state.picker_start(scope.as_deref());
+            let Some(root) = pick_folder(scope.clone(), current)? else {
                 return Ok(None);
             };
-            let state = window.state::<Workspace>();
             if let Some(dev) = window.try_state::<crate::dev::Profile>() {
                 let root = Workspace::scoped_root(root, scope.as_deref())?;
                 return state.select_development(root, dev.appdata()).map(Some);
