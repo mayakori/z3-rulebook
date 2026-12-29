@@ -775,6 +775,20 @@ cases = [
 ]
 
 [[behavior]]
+id = "F13_PERSONAL"
+scope = "F13"
+runner = "vitest"
+source = "tests/frontend/f13-personal.test.js"
+dependencies = ["src/workspace.js","src/personal.js","src/board.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcuts.js","src/keymap.js","src/app-zoom.js"]
+decisions = ["Q20-002","Q20-007","B00-009","Q28-002","Q28-024"]
+given = "F03 개인 설정 저장기와 F05·F13 화면을 함께 연결한 두 프로젝트"
+keep = "프로젝트별 변경분만 전달하고 로드만으로 저장하지 않는다."
+cases = [
+  { key = "FLUSH", test = "F13 flushes a pending binding to F03 before leaving the issuing project", input = "A에서 F8 재배정 직후 종료 전 저장, B 선택 뒤 A 복원", expected = "A에 키맵 한 번, B에서 F8 미동작, 복원 후 115% 카메라 저장 한 번" },
+  { key = "RETRY", test = "F13 keeps failed shortcut edits in the original project until retry succeeds", input = "키맵 저장 실패 후 폴더 전환, 다시 시도 및 전환", expected = "진행 중인 화면과 실패한 키를 유지하고 성공 후에만 다른 폴더로 전환" },
+]
+
+[[behavior]]
 id = "F13_SETTINGS"
 scope = "F13"
 runner = "vitest"
@@ -821,7 +835,7 @@ decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046"]
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
 cases = [
-  { key = "SETTINGS", test = "F13.SETTINGS", input = "설정 열기, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 480px 창, 닫고 실행, 전체 초기화", expected = "단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, 한 번 확대해 115%, 초기화 뒤 유지, 잔존 0" },
+  { key = "SETTINGS", test = "F13.SETTINGS", input = "설정 열기, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 480px 창, 닫고 다시 로드해 실행, 전체 초기화", expected = "단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, 초기화 뒤 빈 배열과 배율 유지, 잔존 0" },
 ]
 
 [[behavior]]
