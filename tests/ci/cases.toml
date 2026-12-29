@@ -73,6 +73,20 @@ cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
 
 [[behavior]]
+id = "F03_PICKER"
+scope = "F03"
+decisions = ["B00-006","Q04-024","Q28-015"]
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/personal.rs"]
+given = "임시 폴더 두 개와 독립적인 작업 화면"
+keep = "폴더 변경의 시작 위치만 정한다. 사용자가 확정하기 전에 경로나 원본을 쓰지 않는다."
+cases = [
+  { key = "LAST", test = "workspace::personal_tests::change_picker_starts_at_the_last_successfully_opened_folder", input = "최초 열기, A 열기, 유실 경로 열기 실패, B 전환", expected = "현재 작업의 마지막 성공 위치만 사용하고 다른 창에는 전달하지 않음" },
+  { key = "SCOPE", test = "workspace::personal_tests::change_picker_never_suggests_an_outside_or_replaced_folder", input = "검사용 범위 밖 경로, 유실 및 같은 경로의 다른 폴더", expected = "초기 위치 후보에서 제외, 유실 폴더를 재생성하지 않음" },
+]
+
+[[behavior]]
 id = "F03_DEV"
 scope = "F03"
 decisions = ["B00-006","Q19-004"]
@@ -676,7 +690,7 @@ decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-005","Q28-006","Q28-00
 given = "비활성 Win32 데스크톱, 독립된 앱과 WebView2 프로필, 예제 복사본"
 keep = "사용자 데스크톱과 실제 작업 자료를 사용하지 않는다."
 cases = [
-  { key = "OPEN", test = "WIN-OPEN", input = "폴더 선택·취소·전환 후 보고서 교체와 문서 추가", expected = "선택 취소 시 유지, 전달받은 결과와 실제 원본 ID 일치", repeats = 1 },
+  { key = "OPEN", test = "WIN-OPEN", input = "폴더 선택·취소·전환 후 보고서 교체와 문서 추가, 변경 창에서 경로 입력 없이 확인", expected = "선택 취소 시 유지, 전달받은 결과와 실제 원본 ID 일치, 마지막으로 연 폴더 재선택", repeats = 1 },
   { key = "DETAIL", test = "WIN-DETAIL", input = "같은 명제를 반복해 열고 메인 창까지 닫기", expected = "각각 별도 창, 10초 내 열기와 종료 시 소유 자원 잔존 0건", repeats = 3 },
   { key = "DPI", test = "WIN-DPI", input = "앱·그래프 경계와 혼합, WebView2 150%·200% 실측, 4px 클릭·5px 이동·취소", expected = "좌표 오차 축별 1 CSS px 이하, 판정 오차 0, 포인터 캡처 해제", repeats = 1 },
   { key = "REPORT", test = "WIN-REPORT", input = "실제 정상·반례·미판정 보고서로 상세 창 확인", expected = "보고된 수치·명제 ID와 원인 일치, HTML 실행 없음", repeats = 1 },

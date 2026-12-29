@@ -717,3 +717,38 @@ fn a_hardlinked_ignore_file_cannot_edit_the_source() {
     );
     assert_eq!(read(&f.local().join("workspace.json")), sheet(10));
 }
+
+#[test]
+fn change_picker_starts_at_the_last_successfully_opened_folder() {
+    let tmp = TempDir::new().unwrap();
+    let a = folder(tmp.path(), "발전 설비 A");
+    let b = folder(tmp.path(), "발전 설비 B");
+    let app = Workspace::default();
+    let peer = Workspace::default();
+    assert_eq!(app.picker_start(None), None);
+    app.select(a.clone()).unwrap();
+    assert_eq!(app.picker_start(None), Some(a.clone()));
+    assert!(app.select(tmp.path().join("없는 폴더")).is_err());
+    assert_eq!(app.picker_start(None), Some(a.clone()));
+    app.select(b.clone()).unwrap();
+    assert_eq!(app.picker_start(None), Some(b));
+    assert_eq!(peer.picker_start(None), None);
+    peer.select(a.clone()).unwrap();
+    assert_eq!(peer.picker_start(None), Some(a));
+}
+
+#[test]
+fn change_picker_never_suggests_an_outside_or_replaced_folder() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    f.open(&app);
+    let scope = f.root.parent().unwrap().as_os_str();
+    assert_eq!(app.picker_start(Some(scope)), Some(f.root.clone()));
+    assert_eq!(app.picker_start(Some(f.pc.as_os_str())), None);
+    app.current.lock().unwrap().as_mut().unwrap().watcher = None;
+    fs::rename(&f.root, f.root.with_file_name("옮긴 폴더")).unwrap();
+    assert_eq!(app.picker_start(None), None);
+    assert!(!f.root.exists());
+    fs::create_dir(&f.root).unwrap();
+    assert_eq!(app.picker_start(None), None);
+}

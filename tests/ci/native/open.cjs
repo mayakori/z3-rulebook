@@ -19,21 +19,24 @@ const {
   fixture,
 } = require("./native.cjs");
 
-async function cancel(s) {
+async function finishPicker(s, confirm = false) {
+  const action = confirm ? "confirm current" : "cancel";
   await s.page.locator("#choose").click();
-  const dlg = await wait("cancel dialog", () => checkedDialog(s));
-  const button = await wait("cancel button", () =>
-    children(s.pid, dlg.h, true).find((w) => w.cls === "Button" && w.visible && w.id === 2),
+  const dlg = await wait(action + " dialog", () => checkedDialog(s));
+  const button = await wait(action + " button", () =>
+    children(s.pid, dlg.h, true).find(
+      (w) => w.cls === "Button" && w.visible && w.enabled && w.id === (confirm ? 1 : 2),
+    ),
   );
-  global.checkDesktop("cancel folder", dlg.h, s.pid, { hwnd: fmt(dlg.h) });
-  global.checkDesktop("cancel button", button.h, s.pid);
+  global.checkDesktop(action + " folder", dlg.h, s.pid, { hwnd: fmt(dlg.h) });
+  global.checkDesktop(action + " button", button.h, s.pid);
   const owner = [0];
   const thread = openThread(0x00100000, 0, getPid(dlg.h, owner));
   assert.ok(thread && owner[0] === s.pid);
   const start = Date.now(),
     released = watchPicker(thread, start);
   assert.ok(post(button.h, 0xf5, 0, 0));
-  await wait("cancel dismissed", () => !checkedDialog(s));
+  await wait(action + " dismissed", () => !checkedDialog(s));
   await s.page.locator("#choose:enabled").waitFor();
   const elapsed = Date.now() - start;
   const releaseMs = await released;
@@ -57,7 +60,7 @@ single("OPEN", async (s, row) => {
   assert.equal(row.knownId, "t");
   await s.page.locator("#find").fill("증기");
   const before = await state(s);
-  row.cancel = await cancel(s);
+  row.cancel = await finishPicker(s);
   assert.deepEqual(await state(s), before);
   assert.equal((await view(s)).project, first.project);
   row.cancelPreserved = true;
@@ -94,4 +97,11 @@ single("OPEN", async (s, row) => {
   assert.equal(await s.page.locator("[data-list=external]").count(), 0);
   assert.ok(second.docs.some((d) => d.id === "shaft") && after.summary.includes("모순"));
   row.switched = true;
+  // Do not enter a path. The shell must already be showing the last opened folder.
+  row.confirmCurrent = await finishPicker(s, true);
+  const reopened = await view(s);
+  assert.notEqual(reopened.project, second.project, "the picker did not reopen the current folder");
+  assert.equal(reopened.folder, path.basename(other));
+  assert.ok(reopened.docs.some((d) => d.id === "shaft"));
+  row.pickerStartedInLastFolder = true;
 });
