@@ -7,6 +7,8 @@ const { single, example } = require("./windows.cjs");
 const { replaceFile, meta } = require("./checks.cjs");
 const { finishPicker } = require("./picker.cjs");
 const {
+  children,
+  fmt,
   state,
   selectFolder,
   fixture,
