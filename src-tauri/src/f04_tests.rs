@@ -233,6 +233,25 @@ fn corrupt_registry_is_preserved() {
 }
 
 #[test]
+fn main_window_title_tracks_the_registered_name_on_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store(tmp.path());
+    let Start::Blank(blank) = store.startup().unwrap() else {
+        panic!()
+    };
+    assert_eq!(blank.title(), "세션 열기 — Rulegraph");
+    drop(blank);
+    let id = register(&store, tmp.path(), "A");
+    let first = open(&store, &id);
+    assert_eq!(first.title(), "A — Rulegraph");
+    first.rename("발전량").unwrap();
+    first.finish().unwrap();
+    drop(first);
+    let next = open(&store, &id);
+    assert_eq!(next.title(), "발전량 — Rulegraph");
+}
+
+#[test]
 fn display_name_changes_do_not_move_or_merge_profiles() {
     let tmp = tempfile::tempdir().unwrap();
     let s = store(tmp.path());

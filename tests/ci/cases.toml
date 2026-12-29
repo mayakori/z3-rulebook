@@ -93,6 +93,7 @@ cases = [
   { key="RELEASE", test="f04_tests::release_during_activation_allows_a_new_claim", input="소유자 기록 삭제 후 잠금 해제 중 요청", expected="PROFILE_IN_USE 오판 없이 다시 기동 가능" },
   { key="RECENT", test="f04_tests::direct_selection_updates_recents_but_restoration_does_not", input="A→B→A 직접 선택 후 B 자동 복원", expected="최근 순서 A·B 유지, 복원 목록은 B" },
   { key="RENAME", test="f04_tests::display_name_changes_do_not_move_or_merge_profiles", input="A와 B를 같은 표시 이름으로 변경", expected="로컬 이름만 변경, 폴더·두 프로필·실행 ID·복원 목록 유지" },
+  { key="TITLE", test="f04_tests::main_window_title_tracks_the_registered_name_on_restart", input="첫 실행과 프로필 이름 변경 후 재실행", expected="빈 시작 창과 작업 창의 제목 구분, 재시작 시 등록된 이름 적용" },
   { key="RESELECT", test="f04_tests::explicit_reselection_uses_the_actual_directory", input="없어진 위치의 실제 폴더를 명시적으로 재선택", expected="현재 선택 경로를 열고 이전 경로는 생성하지 않음" },
   { key="PENDING", test="f04_tests::profile_without_a_window_cannot_be_lost_on_quit", input="창 등록 전 배타 잠금이 있는 동안 전체 종료 후 재시도", expected="PROFILE_IN_USE, 등록 완료 후 두 창을 기록하고 종료 도중 추가 기동 차단" },
   { key="BAD_ID", test="f04_tests::one_bad_restore_entry_does_not_disable_valid_profiles", input="경로 모양의 잘못된 복원 ID와 정상 프로필", expected="잘못된 항목만 거부, 정상 세션 유지와 외부 쓰기 0건" },

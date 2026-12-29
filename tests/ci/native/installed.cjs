@@ -131,6 +131,8 @@ async function run(row, tracked) {
     s.processHandle = open(0x00100000, 0, s.pid);
     assert.ok(s.processHandle);
     tracked.push(s);
+    const main = children(s.pid).find((w) => fmt(w.h) === fmt(s.handle));
+    assert.equal(main.title, (name || "세션 열기") + " — Rulegraph");
     for (const w of children(s.pid, s.handle, true).filter((w) => /Chrome|WebView/i.test(w.cls))) {
       global.checkDesktop("WebView2 child", w.h, s.pid, { hwnd: fmt(w.h) });
     }
