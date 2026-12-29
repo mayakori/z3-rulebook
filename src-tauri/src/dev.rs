@@ -7,8 +7,10 @@ use std::{
 use tauri::{Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 pub struct Profile {
+    /// Validated launcher root for F03. No installed registry in dev.
+    pub data_dir: PathBuf,
+    pub session_id: uuid::Uuid,
     webview: PathBuf,
-    config: PathBuf,
     title: String,
 }
 
@@ -68,26 +70,32 @@ impl Profile {
         let work = project.canonicalize()?.join(".harness/dev");
         let webview = checked(&work.join("webview"), webview)?;
         let data = checked(&work.join("appdata"), data)?;
-        let config = checked(&work.join("appdata/config"), &data.join("config"))?;
+        checked(&work.join("appdata/config"), &data.join("config"))?;
         Ok(Self {
+            data_dir: data,
+            session_id: uuid::Uuid::new_v4(),
             webview,
-            config,
             title,
         })
     }
 
     pub fn zoom(&self) -> Option<u16> {
-        storage::read(&self.config.canonicalize().ok()?, Path::new("app-zoom"), 8)
-            .ok()
-            .and_then(|bytes| std::str::from_utf8(&bytes).ok()?.parse().ok())
-            .filter(|p: &u16| (50..=200).contains(p) && p % 10 == 0)
+        storage::read(
+            &self.data_dir.join("config").canonicalize().ok()?,
+            Path::new("app-zoom"),
+            8,
+        )
+        .ok()
+        .and_then(|bytes| std::str::from_utf8(&bytes).ok()?.parse().ok())
+        .filter(|p: &u16| (50..=200).contains(p) && p % 10 == 0)
     }
 
     pub fn save_zoom(&self, percent: u16) -> io::Result<()> {
         use std::io::Write;
-        let mut file = tempfile::NamedTempFile::new_in(&self.config)?;
+        let config = self.data_dir.join("config");
+        let mut file = tempfile::NamedTempFile::new_in(&config)?;
         write!(file, "{percent}")?;
-        file.persist(self.config.join("app-zoom"))?;
+        file.persist(config.join("app-zoom"))?;
         Ok(())
     }
 }
@@ -114,8 +122,9 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
         .title(format!("{title}{suffix}"))
         .data_directory(profile.webview.clone())
         .initialization_script(format!(
-            "window.__RULEGRAPH_DEV_SUFFIX__ = {};",
-            serde_json::Value::String(suffix)
+            "window.__RULEGRAPH_DEV_SUFFIX__ = {}; window.__RULEGRAPH_SESSION_ID__ = '{}';",
+            serde_json::Value::String(suffix),
+            profile.session_id
         ))
 }
 
