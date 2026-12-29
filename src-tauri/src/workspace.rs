@@ -9,7 +9,7 @@ use crate::{
     storage, AppHandle, WebviewWindow,
 };
 use notify::{EventKind, RecursiveMode, Watcher};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -118,6 +118,79 @@ pub struct Detail {
 }
 
 const LOCK_ERROR: &str = "폴더 정보를 읽을 수 없습니다.";
+
+// A local hint for the native chooser. It is never an instruction to open,
+// register or scan a folder and never goes in the portable workspace.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LastFolder {
+    path: PathBuf,
+    identity: String,
+}
+
+impl LastFolder {
+    const FILE: &'static str = "last-folder.json";
+
+    fn directory(config: &Path, create: bool) -> std::io::Result<PathBuf> {
+        use std::{fs, io::Error, path::Component};
+        let invalid = || Error::other("설정 경로를 확인할 수 없습니다.");
+        let parent = config
+            .parent()
+            .filter(|p| p.is_absolute())
+            .ok_or_else(invalid)?;
+        let base = parent.canonicalize()?;
+        // Tauri supplies an ordinary Windows path. The launcher already
+        // validated a canonical root, which must not be redirected later.
+        if matches!(parent.components().next(), Some(Component::Prefix(p)) if p.kind().is_verbatim())
+            && base != parent
+        {
+            return Err(invalid());
+        }
+        let dir = base.join(config.file_name().ok_or_else(invalid)?);
+        if create && !dir.try_exists()? {
+            fs::create_dir(&dir)?;
+        }
+        if storage::is_link(&fs::symlink_metadata(&dir)?) || dir.canonicalize()? != dir {
+            return Err(invalid());
+        }
+        Ok(dir)
+    }
+
+    fn load(config: &Path, scope: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+        let config = Self::directory(config, false).ok()?;
+        let bytes = storage::read(&config, Path::new(Self::FILE), 256 * 1024).ok()?;
+        let saved: Self = serde_json::from_slice(&bytes).ok()?;
+        if !saved.path.is_absolute() || storage::personal_path(&saved.path) {
+            return None;
+        }
+        if let Some(scope) = scope {
+            let fixtures = Path::new(scope);
+            if !fixtures.is_absolute()
+                || saved.path.parent() != Some(&fixtures.canonicalize().ok()?)
+            {
+                return None;
+            }
+        }
+        (personal::identity(&saved.path).ok()? == saved.identity).then_some(saved.path)
+    }
+
+    fn save(config: &Path, root: &Path) -> std::io::Result<()> {
+        let config = Self::directory(config, true)?;
+        let file = config.join(Self::FILE);
+        if file.try_exists()? {
+            storage::checked_path(&config, Path::new(Self::FILE))?;
+        }
+        let saved = Self {
+            path: root.to_owned(),
+            identity: personal::identity(root)?,
+        };
+        let mut pending = tempfile::NamedTempFile::new_in(config)?;
+        serde_json::to_writer(&mut pending, &saved)?;
+        pending.as_file().sync_all()?;
+        pending.persist(file)?;
+        Ok(())
+    }
+}
 
 impl Folder {
     fn personal(&self) -> Value {
@@ -426,6 +499,15 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
 }
 
 impl Workspace {
+    fn picker_location(
+        &self,
+        scope: Option<&std::ffi::OsStr>,
+        config: Option<&Path>,
+    ) -> Option<PathBuf> {
+        self.picker_start(scope)
+            .or_else(|| LastFolder::load(config?, scope))
+    }
+
     // Only a successful open replaces current. Copy the path before the
     // modal picker starts so cancellation and polling never need its lock.
     fn picker_start(&self, scope: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
@@ -468,7 +550,7 @@ impl Workspace {
     }
 
     pub fn select(&self, root: PathBuf) -> Result<View, String> {
-        self.open(root, |_| None)
+        self.open(root, None, |_| None)
     }
 
     // Installed caller must already hold F04's lease for this folder and profile.
@@ -491,21 +573,29 @@ impl Workspace {
         {
             return Err("등록된 프로필의 저장 경로를 확인해 주세요.".into());
         }
-        self.open(root, |path| {
+        self.open(root, None, |path| {
             Some(personal::Store::installed(path, id, &profile))
         })
     }
     fn select_development(&self, root: PathBuf, data: &Path) -> Result<View, String> {
-        self.open(root, |path| Some(personal::Store::development(path, data)))
+        self.open(root, Some(&data.join("config")), |path| {
+            Some(personal::Store::development(path, data))
+        })
     }
     fn open(
         &self,
         root: PathBuf,
+        config: Option<&Path>,
         bind: impl FnOnce(&Path) -> Option<personal::Store>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         let mut folder = Folder::new(root)?;
         folder.personal = bind(&folder.root);
+        if let Some(config) = config {
+            if LastFolder::save(config, &folder.root).is_err() {
+                eprintln!("다음 실행의 폴더 선택 위치를 저장하지 못했습니다.");
+            }
+        }
         let view = folder.view();
         *state = Some(folder);
         Ok(view)
@@ -670,13 +760,25 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
                 std::env::var_os("RULEGRAPH_CI_DATA_ROOT")
             };
             let state = window.state::<Workspace>();
-            let current = state.picker_start(scope.as_deref());
+            let dev = window.try_state::<crate::dev::Profile>();
+            let config = if let Some(profile) = &dev {
+                Some(profile.appdata().join("config"))
+            } else if cfg!(feature = "custom-protocol") {
+                window.path().app_local_data_dir().ok()
+            } else {
+                None
+            };
+            let current = state.picker_location(scope.as_deref(), config.as_deref());
             let Some(root) = pick_folder(scope.clone(), current)? else {
                 return Ok(None);
             };
-            if let Some(dev) = window.try_state::<crate::dev::Profile>() {
+            if let Some(dev) = dev {
                 let root = Workspace::scoped_root(root, scope.as_deref())?;
                 return state.select_development(root, dev.appdata()).map(Some);
+            }
+            if let Some(config) = config {
+                let root = Workspace::scoped_root(root, scope.as_deref())?;
+                return state.open(root, Some(&config), |_| None).map(Some);
             }
             state.select_scoped(root, scope.as_deref()).map(Some)
         })

@@ -172,7 +172,7 @@ impl Location {
     }
 }
 
-fn identity(root: &Path) -> io::Result<String> {
+pub(crate) fn identity(root: &Path) -> io::Result<String> {
     if root.canonicalize()? != root || !root.is_dir() {
         return Err(io::Error::other(RECOVERY));
     }
