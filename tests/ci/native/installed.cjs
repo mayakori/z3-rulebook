@@ -12,6 +12,9 @@ const ffi = require(path.resolve("A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll"), kernel = ffi.load("kernel32.dll");
 const setText = user.func("intptr_t __stdcall SendMessageTimeoutW(void*,uint32,uintptr_t,str16,uint32,uint32,void*)");
 const isIconic = user.func("int __stdcall IsIconic(void*)");
+const threadOf = user.func("uint32 __stdcall GetWindowThreadProcessId(void*,void*)");
+const guiInfo = user.func("int __stdcall GetGUIThreadInfo(uint32,void*)");
+const rootOf = user.func("uintptr_t __stdcall GetAncestor(uintptr_t,uint32)");
 const open = kernel.func("void* __stdcall OpenProcess(uint32,int,uint32)");
 const image = kernel.func("int __stdcall QueryFullProcessImageNameW(void*,uint32,void*,_Inout_ uint32*)");
 const terminate = kernel.func("int __stdcall TerminateProcess(void*,uint32)");
@@ -20,6 +23,22 @@ const exe = path.join(base, "installed.exe");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const data = path.join(base, "data");
 const envFor = require("./environment.cjs");
+
+// GUITHREADINFO on the runner's required 64-bit platform. Query only the
+// verified target HWND's thread, never the user's foreground thread.
+function activation(s) {
+  const thread = threadOf(s.handle, null);
+  const info = Buffer.alloc(72);
+  info.writeUInt32LE(info.length);
+  assert.ok(thread && guiInfo(thread, info));
+  const focus = info.readBigUInt64LE(16);
+  const root = focus && rootOf(focus, 2);
+  return {
+    targetHwnd: fmt(s.handle),
+    activeHwnd: String(info.readBigUInt64LE(8)),
+    focusRoot: root ? String(root) : null,
+  };
+}
 
 function verify(s, kill = false) {
   global.checkDesktop("Tauri", s.handle, s.pid, { hwnd: fmt(s.handle) });
@@ -186,7 +205,9 @@ async function run(row) {
   verify(a);
   assert.equal(read(path.join(a.dir, "owner.json")).sessionId, a.sessionId);
   assert.equal(registry().profiles.length, 2);
-  row.activated = true;
+  Object.assign(row, activation(a));
+  note("activation", row.targetHwnd, row.activeHwnd, row.focusRoot);
+  row.activated = row.targetHwnd === row.activeHwnd && row.targetHwnd === row.focusRoot;
 
   if (row.attempt === 1) {
     const [devA, devB] = await startPair("F04");

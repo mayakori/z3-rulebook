@@ -36,7 +36,17 @@ def installed_evidence(row):
         "siblingUpdated": True,
         "remaining": 0,
     }
-    if not (lengths.keys() | required.keys() | {"sequential", "together", "missing"}) <= row.keys():
+    proof = {
+        "sequential",
+        "together",
+        "missing",
+        "targetHwnd",
+        "activeHwnd",
+        "focusRoot",
+    }
+    if not (lengths.keys() | required.keys() | proof) <= row.keys():
+        return "BLOCKED"
+    if not row["targetHwnd"]:
         return "BLOCKED"
     for key, count in lengths.items():
         if not isinstance(row[key], list) or len(row[key]) != count:
@@ -45,6 +55,8 @@ def installed_evidence(row):
             return "FAIL"
     a, b = row["profileIds"]
     required.update(
+        activeHwnd=row["targetHwnd"],
+        focusRoot=row["targetHwnd"],
         sequential=[a],
         together=[a, b],
         missing=[b],
@@ -136,7 +148,9 @@ def validate(case, state, events, attempts):
         if state.get("clipboardChanges") != 0:
             return "BLOCKED"
         for attempt in attempts:
-            attempt["status"] = verdict([attempt["status"], installed_evidence(attempt)])
+            attempt["status"] = verdict(
+                [attempt["status"], installed_evidence(attempt)]
+            )
             statuses.append(attempt["status"])
     if case["case"].startswith("WIN."):
         if case["case"] in {"WIN.DETAIL", "WIN.REPORT", "WIN.HEAP"} and not any(
@@ -211,12 +225,22 @@ def prepare_installed(root):
     target = ".harness/dev/target"
     invoke(
         [
-            "cargo", "build", "--locked", "--manifest-path", "src-tauri/Cargo.toml",
-            "--target-dir", target, "--jobs", "5", "--quiet",
+            "cargo",
+            "build",
+            "--locked",
+            "--manifest-path",
+            "src-tauri/Cargo.toml",
+            "--target-dir",
+            target,
+            "--jobs",
+            "5",
+            "--quiet",
         ],
         tree,
     )
-    shutil.copyfile(tree / target / "debug/rulegraph-preview.exe", root / "installed.exe")
+    shutil.copyfile(
+        tree / target / "debug/rulegraph-preview.exe", root / "installed.exe"
+    )
 
 
 @contextmanager
