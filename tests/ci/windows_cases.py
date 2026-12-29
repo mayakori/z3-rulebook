@@ -258,7 +258,13 @@ def validate(name, row):
         }
         if not wanted.keys() <= row.keys():
             return "BLOCKED"
-        return "PASS" if all(row[k] == v for k, v in wanted.items()) else "FAIL"
+        if any(row[k] != v for k, v in wanted.items()):
+            return "FAIL"
+        window = row.get("window") or {}
+        task = window.get("label")
+        if not task or "title" not in window or "titleAfterSwitch" not in row:
+            return "BLOCKED"
+        return "PASS" if window["title"] == row["titleAfterSwitch"] == task else "FAIL"
     if name == "WIN.DETAIL":
         if not all(
             len(row.get(key, [])) == 2 for key in ("handles", "labels", "ids", "openMs")

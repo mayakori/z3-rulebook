@@ -160,7 +160,7 @@ export async function launch(checkout, title, cargo = "cargo") {
     const pending = cfg + "." + randomUUID() + ".tmp";
     await writeFile(pending, JSON.stringify(config, null, 2), { flag: "wx" });
     await rename(pending, cfg);
-    const label = (title?.trim() || basename(project)) + " · " + port;
+    const label = title?.trim() || basename(project);
     console.log("[Rulegraph] " + label + " " + devUrl + "/workspace.html");
     return await run(cargo, ["tauri", "dev", "--config", cfg, "--", "--locked"], {
       cwd: native,

@@ -232,7 +232,8 @@ test(
         assert.equal(tree.profile, resolve(work, "webview"));
         assert.equal(tree.data, resolve(work, "appdata"));
         assert.equal(tree.temp, resolve(work, "tmp"));
-        assert.equal(tree.title, title + " · " + new URL(url(tree)).port);
+        assert.equal(tree.title, title);
+        assert.ok(new URL(url(tree)).port, "Vite port is still available through devUrl");
         assert.ok((await (await fetch(url(tree))).text()).includes(title));
         assert.equal(await readFile(resolve(path, "src-tauri/tauri.conf.json"), "utf8"), base);
         await assert.rejects(lockWorktree(work), /WORKTREE_IN_USE/);

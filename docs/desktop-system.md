@@ -211,7 +211,7 @@ GameRules에서는 보관함 하나에 데이터 폴더 하나를 대응시킨�
 | 항목 | 설치판 | 개발판 |
 | --- | --- | --- |
 | 동시 실행 | 데이터 폴더마다 한 프로세스. 서로 다른 폴더는 동시에 연다. | 워크트리당 한 개. 다른 워크트리는 같은 폴더도 동시에 열 수 있다. |
-| 화면과 서버 | 번들 화면. 개발 서버 없음 | `.\src-tauri\dev.cmd "D02 개발 인스턴스 분리"`로 작업 제목과 포트를 표시한다. |
+| 화면과 서버 | 번들 화면. 개발 서버 없음 | `.\src-tauri\dev.cmd "D02 개발 인스턴스 분리"`로 열면 메인 창 제목에는 작업명만 표시한다. 개발 포트는 실행기 출력에서 확인한다. |
 | 데이터 폴더 | 사용자가 선택한 폴더에 규칙을 두고, 개인 설정과 기록은 그 안의 `.gamerules/personal/`에 둔다. | 규칙은 사용자가 선택한 폴더에서 읽는다. 개인 설정은 워크트리별 `.harness/dev/appdata/`에 둔다. |
 | 캐시와 WebView2 | 기기별 저장 위치 아래 `cache/`, `webview/` | `.harness/dev/appdata/cache/`와 `.harness/dev/webview/` |
 | 창 위치·크기·최대화 | 창 상태 파일 `.window-state-prod-<profileId>.json`. 같은 문서도 열린 창별로 구분한다. | `.window-state-dev-<worktreeKey>.json`. 정규화한 워크트리 절대 경로에서 안정적으로 구한 키를 쓴다. |
@@ -340,7 +340,7 @@ GameRules에서는 보관함 하나에 데이터 폴더 하나를 대응시킨�
 1. [실행기](../src-tauri/dev.mjs)는 실제 워크트리 경로를 기준으로 실행 잠금과 개발 앱 식별자를 정한다. Windows는 명명된 파이프를 쓴다. 중복 기동은 `WORKTREE_IN_USE`로 중단한다. 의존성 준비는 잠금을 얻은 실행기만 수행한다.
 2. Windows에서는 [실행기 자체를 전용 Job에 먼저 등록](../src-tauri/win-job.mjs)한다. [Job Object의 자식 프로세스 상속](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)과 `KILL_ON_JOB_CLOSE`를 이용한다. 등록 실패 시 서버와 앱을 시작하지 않는다. 실행기를 강제 종료하면 해당 Cargo·Tauri 하위 프로세스만 정리된다. `dev.cmd`로 시작하면 해당 명령 프로세스의 종료도 핸들로 감지한다.
 3. Vite는 실행기 안에서만 구동한다. 지원하는 IPv4·IPv6 루프백의 `1420…1519`를 검사하며 포트 선점 시 다음 후보로 넘어간다. 시작 식별값을 직접 대조한 뒤 Cargo를 실행한다. 빈 포트가 없으면 `NO_FREE_PORT`로 중단한다.
-4. 기본 설정을 유지하면서 워크트리별 Tauri 식별자·`build.devUrl`·개발용 CSP를 `.harness/dev/tauri-<포트>.json`에 기록한다. 메인 윈도우와 상세 창의 제목에 작업명과 포트를 붙인다. 작업명 생략 시 워크트리 폴더명을 쓴다.
+4. 기본 설정을 유지하면서 워크트리별 Tauri 식별자·`build.devUrl`·개발용 CSP를 `.harness/dev/tauri-<포트>.json`에 기록한다. 개발판을 열 때 TODO 코드와 명칭을 전달한다. 메인 윈도우와 작업표시줄에는 `F13 단축키 설정`처럼 전달한 작업명만 표시한다. 폴더 전환·자동 갱신 후에도 유지하고, 작업명을 생략하면 워크트리 폴더명을 쓴다. 상세 창은 문서명·앱 이름과 작업명·포트를 유지한다.
 5. 자식 실행 환경에서만 `CARGO_TARGET_DIR`은 `target/`, `WEBVIEW2_USER_DATA_FOLDER`는 `webview/`, `GAMERULES_DATA_DIR`은 `appdata/`, 임시 경로는 `tmp/`로 지정한다. 전부 `.harness/dev/` 아래에 있다. [Rust 개발 프로필](../src-tauri/src/dev.rs)은 창을 만들기 전에 경로를 확인한다. 앱 배율은 `appdata/config/app-zoom`에 보관해 포트가 바뀌어도 유지한다.
 6. 두 앱이 같은 파일에 ID를 동시에 등록하는 일을 막기 위해 [원본을 읽어 목록을 만드는 동안](../src-tauri/src/catalog.rs)만 폴더별로 순서를 정한다. 읽기가 끝나면 바로 해제한다. ID 저장이 중단된 경우 [백업과 원본 확인 절차](../README.md#예제의-z3-결과-갱신)를 따른다.
 7. Rust 재빌드 동안 서버와 워크트리 잠금을 유지하고 종료할 때 해제한다. 추후 CLI를 추가할 때는 앱 프로세스가 교체되면 이전 연결과 승인을 폐기하고 새 세션 ID를 발급한다. 웹 화면만 다시 불러올 때는 이전 화면의 미승인 요청만 취소한다.

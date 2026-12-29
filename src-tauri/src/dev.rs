@@ -10,6 +10,7 @@ pub struct Profile {
     webview: PathBuf,
     config: PathBuf,
     title: String,
+    port: u16,
 }
 
 fn invalid() -> io::Error {
@@ -56,15 +57,22 @@ impl Profile {
             None => return Err(invalid()),
         };
         let title = env::var("GAMERULES_DEV_TITLE").unwrap_or_else(|_| {
-            format!(
-                "{} · {port}",
-                project.file_name().unwrap_or_default().to_string_lossy()
-            )
+            project
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
         });
-        Self::new(project, &data, Path::new(&webview), title)
+        Self::new(project, &data, Path::new(&webview), title, port)
     }
 
-    fn new(project: &Path, data: &Path, webview: &Path, title: String) -> io::Result<Self> {
+    fn new(
+        project: &Path,
+        data: &Path,
+        webview: &Path,
+        title: String,
+        port: u16,
+    ) -> io::Result<Self> {
         let work = project.canonicalize()?.join(".harness/dev");
         let webview = checked(&work.join("webview"), webview)?;
         let data = checked(&work.join("appdata"), data)?;
@@ -74,6 +82,7 @@ impl Profile {
             webview,
             config,
             title,
+            port,
         })
     }
 
@@ -97,29 +106,58 @@ impl Profile {
     }
 }
 
+fn window_title(label: &str, title: &str, task: &str, suffix: &str) -> String {
+    if label == "main" {
+        task.to_owned()
+    } else {
+        format!("{title}{suffix}")
+    }
+}
+
 pub fn window<'a, R: Runtime, M: Manager<R>>(
     app: &'a M,
     label: impl Into<String>,
     url: WebviewUrl,
     title: &str,
 ) -> WebviewWindowBuilder<'a, R, M> {
-    let builder = WebviewWindowBuilder::new(app, label, url);
+    let label = label.into();
+    let builder = WebviewWindowBuilder::new(app, &label, url);
     let Some(profile) = app.try_state::<Profile>() else {
         return builder.title(title);
     };
-    let suffix = format!(" [{}]", profile.title);
+    let task = &profile.title;
+    let suffix = format!(" [{task} · {}]", profile.port);
+    let caption = window_title(&label, title, task, &suffix);
     builder
-        .title(format!("{title}{suffix}"))
+        .title(&caption)
         .data_directory(profile.webview.clone())
         .initialization_script(format!(
-            "window.__RULEGRAPH_DEV_SUFFIX__ = {};",
-            serde_json::Value::String(suffix)
+            "window.__RULEGRAPH_DEV_SUFFIX__ = {}; window.__RULEGRAPH_DEV_TITLE__ = {};",
+            serde_json::Value::String(suffix),
+            serde_json::Value::String(caption)
         ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dev_main_shows_only_the_task_but_readers_keep_the_document() {
+        let task = "F13 단축키 설정";
+        for port in [1420, 1421] {
+            let suffix = format!(" [{task} · {port}]");
+            assert_eq!(window_title("main", "Rulegraph", task, &suffix), task);
+            assert_eq!(
+                window_title("main", "Rulegraph — 발전 설비", task, &suffix),
+                task
+            );
+            assert_eq!(
+                window_title("reader-1", "출력 상한 — Rulegraph", task, &suffix),
+                format!("출력 상한 — Rulegraph{suffix}")
+            );
+        }
+    }
+
     #[test]
     fn f03_launcher_appdata_keeps_the_verified_root() {
         let tmp = tempfile::tempdir().unwrap();
@@ -128,9 +166,10 @@ mod tests {
         let web = work.join("webview");
         fs::create_dir_all(data.join("config")).unwrap();
         fs::create_dir_all(&web).unwrap();
-        let p = Profile::new(tmp.path(), &data, &web, "F03".into()).unwrap();
+        let p = Profile::new(tmp.path(), &data, &web, "F03".into(), 1420).unwrap();
         assert_eq!(p.appdata(), data.canonicalize().unwrap());
     }
+
     #[test]
     fn stable_profile_per_checkout_even_when_ports_change() {
         let a = tempfile::tempdir().unwrap();
@@ -141,7 +180,7 @@ mod tests {
             let webview = work.join("webview");
             fs::create_dir_all(data.join("config")).unwrap();
             fs::create_dir_all(&webview).unwrap();
-            Profile::new(project, &data, &webview, port.to_string()).unwrap()
+            Profile::new(project, &data, &webview, "D02 작업".into(), port).unwrap()
         };
         let left = open(a.path(), 1420);
         let right = open(b.path(), 1421);
@@ -152,8 +191,8 @@ mod tests {
         assert_eq!(open(b.path(), 1420).zoom(), Some(90));
         let data = a.path().join(".harness/dev/appdata");
         for bad in [Path::new(""), Path::new("appdata"), b.path()] {
-            assert!(Profile::new(a.path(), bad, &left.webview, "A".into()).is_err());
+            assert!(Profile::new(a.path(), bad, &left.webview, "A".into(), 1420).is_err());
         }
-        assert!(Profile::new(a.path(), &data, &right.webview, "A".into()).is_err());
+        assert!(Profile::new(a.path(), &data, &right.webview, "A".into(), 1420).is_err());
     }
 }

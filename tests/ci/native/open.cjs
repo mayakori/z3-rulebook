@@ -7,6 +7,8 @@ const { single, example } = require("./windows.cjs");
 const { replaceFile, meta } = require("./checks.cjs");
 const { finishPicker } = require("./picker.cjs");
 const {
+  children,
+  fmt,
   state,
   selectFolder,
   fixture,
@@ -65,6 +67,9 @@ single("OPEN", async (s, row) => {
   assert.equal(after.nodes.length, 0);
   assert.equal(await s.page.locator("[data-list=external]").count(), 0);
   assert.ok(second.docs.some((d) => d.id === "shaft") && after.summary.includes("모순"));
+  row.titleAfterSwitch = children(s.pid).find((w) => fmt(w.h) === fmt(s.handle))?.title;
+  assert.equal(row.titleAfterSwitch, s.tag);
+  assert.equal(await s.page.title(), s.tag);
   row.switched = true;
   // Do not enter a path. The shell must already be showing the last opened folder.
   row.confirmCurrent = await finishPicker(s, true);

@@ -38,7 +38,7 @@ scenario("REBUILD", async () => {
     rsFile = path.join(a.root, "src-tauri/src/dev.rs");
   const originalJS = fs.readFileSync(webFile, "utf8"),
     originalRust = fs.readFileSync(rsFile, "utf8");
-  const needle = 'let suffix = format!(" [{}]", profile.title);';
+  const needle = "let task = &profile.title;";
   assert.equal(originalRust.split(needle).length, 2);
   try {
     for (let i = 1; i <= 3; i++)
@@ -75,6 +75,7 @@ scenario("REBUILD", async () => {
         row.hotReloadMs = Date.now() - start;
         assert.ok(row.hotReloadMs <= 3000);
         row.afterHmr = await state(a);
+        assert.equal(await a.page.title(), a.title);
         assert.deepEqual({ ...row.afterHmr, load: before.load }, before);
         assert.equal(hash(a.exe), row.before.binary);
         assert.ok(alive(a.pid));
@@ -88,7 +89,7 @@ scenario("REBUILD", async () => {
         start = Date.now();
         fs.writeFileSync(
           rsFile,
-          originalRust.replace(needle, 'let suffix = format!(" [{}] ' + marker + '", profile.title);'),
+          originalRust.replace(needle, 'let task = &format!("{} ' + marker + '", profile.title);'),
         );
         await wait("previous native app ended", () => !alive(row.before.pid), 10000);
         row.oldAppExitMs = Date.now() - start;
@@ -119,8 +120,12 @@ scenario("REBUILD", async () => {
         assert.notEqual(row.afterRust.pid, row.before.pid);
         assert.notEqual(row.afterRust.generation, row.before.generation);
         assert.notEqual(row.afterRust.binary, row.before.binary);
-        assert.ok(a.title.includes(marker));
-        assert.ok(await a.page.evaluate((mark) => window.__RULEGRAPH_DEV_SUFFIX__.endsWith(mark), marker));
+        assert.equal(a.title, a.tag + " " + marker);
+        assert.equal(await a.page.evaluate(() => window.__RULEGRAPH_DEV_TITLE__), a.title);
+        assert.equal(
+          await a.page.evaluate(() => window.__RULEGRAPH_DEV_SUFFIX__),
+          " [" + a.title + " · " + new URL(a.url).port + "]",
+        );
         assert.equal(await a.page.evaluate(() => document.documentElement.dataset.rgTest), tag);
         assert.equal(await nonce(a), a.nonce);
         assert.ok(tree(a).some((e) => e.pid === a.procID));

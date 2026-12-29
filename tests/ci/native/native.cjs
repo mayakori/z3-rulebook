@@ -213,6 +213,8 @@ async function attach(s, previous, timeout = 30000) {
     { timeout: remaining(), polling: 50 },
   );
   page.setDefaultTimeout(3000);
+  if (!previous) assert.equal(visibility.title, s.tag, "native taskbar title");
+  assert.equal(await page.title(), visibility.title, "WebView and native titles agree");
   global.checkDesktop("WebView2 content", visibility.h, appId, {
     tag: s.tag,
     cdp: true,
@@ -234,6 +236,7 @@ async function attach(s, previous, timeout = 30000) {
 function snapshot(s) {
   return {
     label: s.tag,
+    title: s.title,
     launcher: s.proc.pid,
     pid: s.pid,
     hwnd: fmt(s.handle),

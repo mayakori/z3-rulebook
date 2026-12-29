@@ -2,6 +2,7 @@ import { installAppZoom } from "./app-zoom.js";
 import { createShortcuts } from "./shortcuts.js";
 
 const root = document.getElementById("rg-workbench");
+if (window.__RULEGRAPH_DEV_TITLE__) document.title = window.__RULEGRAPH_DEV_TITLE__;
 export const shortcuts = createShortcuts();
 const stopShortcuts = shortcuts.start(window, installAppZoom(root, shortcuts.commands));
 if (import.meta.hot) import.meta.hot.dispose(stopShortcuts);
