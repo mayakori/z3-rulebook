@@ -1,0 +1,204 @@
+// Only actions with an existing surface have local defaults. F15 owns the
+// session's Raw Input receiver. Its declaration never installs an OS hotkey.
+export const DEFAULT_KEYBINDINGS = [
+  { command: "app.zoomIn", key: "Ctrl+Plus" },
+  { command: "app.zoomOut", key: "Ctrl+Minus" },
+  { command: "app.zoomReset", key: "Ctrl+0" },
+  {
+    command: "node.hide",
+    key: "Delete",
+    aliases: ["Backspace"],
+    when: "rulesView && boardFocused && hasSelection && !inputFocused",
+  },
+  { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
+];
+
+const modifiers = ["ctrl", "shift", "alt", "meta"];
+const ignored = new Set(["control", "altgraph", "process", "dead", "unidentified"]);
+
+export function parseKey(spec) {
+  if (typeof spec !== "string") return null;
+  const parts = spec.toLowerCase().split("+").map((part) => part.trim());
+  let key = parts.pop();
+  if (!key || /\s/.test(key) || modifiers.includes(key) || ignored.has(key)) return null;
+  if (parts.some((part) => !modifiers.includes(part))) return null;
+  const shiftedEqual = key === "=" && parts.includes("ctrl") &&
+    !parts.includes("alt") && !parts.includes("meta");
+  if (key === "=") key = "plus";
+  if (key === "-") key = "minus";
+  return {
+    ctrl: parts.includes("ctrl"), shift: parts.includes("shift") && !shiftedEqual,
+    alt: parts.includes("alt"), meta: parts.includes("meta"), key,
+  };
+}
+
+// A shared comparison for the dispatcher, collision list and capture UI.
+export function normKey(spec) {
+  const parsed = parseKey(spec);
+  if (!parsed) return null;
+  return [...modifiers.filter((name) => parsed[name]), parsed.key].join("+");
+}
+
+export function keyEventToSpec(event) {
+  let { key, code, shiftKey } = event;
+  if (!key || ignored.has(key.toLowerCase()) || modifiers.includes(key.toLowerCase()))
+    return null;
+
+  // Shift produces '+' on Korean/US keyboards. Fold it only for the
+  // conventional Ctrl+= shortcut, never for an extra keypad modifier.
+  const ctrl = event.ctrlKey && !event.altKey && !event.metaKey;
+  if (key === "+" || key === "=" || code === "Equal" || code === "NumpadAdd") {
+    if (ctrl && code !== "NumpadAdd") shiftKey = false;
+    key = "Plus";
+  } else if (key === "-" || code === "Minus" || code === "NumpadSubtract") {
+    key = "Minus";
+  } else if (code === "Digit0" && !shiftKey) key = "0";
+  else if (key === " ") key = "Space";
+  else if (key.length === 1) key = key.toUpperCase();
+
+  const parts = [];
+  if (event.ctrlKey) parts.push("Ctrl");
+  if (shiftKey) parts.push("Shift");
+  if (event.altKey) parts.push("Alt");
+  if (event.metaKey) parts.push("Meta");
+  return [...parts, key].join("+");
+}
+
+export function parseWhen(expr = "") {
+  if (typeof expr !== "string") return null;
+  if (!expr.trim()) return () => true;
+  const terms = [];
+  for (const part of expr.split("&&")) {
+    const match = /^(!?)\s*([A-Za-z][A-Za-z0-9]*)$/.exec(part.trim());
+    if (!match) return null;
+    terms.push({ name: match[2], negate: !!match[1] });
+  }
+  const warned = new Set();
+  return (ctx = {}) => terms.every(({ name, negate }) => {
+    const known = Object.hasOwn(ctx, name) && ctx[name] !== undefined;
+    if (!known && !warned.has(name)) {
+      warned.add(name);
+      console.warn('[shortcuts] unknown condition "' + name + '"');
+    }
+    return (known && ctx[name] === true) !== negate;
+  });
+}
+
+function entry(value) {
+  if (!value || typeof value.command !== "string") return null;
+  const { command, key, when, global } = value;
+  if (!/^-?[^\s-]\S*$/.test(command) || !parseWhen(when)) return null;
+  if (global !== undefined && typeof global !== "boolean") return null;
+  if (command.startsWith("-")) return { command };
+  if (!parseKey(key)) return null;
+  const binding = { command, key };
+  if (when !== undefined) binding.when = when;
+  if (global !== undefined) binding.global = global;
+  return binding;
+}
+
+// F03 supplies the contents for this profile. Loading never schedules a write.
+export function readKeybindings(contents) {
+  if (contents == null) return [];
+  let data = contents;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      console.warn("[shortcuts] invalid keybindings.json");
+      return [];
+    }
+  }
+  if (!Array.isArray(data)) {
+    console.warn("[shortcuts] expected an array in keybindings.json");
+    return [];
+  }
+  const result = [];
+  data.forEach((value, i) => {
+    const binding = entry(value);
+    if (binding) result.push(binding);
+    else console.warn("[shortcuts] skipped invalid entry", i);
+  });
+  return result;
+}
+
+export function resolveKeymap(defaults, contents) {
+  const byId = new Map(defaults.map((b) => [b.command, { ...b }]));
+  for (const patch of readKeybindings(contents)) {
+    const id = patch.command;
+    if (id.startsWith("-")) {
+      if (!byId.delete(id.slice(1))) console.warn("[shortcuts] no binding to remove", id);
+      continue;
+    }
+    // Map.set replaces an existing value without changing its priority.
+    const prior = byId.get(id);
+    const next = { ...prior, ...patch };
+    if (prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
+    byId.set(id, next);
+  }
+  return [...byId.values()];
+}
+
+// Pure model for F13. Show conflicting rows even when one loses at dispatch.
+export function buildRows(commands, effective, defaults = DEFAULT_KEYBINDINGS) {
+  const byId = new Map(effective.map((b) => [b.command, b]));
+  const groups = new Map();
+  for (const { id } of commands) {
+    const binding = byId.get(id);
+    if (!binding) continue;
+    for (const key of [binding.key, ...(binding.aliases || [])]) {
+      const normalized = normKey(key);
+      if (!groups.has(normalized)) groups.set(normalized, []);
+      groups.get(normalized).push(id);
+    }
+  }
+  return commands.map(({ id, title }) => {
+    const def = defaults.find((b) => b.command === id);
+    const binding = byId.get(id);
+    const key = binding?.key ?? null;
+    const global = binding?.global ?? false;
+    const customized = normKey(key) !== normKey(def?.key) ||
+      global !== (def?.global ?? false) || binding?.when !== def?.when;
+    const conflicts = [key, ...(binding?.aliases || [])]
+      .flatMap((k) => groups.get(normKey(k)) || []).filter((other) => other !== id);
+    return { id, title, key, global, customized, conflictWith: [...new Set(conflicts)] };
+  });
+}
+
+// desired contains all edited rows. Omit a row to restore it, or pass an
+// empty map to restore every registered command. Unknown owners keep their data.
+export function computeOverrides(desired, defaults, previous, registeredIds) {
+  const out = [];
+  // Preserve the file order for commands without defaults even when the UI
+  // displays rows in a different registration or search order.
+  const explicit = new Map();
+  const removed = new Set();
+  for (const patch of previous) {
+    if (patch.command.startsWith("-")) {
+      const id = patch.command.slice(1);
+      removed.add(id);
+      explicit.delete(id);
+    } else explicit.set(patch.command, patch.when ?? explicit.get(patch.command));
+  }
+  const initial = defaults.map((b) => b.command).filter((id) => !removed.has(id));
+  const order = new Set([...initial, ...explicit.keys(), ...desired.keys()]);
+  for (const command of order) {
+    if (!registeredIds.has(command) || !desired.has(command)) continue;
+    const { key, global } = desired.get(command);
+    const def = defaults.find((b) => b.command === command);
+    if (key === null) {
+      if (def) out.push({ command: "-" + command });
+      continue;
+    }
+    const when = explicit.get(command);
+    // Re-adding a removed default moves it to the end at that point in the
+    // file. Keep the removal so later edits cannot change the winner.
+    if (def && removed.has(command) && explicit.has(command)) out.push({ command: "-" + command });
+    else if (def && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
+        (when === undefined || when === def.when)) continue;
+    const change = { command, key, global };
+    if (when !== undefined) change.when = when;
+    out.push(change);
+  }
+  return out.concat(previous.filter((p) => !registeredIds.has(p.command.replace(/^-/, ""))));
+}

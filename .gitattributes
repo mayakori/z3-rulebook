@@ -1,0 +1,10 @@
+* text=auto
+*.jpg binary
+*.png binary
+*.ico binary
+*.woff2 binary
+*.cmd text eol=crlf
+*.rs text eol=lf
+*.md text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf

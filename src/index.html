@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Z3 Rulebook</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="dashboard">
+    <div id="rg-workbench" lang="ko" aria-label="Z3 Rulebook 발전 설비 대시보드">
+      <div class="rg-window">
+        <header class="rg-header">
+          <div class="rg-worktop">
+            <nav class="rg-hist rg-journey" aria-label="방문 기록">
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="back"
+                aria-label="뒤로 가기"
+                aria-keyshortcuts="Alt+ArrowLeft"
+                data-tooltip="뒤로 가기 · Alt + ←"
+                disabled
+              >
+                <i data-rg-icon="arrowBack"></i>
+              </button>
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="forward"
+                aria-label="앞으로 가기"
+                aria-keyshortcuts="Alt+ArrowRight"
+                data-tooltip="앞으로 가기 · Alt + →"
+                disabled
+              >
+                <i data-rg-icon="arrowNext"></i>
+              </button>
+            </nav>
+            <div class="rg-centerhead">
+              <div class="rg-project">
+                <span class="rg-dim">공장 자동화</span
+                ><span data-rg-icon="right"></span><span>발전 설비</span
+                ><span class="demo-flag">예시</span>
+              </div>
+              <div class="rg-bar">
+                <div class="rg-tools">
+                  <div
+                    class="rg-cluster rg-hist"
+                    role="group"
+                    aria-label="그래프 변경 기록"
+                  >
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="undo"
+                      aria-label="실행 취소"
+                      aria-keyshortcuts="Control+z"
+                      data-tooltip="실행 취소 · Ctrl + Z"
+                      disabled
+                    >
+                      <i data-rg-icon="undo"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="redo"
+                      aria-label="다시 실행"
+                      aria-keyshortcuts="Control+Shift+z Control+y"
+                      data-tooltip="다시 실행 · Ctrl + Shift + Z / Ctrl + Y"
+                      disabled
+                    >
+                      <i data-rg-icon="redo"></i>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="clear"
+                    data-tooltip="그래프의 모든 요소와 연결선 제거"
+                  >
+                    <i data-rg-icon="trash"></i>전부 제거
+                  </button>
+                  <button
+                    class="rg-tool rg-viewrule"
+                    type="button"
+                    data-act="drawer"
+                    aria-controls="rg-inspect"
+                    aria-expanded="false"
+                  >
+                    명제
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="rg-actions">
+            <button
+              type="button"
+              class="rg-read"
+              data-act="readonly"
+              data-active="true"
+              aria-label="읽기 전용"
+              aria-description="현재 활성화된 모드의 설명 보기"
+              aria-expanded="false"
+              aria-controls="rg-reading-info"
+            >
+              <i data-rg-icon="lock"></i><span>읽기 전용</span>
+            </button>
+            <section
+              id="rg-reading-info"
+              class="rg-reading-info"
+              aria-label="읽기 전용 모드"
+              hidden
+            >
+              <h2><i data-rg-icon="lock"></i>읽기 전용 모드 사용 중</h2>
+              <p>
+                섹션 순서와 노드 배치는 자유롭게 바꿀 수 있습니다. 노드를 숨겨도
+                원본 요소와 명제는 유지됩니다.
+              </p>
+              <p>요소의 값이나 명제는 Codex에 변경을 요청하세요.</p>
+              <button type="button" data-act="focusCodex">
+                Codex 입력창으로 이동<i data-rg-icon="arrowNext"></i>
+              </button>
+            </section>
+            <button
+              type="button"
+              class="rg-viol"
+              data-act="violation"
+              aria-controls="rg-issues"
+              aria-expanded="false"
+            >
+              <i data-rg-icon="warn"></i><span id="rg-issue-count"></span
+              ><i data-rg-icon="down"></i>
+            </button>
+            <section
+              class="rg-issues"
+              id="rg-issues"
+              aria-label="위반 명제 목록"
+              hidden
+            ></section>
+          </div>
+        </header>
+        <div class="rg-stage">
+          <div class="rg-main">
+            <nav class="rg-library" aria-label="정의된 요소">
+              <h2>
+                <i data-rg-icon="layers"></i
+                ><span class="rg-railword">요소</span
+                ><span class="rg-tally">5</span>
+              </h2>
+              <div id="rg-lib"></div>
+              <div class="rg-keys">
+                <span><i data-rg-icon="mouse"></i>노드 클릭</span
+                ><span>선택</span>
+                <span><i data-rg-icon="graph"></i>Alt+클릭</span
+                ><span>중심 전환</span>
+                <span><i data-rg-icon="sort"></i>드래그</span
+                ><span>순서·배치</span>
+                <span class="rg-push-hint"
+                  ><i data-rg-icon="push"></i>Ctrl+드래그</span
+                ><span class="rg-push-hint">밀기</span>
+                <span><i data-rg-icon="focus"></i>마우스 휠</span
+                ><span>확대·축소</span>
+                <span data-tooltip="Backspace 또는 Delete"
+                  ><i data-rg-icon="hideNode"></i>Del / ⌫</span
+                ><span>노드 숨김</span>
+              </div>
+            </nav>
+            <section class="rg-scene" aria-label="관계 그래프">
+              <div class="rg-board" id="rg-board" aria-label="요소 배치 영역">
+                <div class="rg-world" id="rg-world">
+                  <svg
+                    id="rg-wires"
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                  ></svg>
+                  <div id="rg-marks"></div>
+                  <div id="rg-vertices"></div>
+                  <div id="rg-empty" class="rg-empty" hidden>
+                    <i data-rg-icon="place"></i
+                    ><strong>요소를 클릭하거나 끌어 놓으세요</strong
+                    ><span>관련 요소가 함께 나타납니다.</span>
+                  </div>
+                </div>
+                <div class="rg-zoom">
+                  <div class="rg-cluster">
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="축소"
+                      data-act="out"
+                    >
+                      <i data-rg-icon="minus"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool rg-ratio"
+                      aria-label="그래프 배율 100%로 복원"
+                      data-tooltip="휠로 그래프 확대·축소 · 클릭하면 그래프 100%"
+                      data-act="normal"
+                    >
+                      100%
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="확대"
+                      data-act="in"
+                    >
+                      <i data-rg-icon="plus"></i>
+                    </button>
+                    <span class="rg-divider"></span>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="화면에 맞추기"
+                      data-tooltip="화면에 맞추기"
+                      data-act="fit"
+                    >
+                      <i data-rg-icon="fit"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="rg-align rg-cluster">
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="arrange"
+                    aria-label="자동 정렬"
+                    data-tooltip="자동 정렬"
+                  >
+                    <i data-rg-icon="arrange"></i><span>자동 정렬</span>
+                  </button>
+                </div>
+                <div hidden class="rg-dropzone"><span></span></div>
+              </div>
+            </section>
+            <div class="rg-backdrop" data-act="hide"></div>
+            <aside
+              class="rg-side"
+              id="rg-inspect"
+              aria-label="선택한 요소와 관련 명제"
+            ></aside>
+            <section
+              class="rg-reader rg-peek"
+              id="rg-peek"
+              aria-label="설계 의도 미리보기"
+              hidden
+            ></section>
+          </div>
+        </div>
+        <section class="rg-command" aria-label="Codex에 변경 요청">
+          <div class="rg-command-head">
+            <div class="rg-context" id="rg-context"></div>
+            <div class="rg-suggest">
+              <button class="rg-actlink" data-act="ask" type="button">
+                <i data-rg-icon="explain"></i>원인 분석
+              </button>
+              <button class="rg-actlink" data-act="propose" type="button">
+                <i data-rg-icon="suggest"></i>수정 요청
+              </button>
+              <button class="rg-actlink" data-act="check" type="button">
+                <i data-rg-icon="check"></i>규칙 검증
+              </button>
+            </div>
+            <button
+              type="button"
+              class="rg-actlink"
+              data-act="preview"
+              aria-label="요청 내용 미리보기"
+              aria-expanded="false"
+              aria-controls="rg-summary"
+            >
+              <i data-rg-icon="eye"></i
+              ><span class="rg-labelfull">요청 내용</span>
+            </button>
+          </div>
+          <div id="rg-summary" class="rg-summary" hidden></div>
+          <div class="rg-compose">
+            <button
+              type="button"
+              class="corner-help"
+              data-act="help"
+              aria-controls="rg-help"
+              aria-haspopup="dialog"
+              aria-label="도움말"
+              aria-keyshortcuts="?"
+              aria-expanded="false"
+              data-tooltip="도움말 (?)"
+            >
+              <i data-rg-icon="help"></i>
+            </button>
+            <h2 class="rg-codex"><i data-rg-icon="terminal"></i>Codex</h2>
+            <textarea
+              id="rg-input"
+              aria-label="Codex에 보낼 요청"
+              maxlength="2000"
+              rows="1"
+              placeholder="Codex에 요청할 내용을 입력하세요"
+            ></textarea>
+            <span class="rg-shortcut">Ctrl + Enter</span>
+            <button
+              type="button"
+              class="rg-cta"
+              data-act="send"
+              aria-label="요청 복사"
+            >
+              <span class="rg-sendword">요청 복사</span
+              ><i data-rg-icon="copy"></i>
+            </button>
+          </div>
+          <div
+            id="rg-message"
+            class="rg-message"
+            role="status"
+            aria-live="polite"
+          ></div>
+        </section>
+        <div class="rg-ghost" hidden></div>
+        <div
+          class="rg-sr"
+          role="status"
+          aria-live="polite"
+          id="rg-announcer"
+        ></div>
+      </div>
+      <div class="rg-help-shade" hidden>
+        <section
+          class="rg-help"
+          id="rg-help"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rg-help-title"
+        >
+          <div class="rg-help-title">
+            <i data-rg-icon="help"></i>
+            <h2 id="rg-help-title">도움말과 단축키</h2>
+            <button
+              type="button"
+              class="rg-help-close"
+              data-act="closeHelp"
+              aria-label="도움말 닫기"
+            >
+              <i data-rg-icon="close"></i>
+            </button>
+          </div>
+          <div class="rg-help-grid">
+            <div class="rg-help-col">
+              <h3><i data-rg-icon="list"></i>요소 목록</h3>
+              <dl>
+                <dt>섹션 접기·펼치기</dt>
+                <dd>제목 클릭</dd>
+                <dt>섹션 순서 변경</dt>
+                <dd>제목 드래그</dd>
+                <dt>요소 순서·섹션 변경</dt>
+                <dd>목록 안에서 드래그</dd>
+                <dt>섹션·요소 한 칸 이동</dt>
+                <dd><kbd>Alt</kbd> + <kbd>↑</kbd><kbd>↓</kbd></dd>
+                <dt>그래프에 추가</dt>
+                <dd>그래프로 드래그</dd>
+              </dl>
+              <h3><i data-rg-icon="graph"></i>관계 그래프</h3>
+              <dl>
+                <dt>노드 선택</dt>
+                <dd>클릭</dd>
+                <dt>해당 노드 중심으로 보기</dt>
+                <dd><kbd>Alt</kbd> + 클릭</dd>
+                <dt>노드 이동·겹치기</dt>
+                <dd>드래그</dd>
+                <dt>다른 노드 밀기</dt>
+                <dd><kbd>Ctrl</kbd> + 드래그</dd>
+                <dt>화면 이동</dt>
+                <dd>빈 곳 드래그</dd>
+                <dt>그래프 확대·축소</dt>
+                <dd>마우스 휠</dd>
+                <dt>선택 노드 숨기기</dt>
+                <dd><kbd>Delete</kbd> 또는 <kbd>Backspace</kbd></dd>
+              </dl>
+            </div>
+            <div class="rg-help-col">
+              <h3><i data-rg-icon="page"></i>명제와 Codex</h3>
+              <dl>
+                <dt>요청에 명제 첨부·해제</dt>
+                <dd>명제 클릭</dd>
+                <dt>설계 의도 미리보기</dt>
+                <dd>명제 위에서 <kbd>Alt</kbd> 유지</dd>
+                <dt>세부 설명 새 창 열기</dt>
+                <dd><kbd>Alt</kbd> + 클릭 또는 ↗</dd>
+                <dt>두 명제 비교</dt>
+                <dd>설명 창에서 비교 선택</dd>
+                <dt>Codex 요청 복사</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dd>
+              </dl>
+              <h3><i data-rg-icon="undo"></i>화면과 기록</h3>
+              <dl>
+                <dt>앱 전체 확대·축소</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>−</kbd></dd>
+                <dt>앱 배율 100%</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>0</kbd></dd>
+                <dt>실행 취소</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+                <dt>다시 실행</dt>
+                <dd><kbd>Ctrl + Y</kbd> 또는 <kbd>Ctrl + Shift + Z</kbd></dd>
+                <dt>위반 목록 보기</dt>
+                <dd>전체 위반 클릭</dd>
+                <dt>뒤로·앞으로 가기</dt>
+                <dd><kbd>Alt</kbd> + <kbd>←</kbd><kbd>→</kbd></dd>
+                <dt>방문 기록 이동</dt>
+                <dd>마우스 측면 버튼</dd>
+                <dt>도움말 열기·닫기</dt>
+                <dd><kbd>?</kbd></dd>
+                <dt>취소·닫기</dt>
+                <dd><kbd>Esc</kbd></dd>
+              </dl>
+            </div>
+          </div>
+          <div class="rg-help-foot">
+            <i data-rg-icon="lock"></i>읽기 전용 모드에서는 화면 배치만
+            바뀝니다. 원본 요소와 명제의 수정은 Codex에 요청하세요.
+          </div>
+        </section>
+      </div>
+      <template id="rg-photo-template">
+        <img
+          alt="덮개가 열린 증기터빈의 회전축과 여러 단의 날개"
+          width="438"
+          height="600"
+          src="steam-turbine.jpg"
+        />
+      </template>
+    </div>
+    <script type="module" src="dashboard.js"></script>
+  </body>
+</html>

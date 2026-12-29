@@ -1,0 +1,2 @@
+# modelRef includes the verifier's exact source bytes, also on Windows.
+verify_z3.py text eol=lf

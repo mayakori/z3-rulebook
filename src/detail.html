@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Z3 Rulebook</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="detail-page">
+    <div id="rg-workbench" aria-label="명제 세부 설명">
+      <div class="rg-window detail-window">
+        <header class="detail-head">
+          <h1 id="document-title"></h1>
+          <div class="detail-actions">
+            <button type="button" id="media-back" hidden>
+              <i data-rg-icon="left"></i>본문
+            </button>
+            <button
+              type="button"
+              id="compare"
+              aria-expanded="false"
+              aria-controls="compare-options"
+            >
+              <i data-rg-icon="split"></i>비교<i data-rg-icon="down"></i>
+            </button>
+            <div id="compare-options" class="rg-menu" hidden></div>
+          </div>
+        </header>
+        <div class="rg-panel" id="paper"></div>
+        <footer id="detail-foot">
+          <span class="rg-read"><i data-rg-icon="lock"></i>읽기 전용</span>
+          <span id="feedback" role="status"></span>
+          <button type="button" id="copy-document">
+            <i data-rg-icon="copy"></i>본문 복사
+          </button>
+        </footer>
+      </div>
+      <template id="rg-photo-template">
+        <img
+          alt="덮개가 열린 증기터빈의 회전축과 여러 단의 날개"
+          width="438"
+          height="600"
+          src="steam-turbine.jpg"
+        />
+      </template>
+    </div>
+    <script type="module" src="detail.js"></script>
+  </body>
+</html>

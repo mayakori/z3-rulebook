@@ -1,0 +1,13 @@
+{
+  "name": "z3-rulebook",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node src-tauri/dev.mjs"
+  },
+  "devDependencies": {
+    "koffi": "2.16.2",
+    "vite": "8.4.6"
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "v": 2,
+  "runId": "d685d1d5-a616-4e55-8249-164182d5cade",
+  "state": "complete",
+  "sources": {
+    "b": "5dad80927c02f6129ae50e989b354da0bce96a24ebcce90c2c9861ff7dc8626b",
+    "d": "50bb3475196803f446b06e7a32e72aaead2e6135797b97d160802aa1b3ad9fea",
+    "def-o": "359490e014489abc8f08971161cc8ad002eaca22a50176d10b29237187c9b94a",
+    "def-f": "aad6badb26d615ca5d73ee19cad0cf1bf5bff81256a6ed8df58f7b11ccf93f41",
+    "m": "c32f1c1e03a304bbeed485513552235f81e07debf9255eab94af4ea05b5e84da",
+    "def-s": "972a2ac8884d590907f4b86d6bd527436e502f4d1c8cec5a172cfcc3372a0587",
+    "def-t": "cbc7e6f2cafc7365e8b8c3921b6968c92e62353017b30bf974b027fc288493aa",
+    "def-u": "bf5166e46d3aefacf680a547b51d19282fbcf339acb0328b205b8cd3e606c3da",
+    "c": "0a5105dd5b3d168063edb66f0e08bf13b8390562cc0be18ceedb5799bc03c576",
+    "o": "bcc147953df1f44cce38299af79143c1cd92eda48e56d68574bb15dd129de91b",
+    "f": "a6f076d14d08073500ac5860970d0ccc0074a08f93e8f5183d7f841d2def3ffb",
+    "s": "2a186f0235171fda84967a7180332a7b091cb762fd390e01787faac04db6635c",
+    "t": "8418a52284eb17fd434f031b102fecc1bcb05c15b3caa3cc77437d8bbfb1ec6a",
+    "u": "31df150bcad9c2d45b6ec65cc8a68912d7ae54a463b2122fe30ca7a52764bbbb"
+  },
+  "engine": {
+    "name": "z3",
+    "version": "4.15.4",
+    "modelRef": "sha256:18f8d5747b26a7728957c19571194fc489adae81c7d16607986b2eca212c995c"
+  },
+  "scopes": {
+    "all": {
+      "context": "발전 설비 · 강화 선택 가능",
+      "bounds": "동일한 양의 정수 대수. 대당 증기 12 kg/s, 석유 8 L/s. 기본 100 kW. 정의는 공급·강화 연결을 확인합니다."
+    }
+  },
+  "checks": {
+    "def-t": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "def-o": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "def-s": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "def-f": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "def-u": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "m": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "d": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "b": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "c": {
+      "role": "property",
+      "scopes": [
+        "all"
+      ],
+      "when": "항상"
+    }
+  },
+  "queries": {
+    "all/domain": {
+      "kind": "domain",
+      "scope": "all",
+      "result": "sat"
+    },
+    "all/consistency": {
+      "kind": "consistency",
+      "scope": "all",
+      "result": "sat"
+    },
+    "all/feasibility/c": {
+      "kind": "feasibility",
+      "scope": "all",
+      "target": "c",
+      "result": "sat"
+    },
+    "all/counterexample/c": {
+      "kind": "counterexample",
+      "scope": "all",
+      "target": "c",
+      "result": "sat",
+      "model": {
+        "count": {
+          "label": "설비별 대수",
+          "sort": "Int",
+          "value": "1",
+          "unit": "대"
+        },
+        "upgraded": {
+          "label": "강화 적용",
+          "sort": "Bool",
+          "value": "True",
+          "nodeId": "u"
+        },
+        "boost": {
+          "label": "적용한 강화율",
+          "sort": "Int",
+          "value": "30",
+          "unit": "%",
+          "nodeId": "u"
+        },
+        "steam": {
+          "label": "증기터빈 총출력",
+          "sort": "Int",
+          "value": "130",
+          "unit": "kW",
+          "nodeId": "t"
+        },
+        "oil": {
+          "label": "석유 발전기 총출력",
+          "sort": "Int",
+          "value": "120",
+          "unit": "kW",
+          "nodeId": "o"
+        }
+      }
+    }
+  },
+  "issues": [
+    {
+      "kind": "violation",
+      "queryId": "all/counterexample/c",
+      "targets": [
+        "c"
+      ],
+      "related": [
+        "b"
+      ],
+      "message": "증기터빈이 출력 상한을 10 kW 초과합니다.",
+      "evidence": "각 1대, 기본 100 kW에 30% 강화. 증기터빈 130 kW > 석유 발전기 120 kW."
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Z3 Rulebook</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="shortcut-settings.css" />
+  </head>
+  <body>
+    <main id="rg-workbench" class="workspace" lang="ko">
+      <div class="rg-window">
+        <header class="rg-header">
+          <div class="rg-worktop">
+            <strong id="folder" hidden></strong>
+            <button id="choose" class="rg-tool" title="데이터 폴더 열기">
+              <i data-rg-icon="folderOpen"></i><span>폴더 열기</span>
+            </button>
+          </div>
+          <div class="rg-actions">
+            <button id="issues" class="rg-viol" aria-controls="review" aria-expanded="false" disabled>
+              <i data-rg-icon="check"></i><span id="summary">검증 결과</span
+              ><i data-rg-icon="down"></i>
+            </button>
+            <section id="review" class="rg-issues" aria-label="검증 결과" tabindex="-1" hidden>
+              <div id="entries"></div>
+            </section>
+            <button id="settings" class="rg-tool" aria-label="설정" aria-haspopup="dialog" aria-controls="settings-sheet" title="설정">
+              <i data-rg-icon="settings"></i><span>설정</span>
+            </button>
+          </div>
+        </header>
+        <section id="welcome" class="rg-board">
+          <div class="opening">
+            <svg class="opening-art" viewBox="0 0 300 100" aria-hidden="true">
+              <path
+                d="M48 62C120 62 90 26 150 26S180 62 252 62"
+                stroke="var(--edge)"
+                stroke-dasharray="4 3"
+                fill="none"
+              />
+              <circle cx="48" cy="62" r="34" />
+              <circle cx="150" cy="26" r="21" />
+              <circle cx="252" cy="62" r="34" />
+              <use href="#rg-turbine" x="22" y="40" width="52" height="44" />
+              <use href="#rg-vapor" x="135" y="11" width="30" height="30" />
+              <use href="#rg-refinery" x="226" y="39" width="52" height="46" />
+            </svg>
+            <h1>게임 규칙을 살펴보세요</h1>
+            <p>
+              Markdown 문서의 노드와 명제를 연결하고<br />외부 AI가 보고한
+              문제를 함께 표시합니다.
+            </p>
+            <button id="start">
+              <i data-rg-icon="layers"></i>데이터 폴더 열기
+            </button>
+            <small
+              >형식을 갖춘 새 문서에 ID가 없으면 자동으로 기록합니다.</small
+            >
+          </div>
+        </section>
+        <section id="work" class="rg-main" hidden>
+          <nav id="library" class="rg-library" aria-label="노드 리스트">
+            <h2>
+              <i data-rg-icon="layers"></i>요소
+              <span id="count" class="rg-tally"></span>
+            </h2>
+            <div class="filter">
+              <input
+                id="find"
+                type="search"
+                aria-label="노드 이름 검색"
+                placeholder="노드 이름 검색"
+              />
+            </div>
+            <div id="rg-lib"></div>
+          </nav>
+          <div id="library-divider" class="pane-divider" role="separator" tabindex="0"
+            aria-controls="library" aria-label="노드 리스트 너비" aria-orientation="vertical"
+            title="드래그로 너비 조절 · 더블클릭으로 초기화"></div>
+          <section class="rg-scene" aria-label="노드 뷰">
+            <div
+              class="rg-board"
+              id="rg-board"
+              tabindex="0"
+              aria-label="노드 캔버스"
+            >
+              <div class="rg-world" id="rg-world">
+                <svg id="rg-wires" aria-hidden="true"></svg>
+                <div id="rg-marks"></div>
+                <div id="rg-vertices"></div>
+              </div>
+              <div id="empty-graph"></div>
+              <div class="rg-zoom">
+                <button class="rg-tool" data-camera="out" aria-label="축소">
+                  −
+                </button>
+                <button
+                  class="rg-tool rg-ratio"
+                  data-camera="reset"
+                  title="100%로 복원"
+                >
+                  100%
+                </button>
+                <button class="rg-tool" data-camera="in" aria-label="확대">
+                  +
+                </button>
+                <button
+                  class="rg-tool"
+                  data-camera="fit"
+                  title="화면에 맞추기"
+                  aria-label="화면에 맞추기"
+                >
+                  <i data-rg-icon="fit"></i>
+                </button>
+              </div>
+            </div>
+          </section>
+          <div id="inspector-divider" class="pane-divider" role="separator" tabindex="0"
+            aria-controls="rg-inspect" aria-label="설명 패널 너비" aria-orientation="vertical"
+            title="드래그로 너비 조절 · 더블클릭으로 초기화"></div>
+          <aside class="rg-side" id="rg-inspect" aria-label="설명 패널"></aside>
+        </section>
+        <button id="help" class="corner-help" aria-label="도움말" aria-haspopup="dialog"
+          aria-controls="help-sheet" title="도움말">
+          <i data-rg-icon="help"></i>
+        </button>
+        <footer hidden>
+          <span id="status" role="status"></span>
+          <button id="retry-save" class="rg-tool" hidden>다시 시도</button>
+          <button id="warnings" hidden></button>
+        </footer>
+        <dialog id="settings-sheet" aria-labelledby="settings-title">
+          <header class="strip">
+            <h2 id="settings-title">설정</h2>
+            <div role="tablist" aria-label="설정 항목">
+              <button role="tab" id="shortcut-tab" aria-controls="shortcut-panel" aria-selected="true">
+                <i data-rg-icon="keyboard"></i>단축키
+              </button>
+            </div>
+            <button data-close-settings aria-label="설정 닫기" title="닫기"><i data-rg-icon="close"></i></button>
+          </header>
+          <section id="shortcut-panel" role="tabpanel" aria-labelledby="shortcut-tab">
+            <div class="ks-map-box">
+              <div class="ks-map-head">
+                <strong>키보드 맵</strong>
+                <div class="ks-legend">
+                  <span class="bound">현재 조합</span>
+                  <span class="other">다른 조합</span>
+                  <span class="conflict">키 충돌</span>
+                </div>
+              </div>
+              <div id="shortcut-map" role="group" aria-label="키보드 맵에서 단축키 검색"></div>
+            </div>
+            <div id="shortcut-conflicts" role="status" hidden></div>
+            <div class="ks-toolbar">
+              <div class="ks-modes" role="group" aria-label="검색 모드">
+                <button data-mode="name" aria-pressed="true">이름</button>
+                <button data-mode="key" aria-pressed="false">키</button>
+              </div>
+              <div class="ks-field">
+                <i data-rg-icon="search"></i>
+                <input id="shortcut-name" type="search" placeholder="명령 이름 또는 ID 검색" aria-label="명령 이름 또는 ID 검색" autofocus />
+                <button id="shortcut-key" aria-label="키 조합 검색" hidden></button>
+                <button id="shortcut-clear" aria-label="다시 입력" title="다시 입력" hidden><i data-rg-icon="close"></i></button>
+                <span id="shortcut-count" aria-live="polite"></span>
+              </div>
+              <button data-reset-keys title="0.9초 동안 누르면 모든 단축키를 초기화합니다">
+                <i data-rg-icon="undo"></i>전체 초기화<span>(꾹)</span>
+              </button>
+            </div>
+            <ul id="shortcut-list" aria-label="명령 목록"></ul>
+            <div id="shortcut-empty" hidden>일치하는 명령이 없습니다.</div>
+            <div class="ks-bottom">
+              키 칸을 클릭하고 새 조합을 누르세요. <kbd>Esc</kbd> 취소
+              <span id="shortcut-status" role="status"></span>
+              <button id="shortcut-retry" hidden>다시 시도</button>
+            </div>
+          </section>
+        </dialog>
+        <dialog id="help-sheet" aria-labelledby="help-title">
+          <form method="dialog" class="strip">
+            <h2 id="help-title">도움말</h2>
+            <button aria-label="닫기"><i data-rg-icon="close"></i></button>
+          </form>
+          <dl>
+            <dt>클릭</dt><dd>노드와 직접 연결된 이웃 열기</dd>
+            <dt>Alt + 클릭</dt><dd>해당 노드만 열기</dd>
+            <dt>왼쪽 드래그</dt><dd>노드 이동</dd>
+            <dt>오른쪽 드래그</dt><dd>화면 이동</dd>
+            <dt>패널 경계 드래그</dt><dd>크기 조절 · 더블클릭으로 초기화</dd>
+            <dt>마우스 휠</dt><dd>포인터 위치에서 노드 뷰 확대·축소</dd>
+            <dt>Ctrl + 더하기·빼기</dt><dd>앱 확대·축소</dd>
+            <dt>Delete</dt><dd>선택한 노드를 화면에서 숨기기</dd>
+            <dt>↗</dt><dd>명제 상세보기 열기</dd>
+          </dl>
+        </dialog>
+        <dialog id="warning-sheet" aria-labelledby="dialog-title">
+          <div class="strip">
+            <h2 id="dialog-title">데이터 확인</h2>
+            <button id="dismiss" aria-label="닫기">
+              <i data-rg-icon="close"></i>
+            </button>
+          </div>
+          <div id="warning-list"></div>
+        </dialog>
+      </div>
+    </main>
+    <script type="module" src="workspace.js"></script>
+  </body>
+</html>

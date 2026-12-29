@@ -1,0 +1,84 @@
+{
+  "v": 2,
+  "runId": "70f2483a-1ab4-418d-ac4c-1d590e0a283b",
+  "state": "complete",
+  "sources": {
+    "eff-g": "6bc7f029c22d412c6e11e284ad2f9ff6c9d9c0d9c649a4e4889a9e965fb4fbe3",
+    "goal": "e2bd9765de05d8fa2883c7f22cff111d33c8d18dca4f08478cf22b8d2bd8eb13",
+    "eff-t": "212d5d1c1f5a432673e0a2eb874c61609684adf4d7364611e11df7eaa10ad5be",
+    "electric": "4754c682b1f14c3804b7b80799933ad04cbf46738574d6f99ff63a4e9201b2dc",
+    "steam": "a1d4f5870c7599f5138b38cd6cd68e4f9db69f81641957f93d8b48ace94a759b",
+    "shaft": "ba358950ec08b16b8dd30d0c1dde83a06e9fb12615e3eec943f3b58436421a3a"
+  },
+  "engine": {
+    "name": "z3",
+    "version": "4.15.4",
+    "modelRef": "sha256:aef00a9f7fcf05f0e6e2dd8837427fbd49b3f711c89ba68171d78d02319b86ac"
+  },
+  "scopes": {
+    "all": {
+      "context": "한 주기의 발전 효율",
+      "bounds": "증기 100 kJ 사용, 축과 전기 에너지는 0 이상의 실수."
+    }
+  },
+  "checks": {
+    "eff-t": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "eff-g": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    },
+    "goal": {
+      "role": "constraint",
+      "scopes": [
+        "all"
+      ]
+    }
+  },
+  "queries": {
+    "all/domain": {
+      "kind": "domain",
+      "scope": "all",
+      "result": "sat"
+    },
+    "all/consistency": {
+      "kind": "consistency",
+      "scope": "all",
+      "result": "unsat",
+      "core": [
+        {
+          "claimId": "eff-g",
+          "label": "GENERATOR_EFFICIENCY"
+        },
+        {
+          "claimId": "goal",
+          "label": "MINIMUM_ELECTRIC_OUTPUT"
+        },
+        {
+          "claimId": "eff-t",
+          "label": "TURBINE_EFFICIENCY"
+        }
+      ]
+    }
+  },
+  "issues": [
+    {
+      "kind": "contradiction",
+      "targets": [
+        "eff-g",
+        "eff-t",
+        "goal"
+      ],
+      "related": [],
+      "queryId": "all/consistency",
+      "message": "한 주기에 75 kJ가 필요하지만 최대 72 kJ입니다.",
+      "evidence": "100 kJ × 80% × 90% = 72 kJ. 두 효율과 최소 발전량을 동시에 충족할 수 없습니다."
+    }
+  ]
+}

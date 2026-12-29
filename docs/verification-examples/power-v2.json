@@ -1,0 +1,104 @@
+{
+  "v": 2,
+  "runId": "94d7e3a0-b6fd-4e8d-99b1-e45a19cb3716",
+  "state": "complete",
+  "engine": {
+    "name": "z3",
+    "version": "4.15.4",
+    "modelRef": "power-optional-30-r1"
+  },
+  "sources": {
+    "t": "99b218bf4c2df0e981d5b5ff1f2f161a48b5dc1389853928ae4a2b83750ee6da",
+    "o": "bcc147953df1f44cce38299af79143c1cd92eda48e56d68574bb15dd129de91b",
+    "u": "31df150bcad9c2d45b6ec65cc8a68912d7ae54a463b2122fe30ca7a52764bbbb",
+    "b": "77e7c83cdf3bc78d75ab51816417c9e02dc3d490928f401bc56e1a770fe76206",
+    "c": "6bf2ce13b0bf2e81a85751396cd8754f576a1d22e2a6139d2c559f84c1aad7f0"
+  },
+  "scopes": {
+    "equal": {
+      "context": "같은 대수, 강화는 선택 가능. 기본 100 kW, 강화율 30%, 석유 120 kW.",
+      "bounds": "각 설비 수 n은 양의 정수, 대수 상한 없음. 출력은 대수에 비례."
+    }
+  },
+  "checks": {
+    "b": {
+      "role": "constraint",
+      "scopes": [
+        "equal"
+      ]
+    },
+    "c": {
+      "role": "property",
+      "scopes": [
+        "equal"
+      ],
+      "when": "항상"
+    }
+  },
+  "queries": {
+    "q-input": {
+      "scope": "equal",
+      "kind": "domain",
+      "result": "sat"
+    },
+    "q-all": {
+      "scope": "equal",
+      "kind": "consistency",
+      "result": "sat"
+    },
+    "q-when": {
+      "scope": "equal",
+      "kind": "feasibility",
+      "target": "c",
+      "result": "sat"
+    },
+    "q-cap": {
+      "scope": "equal",
+      "kind": "counterexample",
+      "target": "c",
+      "result": "sat",
+      "model": {
+        "count": {
+          "label": "설비별 대수",
+          "sort": "Int",
+          "value": "1",
+          "unit": "대"
+        },
+        "upgrade": {
+          "label": "강화 적용",
+          "sort": "Bool",
+          "value": "true",
+          "nodeId": "u"
+        },
+        "steam": {
+          "label": "증기터빈 총출력",
+          "sort": "Int",
+          "value": "130",
+          "unit": "kW",
+          "nodeId": "t"
+        },
+        "oil": {
+          "label": "석유 발전기 총출력",
+          "sort": "Int",
+          "value": "120",
+          "unit": "kW",
+          "nodeId": "o"
+        }
+      }
+    }
+  },
+  "issues": [
+    {
+      "kind": "violation",
+      "queryId": "q-cap",
+      "targets": [
+        "c"
+      ],
+      "related": [
+        "b"
+      ],
+      "message": "출력 상한을 10 kW 초과합니다.",
+      "evidence": "각 1대, 30% 강화 적용. 증기터빈 130 kW > 석유 발전기 120 kW."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "v": 2,
+  "runId": "5598ef5c-6072-4223-9528-eee102f5d49d",
+  "state": "complete",
+  "engine": {
+    "name": "z3",
+    "version": "4.15.4",
+    "modelRef": "power-upgraded-only-disabled-r1"
+  },
+  "sources": {
+    "t": "99b218bf4c2df0e981d5b5ff1f2f161a48b5dc1389853928ae4a2b83750ee6da",
+    "o": "bcc147953df1f44cce38299af79143c1cd92eda48e56d68574bb15dd129de91b",
+    "u": "31df150bcad9c2d45b6ec65cc8a68912d7ae54a463b2122fe30ca7a52764bbbb",
+    "b": "77e7c83cdf3bc78d75ab51816417c9e02dc3d490928f401bc56e1a770fe76206",
+    "c": "e6a7ea53a2a8c185580d7c00705d13e97205c66010ac666a59594f1968ae5d44"
+  },
+  "scopes": {
+    "equal": {
+      "context": "같은 대수, 강화 불허. 기본 100 kW, 석유 120 kW. 상한은 강화한 경우에만 적용.",
+      "bounds": "각 설비 수 n은 양의 정수, 대수 상한 없음. 출력은 대수에 비례."
+    }
+  },
+  "checks": {
+    "b": {
+      "role": "constraint",
+      "scopes": [
+        "equal"
+      ]
+    },
+    "c": {
+      "role": "property",
+      "scopes": [
+        "equal"
+      ],
+      "when": "출력 강화를 적용한 경우"
+    }
+  },
+  "queries": {
+    "q-input": {
+      "scope": "equal",
+      "kind": "domain",
+      "result": "sat"
+    },
+    "q-all": {
+      "scope": "equal",
+      "kind": "consistency",
+      "result": "sat"
+    },
+    "q-when": {
+      "scope": "equal",
+      "kind": "feasibility",
+      "target": "c",
+      "result": "unsat",
+      "reason": "이 모드에서 출력 강화가 금지되어 상한을 적용할 상태가 없습니다."
+    },
+    "q-cap": {
+      "scope": "equal",
+      "kind": "counterexample",
+      "target": "c",
+      "result": "blocked",
+      "reason": "상한의 적용 조건을 만족하는 상태가 없습니다."
+    }
+  },
+  "issues": []
+}

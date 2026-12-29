@@ -1,0 +1,84 @@
+{
+  "v": 2,
+  "runId": "9e6cea0e-3436-4e46-8c03-89f38b0babef",
+  "state": "complete",
+  "engine": {
+    "name": "z3",
+    "version": "4.15.4",
+    "modelRef": "energy-goal-75-r1"
+  },
+  "sources": {
+    "steam": "a1d4f5870c7599f5138b38cd6cd68e4f9db69f81641957f93d8b48ace94a759b",
+    "shaft": "ba358950ec08b16b8dd30d0c1dde83a06e9fb12615e3eec943f3b58436421a3a",
+    "electric": "4754c682b1f14c3804b7b80799933ad04cbf46738574d6f99ff63a4e9201b2dc",
+    "eff-t": "212d5d1c1f5a432673e0a2eb874c61609684adf4d7364611e11df7eaa10ad5be",
+    "eff-g": "6bc7f029c22d412c6e11e284ad2f9ff6c9d9c0d9c649a4e4889a9e965fb4fbe3",
+    "goal": "e2bd9765de05d8fa2883c7f22cff111d33c8d18dca4f08478cf22b8d2bd8eb13"
+  },
+  "scopes": {
+    "cycle": {
+      "context": "한 주기에 증기 에너지 100 kJ를 사용한다.",
+      "bounds": "축 에너지 S와 전기 에너지 E는 0 이상의 실수. 단위는 kJ."
+    }
+  },
+  "checks": {
+    "eff-t": {
+      "role": "constraint",
+      "scopes": [
+        "cycle"
+      ]
+    },
+    "eff-g": {
+      "role": "constraint",
+      "scopes": [
+        "cycle"
+      ]
+    },
+    "goal": {
+      "role": "constraint",
+      "scopes": [
+        "cycle"
+      ]
+    }
+  },
+  "queries": {
+    "q-input": {
+      "scope": "cycle",
+      "kind": "domain",
+      "result": "sat"
+    },
+    "q-all": {
+      "scope": "cycle",
+      "kind": "consistency",
+      "result": "unsat",
+      "core": [
+        {
+          "label": "TURBINE_EFFICIENCY",
+          "claimId": "eff-t"
+        },
+        {
+          "label": "GENERATOR_EFFICIENCY",
+          "claimId": "eff-g"
+        },
+        {
+          "label": "MINIMUM_ELECTRIC_OUTPUT",
+          "claimId": "goal"
+        }
+      ]
+    }
+  },
+  "issues": [
+    {
+      "kind": "contradiction",
+      "queryId": "q-all",
+      "targets": [
+        "eff-t",
+        "eff-g",
+        "goal"
+      ],
+      "related": [],
+      "message": "한 주기에 75 kJ를 요구하지만 두 효율을 적용하면 최대 72 kJ입니다.",
+      "evidence": "100 kJ × 80% × 90% = 72 kJ. 터빈 효율, 발전기 효율, 최소 발전량은 각각 두 개씩은 양립하지만 세 개가 함께 성립할 수 없습니다."
+    }
+  ]
+}
