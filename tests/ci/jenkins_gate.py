@@ -150,6 +150,9 @@ def checkout(common, dest, revision):
         objects.is_dir() and not dest.exists(), "Expected an empty checkout location"
     )
     git("init", "--quiet", "--initial-branch=ci", str(dest))
+    # Tauri's generated resource filenames can put the nested Windows test
+    # worktrees past MAX_PATH. This setting belongs to the disposable repo.
+    git("config", "--local", "core.longpaths", "true", cwd=dest)
     alternate = dest / ".git/objects/info/alternates"
     alternate.write_text(
         objects.resolve().as_posix() + "\n", encoding="utf8", newline="\n"

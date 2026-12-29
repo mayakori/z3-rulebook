@@ -196,6 +196,7 @@ input()
 
 def test_jenkins_snapshot_excludes_uncommitted_files(tmp_path):
     repo = init(tmp_path / "local")
+    git(repo, "config", "--local", "core.longpaths", "false")
     head = git(repo, "rev-parse", "HEAD")
     (repo / "one").write_text("different")
     (repo / "new").write_text("private")
@@ -206,6 +207,8 @@ def test_jenkins_snapshot_excludes_uncommitted_files(tmp_path):
     assert git(dest, "status", "--porcelain") == ""
     assert git(dest, "remote") == ""
     assert not (dest / ".git/objects/info/alternates").exists()
+    assert git(dest, "config", "--local", "--get", "core.longpaths") == "true"
+    assert git(repo, "config", "--local", "--get", "core.longpaths") == "false"
 
 
 def git(repo, *args, ok=True):

@@ -709,7 +709,7 @@ cases = [
   { key="EVENT", test="test_transaction_only_checks_local_main", input="브랜치·태그·HEAD·main 트랜잭션 단계", expected="prepared의 로컬 main 갱신만 처리하며 잘못된 대상은 거부" },
   { key="RESULT", test="test_evidence_requires_exact_commit_and_full_ci", input="서로 다른 소스·누락·실패·배포 보류", expected="같은 커밋의 변경 없는 전체 CI 통과만 인정" },
   { key="RECEIPT", test="test_jenkins_receipt_cannot_be_reused_for_another_candidate", input="작업·번호·요청·기준·후보 불일치", expected="모두 차단" },
-  { key="SNAPSHOT", test="test_jenkins_snapshot_excludes_uncommitted_files", input="소스에 미커밋 변경과 미추적 파일", expected="대상 커밋만 별도 복제" },
+  { key="SNAPSHOT", test="test_jenkins_snapshot_excludes_uncommitted_files", input="소스에 미커밋 변경과 미추적 파일, 긴 Windows 빌드 경로", expected="후보만 독립 복제하고 긴 경로 설정을 검사본에 한정" },
   { key="SUITE", test="test_independent_suite_blocks_removed_or_reduced_checks", input="기준 main에 있는 필수 사례를 누락하거나 실행기 변경·반복 축소", expected="수행 전에 두 명세를 대조하고 모든 필수 사례 결과를 독립 확인" },
   { key="OWNER", test="test_build_children_are_released_when_the_runner_exits", input="별도 Windows 작업에 속한 검사 실행기가 자식 대기 중 종료", expected="실행기 종료 후 3초 안에 해당 자식의 실제 종료 핸들 확인" },
   { key="TIMEOUT", test="test_timeout_never_waits_for_inherited_output", input="자손이 출력을 상속한 채 검사 명령이 시간 초과", expected="자손이 자발적으로 종료하기 전에 검사 실행기와 소유 작업 정리" },
