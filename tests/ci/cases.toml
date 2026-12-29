@@ -98,6 +98,14 @@ given = "임시 데이터 폴더·로컬 프로필·워크트리와 첫 커밋 �
 keep = "실제 사용자 폴더와 저장소를 건드리지 않는다. 기록과 개인 파일을 원본에 넣지 않는다."
 cases = [
   { key = "SOURCE", test = "workspace::personal_tests::private_files_are_never_sources_or_article_images", input = "개인 폴더에 원본 후보와 참조된 이미지, 개인 폴더 직접 열기", expected = "ID 등록·이미지 읽기·직접 열기 차단" },
+  { key = "DEV", test = "workspace::personal_tests::development_is_per_folder_and_worktree_and_stale_projects_cannot_write", input = "동일 폴더 두 개발 프로필, 폴더 전환과 같은 경로 재생성", expected = "이전 요청 거부, 기존 워크트리에서만 복원, 데이터 폴더 무변경" },
+  { key = "EXCLUDE", test = "workspace::personal_tests::nested_repository_excludes_once_and_rechecks_before_saving", input = "상위 저장소·기존 CRLF와 주석, 반복 열기와 제외 삭제", expected = "선택 경로 규칙만 보완, 인덱스·원본 보존, 설정·키맵·시트 재열기" },
+  { key = "TRACK", test = "workspace::personal_tests::tracked_before_first_commit_switches_all_values_to_pc_permanently", input = "첫 커밋 전 쓰기 사이 강제 추적 후 해제", expected = "추적 경로 안내, PC에서만 최신 값과 기존 설정 유지" },
+  { key = "FALLBACK", test = "workspace::personal_tests::explicit_reinclude_or_unwritable_location_never_receives_personal_bytes", input = "재포함·제외 실패·이미 추적 중인 즐겨찾기·양쪽 저장 실패", expected = "제외 충돌 보존, 개인 파일은 PC에서만 쓰고 재시도 가능" },
+  { key = "CORRUPT", test = "workspace::personal_tests::damaged_unknown_or_externally_changed_state_is_preserved", input = "손상·미지원 버전·배율 초과·외부 편집·실행 ID 삽입", expected = "덮어쓰기 없음, 별도 정상 설정 유지" },
+  { key = "RECOVER", test = "workspace::personal_tests::restart_obeys_commit_marker_in_both_locations_even_for_first_save", input = "두 위치의 신규·기존 파일 교체 오류 및 완료 전후 중단", expected = "실패 즉시 복구, 완료 전 이전 상태, 완료 후 새 값, 재복구 가능" },
+  { key = "STOP", test = "workspace::personal_tests::interrupted_write_never_overwrites_a_conflict_or_spills_to_pc", input = "중단 후 외부 파일 변경, 완료 모순, 추적 전환, 기록 손상", expected = "설정 복구 필요, 파일·기록 보존, 우회 저장 금지" },
+  { key = "OWNER", test = "workspace::personal_tests::missing_root_and_foreign_profile_are_never_claimed", input = "Git 없는 폴더, 기존 개인 파일을 다른 프로필로 열기, 유실된 루트", expected = "제외 규칙만 준비, 임의 승계·재생성 없음" },
 ]
 
 [[behavior]]
@@ -679,11 +687,11 @@ scope = "D02"
 runner = "win_dev"
 source = "tests/ci/win_dev.py"
 dependencies = ["tests/ci/native/shared.cjs","tests/ci/native/rebuild.cjs","tests/ci/native/kill.cjs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","src-tauri/src/workspace.rs","src/workspace.js","src/app-zoom.js"]
-decisions = ["B00-006","B00-007","Q28-010","Q28-015","Q28-025","Q28-029"]
+decisions = ["B00-006","B00-007","Q28-010","Q28-015","Q28-025","Q28-029","Q02-022","Q19-004"]
 given = "별도 Windows의 실제 개발 앱 두 개, 동일 데이터 폴더 복사본"
 keep = "한쪽 설정·프로세스·빌드 상태가 다른 쪽에 섞이지 않는다."
 cases = [
-  { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지", repeats = 3 },
+  { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경, F03 증기터빈 이동·석유 발전기 숨김 후 재열기", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지, A의 선택·카메라·배치·숨김 복원, 원본에 개인 파일 없음", repeats = 3 },
   { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경", expected = "A만 갱신·재빌드, B 앱과 개발 서버 유지", repeats = 3 },
   { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리", repeats = 3 },
 ]

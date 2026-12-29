@@ -17,10 +17,399 @@ fn private_files_are_never_sources_or_article_images() {
     let original = "---\n종류: 노드\n이름: 비공개\n---";
     fs::write(private.join("개인.md"), original).unwrap();
     fs::write(private.join("secret.png"), "private bytes").unwrap();
-    fs::write(root.join("t.md"), "---\n종류: 노드\n이름: 증기터빈\nID: t\n---\n![사진](.gamerules/%70ersonal/secret.png)").unwrap();
+    fs::write(
+        root.join("t.md"),
+        "---\n종류: 노드\n이름: 증기터빈\nID: t\n---\n![사진](.gamerules/%70ersonal/secret.png)",
+    )
+    .unwrap();
     let data = Folder::new(root).unwrap();
     assert_eq!(data.catalog.docs.len(), 1);
     assert!(!data.detail("t").unwrap().html.contains("data:image"));
     assert!(Folder::new(private.clone()).is_err());
-    assert_eq!(fs::read_to_string(private.join("개인.md")).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(private.join("개인.md")).unwrap(),
+        original
+    );
+}
+
+fn sheet(x: i32) -> Value {
+    json!({"version":1, "placed":["t"], "hidden":["o"], "selected":"t", "mark":"c", "folded":[],
+        "board":{"positions":[["t",{"x":x,"y":21}]], "camera":{"x":12,"y":-42,"z":1.25}, "fitted":false}})
+}
+
+fn save(app: &Workspace, view: &View, change: Value) -> Result<Value, String> {
+    let input = serde_json::from_value(change).map_err(|e| e.to_string())?;
+    app.save(&view.project, input)
+}
+
+fn personal(view: &View) -> Value {
+    serde_json::to_value(view).unwrap()["personal"].clone()
+}
+
+fn git(root: &Path, args: &[&str]) -> Vec<u8> {
+    let mut cmd = Command::new("git");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let result = cmd
+        .current_dir(root)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env("GIT_CONFIG_GLOBAL", "")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    result.stdout
+}
+
+struct Fixture {
+    _temp: TempDir,
+    root: PathBuf,
+    id: Uuid,
+    pc: PathBuf,
+}
+impl Fixture {
+    fn new() -> Self {
+        let t = TempDir::new().unwrap();
+        let root = folder(t.path(), "팀/발전 설비");
+        let id = Uuid::new_v4();
+        let pc = folder(t.path(), &format!("profiles/{id}"));
+        Self {
+            _temp: t,
+            root,
+            id,
+            pc,
+        }
+    }
+    fn open(&self, app: &Workspace) -> View {
+        app.select_registered(self.root.clone(), self.id, &self.pc)
+            .unwrap()
+    }
+    fn data(&self) -> PathBuf {
+        self.root.join(".gamerules/personal")
+    }
+    fn local(&self) -> PathBuf {
+        self.pc.join("personal")
+    }
+}
+
+#[test]
+fn development_is_per_folder_and_worktree_and_stale_projects_cannot_write() {
+    let f = Fixture::new();
+    let a = folder(f._temp.path(), "A/.harness/dev/appdata");
+    let b = folder(f._temp.path(), "B/.harness/dev/appdata");
+    let other = folder(f._temp.path(), "재료");
+    let app = Workspace::default();
+    let first = app.select_development(f.root.clone(), &a).unwrap();
+    save(&app, &first, json!({"workspace":sheet(77)})).unwrap();
+    let second = app.select_development(other, &a).unwrap();
+    assert!(personal(&second)["workspace"].is_null());
+    assert!(save(&app, &first, json!({"workspace":sheet(99)})).is_err());
+    let peer = Workspace::default()
+        .select_development(f.root.clone(), &b)
+        .unwrap();
+    assert!(personal(&peer)["workspace"].is_null());
+    let reopened = Workspace::default()
+        .select_development(f.root.clone(), &a)
+        .unwrap();
+    assert_ne!(first.project, reopened.project);
+    assert_eq!(personal(&reopened)["workspace"], sheet(77));
+    assert!(a.join("personal").is_dir());
+    assert_eq!(fs::read_dir(&f.root).unwrap().count(), 0);
+    let moved = f.root.with_file_name("이전");
+    drop(app);
+    fs::rename(&f.root, moved).unwrap();
+    fs::create_dir(&f.root).unwrap();
+    let fresh = Workspace::default().select_development(f.root, &a).unwrap();
+    assert!(personal(&fresh)["workspace"].is_null());
+}
+
+#[test]
+fn nested_repository_excludes_once_and_rechecks_before_saving() {
+    let f = Fixture::new();
+    let parent = f.root.parent().unwrap();
+    git(parent, &["init", "-q"]);
+    fs::write(parent.join(".gitignore"), "# team\n").unwrap();
+    fs::write(
+        f.root.join("t.md"),
+        "---\n종류: 노드\nID: t\n이름: 터빈\n---\n",
+    )
+    .unwrap();
+    git(&f.root, &["add", "t.md"]);
+    let index = fs::read(parent.join(".git/index")).unwrap();
+    let ignore = f.root.join(".gitignore");
+    fs::write(&ignore, "# 로컬\r\nold").unwrap();
+    let app = Workspace::default();
+    f.open(&app);
+    let v = f.open(&app);
+    assert_eq!(
+        fs::read_to_string(&ignore).unwrap(),
+        "# 로컬\r\nold\r\n/.gamerules/personal/\r\n"
+    );
+    fs::write(&ignore, "# restored\n").unwrap();
+    save(&app, &v, json!({"workspace":sheet(34)})).unwrap();
+    save(&app, &v, json!({"appZoom":130})).unwrap();
+    save(&app, &v, json!({"keybindings":[{"command":"-tab.close"}]})).unwrap();
+    git(
+        &f.root,
+        &["check-ignore", "-q", ".gamerules/personal/workspace.json"],
+    );
+    let reread = personal(&f.open(&app));
+    assert_eq!(reread["workspace"], sheet(34));
+    assert_eq!(reread["appZoom"], 130);
+    assert_eq!(reread["keybindings"], json!([{"command":"-tab.close"}]));
+    assert_eq!(fs::read(parent.join(".git/index")).unwrap(), index);
+    assert_eq!(fs::read(parent.join(".gitignore")).unwrap(), b"# team\n");
+    assert_eq!(
+        fs::read_to_string(f.root.join("t.md")).unwrap(),
+        "---\n종류: 노드\nID: t\n이름: 터빈\n---\n"
+    );
+}
+
+#[test]
+fn tracked_before_first_commit_switches_all_values_to_pc_permanently() {
+    let f = Fixture::new();
+    git(&f.root, &["init", "-q"]);
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"appZoom":120})).unwrap();
+    save(&app, &v, json!({"workspace":sheet(1)})).unwrap();
+    let favorites = folder(&f.data(), &f.id.to_string()).join("favorites.json");
+    fs::write(&favorites, "[]").unwrap();
+    git(&f.root, &["add", "-f", ".gamerules/personal"]);
+    let index = fs::read(f.root.join(".git/index")).unwrap();
+    let status = save(&app, &v, json!({"workspace":sheet(2)})).unwrap();
+    assert!(status["notice"].as_str().unwrap().contains("추적"));
+    assert!(status["notice"]
+        .as_str()
+        .unwrap()
+        .contains(".gamerules/personal"));
+    assert_eq!(fs::read(f.root.join(".git/index")).unwrap(), index);
+    assert_eq!(fs::read(favorites).unwrap(), b"[]");
+    assert_eq!(read(&f.data().join("workspace.json")), sheet(1));
+    assert_eq!(read(&f.local().join("workspace.json")), sheet(2));
+    git(
+        &f.root,
+        &["rm", "-r", "--cached", "-q", ".gamerules/personal"],
+    );
+    let restored = personal(&f.open(&app));
+    assert_eq!(restored["workspace"], sheet(2));
+    assert_eq!(restored["appZoom"], 120);
+}
+
+fn read(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn explicit_reinclude_or_unwritable_location_never_receives_personal_bytes() {
+    for reason in ["negation", "unwritable", "both", "tracked"] {
+        let f = Fixture::new();
+        let ignore = f.root.join(".gitignore");
+        if reason == "negation" {
+            git(&f.root, &["init", "-q"]);
+            fs::write(&ignore, "# local\n!/.gamerules/personal/\n").unwrap();
+        } else if reason == "tracked" {
+            git(&f.root, &["init", "-q"]);
+            fs::write(
+                folder(&f.data(), &f.id.to_string()).join("favorites.json"),
+                "[]",
+            )
+            .unwrap();
+            git(&f.root, &["add", ".gamerules/personal"]);
+        } else {
+            fs::create_dir(&ignore).unwrap();
+        }
+        if reason == "both" {
+            fs::write(f.local(), "occupied").unwrap();
+        }
+        let app = Workspace::default();
+        let v = f.open(&app);
+        assert!(personal(&v)["notice"].as_str().unwrap().contains("PC"));
+        let result = save(&app, &v, json!({"workspace":sheet(20)}));
+        if reason == "both" {
+            assert!(result.is_err());
+            assert_eq!(fs::read(f.local()).unwrap(), b"occupied");
+            fs::remove_file(f.local()).unwrap();
+            save(&app, &v, json!({"workspace":sheet(20)})).unwrap();
+        } else {
+            result.unwrap();
+        }
+        assert!(!f.data().join("workspace.json").exists());
+        assert_eq!(read(&f.local().join("workspace.json")), sheet(20));
+        if reason == "negation" {
+            assert_eq!(
+                fs::read_to_string(&ignore).unwrap(),
+                "# local\n!/.gamerules/personal/\n"
+            );
+        }
+    }
+}
+
+#[test]
+fn damaged_unknown_or_externally_changed_state_is_preserved() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"appZoom":150})).unwrap();
+    let path = f.data().join("workspace.json");
+    let mut huge = sheet(8);
+    huge["board"]["camera"]["z"] = json!(99);
+    for bad in [
+        "{".to_owned(),
+        "{\"version\":9}".to_owned(),
+        huge.to_string(),
+    ] {
+        fs::write(&path, &bad).unwrap();
+        let v = f.open(&app);
+        assert!(personal(&v)["workspace"].is_null());
+        assert!(personal(&v)["notice"].as_str().unwrap().contains("복구"));
+        assert_eq!(personal(&v)["appZoom"], 150);
+        assert!(save(&app, &v, json!({"workspace":sheet(30)})).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), bad);
+    }
+    fs::write(&path, sheet(5).to_string()).unwrap();
+    let v = f.open(&app);
+    fs::write(&path, sheet(9).to_string()).unwrap();
+    assert!(save(&app, &v, json!({"workspace":sheet(6)})).is_err());
+    assert_eq!(read(&path), sheet(9));
+    assert!(!f.local().join("workspace.json").exists());
+    assert!(save(&app, &v, json!({"appZoom":101})).is_err());
+    let mut extra = sheet(12);
+    extra["sessionId"] = json!("untrusted");
+    assert!(save(&app, &v, json!({"workspace":extra})).is_err());
+}
+
+#[test]
+fn restart_obeys_commit_marker_in_both_locations_even_for_first_save() {
+    use crate::personal::transaction::interrupt;
+    for local in [false, true] {
+        for previous in [true, false] {
+            for stage in ["replaced", "committed", "error"] {
+                let f = Fixture::new();
+                if local {
+                    fs::create_dir(f.root.join(".gitignore")).unwrap();
+                }
+                let app = Workspace::default();
+                let v = f.open(&app);
+                if previous {
+                    save(&app, &v, json!({"workspace":sheet(1)})).unwrap();
+                }
+                interrupt(stage);
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    save(&app, &v, json!({"workspace":sheet(2)}))
+                }));
+                if stage == "error" {
+                    assert!(result.unwrap().is_err());
+                    let path = if local { f.local() } else { f.data() }.join("workspace.json");
+                    assert_eq!(path.exists(), previous);
+                    if previous {
+                        assert_eq!(read(&path), sheet(1));
+                    }
+                } else {
+                    assert!(result.is_err());
+                }
+                drop(app);
+                let app = Workspace::default();
+                let v = f.open(&app);
+                let expected = if stage == "committed" {
+                    sheet(2)
+                } else if previous {
+                    sheet(1)
+                } else {
+                    Value::Null
+                };
+                assert_eq!(
+                    personal(&v)["workspace"],
+                    expected,
+                    "{stage} local={local} prev={previous}"
+                );
+                if stage == "replaced" {
+                    assert!(personal(&v)["notice"].as_str().unwrap().contains("복구"));
+                }
+                assert_eq!(personal(&f.open(&app))["workspace"], expected);
+            }
+        }
+    }
+}
+
+#[test]
+fn interrupted_write_never_overwrites_a_conflict_or_spills_to_pc() {
+    use crate::personal::transaction::interrupt;
+    for cause in ["external", "committed", "tracked", "damaged"] {
+        let f = Fixture::new();
+        if cause == "tracked" {
+            git(&f.root, &["init", "-q"]);
+        }
+        let app = Workspace::default();
+        let v = f.open(&app);
+        save(&app, &v, json!({"workspace":sheet(10)})).unwrap();
+        interrupt(if cause == "committed" {
+            "committed"
+        } else {
+            "replaced"
+        });
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| save(
+                &app,
+                &v,
+                json!({"workspace":sheet(20)})
+            )))
+            .is_err()
+        );
+        drop(app);
+        let pending = f.data().join(".pending.json");
+        let target = f.data().join("workspace.json");
+        match cause {
+            "tracked" => {
+                git(
+                    &f.root,
+                    &["add", "-f", ".gamerules/personal/workspace.json"],
+                );
+            }
+            "damaged" => fs::write(&pending, "{").unwrap(),
+            _ => fs::write(&target, sheet(17).to_string()).unwrap(),
+        }
+        let before = fs::read(&target).unwrap();
+        let app = Workspace::default();
+        let v = f.open(&app);
+        assert!(personal(&v)["workspace"].is_null());
+        assert!(personal(&v)["notice"]
+            .as_str()
+            .unwrap()
+            .contains("설정 복구 필요"));
+        assert!(save(&app, &v, json!({"workspace":sheet(99)})).is_err());
+        assert_eq!(fs::read(target).unwrap(), before);
+        assert!(pending.is_file());
+        assert!(!f.local().exists());
+    }
+}
+
+#[test]
+fn missing_root_and_foreign_profile_are_never_claimed() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"workspace":sheet(5)})).unwrap();
+    assert_eq!(
+        fs::read_to_string(f.root.join(".gitignore")).unwrap(),
+        "/.gamerules/personal/\n"
+    );
+    assert!(!f.root.join(".git").exists());
+    let other = Uuid::new_v4();
+    let profile = folder(f._temp.path(), &format!("profiles/{other}"));
+    let copy = app
+        .select_registered(f.root.clone(), other, &profile)
+        .unwrap();
+    assert!(personal(&copy)["workspace"].is_null());
+    assert!(save(&app, &copy, json!({"workspace":sheet(10)})).is_err());
+    assert_eq!(read(&f.data().join("workspace.json")), sheet(5));
+    let missing = f.root.join("unknown");
+    assert!(app.select_registered(missing.clone(), f.id, &f.pc).is_err());
+    assert!(!missing.exists());
 }
