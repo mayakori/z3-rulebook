@@ -141,7 +141,6 @@ impl Snapshot {
 
     fn put(&mut self, id: Uuid, folder: &FolderRef) {
         self.remove(id);
-        self.last = None;
         self.open.push(Entry {
             key: id.to_string(),
             folder: folder.clone(),
@@ -228,9 +227,10 @@ impl Session {
             let mut prior = std::mem::take(&mut snapshot.open)
                 .into_iter()
                 .chain(std::mem::take(&mut snapshot.pending))
-                .map(|e| e.folder)
-                .chain(snapshot.last.take());
-            let previous = prior.next();
+                .map(|e| e.folder);
+            // A still-open window takes precedence. Retain the last good
+            // close until a pending restoration actually opens its folder.
+            let previous = prior.next().or_else(|| snapshot.last.take());
             for folder in prior {
                 let key = Uuid::new_v4().to_string();
                 children.push(key.clone());
@@ -274,6 +274,7 @@ impl Session {
         folder.validate()?;
         self.update(|s| {
             s.put(self.id, folder);
+            s.last = None;
             true
         })
     }
@@ -292,9 +293,7 @@ impl Session {
         if let Some(folder) = snapshot.remove(self.id) {
             let live = active_runs(&self.root)?;
             snapshot.open.retain(|entry| live.contains(&entry.key));
-            if snapshot.open.is_empty() && snapshot.pending.is_empty() {
-                snapshot.last = Some(folder);
-            }
+            snapshot.last = Some(folder);
             snapshot.save(&self.root)?;
         }
         drop(handle.take());
@@ -327,9 +326,15 @@ pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScrip
             // launcher, never a path from an argument or browser storage.
             for key in children {
                 if let Err(e) =
-                    env::current_exe().and_then(|exe| Command::new(exe).env(TICKET, key).spawn())
+                    env::current_exe().and_then(|exe| Command::new(exe).env(TICKET, &key).spawn())
                 {
                     errors.push(format!("추가 창을 복원할 수 없습니다. {e}"));
+                    if let Err(reason) = session.update(|s| {
+                        s.pending.retain(|entry| entry.key != key);
+                        true
+                    }) {
+                        errors.push(reason);
+                    }
                 }
             }
             if let Some(folder) = previous {
