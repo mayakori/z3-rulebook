@@ -147,7 +147,7 @@ decisions = ["B00-007","Q28-001","Q28-015","Q28-019"]
 given = "설치판 실측 증거 사본 및 비활성 데스크톱 기록"
 keep = "프로세스·복원 기록의 중복, 증거 누락, 격리 실패를 구분한다."
 cases = [
-  { key="PROOF", test="test_installed_session_evidence", input="정상 3회와 항목별 결측·불일치·클립보드 변경", expected="정상 PASS, 결측 BLOCKED, 불일치 FAIL, 반복 누락 통과 불가" },
+  { key="PROOF", test="test_installed_session_evidence", input="정상 3회와 항목별 결측·활성 HWND·포커스 불일치·클립보드 변경", expected="정상 PASS, 결측 BLOCKED, 불일치 FAIL, 반복 누락 통과 불가" },
 ]
 
 [[behavior]]
