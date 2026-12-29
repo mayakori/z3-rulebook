@@ -6,7 +6,6 @@ mod catalog;
 mod dev;
 mod markdown;
 mod report;
-#[cfg(any(test, all(windows, feature = "desktop")))]
 mod sessions;
 mod storage;
 mod workspace;

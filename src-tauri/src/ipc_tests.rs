@@ -96,7 +96,7 @@ fn f04_replacement_folder_cannot_inherit_installed_access() {
         .select_installed(
             crate::sessions::FolderRef::capture(&root).unwrap(),
             None,
-            &app.state::<crate::sessions::Session>(),
+            Some(&app.state::<crate::sessions::Session>()),
         )
         .unwrap();
     assert!(invoke(&main, "choose_folder", json!({})).is_ok());

@@ -20,7 +20,6 @@ use uuid::Uuid;
 struct Folder {
     id: String,
     root: PathBuf,
-    #[cfg(any(test, all(windows, feature = "desktop")))]
     binding: Option<crate::sessions::FolderRef>,
     catalog: Catalog,
     revision: u64,
@@ -118,14 +117,30 @@ impl Folder {
     }
 
     fn new(root: PathBuf) -> Result<Self, String> {
+        Self::open(root, None)
+    }
+
+    fn read_catalog(
+        root: &Path,
+        binding: Option<&crate::sessions::FolderRef>,
+    ) -> Result<Catalog, String> {
+        match binding {
+            Some(folder) => Catalog::read_checked(root, || folder.pin()),
+            None => Catalog::read(root),
+        }
+    }
+
+    fn open(root: PathBuf, binding: Option<crate::sessions::FolderRef>) -> Result<Self, String> {
         let root = root.canonicalize().map_err(|e| e.to_string())?;
+        if binding.as_ref().is_some_and(|b| b.path != root) {
+            return Err("데이터 폴더 경로가 변경되었습니다.".into());
+        }
         let dirty = Arc::new(AtomicBool::new(false));
         let watcher = watch(&root, &dirty);
-        let catalog = Catalog::read(&root)?;
+        let catalog = Self::read_catalog(&root, binding.as_ref())?;
         Ok(Self {
             root,
-            #[cfg(any(test, all(windows, feature = "desktop")))]
-            binding: None,
+            binding,
             id: Uuid::new_v4().to_string(),
             catalog,
             dirty,
@@ -137,7 +152,7 @@ impl Folder {
 
     fn update(&mut self) -> Result<(), String> {
         self.revision += 1;
-        match Catalog::read(&self.root) {
+        match Self::read_catalog(&self.root, self.binding.as_ref()) {
             Ok(catalog) => {
                 if self.unavailable || self.watcher.is_none() {
                     self.watcher = watch(&self.root, &self.dirty)
@@ -412,7 +427,6 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
 }
 
 fn validate_binding(folder: &Folder) -> Result<(), String> {
-    #[cfg(any(test, all(windows, feature = "desktop")))]
     if let Some(selected) = &folder.binding {
         return selected.validate();
     }
@@ -456,14 +470,15 @@ impl Workspace {
         &self,
         target: crate::sessions::FolderRef,
         scope: Option<&std::ffi::OsStr>,
-        session: &crate::sessions::Session,
+        session: Option<&crate::sessions::Session>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         target.validate()?;
         let selected = Self::checked_selection(target.path.clone(), scope)?;
-        let mut folder = Folder::new(selected)?;
-        session.selected(&target)?;
-        folder.binding = Some(target);
+        let folder = Folder::open(selected, Some(target.clone()))?;
+        if let Some(session) = session {
+            session.selected(&target)?;
+        }
         let view = folder.view();
         *state = Some(folder);
         Ok(view)
@@ -600,10 +615,14 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
             };
             let workspace = window.state::<Workspace>();
             #[cfg(windows)]
-            if let Some(session) = window.try_state::<crate::sessions::Session>() {
+            if window
+                .try_state::<crate::sessions::StartupScript>()
+                .is_some()
+            {
+                let session = window.try_state::<crate::sessions::Session>();
                 let target = crate::sessions::FolderRef::capture(&root)?;
                 return workspace
-                    .select_installed(target, scope.as_deref(), &session)
+                    .select_installed(target, scope.as_deref(), session.as_deref())
                     .map(Some);
             }
             workspace.select_scoped(root, scope.as_deref()).map(Some)

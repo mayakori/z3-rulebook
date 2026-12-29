@@ -1,11 +1,13 @@
-//! Installed restart state only. A shared handle counts running applications.
+//! Installed restart state only. Each process owns one ephemeral run marker.
 //! The only serialized operation is a short update to the local restart list.
 use crate::storage;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs::{self, File, OpenOptions, TryLockError},
     io,
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 use uuid::Uuid;
 
@@ -29,6 +31,21 @@ impl FolderRef {
             identity: identity(&path)?,
             path,
         })
+    }
+
+    // The folder may have changed while another scan was registering IDs.
+    // Only pin the directory for this read. Other processes can still edit it.
+    pub fn pin(&self) -> Result<File> {
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(0x0200_0000).share_mode(0x1 | 0x2);
+        }
+        let pin = options.open(&self.path).map_err(error)?;
+        self.validate()?;
+        Ok(pin)
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -132,10 +149,47 @@ impl Snapshot {
     }
 }
 
+// These empty files belong to launches, never to a data folder. The OS
+// releases the lock on a crash. Remove only stale, empty, UUID-named markers
+// while holding the short restart-state guard.
+fn active_runs(root: &Path) -> Result<HashSet<String>> {
+    let mut active = HashSet::new();
+    for file in fs::read_dir(root).map_err(error)? {
+        let file = file.map_err(error)?;
+        let name = file.file_name();
+        let Some(key) = name.to_str().and_then(|s| s.strip_suffix(".running")) else {
+            continue;
+        };
+        if !Uuid::parse_str(key).is_ok_and(|id| id.to_string() == key) {
+            continue;
+        }
+        let meta = fs::symlink_metadata(file.path()).map_err(error)?;
+        if !meta.is_file() || storage::is_link(&meta) || meta.len() != 0 {
+            continue;
+        }
+        let handle = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(file.path())
+            .map_err(error)?;
+        match handle.try_lock() {
+            Ok(()) => {
+                drop(handle);
+                fs::remove_file(file.path()).map_err(error)?;
+            }
+            Err(TryLockError::WouldBlock) => {
+                active.insert(key.to_owned());
+            }
+            Err(e) => return Err(error(e)),
+        }
+    }
+    Ok(active)
+}
+
 pub struct Session {
     pub id: Uuid,
     root: PathBuf,
-    _running: File,
+    running: Mutex<Option<File>>,
 }
 pub struct Startup {
     pub session: Session,
@@ -158,28 +212,7 @@ impl Session {
         }
         let root = base.canonicalize().map_err(error)?;
         let _guard = storage::scan_guard(&root).map_err(error)?;
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create(true);
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-            options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
-        }
-        let running = options.open(root.join("running.lock")).map_err(error)?;
-        if storage::is_link(&running.metadata().map_err(error)?) {
-            return Err("실행 확인 파일이 링크입니다.".into());
-        }
-        // Nobody else holds a shared handle on a cold start. Conversion and
-        // snapshot updates are atomic with respect to other launches.
-        let first = match running.try_lock() {
-            Ok(()) => {
-                running.unlock().map_err(error)?;
-                true
-            }
-            Err(TryLockError::WouldBlock) => false,
-            Err(e) => return Err(error(e)),
-        };
-        running.lock_shared().map_err(error)?;
+        let first = active_runs(&root)?.is_empty();
         let id = Uuid::new_v4();
         let mut snapshot = Snapshot::load(&root)?;
         let mut children = Vec::new();
@@ -207,6 +240,8 @@ impl Session {
         } else {
             None
         };
+        let running = File::create_new(root.join(format!("{id}.running"))).map_err(error)?;
+        running.try_lock().map_err(error)?;
         if let Some(folder) = &previous {
             snapshot.put(id, folder);
             snapshot.save(&root)?;
@@ -215,7 +250,7 @@ impl Session {
             session: Self {
                 id,
                 root,
-                _running: running,
+                running: Mutex::new(Some(running)),
             },
             previous,
             children,
@@ -223,6 +258,10 @@ impl Session {
     }
 
     fn update(&self, change: impl FnOnce(&mut Snapshot) -> bool) -> Result<()> {
+        let handle = self.running.lock().map_err(error)?;
+        if handle.is_none() {
+            return Err("이미 닫은 앱입니다.".into());
+        }
         let _guard = storage::scan_guard(&self.root).map_err(error)?;
         let mut snapshot = Snapshot::load(&self.root)?;
         if change(&mut snapshot) {
@@ -244,15 +283,23 @@ impl Session {
     }
 
     pub fn finish(&self) -> Result<()> {
-        self.update(|s| {
-            let Some(folder) = s.remove(self.id) else {
-                return false;
-            };
-            if s.open.is_empty() && s.pending.is_empty() {
-                s.last = Some(folder);
+        let mut handle = self.running.lock().map_err(error)?;
+        if handle.is_none() {
+            return Ok(());
+        }
+        let _guard = storage::scan_guard(&self.root).map_err(error)?;
+        let mut snapshot = Snapshot::load(&self.root)?;
+        if let Some(folder) = snapshot.remove(self.id) {
+            let live = active_runs(&self.root)?;
+            snapshot.open.retain(|entry| live.contains(&entry.key));
+            if snapshot.open.is_empty() && snapshot.pending.is_empty() {
+                snapshot.last = Some(folder);
             }
-            true
-        })
+            snapshot.save(&self.root)?;
+        }
+        drop(handle.take());
+        let _ = fs::remove_file(self.root.join(format!("{}.running", self.id)));
+        Ok(())
     }
 }
 
@@ -287,7 +334,7 @@ pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScrip
             }
             if let Some(folder) = previous {
                 let scope = env::var_os("RULEGRAPH_CI_DATA_ROOT");
-                match workspace.select_installed(folder, scope.as_deref(), &session) {
+                match workspace.select_installed(folder, scope.as_deref(), Some(&session)) {
                     Ok(_) => opened = true,
                     Err(reason) => {
                         errors.push(reason);
