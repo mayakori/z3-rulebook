@@ -303,6 +303,44 @@ mod tests {
     }
 
     #[test]
+    fn f04_only_manual_selection_updates_the_picker_hint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let fixtures = tmp.path().join("fixtures");
+        let config = tmp.path().join("local");
+        let make = |name: &str| {
+            let path = fixtures.join(name);
+            fs::create_dir_all(&path).unwrap();
+            crate::sessions::FolderRef::capture(&path).unwrap()
+        };
+        let first = make("직접 선택");
+        let second = make("자동 복원");
+        let scope = Some(fixtures.as_os_str());
+        let run = crate::sessions::Session::start(&tmp.path().join("GameRules"), None).unwrap();
+        let ws = Workspace::default();
+        let fresh = Workspace::default();
+        ws.pick_installed(first.path.clone(), scope, Some(&run.session), Some(&config))
+            .unwrap();
+        assert_eq!(
+            fresh.picker_location(scope, Some(&config)),
+            Some(first.path.clone())
+        );
+        ws.select_installed(second.clone(), scope, Some(&run.session))
+            .unwrap();
+        assert_eq!(ws.picker_start(scope), Some(second.path.clone()));
+        assert!(ws
+            .pick_installed(tmp.path().into(), scope, Some(&run.session), Some(&config))
+            .is_err());
+        assert_eq!(
+            fresh.picker_location(scope, Some(&config)),
+            Some(first.path)
+        );
+        assert_eq!(ws.picker_start(scope), Some(second.path.clone()));
+        run.session.finish().unwrap();
+        let next = crate::sessions::Session::start(&tmp.path().join("GameRules"), None).unwrap();
+        assert_eq!(next.previous.unwrap().path, second.path);
+    }
+
+    #[test]
     fn f04_installed_scans_never_register_private_settings() {
         let tmp = tempfile::tempdir().unwrap();
         let private = tmp.path().join(".gamerules/personal");

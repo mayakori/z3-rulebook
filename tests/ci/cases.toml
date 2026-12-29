@@ -110,6 +110,7 @@ keep = "자동 등록이 확정된 폴더에서만 동작한다."
 cases = [
   { key="CHECK", test="workspace::tests::f04_rechecks_directory_at_the_start_of_each_scan", input="IPC 확인과 실제 스캔 사이에 같은 경로의 다른 폴더 배치", expected="스캔 전에 교체 감지, 새 문서의 ID 등록 0건" },
   { key="PRIVATE", test="workspace::tests::f04_installed_scans_never_register_private_settings", input="설치판에서 .gamerules와 personal을 원본으로 지정", expected="두 경로 모두 거부하고 개인 문서 등록과 원본 변경 0건" },
+  { key="PICKER", test="workspace::tests::f04_only_manual_selection_updates_the_picker_hint", input="직접 연 A와 자동 복원한 B, 이후 사본 범위 밖 선택", expected="새 선택창은 A를 제안, 현재 창과 복원 기록은 B 유지, 범위 밖 선택 거부" },
 ]
 
 [[behavior]]
