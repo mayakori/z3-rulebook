@@ -123,6 +123,22 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
 mod tests {
     use super::*;
     #[test]
+    fn f04_local_root_survives_app_rebuild_but_session_changes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join(".harness/dev");
+        let data = work.join("appdata");
+        let webview = work.join("webview");
+        fs::create_dir_all(data.join("config")).unwrap();
+        fs::create_dir_all(&webview).unwrap();
+        let a = Profile::new(tmp.path(), &data, &webview, "이전 · 1420".into()).unwrap();
+        let b = Profile::new(tmp.path(), &data, &webview, "갱신 · 1421".into()).unwrap();
+        assert_eq!(a.data_dir, data);
+        assert_eq!(b.data_dir, a.data_dir);
+        assert_ne!(a.session_id, b.session_id);
+        assert!(!data.join("profiles").exists());
+    }
+
+    #[test]
     fn stable_profile_per_checkout_even_when_ports_change() {
         let a = tempfile::tempdir().unwrap();
         let b = tempfile::tempdir().unwrap();
