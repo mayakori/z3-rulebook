@@ -143,7 +143,7 @@ pub fn read(root: &Path, relative: &Path, limit: u64) -> io::Result<Vec<u8>> {
 // the frontmatter. Write an adjacent temp file, never truncate the user's file.
 pub fn register(root: &Path, relative: &Path, before: &[u8], after: &[u8]) -> io::Result<()> {
     let target = checked_path(root, relative)?;
-    let mut pending = NamedTempFile::new_in(
+    let mut pending = pending_file(
         target
             .parent()
             .ok_or_else(|| io::Error::other("잘못된 경로"))?,
@@ -161,6 +161,110 @@ pub fn register(root: &Path, relative: &Path, before: &[u8], after: &[u8]) -> io
         .set_permissions(original.metadata()?.permissions())?;
     drop(original);
     install(root, relative, before, pending, || {})
+}
+
+#[cfg(not(windows))]
+fn pending_file(parent: &Path) -> io::Result<NamedTempFile> {
+    NamedTempFile::new_in(parent)
+}
+
+// A killed process never runs TempPath's destructor. Let Windows own the
+// staging file until the no-clobber rename succeeds, even during sync_all.
+#[cfg(windows)]
+fn pending_file(parent: &Path) -> io::Result<NamedTempFile> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
+    tempfile::Builder::new()
+        .prefix(".rulegraph-id-")
+        .suffix(".tmp")
+        .make_in(parent, |path| {
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
+                .open(path)
+        })
+}
+
+#[cfg(windows)]
+fn keep_published(file: &fs::File) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{
+            FileDispositionInfoEx, SetFileInformationByHandle, FILE_DISPOSITION_FLAG_ON_CLOSE,
+            FILE_DISPOSITION_INFO_EX,
+        },
+    };
+    let info = FILE_DISPOSITION_INFO_EX {
+        // ON_CLOSE without DELETE clears the creation-time delete disposition.
+        Flags: FILE_DISPOSITION_FLAG_ON_CLOSE,
+    };
+    // SAFETY: the live handle is still the one that created the pending
+    // file. Only disarm deletion on that handle, never by reopening a path.
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileDispositionInfoEx,
+            std::ptr::from_ref(&info).cast(),
+            std::mem::size_of_val(&info) as u32,
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn empty_directory_guard(dir: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{
+        DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+    // Windows only removes an empty directory. A staged original survives
+    // interruption or a conflict and remains available for manual recovery.
+    fs::OpenOptions::new()
+        .access_mode(DELETE.0)
+        .custom_flags(
+            (FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT)
+                .0,
+        )
+        .open(dir)
+}
+
+#[cfg(windows)]
+#[test]
+fn registration_staging_dies_with_its_writer() {
+    const CHILD: &str = "RULEGRAPH_TEST_EXIT_DURING_WRITE";
+    if let Some(dir) = std::env::var_os(CHILD) {
+        let mut pending = pending_file(Path::new(&dir)).unwrap();
+        pending.write_all(b"private body").unwrap();
+        pending.as_file().sync_all().unwrap();
+        std::process::exit(86); // bypass every Rust destructor
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().canonicalize().unwrap();
+    fs::write(parent.join("notes.tmp"), "unrelated").unwrap();
+    fs::write(parent.join("a.md"), "original").unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "storage::registration_staging_dies_with_its_writer",
+        ])
+        .env(CHILD, &parent)
+        .output()
+        .unwrap()
+        .status;
+    assert_eq!(status.code(), Some(86));
+    assert_eq!(
+        fs::read_dir(&parent).unwrap().count(),
+        2,
+        "orphan staging file"
+    );
+    assert_eq!(fs::read(parent.join("notes.tmp")).unwrap(), b"unrelated");
+    assert_eq!(fs::read(parent.join("a.md")).unwrap(), b"original");
+    register(&parent, Path::new("a.md"), b"original", b"with id").unwrap();
+    assert_eq!(fs::read(parent.join("a.md")).unwrap(), b"with id");
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 2);
 }
 
 // Stage the actual file at the instant of the rename. Check those bytes,
@@ -182,6 +286,10 @@ fn install(
             .ok_or_else(|| io::Error::other("잘못된 파일명"))?,
     );
     fs::create_dir(&dir)?;
+    #[cfg(windows)]
+    let _empty_dir = empty_directory_guard(&dir).inspect_err(|_| {
+        let _ = fs::remove_dir(&dir);
+    })?;
     if let Err(e) = fs::rename(&target, &backup) {
         let _ = fs::remove_dir(&dir);
         return Err(e);
@@ -195,7 +303,10 @@ fn install(
         if contents(&guarded, MAX_MD)? != before {
             return Err(io::Error::other("ID 저장 중 원본이 변경되었습니다."));
         }
-        pending.persist_noclobber(&target).map_err(|e| e.error)?;
+        let published = pending.persist_noclobber(&target).map_err(|e| e.error)?;
+        #[cfg(windows)]
+        keep_published(&published)?;
+        drop(published);
         drop(guarded);
         Ok(())
     })();
@@ -248,6 +359,26 @@ fn concurrent_edits_at_publication_are_never_overwritten() {
         .unwrap()
         .flatten()
         .any(|e| fs::read(e.path().join(rel)).is_ok_and(|bytes| bytes == b"before")));
+}
+
+#[test]
+fn reopen_cleans_only_empty_registration_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let empty = root.join(format!(".rulegraph-id-{}.bak", uuid::Uuid::new_v4()));
+    let kept = root.join(format!(".rulegraph-id-{}.bak", uuid::Uuid::new_v4()));
+    let other = root.join(".rulegraph-id-not-a-transaction.bak");
+    for path in [&empty, &kept, &other] {
+        fs::create_dir(path).unwrap();
+    }
+    fs::write(kept.join("노드.md"), b"original").unwrap();
+    fs::write(root.join(".tmp-not-owned"), b"user").unwrap();
+    let catalog = crate::catalog::Catalog::read(&root).unwrap();
+    assert!(!empty.exists());
+    assert!(other.is_dir());
+    assert_eq!(fs::read(kept.join("노드.md")).unwrap(), b"original");
+    assert_eq!(fs::read(root.join(".tmp-not-owned")).unwrap(), b"user");
+    assert_eq!(catalog.warnings.len(), 2);
 }
 
 #[test]

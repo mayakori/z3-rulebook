@@ -9,6 +9,7 @@ import { createServer as createProbe } from "node:net";
 import { basename, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bindLauncher } from "./win-job.mjs";
+import { cleanGenerations } from "./dev-runner.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const deps = createRequire(resolve(root, "tests/frontend/package.json"));
@@ -128,8 +129,7 @@ async function dependencies() {
   // Only the lock owner can install into this checkout's node_modules.
   const folder = resolve(root, "tests/frontend");
   const packages = windows ? ["vite", "koffi"] : ["vite"];
-  if (packages.every((name) => existsSync(resolve(folder, "node_modules", name, "package.json"))))
-    return;
+  if (packages.every((name) => existsSync(resolve(folder, "node_modules", name, "package.json")))) return;
   const args = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
   const code = windows
     ? await run("cmd.exe", ["/d", "/c", "npm.cmd", ...args], { cwd: folder })
@@ -150,6 +150,7 @@ export async function launch(checkout, title, cargo = "cargo") {
     const data = await directory(work, "appdata");
     for (const dir of ["config", "data", "cache"]) await directory(data, dir);
     const target = await directory(work, "target");
+    if (windows) await cleanGenerations(target);
     const temp = await directory(work, "tmp");
     const base = JSON.parse(await readFile(resolve(native, "tauri.conf.json"), "utf8"));
     session = await serve(resolve(project, "src"), work, base.app.security.csp);
@@ -166,6 +167,13 @@ export async function launch(checkout, title, cargo = "cargo") {
       env: {
         ...process.env,
         CARGO_TARGET_DIR: target,
+        ...(windows
+          ? {
+              CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER: "node dev-runner.mjs",
+              CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUNNER: "node dev-runner.mjs",
+              CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUNNER: "node dev-runner.mjs",
+            }
+          : {}),
         WEBVIEW2_USER_DATA_FOLDER: profile,
         GAMERULES_DATA_DIR: data,
         GAMERULES_DEV_TITLE: label,
@@ -177,6 +185,7 @@ export async function launch(checkout, title, cargo = "cargo") {
   } finally {
     try {
       await session?.server.close();
+      if (session && windows) await cleanGenerations(resolve(work, "target"));
     } finally {
       lock.close();
     }

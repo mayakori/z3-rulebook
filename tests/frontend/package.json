@@ -9,6 +9,7 @@
     "@tauri-apps/api": "2.11.1",
     "jsdom": "31.3.0",
     "koffi": "2.16.2",
+    "playwright-core": "1.59.1",
     "vite": "8.4.6",
     "vitest": "5.1.2"
   }

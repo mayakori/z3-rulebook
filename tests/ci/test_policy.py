@@ -6,6 +6,92 @@ from copy import deepcopy
 from . import policy as p
 
 
+def test_native_gate_requires_inactive_desktop_and_complete_attempts():
+    from .win_dev import validate
+
+    case = {"case": "WIN_DEV.KILL", "repeats": 3}
+    observations = [
+        {
+            "case": "WIN_DEV.KILL",
+            "attempt": i,
+            "status": "PASS",
+            "interruption": {"syncedPending": 4},
+            "leftoverFiles": [],
+            "leftoverAfterOpen": 0,
+        }
+        for i in range(1, 4)
+    ]
+    isolated = {
+        "before": "Default",
+        "after": "Default",
+        "id": "QA",
+        "samples": 8,
+        "testInput": 0,
+        "notReadable": 0,
+        "changedInput": 0,
+        "testPidsForeground": 0,
+        "desktopAbsent": True,
+        "desktopHandleClosed": True,
+        "activeAfterDriver": 0,
+        "exit": 0,
+    }
+    events = [
+        {"role": role, "desktop": "QA", "inputDesktop": "Default", "pid": i}
+        for i, role in enumerate(
+            ["automation", "Tauri", "WebView2 child", "folder picker"], 1
+        )
+    ]
+    assert validate(case, isolated, events, observations) == "PASS"
+    assert (
+        validate(case, dict(isolated, teardownMs=10000), events, observations) == "PASS"
+    )
+    assert (
+        validate(case, dict(isolated, teardownMs=10001), events, observations) == "FAIL"
+    )
+    assert (
+        validate(
+            case, isolated, events, [dict(a, interruption={}) for a in observations]
+        )
+        == "BLOCKED"
+    )
+    assert (
+        validate(
+            case, isolated, events, [dict(a, leftoverAfterOpen=1) for a in observations]
+        )
+        == "FAIL"
+    )
+    assert (
+        validate(case, dict(isolated, changedInput=1), events, observations)
+        == "BLOCKED"
+    )
+    assert (
+        validate(case, dict(isolated, after="Other"), events, observations) == "BLOCKED"
+    )
+    assert validate(case, isolated, events, observations[:2]) == "BLOCKED"
+    assert validate(case, isolated, events[:2], observations) == "BLOCKED"
+    assert (
+        validate(case, dict(isolated, activeAfterDriver=1), events, observations)
+        == "FAIL"
+    )
+    assert (
+        validate(case, dict(isolated, testPidsForeground=1), events, observations)
+        == "FAIL"
+    )
+    assert (
+        validate(case, isolated, events, [dict(observations[0], status="FAIL")])
+        == "FAIL"
+    )
+    assert (
+        validate(
+            case,
+            isolated,
+            [dict(events[0], desktop="Default"), *events[1:]],
+            observations,
+        )
+        == "FAIL"
+    )
+
+
 def test_current_contract():
     data = p.catalog()
     reviewed = json.loads((p.HERE / "reviewed.json").read_text("utf-8"))

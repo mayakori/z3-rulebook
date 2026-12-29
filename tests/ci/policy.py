@@ -10,6 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 AUTOMATED = ("pytest", "rust", "node", "vitest")
+CI_RUNNERS = (*AUTOMATED, "win_dev")
 REQUIRED = ("tests", "lint", "rust", "frontend")
 
 
@@ -230,7 +231,7 @@ def audit(data, records, reviewed):
             issues.append(f"{key}: incomplete definition")
         if set(case["decisions"]) - records.keys():
             issues.append(f"{key}: unknown decision")
-        if case["runner"] not in AUTOMATED:
+        if case["runner"] not in CI_RUNNERS:
             if not case.get("reason"):
                 issues.append(f"{key}: missing reason")
             continue

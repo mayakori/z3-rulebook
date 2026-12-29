@@ -1,0 +1,46 @@
+const fs = require("node:fs"),
+  path = require("node:path"),
+  util = require("node:util");
+const [op, tag, dir] = process.argv.slice(2);
+if (
+  !["shared", "rebuild", "kill"].includes(op) ||
+  !/^RGTest-[a-f0-9]{12}$/.test(tag) ||
+  !path.basename(process.cwd()).startsWith("win-dev-")
+)
+  throw Error("Private desktop required");
+const ffi = require(path.join(process.cwd(), "A/tests/frontend/node_modules/koffi"));
+const us = ffi.load("user32.dll"),
+  kernel = ffi.load("kernel32.dll");
+const tid = kernel.func("uint32 __stdcall GetCurrentThreadId()");
+const d = us.func("void* __stdcall GetThreadDesktop(uint32)");
+const info = us.func("int __stdcall GetUserObjectInformationW(void*,int,void*,uint32,void*)");
+const wndThread = us.func("uint32 __stdcall GetWindowThreadProcessId(void*,_Out_ uint32*)");
+const active = us.func("void* __stdcall OpenInputDesktop(uint32,int,uint32)");
+const close = us.func("int __stdcall CloseDesktop(void*)");
+function name(handle) {
+  const buf = Buffer.alloc(512);
+  if (!handle || !info(handle, 2, buf, buf.length, null)) throw Error("desktop name inaccessible");
+  return buf.toString("utf16le").split("\0")[0];
+}
+function checkDesktop(role, h, pid = process.pid, extra = {}) {
+  const result = [0],
+    thread = h ? wndThread(h, result) : tid();
+  const obj = name(d(thread)),
+    inp = active(0, 0, 1);
+  let user;
+  try {
+    user = name(inp);
+  } finally {
+    if (inp) close(inp);
+  }
+  const row = { time: new Date().toISOString(), role, pid, desktop: obj, inputDesktop: user, ...extra };
+  fs.appendFileSync(path.join(dir, "events.jsonl"), JSON.stringify(row) + "\n");
+  if (obj !== tag || user === tag || (h && result[0] !== pid))
+    throw Error("desktop/owner mismatch: " + role);
+}
+console.log = (...a) => fs.appendFileSync(path.join(dir, "driver.log"), util.format(...a) + "\n");
+process.on("uncaughtExceptionMonitor", (e) => console.log(e.stack));
+global.checkDesktop = checkDesktop;
+global.runFolder = dir;
+checkDesktop("automation");
+require("./" + op + ".cjs");

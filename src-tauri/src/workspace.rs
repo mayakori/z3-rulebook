@@ -233,6 +233,44 @@ mod tests {
     };
 
     #[test]
+    fn selection_is_delivered_before_shell_teardown() {
+        use std::sync::mpsc::{channel, Receiver, Sender};
+        struct Teardown(Receiver<()>, Sender<bool>);
+        impl Drop for Teardown {
+            fn drop(&mut self) {
+                let delivered = self.0.recv_timeout(Duration::from_secs(1)).is_ok();
+                let _ = self.1.send(delivered);
+            }
+        }
+        let (send, received) = channel();
+        let (report, teardown) = channel();
+        let path =
+            picker_result(move || Ok((Some(PathBuf::from("example")), Teardown(received, report))))
+                .unwrap();
+        assert_eq!(path, Some(PathBuf::from("example")));
+        let _ = send.send(());
+        assert_eq!(teardown.recv_timeout(Duration::from_secs(2)), Ok(true));
+    }
+
+    #[test]
+    fn test_picker_rejects_outside_folders_before_id_registration() {
+        let tmp = tempfile::tempdir().unwrap();
+        let fixtures = tmp.path().join("fixtures");
+        let example = fixtures.join("example");
+        fs::create_dir_all(&example).unwrap();
+        let outside = tmp.path().join("private.md");
+        let body = "---\n종류: 노드\n이름: 안전\n---\n본문";
+        fs::write(&outside, body).unwrap();
+        let session = Workspace::default();
+        let scope = Some(fixtures.as_os_str());
+        assert!(session.select_scoped(tmp.path().to_owned(), scope).is_err());
+        assert!(session.select_scoped(fixtures.clone(), scope).is_err());
+        assert!(session.select_scoped(example.join("../.."), scope).is_err());
+        assert_eq!(fs::read_to_string(outside).unwrap(), body);
+        assert!(session.select_scoped(example, scope).is_ok());
+    }
+
+    #[test]
     fn same_folder_in_two_sessions_shares_files_but_not_views() {
         let temp = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
@@ -338,6 +376,30 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
 }
 
 impl Workspace {
+    fn select_scoped(
+        &self,
+        root: PathBuf,
+        scope: Option<&std::ffi::OsStr>,
+    ) -> Result<View, String> {
+        let Some(scope) = scope else {
+            return self.select(root);
+        };
+        let fixtures = Path::new(scope);
+        let selected = root.canonicalize().map_err(|e| e.to_string())?;
+        if !fixtures.is_absolute()
+            || selected.parent()
+                != Some(
+                    fixtures
+                        .canonicalize()
+                        .map_err(|e| e.to_string())?
+                        .as_path(),
+                )
+        {
+            return Err("실앱 검사는 전용 예제 복사본만 열 수 있습니다.".into());
+        }
+        self.select(selected)
+    }
+
     pub fn select(&self, root: PathBuf) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = Folder::new(root)?;
@@ -360,19 +422,75 @@ impl Workspace {
     }
 }
 
+#[cfg(any(test, windows))]
+fn picker_result<T>(
+    show: impl FnOnce() -> Result<(Option<PathBuf>, T), String> + Send + 'static,
+) -> Result<Option<PathBuf>, String> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("folder-picker".into())
+        .spawn(move || match show() {
+            Ok((selection, shell)) => {
+                let _ = send.send(Ok(selection));
+                drop(shell);
+            }
+            Err(e) => {
+                let _ = send.send(Err(e));
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    receive.recv().map_err(|e| e.to_string())?
+}
+
+#[cfg(all(feature = "desktop", not(test)))]
+fn pick_folder() -> Result<Option<PathBuf>, String> {
+    let show = || {
+        rfd::FileDialog::new()
+            .set_title("Rulegraph 데이터 폴더 열기")
+            .pick_folder()
+    };
+    #[cfg(not(windows))]
+    return Ok(show());
+    #[cfg(windows)]
+    picker_result(move || {
+        use windows::Win32::System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+        };
+        struct Apartment;
+        impl Drop for Apartment {
+            fn drop(&mut self) {
+                // SAFETY: matched successful initialization on this picker thread.
+                unsafe { CoUninitialize() }
+            }
+        }
+        // Keep the STA alive through rfd's nested initialization. Final COM
+        // teardown may process shell messages after the dialog has closed.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
+            .ok()
+            .map_err(|e| e.to_string())?;
+        let apartment = Apartment;
+        Ok((show(), apartment))
+    })
+}
+
 #[tauri::command]
 pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String> {
     main_only(&window)?;
     #[cfg(all(feature = "desktop", not(test)))]
     {
         tauri::async_runtime::spawn_blocking(move || {
-            let Some(root) = rfd::FileDialog::new()
-                .set_title("Rulegraph 데이터 폴더 열기")
-                .pick_folder()
-            else {
+            let Some(root) = pick_folder()? else {
                 return Ok(None);
             };
-            window.state::<Workspace>().select(root).map(Some)
+            let scope = if cfg!(feature = "custom-protocol") {
+                None
+            } else {
+                std::env::var_os("RULEGRAPH_CI_DATA_ROOT")
+            };
+            window
+                .state::<Workspace>()
+                .select_scoped(root, scope.as_deref())
+                .map(Some)
         })
         .await
         .map_err(|e| e.to_string())?

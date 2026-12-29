@@ -274,6 +274,61 @@ fn report_bytes(root: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
+fn ordered_load<T: Send>(paths: &[PathBuf], read: impl Fn(&Path) -> T + Sync) -> Vec<T> {
+    // Overlap independent file flushes without changing the sorted catalog,
+    // bypassing the folder guard, or spawning a thread per document.
+    let batch = |slice: &[PathBuf]| slice.iter().map(|p| read(p)).collect::<Vec<_>>();
+    if paths.len() < 32 {
+        return batch(paths);
+    }
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = paths
+            .chunks(paths.len().div_ceil(4))
+            .map(|slice| scope.spawn(move || batch(slice)))
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().expect("catalog worker"))
+            .collect()
+    })
+}
+
+#[test]
+fn batch_registration_bounds_workers_and_preserves_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let mut paths = Vec::new();
+    for index in 0..128 {
+        let path = PathBuf::from(format!("item-{index:03}.md"));
+        std::fs::write(
+            root.join(&path),
+            format!("---\n종류: 노드\n이름: 장치{index}\n---\n본문"),
+        )
+        .unwrap();
+        paths.push(path);
+    }
+    let loaded = ordered_load(&paths, |p| {
+        (
+            std::thread::current().id(),
+            load(&root, p).unwrap().unwrap(),
+        )
+    });
+    let workers: std::collections::HashSet<_> = loaded.iter().map(|(id, _)| id).collect();
+    assert!(
+        (2..=4).contains(&workers.len()),
+        "large batches must not queue all flushes on one thread"
+    );
+    let scan = Catalog::read(&root).unwrap();
+    assert_eq!(scan.docs.len(), 128);
+    assert!(scan.warnings.is_empty());
+    for (i, (doc, (_, first))) in scan.docs.iter().zip(loaded).enumerate() {
+        assert_eq!(doc.name, format!("장치{i}"));
+        assert_eq!(doc.id, first.id);
+        assert!(doc.body.contains("본문"));
+    }
+    assert_eq!(std::fs::read_dir(root).unwrap().count(), 128);
+}
+
 impl Catalog {
     pub fn find(&self, id: &str) -> Option<&Document> {
         self.docs.iter().find(|d| d.id == id && !d.conflict)
@@ -310,6 +365,7 @@ impl Catalog {
         let mut docs = vec![];
         let mut warnings = vec![];
         let mut counts = BTreeMap::new();
+        let mut paths = vec![];
         let mut files = WalkDir::new(root)
             .follow_links(false)
             .sort_by_file_name()
@@ -351,6 +407,15 @@ impl Catalog {
             if filename.starts_with(".rulegraph-id-") && filename.ends_with(".bak") {
                 if f.file_type().is_dir() {
                     files.skip_current_dir();
+                    // An interruption between mkdir and the first rename can
+                    // leave an empty staging directory. Never recurse or
+                    // remove a directory that still contains a recovery file.
+                    let token = &filename[".rulegraph-id-".len()..filename.len() - 4];
+                    let registration = Uuid::parse_str(token)
+                        .is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == token);
+                    if registration && std::fs::remove_dir(f.path()).is_ok() {
+                        continue;
+                    }
                 }
                 warnings.push(format!(
                     "ID 등록이 중단됐을 수 있습니다. 보존된 원본을 확인하세요 · {}",
@@ -367,7 +432,11 @@ impl Catalog {
                 continue;
             }
             let p = f.path().strip_prefix(root).map_err(|e| e.to_string())?;
-            match load(root, p) {
+            paths.push(p.to_owned());
+        }
+        let loaded = ordered_load(&paths, |p| load(root, p));
+        for (p, result) in paths.iter().zip(loaded) {
+            match result {
                 Ok(Some(doc)) => {
                     *counts.entry(doc.id.clone()).or_insert(0usize) += 1;
                     docs.push(doc)

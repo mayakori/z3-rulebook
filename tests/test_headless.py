@@ -27,3 +27,27 @@ def test_native_ui_requires_explicit_opt_in(tmp_path):
     )
     assert result.returncode == 2, result.stderr
     assert b"-Interactive" in result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 desktop guard")
+def test_incorrect_desktop_never_runs_preview(tmp_path):
+    result = subprocess.run(
+        [
+            shutil.which("pwsh.exe"),
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(Path(__file__).with_name("desktop-windows.ps1")),
+            "-Interactive",
+            "-IsolatedDesktop",
+            "RGTest-never-created",
+            "-Executable",
+            str(tmp_path / "missing.exe"),
+        ],
+        capture_output=True,
+        check=False,
+        timeout=20,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    assert result.returncode == 2
+    assert b"INACTIVE_DESKTOP_REQUIRED" in result.stderr

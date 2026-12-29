@@ -7,6 +7,16 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
+import testEnvironment from "./ci/native/environment.cjs";
+
+test("test marker paths cannot be inherited across applications", () => {
+  const parent = { RULEGRAPH_CI_HOLD: "private", rulegraph_ci_data_root: "untrusted", KEEP: "ok" };
+  const fresh = testEnvironment(parent, "data");
+  assert.deepEqual(fresh, { RULEGRAPH_CI_DATA_ROOT: "data", KEEP: "ok" });
+  const controlled = testEnvironment(parent, "data", "under-test");
+  assert.equal(controlled.RULEGRAPH_CI_HOLD, "under-test");
+  assert.equal(parent.RULEGRAPH_CI_HOLD, "private");
+});
 
 const root = resolve(import.meta.dirname, "..");
 const launcher = new URL("../src-tauri/dev.mjs", import.meta.url).href;
@@ -34,6 +44,7 @@ const fakeCargo = `
     });
     process.stdout.write("READY " + JSON.stringify({
       config, cargo: process.pid, app: app.pid, title: GAMERULES_DEV_TITLE,
+      runner: process.env.CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER,
       target: CARGO_TARGET_DIR, data: GAMERULES_DATA_DIR, profile: WEBVIEW2_USER_DATA_FOLDER, temp: TEMP,
     }) + "\\n");
   }
@@ -90,11 +101,7 @@ async function start(path, title, wrapper = false) {
   const boots = [];
   child.stdout.setEncoding("utf8").on("data", (s) => {
     output += s;
-    boots.splice(
-      0,
-      boots.length,
-      ...[...output.matchAll(/^READY (.+)\n/gm)].map((m) => JSON.parse(m[1])),
-    );
+    boots.splice(0, boots.length, ...[...output.matchAll(/^READY (.+)\n/gm)].map((m) => JSON.parse(m[1])));
   });
   let error = "";
   child.stderr.setEncoding("utf8").on("data", (s) => {
@@ -214,6 +221,55 @@ test(
       assert.deepEqual([code, signal], [7, null]);
       assert.ok(!alive(first.cargo) && !alive(first.app));
       await assert.rejects(fetch(first.config.build.devUrl));
+    } finally {
+      await controller.stop();
+    }
+  },
+);
+
+test(
+  "cargo can replace its output while a launched generation is running",
+  {
+    skip: process.platform !== "win32",
+    timeout: 30000,
+  },
+  async (t) => {
+    const path = await project(t);
+    const controller = await start(path, "실행 파일 격리");
+    try {
+      const { target, runner } = await controller.ready(1);
+      const exe = resolve(target, "debug/rulegraph-preview.exe");
+      await mkdir(resolve(target, "debug"), { recursive: true });
+      await copyFile(process.execPath, exe);
+      const args = [
+        exe,
+        "-e",
+        "console.log(process.execPath);process.stdin.once('data',()=>process.exit(7));setTimeout(()=>process.exit(9),8000)",
+      ];
+      const child = spawn(
+        runner ? process.execPath : exe,
+        runner ? ["dev-runner.mjs", ...args] : args.slice(1),
+        {
+          cwd: resolve(root, "src-tauri"),
+          windowsHide: true,
+          env: { ...process.env, CARGO_TARGET_DIR: target },
+        },
+      );
+      const exited = once(child, "exit");
+      let image;
+      try {
+        image = (await once(child.stdout, "data"))[0].toString().trim();
+        await rm(exe);
+        assert.notEqual(image, exe);
+        assert.equal(runner, "node dev-runner.mjs");
+        await writeFile(exe, "next generation", { flag: "wx" });
+      } finally {
+        child.stdin.end("exit");
+        await exited;
+      }
+      assert.deepEqual(await exited, [7, null]);
+      assert.equal(await readFile(exe, "utf8"), "next generation");
+      await assert.rejects(readFile(image), { code: "ENOENT" });
     } finally {
       await controller.stop();
     }

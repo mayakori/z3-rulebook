@@ -2,13 +2,55 @@
 param(
     [string]$Executable = (Join-Path $PSScriptRoot '..\.harness\Rulegraph.exe'),
     [switch]$Interactive,
-    [switch]$ShowComparison
+    [switch]$ShowComparison,
+    [string]$IsolatedDesktop,
+    [string]$Profile
 )
 
-# The app itself creates and focuses real windows, even with a hidden launcher.
+# ShowComparison is an explicitly requested visual demo, never a test result.
 if (!$Interactive -and !$ShowComparison) {
-    Write-Error 'Native UI testing is opt-in. Use -Interactive on a dedicated desktop, or run uv run --locked harness verify for windowless tests.' -ErrorAction Continue
+    Write-Error 'Use -Interactive for an isolated Win32 desktop, or uv run --locked harness verify for windowless tests.' -ErrorAction Continue
     exit 2
+}
+
+if (!$ShowComparison) {
+    if (!$IsolatedDesktop) {
+        $candidate = (Resolve-Path -LiteralPath $Executable -ErrorAction Stop).Path
+        Push-Location (Join-Path $PSScriptRoot '..')
+        try {
+            uv run --locked python -m tests.ci.win_dev --preview $candidate
+            exit $LASTEXITCODE
+        } finally { Pop-Location }
+    }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class RulegraphDesktop {
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint id);
+  [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+  [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr handle);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr h, int k, StringBuilder value, int size, out uint needed);
+  static string Name(IntPtr handle) {
+    var value = new StringBuilder(256);
+    uint n;
+    return GetUserObjectInformation(handle, 2, value, 512, out n) ? value.ToString() : null;
+  }
+  public static bool IsInactive(string expected) {
+    var input = OpenInputDesktop(0, false, 1);
+    if (input == IntPtr.Zero) return false;
+    try {
+      var active = Name(input);
+      return active != null && active != expected && Name(GetThreadDesktop(GetCurrentThreadId())) == expected;
+    } finally { CloseDesktop(input); }
+  }
+}
+'@
+    if (!$Profile -or $IsolatedDesktop -notmatch '^RGTest-[a-f0-9]{12}$' -or ![RulegraphDesktop]::IsInactive($IsolatedDesktop)) {
+        Write-Error 'INACTIVE_DESKTOP_REQUIRED' -ErrorAction Continue
+        exit 2
+    }
 }
 
 # Check native Windows handles. Do not enumerate or close any other app's windows.
@@ -44,9 +86,16 @@ $oldProfile = $env:WEBVIEW2_USER_DATA_FOLDER
 $keep = $false
 try {
     if (!$ShowComparison) {
-        $env:WEBVIEW2_USER_DATA_FOLDER = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\.harness\window-check-profile'))
+        $env:WEBVIEW2_USER_DATA_FOLDER = $Profile
     }
-    $process = Start-Process @start -WindowStyle Normal
+    if ($ShowComparison) {
+        $process = Start-Process @start -WindowStyle Normal
+    } else {
+        $info = [System.Diagnostics.ProcessStartInfo]::new($path, '--compare')
+        $info.UseShellExecute = $false
+        $info.WorkingDirectory = $start.WorkingDirectory
+        $process = [System.Diagnostics.Process]::Start($info)
+    }
 } finally {
     $env:WEBVIEW2_USER_DATA_FOLDER = $oldProfile
 }
@@ -88,6 +137,7 @@ try {
                 if ($window.Current.Name -like '*Rulegraph*') { (Get-RulegraphControls $window).Close() }
             } catch { Write-Verbose $_ }
         }
-        if (!$process.WaitForExit(6000)) { $process.Kill() }
+        if (!$process.WaitForExit(10000)) { $process.Kill(); throw 'Preview failed to exit normally.' }
     }
+    if (!$keep -and $process.ExitCode -ne 0) { throw "Preview exited with $($process.ExitCode)" }
 }

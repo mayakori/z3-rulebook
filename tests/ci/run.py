@@ -1,4 +1,4 @@
-"""Collect Q28 evidence without changing the project harness or publishing a build."""
+"""Collect headless and isolated Win32 Q28 evidence without publishing a build."""
 
 import argparse
 import importlib.metadata
@@ -17,6 +17,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from . import policy as p
+from . import win_dev
 
 
 def command(args, cwd=p.ROOT, timeout=600):
@@ -323,7 +324,23 @@ def main():
         harness = {"status": "BLOCKED", "reason": type(exc).__name__}
     with tempfile.TemporaryDirectory(dir=out) as temp:
         results, issues = collect(cases, Path(temp), commands)
+    native = [case for case in cases if case["runner"] == "win_dev"]
+    if before and harness["status"] == "PASS" and not audit:
+        native_results, problems = win_dev.run_cases(native, out, before["commit"])
+        results.update(native_results)
+        issues.extend(problems)
+    else:
+        issues.append(
+            {"status": "BLOCKED", "reason": "native prerequisites incomplete"}
+        )
     evidence, unregistered = p.reconcile(cases, results)
+    for case in evidence:
+        if case["runner"] == "win_dev":
+            case["evidence"] = win_dev.SUITES[case["test"]]
+            for item in issues:
+                if item.get("case") == case["case"]:
+                    case["status"] = p.verdict([case["status"], item["status"]])
+                    case["reason"] = item["reason"]
     after = snapshot()
     if not p.unchanged(before, after):
         issues.append(
@@ -333,9 +350,9 @@ def main():
         issues.append({"status": "BLOCKED", "reason": message})
     statuses = [harness["status"], *(i["status"] for i in issues)]
     ci = p.verdict(
-        statuses + [c["status"] for c in evidence if c["runner"] in p.AUTOMATED]
+        statuses + [c["status"] for c in evidence if c["runner"] in p.CI_RUNNERS]
     )
-    # No native runner, release artifact or approval is implicit in a CI run.
+    # A development build is not evidence for the release artifact.
     release = p.verdict([ci, *(c["status"] for c in evidence)])
     report = {
         "schema": data["schema"],

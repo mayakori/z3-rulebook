@@ -1,0 +1,414 @@
+"use strict";
+const testEnvironment = require("./environment.cjs");
+const fs = require("node:fs"),
+  path = require("node:path"),
+  net = require("node:net");
+const assert = require("node:assert/strict");
+const { spawn, execFileSync } = require("node:child_process");
+const { setTimeout: delay } = require("node:timers/promises");
+const { chromium } = require(path.resolve("A/tests/frontend/node_modules/playwright-core"));
+const { createHash, randomUUID } = require("node:crypto");
+const base = process.cwd();
+if (process.platform !== "win32" || !path.basename(base).startsWith("win-dev-"))
+  throw Error("Explicit --interactive and test checkout required");
+if (typeof global.checkDesktop !== "function") throw Error("isolated desktop is required");
+const kof = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
+const lib = kof.load("user32.dll");
+const find = lib.func("void* __stdcall FindWindowExW(void*,void*,void*,void*)");
+const getPid = lib.func("uint32 __stdcall GetWindowThreadProcessId(void*, _Out_ uint32*)");
+const getClass = lib.func("int __stdcall GetClassNameW(void*, void*, int)");
+const getText = lib.func("int __stdcall GetWindowTextW(void*, void*, int)");
+const ctrlId = lib.func("int __stdcall GetDlgCtrlID(void*)");
+const isVisible = lib.func("int __stdcall IsWindowVisible(void*)");
+const isEnabled = lib.func("int __stdcall IsWindowEnabled(void*)");
+const post = lib.func("int __stdcall PostMessageW(void*,uint32,uintptr_t,intptr_t)");
+const setText = lib.func(
+  "intptr_t __stdcall SendMessageTimeoutW(void*, uint32, uintptr_t, str16, uint32, uint32, void*)",
+);
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    if (e.code === "ESRCH") return false;
+    throw e;
+  }
+};
+function children(owner, parent = null, deep = false) {
+  const items = [];
+  let h = null;
+  for (let n = 0; n < 4000; n++) {
+    h = find(parent, h, null, null);
+    if (!h) break;
+    const pid = [0];
+    getPid(h, pid);
+    if (pid[0] !== owner) continue;
+    const buf = Buffer.alloc(1024);
+    const cls = buf.toString("utf16le", 0, getClass(h, buf, 512) * 2);
+    const item = { h, id: ctrlId(h), cls, visible: !!isVisible(h), enabled: !!isEnabled(h) };
+    if (!parent) item.title = buf.toString("utf16le", 0, getText(h, buf, 512) * 2);
+    items.push(item);
+    if (deep) items.push(...children(owner, h, true));
+  }
+  return items;
+}
+function fmt(h) {
+  return String(kof.address(h));
+}
+const hash = (f) => createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+const stamp = () => new Date().toISOString();
+async function wait(label, fn, ms = 3000, step = 60) {
+  const start = Date.now();
+  let last;
+  while (Date.now() - start <= ms) {
+    try {
+      const val = await fn();
+      if (val) return val;
+    } catch (e) {
+      last = e;
+    }
+    await delay(step);
+  }
+  throw Error(label + " after " + (Date.now() - start) + "ms " + (last?.message || ""));
+}
+function ps(code, fields = {}) {
+  const raw = execFileSync(
+    "powershell.exe",
+    [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + code,
+    ],
+    { env: { ...process.env, ...fields }, windowsHide: true, timeout: 10000, encoding: "utf8" },
+  );
+  return raw.trim();
+}
+function pidFor(s) {
+  const data = ps(
+    "Get-Process -Name 'rulegraph-preview' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($env:RG_NATIVE_PATH, [StringComparison]::OrdinalIgnoreCase) } | Select-Object Id, Path | ConvertTo-Json -Compress;exit 0",
+    { RG_NATIVE_PATH: path.join(s.root, ".harness/dev/run") + path.sep },
+  );
+  if (!data) return null;
+  const app = JSON.parse(data);
+  assert.ok(!Array.isArray(app), "duplicate dev process");
+  assert.equal(hash(app.Path), hash(s.exe), "running image must match this checkout");
+  s.generation = path.basename(path.dirname(app.Path));
+  return app.Id;
+}
+function processes(s) {
+  return JSON.parse(
+    ps(
+      "$all=Get-CimInstance Win32_Process; $members=@([int]$env:RG_TEST_PARENT); do { $kids=@($all | Where-Object { $_.ParentProcessId -in $members -and $_.ProcessId -notin $members } | Select-Object -ExpandProperty ProcessId); $members+=$kids } while($kids.Count); $out=@($all|Where-Object { $_.ProcessId -in $members } | ForEach-Object { [pscustomobject]@{pid=$_.ProcessId;name=$_.Name;parent=$_.ParentProcessId;profile=($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine.Contains($env:RG_WEBVIEW))} }); ConvertTo-Json -InputObject $out -Compress",
+      { RG_TEST_PARENT: String(s.proc.pid), RG_WEBVIEW: s.profile },
+    ),
+  );
+}
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
+async function urlText(url) {
+  const resp = await fetch(url, { signal: AbortSignal.timeout(1200) });
+  if (!resp.ok) throw Error("HTTP " + resp.status);
+  return resp.text();
+}
+const live = new Set();
+function note(...info) {
+  console.log(stamp(), ...info);
+}
+async function attach(s, previous, timeout = 30000) {
+  const start = Date.now();
+  const cdpUrl = "http://127.0.0.1:" + s.cdp;
+  const target = await wait(
+    "WebView " + s.side,
+    async () => {
+      if (s.closed) throw Error("closed " + s.code);
+      const items = JSON.parse(await urlText(cdpUrl + "/json/list"));
+      return items.find((x) => x.url === s.url + "/workspace.html" && x.id !== previous);
+    },
+    timeout,
+    120,
+  );
+  const appId = pidFor(s);
+  assert.ok(appId, "app pid " + s.side);
+  const visibility = await wait(
+    "native window " + s.side,
+    () => children(appId).find((w) => w.visible && w.title.includes(s.tag)),
+    3500,
+  );
+  global.checkDesktop("Tauri", visibility.h, appId, { tag: s.tag, hwnd: fmt(visibility.h) });
+  for (const frame of children(appId, visibility.h, true).filter((w) => /Chrome|WebView/i.test(w.cls))) {
+    global.checkDesktop("WebView2 child", frame.h, appId, {
+      tag: s.tag,
+      hwnd: fmt(frame.h),
+      cls: frame.cls,
+    });
+  }
+  const browser = await chromium.connectOverCDP(cdpUrl, { timeout: 5000 });
+  const page = await wait("workspace", () =>
+    browser
+      .contexts()
+      .flatMap((c) => c.pages())
+      .find((p) => p.url() === s.url + "/workspace.html"),
+  );
+  page.setDefaultTimeout(3000);
+  await page.locator("#choose:enabled").waitFor();
+  await page.waitForFunction(
+    (tag) =>
+      window.__TAURI__?.core?.invoke &&
+      window.__RULEGRAPH_DEV_SUFFIX__?.includes(tag) &&
+      document.querySelector("#choose")?.onclick,
+    s.tag,
+  );
+  await page.evaluate(() => document.fonts.ready);
+  global.checkDesktop("WebView2 content", visibility.h, appId, {
+    tag: s.tag,
+    cdp: true,
+    version: browser.version(),
+    title: await page.title(),
+  });
+  Object.assign(s, {
+    page,
+    browser,
+    pid: appId,
+    handle: visibility.h,
+    title: visibility.title,
+    target: target.id,
+    loadTime: Date.now() - start,
+  });
+  note("ready", s.tag, s.pid, fmt(visibility.h), s.url, "after", s.loadTime, "ms");
+  return s;
+}
+function snapshot(s) {
+  return {
+    label: s.tag,
+    launcher: s.proc.pid,
+    pid: s.pid,
+    hwnd: fmt(s.handle),
+    port: Number(new URL(s.url).port),
+    generation: s.generation,
+    appStartedMs: s.startMs,
+    version: s.browser.version(),
+    webview: s.side + "/.harness/dev/webview",
+  };
+}
+async function boot(side, tag) {
+  assert.ok(["A", "B"].includes(side));
+  const root = path.join(base, side);
+  const profile = path.join(root, ".harness/dev/webview");
+  const exe = path.join(root, ".harness/dev/target/debug/rulegraph-preview.exe");
+  const s = {
+    side,
+    root,
+    profile,
+    exe,
+    tag: "D02-" + side + "-" + tag,
+    cdp: await freePort(),
+    closed: false,
+    buf: "",
+  };
+  assert.equal(pidFor(s), null, "preexisting app at " + root);
+  const started = Date.now();
+  // Stop the actual launcher in the interruption scenario. The .cmd wrapper
+  // checks for parent exit every 500ms, after a short batch may have finished.
+  const interruptible = side === "A" && tag.startsWith("kill");
+  if (interruptible) s.barrier = fs.mkdtempSync(path.join(base, "paused-"));
+  const proc = spawn(
+    interruptible ? process.execPath : "cmd.exe",
+    interruptible ? ["src-tauri/dev.mjs", s.tag] : ["/d", "/c", "src-tauri\\dev.cmd", s.tag],
+    {
+      cwd: root,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...testEnvironment(process.env, path.join(base, "data"), s.barrier),
+        CARGO_BUILD_JOBS: "5",
+        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+          "--remote-debugging-port=" +
+          s.cdp +
+          " --remote-debugging-address=127.0.0.1 --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+      },
+    },
+  );
+  s.proc = proc;
+  live.add(s);
+  const read = (b) => {
+    const line = b.toString("utf8").replace(/\u001b\[[0-9;]*m/g, "");
+    s.buf = (s.buf + line).slice(-3000);
+    const m = s.buf.match(/(http:\/\/127\.0\.0\.1:\d+)\/workspace.html/);
+    if (m) s.url = m[1];
+  };
+  proc.stdout.on("data", read);
+  proc.stderr.on("data", read);
+  s.exit = new Promise((res) =>
+    proc.once("exit", (code, signal) => {
+      s.closed = true;
+      s.code = code;
+      s.signal = signal;
+      res(code);
+    }),
+  );
+  note("start", s.tag, proc.pid);
+  try {
+    await wait("dev url", () => s.url, 10000);
+    await attach(s, null, 30000);
+    s.startMs = Date.now() - started;
+    return s;
+  } catch (e) {
+    note("startup diagnostic", s.buf.slice(-1300));
+    throw e;
+  }
+}
+function checkedDialog(s) {
+  return children(s.pid).find(
+    (w) => w.visible && w.cls === "#32770" && w.title === "Rulegraph 데이터 폴더 열기",
+  );
+}
+async function selectFolder(s, dir, inspect = false, waitForLoad = true) {
+  assert.equal(pidFor(s), s.pid);
+  assert.ok(dir.startsWith(path.join(base, "data") + path.sep));
+  await s.page.locator("#choose").click({ noWaitAfter: true });
+  const dialog = await wait("folder dialog", () => checkedDialog(s), 3500);
+  global.checkDesktop("folder picker", dialog.h, s.pid, { tag: s.tag, hwnd: fmt(dialog.h) });
+  const elements = await wait("folder edit", () => {
+    const list = children(s.pid, dialog.h, true);
+    return list.some((e) => e.cls === "Edit" && e.visible && e.enabled) ? list : false;
+  });
+  if (inspect)
+    note(
+      "dialog",
+      elements
+        .filter((el) => el.visible)
+        .map((x) => x.cls + ":" + x.id)
+        .join(" "),
+    );
+  const edit = elements.find(
+    (el) => el.visible && el.enabled && el.cls === "Edit" && [1152, 1001].includes(el.id),
+  );
+  const confirm = elements.find((el) => el.cls === "Button" && el.id === 1 && el.visible);
+  assert.ok(edit && confirm, "folder picker controls");
+  global.checkDesktop("picker edit", edit.h, s.pid, { tag: s.tag });
+  global.checkDesktop("picker confirm", confirm.h, s.pid, { tag: s.tag });
+  const result = Buffer.alloc(8);
+  assert.ok(setText(edit.h, 0xc, 0, dir, 2, 1500, result) && result.readUInt32LE(0), "folder text");
+  await delay(55);
+  assert.ok(post(confirm.h, 0xf5, 0, 0), "select folder");
+  if (!waitForLoad) return;
+  const submitted = Date.now();
+  await wait("folder accepted", () => !checkedDialog(s), 3000);
+  const check = (name) =>
+    !document.querySelector("#choose").disabled && document.querySelector("#folder").textContent === name;
+  try {
+    await s.page.waitForFunction(check, path.basename(dir), {
+      timeout: Math.max(1, 3000 - (Date.now() - submitted)),
+      polling: 35,
+    });
+  } catch (error) {
+    s.delayed = await s.page.evaluate(() => ({
+      busy: document.querySelector("#choose").disabled,
+      status: document.querySelector("#status").textContent,
+      folder: document.querySelector("#folder").textContent,
+    }));
+    note("3s exceeded; diagnostic observation only", s.delayed);
+    await s.page.waitForFunction(check, path.basename(dir), { timeout: 12000, polling: 55 });
+  }
+  const elapsed = Date.now() - submitted;
+  assert.ok(elapsed <= 3000, "folder update exceeded 3 seconds");
+  return elapsed;
+}
+async function stop(s, kill = false) {
+  if (!s || !live.has(s)) return;
+  const started = Date.now();
+  if (!s.closed) {
+    if (kill) {
+      s.proc.kill("SIGKILL");
+    } else {
+      const pid = pidFor(s);
+      if (pid) {
+        const dlg = checkedDialog({ pid });
+        if (dlg) post(dlg.h, 0x10, 0, 0);
+        await delay(80);
+        const own = children(pid).find((w) => w.title.includes(s.tag) && w.visible);
+        if (own) {
+          global.checkDesktop("close", own.h, pid, { tag: s.tag });
+          post(own.h, 0x10, 0, 0);
+        }
+      }
+    }
+  }
+  try {
+    await wait("launcher exit", () => s.closed, 10000, 55);
+    if (s.pid) await wait("app exit", () => !alive(s.pid), 2000);
+    if (!kill) assert.equal(s.code, 0, "exit status " + s.tag);
+    note("stop", s.tag, kill ? "planned interruption" : s.code, Date.now() - started);
+    live.delete(s);
+  } finally {
+    if (!s.closed) s.proc.kill("SIGKILL");
+    if (s.browser?.isConnected()) await s.browser.close().catch(() => {});
+  }
+}
+async function cleanup() {
+  for (const s of [...live]) {
+    try {
+      await stop(s);
+    } catch (e) {
+      note("cleanup", e.message);
+      if (!s.closed) s.proc.kill("SIGKILL");
+    }
+  }
+}
+async function state(s) {
+  return s.page.evaluate(() => ({
+    folder: document.querySelector("#folder").textContent,
+    summary: document.querySelector("#summary").textContent,
+    zoom: window.devicePixelRatio,
+    saved: localStorage.getItem("rulegraph.preview.appZoom.v1"),
+    load: performance.timeOrigin,
+    active: document.querySelector(".rg-active")?.dataset.el,
+    warn: !document.querySelector("#warnings").hidden,
+    nodes: [...document.querySelectorAll(".rg-vertex")].map((n) => [
+      n.dataset.el,
+      n.style.left,
+      n.style.top,
+    ]),
+    camera: document.querySelector("#rg-world").style.transform,
+    filter: document.querySelector("#find").value,
+  }));
+}
+function fixture(n, example = "발전 설비 예시") {
+  const dir = path.join(base, "data", n);
+  assert.ok(!fs.existsSync(dir));
+  fs.cpSync(path.join(base, "B/docs/examples", example), dir, { recursive: true, errorOnExist: true });
+  return dir;
+}
+module.exports = {
+  base,
+  boot,
+  attach,
+  checkedDialog,
+  children,
+  cleanup,
+  processes,
+  stop,
+  alive,
+  wait,
+  ps,
+  selectFolder,
+  state,
+  snapshot,
+  note,
+  fmt,
+  hash,
+  stamp,
+  fixture,
+  urlText,
+  live,
+};
