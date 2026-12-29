@@ -56,6 +56,28 @@ test("F05 editing a key keeps the priority of appended commands", () => {
   expect(resolveKeymap([], updated).map((b) => b.command)).toEqual(["newer", "existing"]);
 });
 
+test("F05 round trips defaults removed and reappended after a conflicting command", () => {
+  const previous = [
+    { command: "document.open", key: "F4" },
+    { command: "-app.zoomIn" },
+    { command: "app.zoomIn", key: "F4", when: "!busy" },
+  ];
+  const desired = new Map([
+    ["app.zoomIn", { key: "F4", global: false }],
+    ["document.open", { key: "F4", global: false }],
+    ["app.zoomReset", { key: "F9", global: false }],
+  ]);
+  const saved = computeOverrides(desired, DEFAULT_KEYBINDINGS, previous, new Set(desired.keys()));
+  const candidates = (items) => resolveKeymap(DEFAULT_KEYBINDINGS, items)
+    .filter((item) => item.key === "F4").map(({ command, when }) => [command, when]);
+  expect(candidates(previous)).toEqual([["document.open", undefined], ["app.zoomIn", "!busy"]]);
+  expect(candidates(saved)).toEqual(candidates(previous));
+  desired.delete("app.zoomIn");
+  const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
+  expect(candidates(reset)).toEqual([["document.open", undefined]]);
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset)[0].key).toBe("Ctrl+Plus");
+});
+
 test("F05 compiles only the when grammar and warns once per unknown name", () => {
   for (const expr of [undefined, "", " \t "]) expect(parseWhen(expr)({})).toBe(true);
   const ready = parseWhen(" rulesView && selected2 && ! busy ");

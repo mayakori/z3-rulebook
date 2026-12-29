@@ -673,6 +673,7 @@ cases = [
   { key = "SPEC", test = "F05 normalizes one key and round trips exact modifiers", input = "수정키 순서·대소문자·단독 키와 연속 입력", expected = "네 수정키와 주 키 하나 왕복, 잘못된 조합은 제외" },
   { key = "ZOOM", test = "F05 serializes zoom keys without taking Ctrl Insert or extra modifiers", input = "일반 키와 숫자패드, Ctrl+Shift+= 이벤트와 설정 문자열, Ctrl+Insert", expected = "Plus·Minus·0 표준화, 복사 키와 추가 수정키 구분" },
   { key = "ORDER", test = "F05 editing a key keeps the priority of appended commands", input = "추가 명령과 등록 순서가 다를 때 같은 키 재적용", expected = "초기 추가 순서와 최종 승자 유지" },
+  { key = "READD", test = "F05 round trips defaults removed and reappended after a conflicting command", input = "문서 키 추가 후 기본 확대를 해제·재추가하고 다른 키 수정", expected = "확대가 최종 승자이며 직접 입력한 when 유지, 행 복원 후 문서만 F4" },
   { key = "WHEN", test = "F05 compiles only the when grammar and warns once per unknown name", input = "이름·부정·논리곱, 잘못된 문법과 미등록 이름 반복", expected = "허용 문법만 처리, 미상은 1회 경고하고 거짓, 부정하면 참" },
   { key = "LOAD", test = "F05 reads missing corrupt and mixed settings without rewriting them", input = "파일 누락, 잘못된 JSON, 배열에 정상·오류 혼합", expected = "기본값 복귀 또는 오류 항목만 제외, 원본 유지" },
   { key = "MERGE", test = "F05 patches defaults in place and respects explicit fields and unbinds", input = "기존 키 교체, 추가, 해제와 잘못된 항목", expected = "위치·생략 필드 유지, 명시한 값만 변경" },
@@ -695,6 +696,8 @@ cases = [
   { key = "FOCUS", test = "F05 checks live focus guards IME and consumed events before dispatch", input = "입력 요소·대화상자·한글 조합·처리된 키와 반복", expected = "조건을 만족하는 첫 키만 1회 호출" },
   { key = "LIFETIME", test = "F05 keeps a single listener through restarts replacements and pagehide", input = "네 번 교체·재시작·다른 인스턴스·옛 해제 함수·창 종료", expected = "대상당 리스너 1개, 종료 뒤 호출 0회" },
   { key = "MODAL", test = "F05 reads a single live snapshot and ignores hidden modal ancestors", input = "상위 요소가 숨겨진 도움말을 열기 전후 F3", expected = "실행 조건과 when을 한 시점에 읽고 열린 동안만 차단" },
+  { key = "CONTROL", test = "F05 controlFocused includes the board and keyboard accessible separators", input = "패널 경계·보드·본문에서 !controlFocused 조건의 Ctrl+J", expected = "탭 이동 대상에서 차단하고 본문에서만 1회 실행" },
+  { key = "HOLD", test = "F05 suppresses only a consumed held key until release or blur", input = "Enter로 메뉴를 열고 바뀐 포커스에 반복, 키 해제·창 이탈", expected = "처리한 키의 반복만 소비하고 해제·이탈 후 기본 동작 복원" },
   { key = "CAPTURE", test = "F05 separates session capture and global presses from local keydown", input = "두 세션에 같은 조합, 중첩 캡처 도중 재배정, 중복 해제와 반복", expected = "세션별 1회, 캡처 동안 중단, 해제 후 최신 키만 복원" },
   { key = "GLOBAL", test = "F05 filters unsupported globals and keeps only the last eligible binding", input = "동일 키와 로컬 전용 명령·미등록 항목", expected = "전역 허용된 마지막 명령만 호출, 종료 후 호출 0회" },
 ]

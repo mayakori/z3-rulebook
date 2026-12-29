@@ -157,6 +157,46 @@ test("F05 reads a single live snapshot and ignores hidden modal ancestors", () =
   expect(run).toHaveBeenCalledOnce();
 });
 
+test("F05 controlFocused includes the board and keyboard accessible separators", () => {
+  const store = createShortcuts({ defaults: [{ command: "x", key: "Ctrl+J", when: "!controlFocused" }] });
+  const run = vi.fn();
+  store.commands.register({ id: "x", title: "이동", run });
+  start(store);
+  document.body.innerHTML = '<div role="separator" tabindex="0"></div><div id="rg-board" tabindex="0"></div>';
+  for (const el of document.body.children) {
+    el.focus();
+    expect(press("j", { ctrlKey: true }, el)).toBe(false);
+    el.blur();
+  }
+  expect(press("j", { ctrlKey: true })).toBe(true);
+  expect(run).toHaveBeenCalledOnce();
+});
+
+test("F05 suppresses only a consumed held key until release or blur", () => {
+  let menuOpen = false;
+  const store = createShortcuts({
+    defaults: [{ command: "toggle", key: "Enter", when: "!menuOpen" }],
+    getContext: () => ({ menuOpen }),
+  });
+  const button = document.createElement("button");
+  document.body.append(button);
+  const run = vi.fn(() => { menuOpen = true; button.focus(); });
+  store.commands.register({ id: "toggle", title: "열기", run });
+  start(store);
+  const repeat = () => press("Enter", { code: "Enter", repeat: true }, button);
+  expect(repeat()).toBe(false);
+  expect(press("Enter", { code: "Enter" })).toBe(true);
+  expect(repeat()).toBe(true);
+  expect(press("Tab", { repeat: true }, button)).toBe(false);
+  button.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", bubbles: true }));
+  expect(repeat()).toBe(false);
+  menuOpen = false;
+  expect(press("Enter", { code: "Enter" })).toBe(true);
+  window.dispatchEvent(new Event("blur"));
+  expect(repeat()).toBe(false);
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
 test("F05 separates session capture and global presses from local keydown", async () => {
   let allowed = true;
   const combo = "Ctrl+Alt+`";
