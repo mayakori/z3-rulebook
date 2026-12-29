@@ -7,6 +7,7 @@
 - On Windows, `.\tests\background.ps1` runs the harness in a hidden process and reports a per-run result path. Read the completed JSON before declaring success. Use `-Wait` for a blocking check with the harness exit code.
 - Keep the user's desktop free of test windows. All real-app automation runs on a new, inactive Win32 Desktop through the project runner. Never switch the input desktop, inject global input or fall back to the user's desktop. If isolation is unavailable, report BLOCKED. Run `uv run --locked python -m tests.ci.run` for CI including the three native worktree cases. Keep normal harness verification windowless. Only an explicitly requested visual demo may appear on the user's desktop.
 - Keep credentials, raw prompts and model transcripts out of artifacts. Use a separate read-only review session for high-risk changes.
+- Before finishing or archiving, update the primary checkout’s [progress records](docs/desktop-system.md#개발-진척도-관리) (`TODO`, `DONE`, `TIMELINE`).
 
 ## Merging into local `main`
 
