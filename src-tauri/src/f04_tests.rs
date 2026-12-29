@@ -233,6 +233,37 @@ fn corrupt_registry_is_preserved() {
 }
 
 #[test]
+fn release_during_activation_allows_a_new_claim() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let a = register(&s, tmp.path(), "A");
+    let lease = open(&s, &a);
+    let dir = lease.dir.clone();
+    lease.finish().unwrap();
+    let releasing = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        drop(lease);
+    });
+    assert!(crate::sessions::wait_owner(&dir).unwrap().is_none());
+    releasing.join().unwrap();
+    let _again = open(&s, &a);
+}
+
+#[test]
+fn direct_selection_updates_recents_but_restoration_does_not() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let a = register(&s, tmp.path(), "A");
+    let b = register(&s, tmp.path(), "B");
+    for id in [&a, &b, &a] {
+        s.remember(id).unwrap();
+    }
+    let _auto = open(&s, &b);
+    assert_eq!(s.read().unwrap().recent, vec![a, b.clone()]);
+    assert_eq!(s.read().unwrap().restore, vec![b]);
+}
+
+#[test]
 fn broken_peer_lock_does_not_block_healthy_sessions() {
     let tmp = tempfile::tempdir().unwrap();
     let s = store(tmp.path());
