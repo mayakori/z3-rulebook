@@ -28,10 +28,25 @@ pub struct Profile {
     identity: String,
 }
 
+impl Profile {
+    pub fn validate_folder(&self, folder: &Path) -> Result<()> {
+        if self.folder == folder
+            && folder.is_dir()
+            && identity(folder).as_ref() == Ok(&self.identity)
+        {
+            Ok(())
+        } else {
+            Err(format!("{} · 데이터 폴더를 확인할 수 없습니다. 저장된 세션 열기에서 폴더를 다시 선택하세요.", self.name))
+        }
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Registry {
     pub profiles: Vec<Profile>,
     pub restore: Vec<String>,
+    #[serde(default)]
+    pub recent: Vec<String>,
     #[serde(default)]
     closing: bool,
 }
@@ -318,30 +333,41 @@ impl Store {
             .into_iter()
             .find(|p| p.profile_id == id)
             .ok_or_else(|| format!("등록된 세션을 찾을 수 없습니다. {id}"))?;
-        if !profile.folder.is_dir() || identity(&profile.folder).as_ref() != Ok(&profile.identity) {
-            return Err(format!("{} · 데이터 폴더를 확인할 수 없습니다. 저장된 세션 열기에서 폴더를 다시 선택하세요.", profile.name));
-        }
+        profile.validate_folder(&profile.folder)?;
         let _guard = self.gate()?;
         let reg = self.read()?;
         self.check_closing(&reg)?;
         self.claim(Some(profile))
     }
 
+    pub fn remember(&self, id: &str) -> Result<()> {
+        let _guard = self.gate()?;
+        let mut reg = self.read()?;
+        if !reg.profiles.iter().any(|p| p.profile_id == id) {
+            return Err("등록된 프로필이 아닙니다.".into());
+        }
+        reg.recent.retain(|item| item != id);
+        reg.recent.insert(0, id.to_string());
+        self.save(&reg)
+    }
+
     // Ignore stale ownership records after an abrupt exit. A lock *without*
     // an owner is still exclusive, but is never a target for window messages.
-    fn live(&self, reg: &Registry) -> Result<Vec<(String, Owner)>> {
+    fn live(&self, reg: &Registry) -> Vec<(String, Owner)> {
         let mut alive = Vec::new();
         for profile in &reg.profiles {
             let dir = self.dir(Some(profile));
-            if let Some(owner) = owner(&dir)? {
+            // A broken peer must not veto a healthy profile. Its own claim
+            // will surface the error. Quit-all separately checks every lock.
+            if let Ok(Some(owner)) = owner(&dir) {
                 alive.push((profile.profile_id.clone(), owner));
             }
         }
-        Ok(alive)
+        alive
     }
 
     fn check_closing(&self, reg: &Registry) -> Result<()> {
-        if reg.closing && (!self.live(reg)?.is_empty() || owner(&self.dir(None))?.is_some()) {
+        if reg.closing && (!self.live(reg).is_empty() || owner(&self.dir(None))?.is_some()) {
             return Err("앱 전체 종료가 진행 중입니다.".into());
         }
         Ok(())
@@ -359,7 +385,7 @@ impl Store {
         if locked(&start)? {
             return Ok(Start::Existing(start));
         }
-        if !reg.restore.is_empty() && self.live(&reg)?.is_empty() {
+        if !reg.restore.is_empty() && self.live(&reg).is_empty() {
             if let Some(guard) = exclusive(&self.0.join("restore.lock"))? {
                 return Ok(Start::Restore(reg.restore, guard));
             }
@@ -391,7 +417,7 @@ impl Store {
                 return Err(BUSY.into());
             }
         }
-        let (ids, mut owners): (Vec<_>, Vec<_>) = self.live(&reg)?.into_iter().unzip();
+        let (ids, mut owners): (Vec<_>, Vec<_>) = self.live(&reg).into_iter().unzip();
         if let Some(start) = owner(&self.dir(None))? {
             owners.push(start);
         }
@@ -424,6 +450,25 @@ fn owner(dir: &Path) -> Result<Option<Owner>> {
     load(dir, "owner.json").map(Some)
 }
 
+// Never wait while holding registry.lock. A releasing process can lose its
+// HWND before Windows releases the exclusive file handle.
+pub fn wait_owner(dir: &Path) -> Result<Option<Owner>> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    loop {
+        if let Some(target) = owner(dir)? {
+            return Ok(Some(target));
+        }
+        if !locked(dir)? {
+            return Ok(None);
+        }
+        if start.elapsed() >= Duration::from_secs(10) {
+            return Err(BUSY.into());
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
+
 impl Lease {
     pub fn ready(&self, hwnd: usize) -> Result<()> {
         let _guard = self.store.gate()?;
@@ -440,7 +485,7 @@ impl Lease {
             reg.closing = false;
             reg.restore = self
                 .store
-                .live(&reg)?
+                .live(&reg)
                 .into_iter()
                 .map(|(id, _)| id)
                 .collect();
@@ -456,7 +501,7 @@ impl Lease {
             if !reg.closing {
                 reg.restore = self
                     .store
-                    .live(&reg)?
+                    .live(&reg)
                     .into_iter()
                     .map(|(id, _)| id)
                     .filter(|id| *id != profile.profile_id)

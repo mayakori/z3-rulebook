@@ -46,28 +46,24 @@ pub(super) fn checked_window(owner: &Owner) -> Result<HWND> {
     Ok(hwnd)
 }
 
-fn activate(dir: &Path) -> Result<()> {
-    let start = Instant::now();
-    loop {
-        if let Some(owner) = owner(dir)? {
-            let hwnd = checked_window(&owner)?;
-            // SAFETY: checked_window verified the live owner and its window.
-            unsafe {
-                let mode = if IsIconic(hwnd).as_bool() {
-                    SW_RESTORE
-                } else {
-                    SW_SHOW
-                };
-                let _ = ShowWindowAsync(hwnd, mode);
-                let _ = SetForegroundWindow(hwnd);
-            }
-            return Ok(());
+fn activate(dir: &Path) -> Result<bool> {
+    let Some(owner) = wait_owner(dir)? else {
+        return Ok(false);
+    };
+    let hwnd = checked_window(&owner)?;
+    // SAFETY: checked_window verified the live owner and its window.
+    unsafe {
+        let mode = if IsIconic(hwnd).as_bool() {
+            SW_RESTORE
+        } else {
+            SW_SHOW
+        };
+        if !ShowWindowAsync(hwnd, mode).as_bool() {
+            return Err("세션 창을 표시하지 못했습니다.".into());
         }
-        if !locked(dir)? || start.elapsed() >= Duration::from_secs(10) {
-            return Err(BUSY.into());
-        }
-        sleep(Duration::from_millis(40));
+        let _ = SetForegroundWindow(hwnd);
     }
+    Ok(true)
 }
 
 fn display(path: &Path) -> String {
@@ -86,8 +82,8 @@ impl Store {
             return Err("등록된 세션을 확인하세요.".into());
         }
         let dir = self.0.join("profiles").join(id);
-        if locked(&dir)? {
-            return activate(&dir);
+        if locked(&dir)? && activate(&dir)? {
+            return Ok(());
         }
         let ticket = Uuid::new_v4();
         let reply = format!("{ticket}.reply");
@@ -153,15 +149,21 @@ fn prepare(workspace: &Workspace) -> Result<Option<Startup>> {
             .ok_or("세션 요청을 확인하세요.")?;
         let path = store.0.join(format!("{ticket}.reply"));
         let worker = || -> Result<Option<Lease>> {
-            match store.acquire(id)? {
-                Open::Existing(dir) => activate(&dir).map(|_| None),
-                Open::New(lease) => {
-                    let p = lease.profile.as_ref().unwrap();
-                    workspace.select_scoped(
-                        p.folder.clone(),
-                        env::var_os("RULEGRAPH_CI_DATA_ROOT").as_deref(),
-                    )?;
-                    Ok(Some(lease))
+            loop {
+                match store.acquire(id)? {
+                    Open::Existing(dir) => {
+                        if activate(&dir)? {
+                            return Ok(None);
+                        }
+                    }
+                    Open::New(lease) => {
+                        let p = lease.profile.as_ref().unwrap();
+                        workspace.select_scoped(
+                            p.folder.clone(),
+                            env::var_os("RULEGRAPH_CI_DATA_ROOT").as_deref(),
+                        )?;
+                        return Ok(Some(lease));
+                    }
                 }
             }
         };
@@ -173,20 +175,23 @@ fn prepare(workspace: &Workspace) -> Result<Option<Startup>> {
             }
         }
     } else {
-        let start = match store.startup()? {
-            Start::Restore(ids, _restoring) => match store.restore(ids)? {
-                Some(screen) => screen,
-                None => return Ok(None),
-            },
-            start => start,
-        };
-        match start {
-            Start::Existing(dir) => {
-                activate(&dir)?;
-                return Ok(None);
+        loop {
+            let start = match store.startup()? {
+                Start::Restore(ids, _restoring) => match store.restore(ids)? {
+                    Some(screen) => screen,
+                    None => return Ok(None),
+                },
+                start => start,
+            };
+            match start {
+                Start::Existing(dir) => {
+                    if activate(&dir)? {
+                        return Ok(None);
+                    }
+                }
+                Start::Blank(lease) => break (lease, None),
+                Start::Restore(..) => unreachable!(),
             }
-            Start::Blank(lease) => (lease, None),
-            Start::Restore(..) => unreachable!(),
         }
     };
     // Before Tauri creates any WebView2 environment, including reader windows.
@@ -244,11 +249,16 @@ pub fn session_list(window: WebviewWindow) -> Result<Value> {
     let lease = local(&window, true)?;
     let store = &lease.store;
     let _guard = store.gate()?;
-    let profiles: Vec<_> = store
-        .read()?
+    let mut reg = store.read()?;
+    reg.profiles.sort_by_key(|p| {
+        reg.recent
+            .iter()
+            .position(|id| id == &p.profile_id)
+            .unwrap_or(usize::MAX)
+    });
+    let profiles: Vec<_> = reg
         .profiles
         .iter()
-        .rev()
         .map(|p| json!({"profileId": p.profile_id, "name": p.name, "folder": display(&p.folder)}))
         .collect();
     let failures: Vec<String> = if store.0.join(ERRORS).try_exists().map_err(error)? {
@@ -258,7 +268,8 @@ pub fn session_list(window: WebviewWindow) -> Result<Value> {
     } else {
         vec![]
     };
-    Ok(json!({"profiles":profiles,"failures":failures}))
+    let restoring = exclusive(&store.0.join("restore.lock"))?.is_none();
+    Ok(json!({"profiles":profiles,"failures":failures,"restoring":restoring}))
 }
 
 #[tauri::command]
@@ -301,6 +312,7 @@ async fn choose(window: WebviewWindow, id: Option<String>, name: Option<String>)
             }
         };
         store.launch(&id)?;
+        store.remember(&id)?;
         window.close().map_err(error)
     })
     .await

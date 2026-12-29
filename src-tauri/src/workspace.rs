@@ -388,6 +388,18 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
     }
 }
 
+fn validate_binding(window: &WebviewWindow, folder: &Folder) -> Result<(), String> {
+    #[cfg(any(test, all(windows, feature = "desktop")))]
+    if let Some(lease) = window.try_state::<crate::sessions::Lease>() {
+        return lease
+            .profile
+            .as_ref()
+            .ok_or("작업 세션이 아닙니다.")?
+            .validate_folder(&folder.root);
+    }
+    Ok(())
+}
+
 impl Workspace {
     pub(crate) fn select_scoped(
         &self,
@@ -578,6 +590,10 @@ pub async fn refresh_folder(
         let Some(folder) = state.as_mut() else {
             return Ok(None);
         };
+        if let Err(e) = validate_binding(&window, folder) {
+            folder.unavailable = true;
+            return Err(e);
+        }
         let dirty = folder.dirty.swap(false, Ordering::AcqRel);
         if force
             || dirty
@@ -606,6 +622,7 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
             .as_ref()
             .filter(|f| f.id == project)
             .ok_or("다른 데이터 폴더가 열렸습니다. 기존 상세 창을 닫아 주세요.")?;
+        validate_binding(&window, folder)?;
         if !folder.unavailable && revision == folder.revision {
             return Ok(None);
         }
@@ -636,6 +653,7 @@ pub async fn open_article(
             .as_ref()
             .filter(|f| !f.unavailable && f.id == project)
             .ok_or("폴더를 다시 확인해 주세요.")?;
+        validate_binding(&window, folder)?;
         let item = folder
             .catalog
             .find(&id)

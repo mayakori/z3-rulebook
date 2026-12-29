@@ -84,9 +84,12 @@ export function installSessions(notice) {
     event.preventDefault();
     request("create_session", { name: name.value.trim() });
   };
+  let retry;
   async function refresh() {
+    clearTimeout(retry);
     try {
-      const { profiles, failures } = await invoke("session_list");
+      const { profiles, failures, restoring } = await invoke("session_list");
+      if (restoring) retry = setTimeout(refresh, 400);
       const errors = $("#restore-errors");
       if (failures.length) {
         errors.hidden = false;
@@ -108,5 +111,6 @@ export function installSessions(notice) {
     if (item) request("open_session", { profileId: item.dataset.profile });
   };
   window.addEventListener("focus", refresh);
+  window.addEventListener("pagehide", () => clearTimeout(retry), { once: true });
   refresh();
 }
