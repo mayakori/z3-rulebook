@@ -389,7 +389,7 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
 }
 
 impl Workspace {
-    fn select_scoped(
+    pub(crate) fn select_scoped(
         &self,
         root: PathBuf,
         scope: Option<&std::ffi::OsStr>,
@@ -476,7 +476,7 @@ fn pick_folder(_: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String>
 }
 
 #[cfg(all(feature = "desktop", not(test), windows))]
-fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
+pub(crate) fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
     use std::os::windows::ffi::OsStringExt;
     use windows::{
         core::{w, HRESULT, HSTRING},
@@ -535,6 +535,10 @@ fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, Str
 #[tauri::command]
 pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String> {
     main_only(&window)?;
+    #[cfg(any(test, all(windows, feature = "desktop")))]
+    if window.try_state::<crate::sessions::Lease>().is_some() {
+        return Err("파일 메뉴에서 세션 열기를 선택하세요.".into());
+    }
     #[cfg(all(feature = "desktop", not(test)))]
     {
         tauri::async_runtime::spawn_blocking(move || {
