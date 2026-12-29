@@ -25,7 +25,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const assert = require("node:assert/strict");
-const { profiles } = require("./lifetime.cjs");
+const { profiles, releaseEvidence } = require("./lifetime.cjs");
 const { execFileSync } = require("node:child_process");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
 const kernel = ffi.load("kernel32.dll");
@@ -132,7 +132,7 @@ function tree(s) {
   }
   return list;
 }
-const nonce = (s) => urlText(s.url + "/__rulegraph_dev_ready");
+const nonce = (s) => urlText(s.url + "/__rulegraph_dev_ready", { Connection: "close" });
 async function startPair(label) {
   for (const side of ["A", "B"]) reset(side);
   const started = await Promise.allSettled([boot("A", label), boot("B", label)]);
@@ -166,33 +166,34 @@ async function assertPeer(s, prior) {
   return result;
 }
 async function end(s, kill = false, tracked) {
+  const original = s.nonce ?? (await nonce(s));
   const list = tracked || tree(s);
   const owned = list.map((p) => ({ ...p, handle: openProc(0x00100000, 0, p.pid) }));
   const remaining = () => owned.filter((p) => p.handle && waitProc(p.handle, 0) !== 0);
   const started = Date.now();
   try {
     assert.ok(owned.every((p) => p.handle || !alive(p.pid)));
-    await stop(s, kill);
+    await stop(s, kill, () => remaining().map((p) => [p.pid, p.name]));
     assert.ok(s.stopAt >= started, "app must still be running when the action starts");
     while (remaining().length && Date.now() - s.stopAt < 10000) await delay(25);
-    await assert.rejects(nonce(s));
-    const elapsed = Date.now() - s.stopAt;
+    const stillRunning = remaining().map((p) => [p.pid, p.name]);
+    const evidence = await releaseEvidence(stillRunning, s.stopAt, original, () => nonce(s));
     const release = {
       side: s.tag,
       plannedKill: kill,
-      elapsed,
+      ...evidence,
       setupMs: s.stopAt - started,
       pids: list.map((p) => p.pid),
       webviews: list.filter((p) => p.name === "msedgewebview2.exe").length,
-      serverClosed: true,
-      remaining: remaining().length,
-      stillRunning: remaining().map((p) => [p.pid, p.name]),
+      serverClosed: evidence.server !== "unverified",
+      remaining: stillRunning.length,
+      stillRunning,
       processHandles: owned.filter((p) => p.handle).length,
     };
     meta.cleanup.push(release);
     save();
-    assert.ok(elapsed <= 10000);
     assert.deepEqual(release.stillRunning, []);
+    assert.ok(release.elapsed <= 10000);
     return release;
   } finally {
     for (const p of owned) if (p.handle) closeHandle(p.handle);

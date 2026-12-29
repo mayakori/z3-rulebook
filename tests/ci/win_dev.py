@@ -82,6 +82,8 @@ def validate(case, state, events, attempts):
         return "FAIL"
     if (
         not state.get("samples")
+        or type(state.get("remoteDrives")) is not int
+        or state["remoteDrives"] != 0
         or state.get("changedInput") != 0
         or state.get("before") != state.get("after")
         or state.get("notReadable") != 0

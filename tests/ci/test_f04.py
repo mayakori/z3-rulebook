@@ -15,6 +15,7 @@ def test_installed_session_evidence():
         "samples": 8,
         "notReadable": 0,
         "testInput": 0,
+        "remoteDrives": 0,
         "changedInput": 0,
         "testPidsForeground": 0,
         "clipboardChanges": 0,
