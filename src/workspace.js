@@ -424,6 +424,12 @@ function apply(data) {
   if (warnings.open) warningContent();
   normalNotice();
 }
+// F04 can await this before releasing the profile. False keeps the current
+// edits and the retry action available to the user.
+export async function flushPersonal() {
+  await waitForZoom();
+  return writer ? writer.flush() : true;
+}
 async function load(action) {
   const choosing = action === "choose";
   if (busy) {
@@ -437,8 +443,7 @@ async function load(action) {
   try {
     if (choosing && writer) {
       $("#work").inert = true;
-      await waitForZoom();
-      if (!(await writer.flush())) return;
+      if (!(await flushPersonal())) return;
     }
     const data = choosing
       ? await invoke("choose_folder")

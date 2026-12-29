@@ -15,6 +15,16 @@ pub fn personal_path(path: &Path) -> bool {
         name(p, "personal")
             && p.parent().is_some_and(|dir| {
                 name(dir, ".gamerules")
+                    || (dir
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+                        && dir.parent().is_some_and(|profiles| {
+                            name(profiles, "profiles")
+                                && profiles
+                                    .parent()
+                                    .is_some_and(|base| name(base, "GameRules"))
+                        }))
                     || (name(dir, "appdata")
                         && dir.parent().is_some_and(|dev| {
                             name(dev, "dev")

@@ -81,6 +81,20 @@ fn ignored(root: &Path) -> Result<bool, String> {
 }
 
 pub(super) fn ensure(root: &Path) -> Result<(), String> {
+    // An ancestor's ignore rules do not cross a nested repository boundary.
+    let mut dir = root.to_owned();
+    for component in [".gamerules", "personal"] {
+        dir.push(component);
+        match fs::symlink_metadata(&dir) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+            Ok(m) if m.is_dir() && !storage::is_link(&m) => (),
+            _ => return Err(UNWRITABLE.into()),
+        }
+        match fs::symlink_metadata(dir.join(".git")) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            _ => return Err("개인 경로에 별도 Git 저장소가 있어 제외할 수 없습니다.".into()),
+        }
+    }
     let repo = repository(root)?;
     if repo {
         let index = git(root, &["ls-files", "-z", "--", ".gamerules/personal"])?;

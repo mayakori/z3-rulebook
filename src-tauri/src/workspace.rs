@@ -159,7 +159,12 @@ impl Folder {
 
     fn update(&mut self) -> Result<(), String> {
         self.revision += 1;
-        match Catalog::read(&self.root) {
+        // A new directory at the same path must not inherit this live sheet.
+        let same_folder = self
+            .personal
+            .as_ref()
+            .map_or(Ok(()), personal::Store::current);
+        match same_folder.and_then(|_| Catalog::read(&self.root)) {
             Ok(catalog) => {
                 if self.unavailable || self.watcher.is_none() {
                     self.watcher = watch(&self.root, &self.dirty)
@@ -177,6 +182,9 @@ impl Folder {
     }
 
     fn detail(&self, id: &str) -> Result<Detail, String> {
+        if let Some(store) = &self.personal {
+            store.current()?;
+        }
         if self.unavailable {
             return Err("원본 폴더를 확인할 수 없습니다.".into());
         }
@@ -667,6 +675,10 @@ pub async fn refresh_folder(
         };
         let dirty = folder.dirty.swap(false, Ordering::AcqRel);
         if force
+            || folder
+                .personal
+                .as_ref()
+                .is_some_and(|s| s.current().is_err())
             || dirty
             || folder.unavailable
             || folder.catalog.needs_retry

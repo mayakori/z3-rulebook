@@ -44,26 +44,64 @@ fn stage(dir: &Path, text: &str) -> io::Result<NamedTempFile> {
     Ok(tmp)
 }
 
-fn replace(dir: &Path, name: &str, old: Option<&str>, tmp: NamedTempFile) -> io::Result<()> {
+// Move the actual directory entry to a unique name. A checked read followed
+// by an overwriting rename could otherwise discard an intervening editor save.
+fn move_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut path = tempfile::TempPath::try_from_path(from)?;
+    path.disable_cleanup(true);
+    path.persist_noclobber(to).map_err(|e| e.error)
+}
+
+fn displaced(id: &str, name: &str) -> String {
+    format!(".{id}-{name}.bak")
+}
+
+fn replace(
+    dir: &Path,
+    name: &str,
+    old: Option<&str>,
+    tmp: NamedTempFile,
+    id: &str,
+) -> io::Result<()> {
     let target = dir.join(name);
     if let Some(previous) = old {
+        let backup = displaced(id, name);
+        let moved = dir.join(&backup);
         tmp.as_file()
             .set_permissions(fs::symlink_metadata(&target)?.permissions())?;
-        // Windows denies replace while a read handle on the destination is live.
         drop(storage::guarded(dir, Path::new(name), previous.as_bytes())?);
         #[cfg(test)]
-        if STOP.get()=="external" {
+        if STOP.get() == "external" {
             STOP.set("");
-            fs::write(&target,"external")?;
+            fs::write(&target, "external")?;
         }
-        tmp.persist(&target).map_err(|e| e.error)?;
+        move_new(&target, &moved)?;
+        #[cfg(test)]
+        stop("staged");
+        let result = (|| {
+            let _actual = storage::guarded(dir, Path::new(&backup), previous.as_bytes())?;
+            tmp.persist_noclobber(&target).map_err(|e| e.error)?;
+            fs::remove_file(&moved)
+        })();
+        if result.is_err() {
+            let _ = move_new(&moved, &target);
+        }
+        return result;
     } else {
         tmp.persist_noclobber(&target).map_err(|e| e.error)?;
     }
     Ok(())
 }
 pub(super) fn publish(dir: &Path, name: &str, old: Option<&str>, text: &str) -> io::Result<()> {
-    replace(dir, name, old, stage(dir, text)?)
+    if let Some(before) = old {
+        // .gitignore is outside the personal journal. Reuse the reader's
+        // preimage check, backup and no-clobber publication protocol.
+        return storage::register(dir, Path::new(name), before.as_bytes(), text.as_bytes());
+    }
+    stage(dir, text)?
+        .persist_noclobber(dir.join(name))
+        .map_err(|e| e.error)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -130,7 +168,24 @@ pub(super) fn recover(
         if entry.old.as_ref().is_some_and(|old| !key.valid(old, owner)) {
             return Err(RECOVERY.into());
         }
-        let now = optional(dir, key.name(), MAX_FILE).map_err(|_| RECOVERY)?;
+        let mut now = optional(dir, key.name(), MAX_FILE).map_err(|_| RECOVERY)?;
+        let backup = displaced(&record.id, key.name());
+        if let Some(bytes) = optional(dir, &backup, MAX_FILE).map_err(|_| RECOVERY)? {
+            let known = |v: &str| entry.old.as_deref() == Some(v) || digest(v) == entry.next;
+            if committed || !known(&bytes) || now.as_deref().is_some_and(|v| !known(v)) {
+                return Err(RECOVERY.into());
+            }
+            check()?;
+            let staged = dir.join(&backup);
+            if now.is_none() {
+                move_new(&staged, &dir.join(key.name())).map_err(|_| RECOVERY)?;
+                now = optional(dir, key.name(), MAX_FILE).map_err(|_| RECOVERY)?;
+            } else {
+                let _guard = storage::guarded(dir, Path::new(&backup), bytes.as_bytes())
+                    .map_err(|_| RECOVERY)?;
+                fs::remove_file(staged).map_err(|_| RECOVERY)?;
+            }
+        }
         if !committed && now == entry.old {
             continue;
         }
@@ -145,11 +200,19 @@ pub(super) fn recover(
     for (key, entry, actual) in rollback {
         check()?;
         if let Some(old) = &entry.old {
-            publish(dir, key.name(), Some(&actual), old).map_err(|_| RECOVERY)?;
+            let tmp = stage(dir, old).map_err(|_| RECOVERY)?;
+            replace(dir, key.name(), Some(&actual), tmp, &record.id).map_err(|_| RECOVERY)?;
         } else {
-            let _guard = storage::guarded(dir, Path::new(key.name()), actual.as_bytes())
-                .map_err(|_| RECOVERY)?;
-            fs::remove_file(dir.join(key.name())).map_err(|_| RECOVERY)?;
+            let name = displaced(&record.id, key.name());
+            let moved = dir.join(&name);
+            let target = dir.join(key.name());
+            move_new(&target, &moved).map_err(|_| RECOVERY)?;
+            let _guard =
+                storage::guarded(dir, Path::new(&name), actual.as_bytes()).map_err(|_| {
+                    let _ = move_new(&moved, &target);
+                    RECOVERY
+                })?;
+            fs::remove_file(moved).map_err(|_| RECOVERY)?;
         }
     }
     for (key, entry) in &record.entries {
@@ -229,8 +292,14 @@ pub(super) fn commit(
     let result = (|| -> Result<(), String> {
         for (key, tmp) in staged {
             check()?;
-            replace(dir, key.name(), old.get(&key).map(String::as_str), tmp)
-                .map_err(|_| WRITE_ERROR)?;
+            replace(
+                dir,
+                key.name(),
+                old.get(&key).map(String::as_str),
+                tmp,
+                &journal.record.id,
+            )
+            .map_err(|_| WRITE_ERROR)?;
         }
         #[cfg(test)]
         {

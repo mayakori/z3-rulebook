@@ -269,7 +269,7 @@ impl Store {
         }
         s
     }
-    fn current(&self) -> Result<(), String> {
+    pub(crate) fn current(&self) -> Result<(), String> {
         if self.identity.is_empty() || identity(&self.root).map_err(|_| RECOVERY)? != self.identity
         {
             Err("데이터 폴더를 다시 확인해 주세요.".into())
@@ -425,12 +425,22 @@ impl Store {
     }
     pub fn save(&mut self, change: Change) -> Result<Value, String> {
         self.current()?;
-        if self.blocked {
+        let active = if self.on_pc {
+            &self.local
+        } else {
+            self.portable.as_ref().unwrap()
+        };
+        let interrupted = match active.dir(false) {
+            Ok(Some(dir)) => transaction::pending(&dir).map_err(|_| RECOVERY)?,
+            _ => false,
+        };
+        if self.blocked || interrupted {
             self.files.clear();
             self.invalid.clear();
             self.notice.clear();
             self.on_pc = self.portable.is_none();
             if let Err(reason) = self.load() {
+                self.blocked = true;
                 self.files.clear();
                 self.notice = reason.clone();
                 return Err(reason);
@@ -453,15 +463,23 @@ impl Store {
             Change::Keybindings(keys) => (Keybindings, json!(keys)),
         };
         let next = value.to_string();
+        if self.invalid.contains(&key) {
+            // Once the user has moved a damaged file aside, there is no
+            // previous value to overwrite. A new external file stays protected.
+            let loc = if self.on_pc {
+                &self.local
+            } else {
+                self.portable.as_ref().unwrap()
+            };
+            let dir = loc.dir(false).map_err(|_| RECOVERY)?.ok_or(RECOVERY)?;
+            if !dir.join(key.name()).try_exists().map_err(|_| RECOVERY)? {
+                self.invalid.retain(|slot| *slot != key);
+            }
+        }
         if self.invalid.contains(&key) || !key.valid(&next, &self.owner) {
             return Err(RECOVERY.into());
         }
         if let Some(data) = self.portable.clone().filter(|_| !self.on_pc) {
-            if let Ok(Some(dir)) = data.dir(false) {
-                if transaction::pending(&dir).map_err(|_| RECOVERY)? {
-                    return Err(RECOVERY.into());
-                }
-            }
             if let Err(reason) = exclusion::ensure(&self.root) {
                 self.fallback(&reason);
             } else if writable(&data).is_err() {
