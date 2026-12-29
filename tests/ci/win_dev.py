@@ -54,6 +54,7 @@ def installed_evidence(row):
         return "FAIL"
     return "PASS" if all(row[k] == v for k, v in required.items()) else "FAIL"
 
+
 def validate(case, state, events, attempts):
     """Evaluate the driver's verdict together with independent host observations."""
     if any(a["status"] == "FAIL" for a in attempts) or any(
