@@ -81,7 +81,17 @@ Get-Content -LiteralPath $run.Result -Raw -Encoding UTF8 | ConvertFrom-Json
 
 실행마다 `.harness/background/` 아래에 결과 파일과 오류 로그가 따로 생깁니다. 실행 중에는 결과 파일이 비어 있을 수 있습니다. 완료된 JSON의 `status`가 `PASS`인지 확인하세요. 결과가 없으면 `$run.Stderr` 경로를 확인합니다.
 
-CI처럼 결과를 기다려야 할 때는 `.\tests\background.ps1 -Wait` 또는 `uv run --locked harness verify`를 사용합니다. 두 명령 모두 앱을 열지 않고 종료 코드로 실패를 전달합니다.
+기본 하네스의 종료를 기다릴 때는 `.\tests\background.ps1 -Wait` 또는 `uv run --locked harness verify`를 사용합니다. 두 명령 모두 앱을 열지 않고 종료 코드로 실패를 전달합니다.
+
+### CI와 배포 전 검증
+
+Windows CI와 로컬에서 같은 명령을 사용합니다. [Q28 검사 정의](tests/ci/cases.toml)에서 설계 결정별 입력·기대값과 실제 테스트를 확인할 수 있습니다.
+
+```powershell
+uv run --locked python -m tests.ci.run
+```
+
+필수 하네스 실행과 사례별 대조 결과는 `.harness/ci/<실행 ID>/evidence.json`에 남습니다. `--review`는 변경으로 재검토할 항목만 표시합니다. `--release`는 실제 Windows와 최종 파일 검사 등 [배포 증거](docs/verification.md#사례별-ci-실행)를 추가로 요구합니다. 증거가 빠지면 종료 코드 2로 보류하며 파일을 배포하지 않습니다.
 
 | 기본 검사 | 확인하는 동작 |
 |---|---|

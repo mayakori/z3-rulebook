@@ -338,6 +338,7 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
   }
   function cancel() {
     if (!drag) return;
+    const pointerId = drag.id;
     if (drag.pan) {
       camera = { ...drag.from };
       cameraView();
@@ -349,6 +350,7 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
     }
     drag = null;
     world.classList.remove("rg-panning");
+    if (board.hasPointerCapture(pointerId)) board.releasePointerCapture(pointerId);
   }
   board.addEventListener("pointerdown", (ev) => {
     if (drag || !ev.isPrimary || ev.target.closest(".rg-zoom"))

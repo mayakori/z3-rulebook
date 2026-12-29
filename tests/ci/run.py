@@ -1,0 +1,363 @@
+"""Collect Q28 evidence without changing the project harness or publishing a build."""
+
+import argparse
+import importlib.metadata
+import json
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from collections import defaultdict
+from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
+from xml.etree import ElementTree
+
+from . import policy as p
+
+
+def command(args, cwd=p.ROOT, timeout=600):
+    return subprocess.run(
+        args,
+        cwd=cwd,
+        timeout=timeout,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
+def run_harness():
+    task = command(["uv", "run", "--locked", "harness", "verify"], timeout=2500)
+    report = json.loads(task.stdout)
+    status = p.harness_verdict(report)
+    if task.returncode and status == "PASS":
+        status = "FAIL"
+    return {
+        "status": status,
+        "digest": report.get("digest"),
+        "checks": [
+            {k: c.get(k) for k in ("name", "status", "actual", "duration_seconds")}
+            for c in report.get("checks", [])
+        ],
+    }
+
+
+def snapshot():
+    try:
+        return checkout_inputs()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def checkout_inputs():
+    """Bind all phases to the same checkout, including edits outside HEAD."""
+    paths = command(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"]
+    )
+    rev = command(["git", "rev-parse", "--verify", "HEAD"])
+    if paths.returncode or rev.returncode:
+        return None
+    files = {}
+    for name in sorted(set(paths.stdout.split("\0")) - {""}):
+        path = p.ROOT / name
+        if path.is_symlink() or not path.is_file():
+            return None
+        files[name] = sha256(path.read_bytes()).hexdigest()
+    return {"commit": rev.stdout.strip(), "inputs": p.digest(files)}
+
+
+def path_in_project(filename):
+    return Path(filename).resolve().relative_to(p.ROOT).as_posix()
+
+
+def junit(file, runner):
+    for item in ElementTree.parse(file).iter("testcase"):
+        src = (
+            item.attrib["classname"].replace(".", "/") + ".py"
+            if runner == "pytest"
+            else path_in_project(item.attrib["file"])
+        )
+        status = "PASS"
+        if item.find("skipped") is not None:
+            status = "BLOCKED"
+        if item.find("error") is not None or item.find("failure") is not None:
+            status = "FAIL"
+        metrics = {
+            prop.get("name"): int(prop.get("value"))
+            for prop in item.findall("properties/property")
+            if prop.get("name")
+            in {"exitCode", "count", "steamKW", "oilKW", "mutantDetections"}
+        }
+        yield (
+            src + "::" + item.attrib["name"],
+            status,
+            float(item.get("time", 0)) * 1000,
+            metrics,
+        )
+
+
+def rust(text):
+    for test, result in re.findall(
+        r"^test (\S+) \.\.\. (ok|FAILED|ignored)\b", text, re.MULTILINE
+    ):
+        yield (
+            test,
+            {"ok": "PASS", "FAILED": "FAIL", "ignored": "BLOCKED"}[result],
+            None,
+            {},
+        )
+
+
+def vitest(file):
+    for suite in json.loads(file.read_bytes())["testResults"]:
+        src = path_in_project(suite["name"])
+        for item in suite["assertionResults"]:
+            status = {"passed": "PASS", "failed": "FAIL"}.get(item["status"], "BLOCKED")
+            metrics = {
+                k: v
+                for k, v in item.get("meta", {}).items()
+                if k
+                in {
+                    "seed",
+                    "placements",
+                    "x",
+                    "y",
+                    "commands",
+                    "selections",
+                    "capturedAfterEsc",
+                }
+                and isinstance(v, (bool, int))
+            }
+            yield src + "::" + item["fullName"], status, item.get("duration"), metrics
+
+
+def confirm(runner, tmp, commands, repeat):
+    # The normal harness intentionally only returns group outcomes. Collect
+    # fresh case-level results, without treating a later pass as a retry.
+    file = tmp / f"{runner}-{repeat}.xml"
+    if runner == "pytest":
+        result = command(
+            [sys.executable, *commands["tests"]["command"][1:], f"--junitxml={file}"]
+        )
+        rows = junit(file, runner)
+    elif runner == "rust":
+        args = [
+            *commands["rust"]["command"],
+            "--",
+            "--format",
+            "pretty",
+            "--color",
+            "never",
+        ]
+        result = command(args)
+        rows = rust(result.stdout)
+    elif runner == "node":
+        sources = sorted(str(f) for f in (p.ROOT / "tests").glob("desktop-*.test.mjs"))
+        result = command(
+            [
+                "node",
+                "--test",
+                "--test-reporter=junit",
+                f"--test-reporter-destination={file}",
+                *sources,
+            ]
+        )
+        rows = junit(file, runner)
+    else:
+        file = tmp / "vitest.json"
+        result = command(
+            [
+                "node",
+                "node_modules/vitest/vitest.mjs",
+                "run",
+                "--environment",
+                "jsdom",
+                "--reporter=json",
+                f"--outputFile={file}",
+            ],
+            cwd=p.ROOT / "tests/frontend",
+        )
+        rows = vitest(file)
+    return result.returncode, list(rows)
+
+
+def runtime():
+    packages = p.ROOT / "tests/frontend/node_modules"
+    versions = {}
+    for name in ("jsdom", "vitest", "vite"):
+        file = packages / name / "package.json"
+        versions[name] = (
+            json.loads(file.read_bytes())["version"] if file.is_file() else None
+        )
+    return {
+        "os": platform.system(),
+        "os_version": platform.version(),
+        "python": platform.python_version(),
+        "pytest": importlib.metadata.version("pytest"),
+        "z3": importlib.metadata.version("z3-solver"),
+        **{
+            tool: command([tool, "--version"]).stdout.strip()
+            if shutil.which(tool)
+            else None
+            for tool in ("node", "rustc", "cargo")
+        },
+        **versions,
+    }
+
+
+def collect(cases, tmp, commands):
+    results = defaultdict(list)
+    issues = []
+    for runner in p.AUTOMATED:
+        required = [c for c in cases if c["runner"] == runner]
+        for index in range(1, max(c["repeats"] for c in required) + 1):
+            start = datetime.now(UTC).isoformat()
+            try:
+                code, rows = confirm(runner, tmp, commands, index)
+            except (
+                OSError,
+                ValueError,
+                KeyError,
+                ElementTree.ParseError,
+                subprocess.TimeoutExpired,
+            ) as exc:
+                issues.append(
+                    {
+                        "status": "BLOCKED",
+                        "runner": runner,
+                        "attempt": index,
+                        "reason": type(exc).__name__,
+                    }
+                )
+                continue
+            if code or not rows:
+                issues.append(
+                    {
+                        "status": "FAIL" if code else "BLOCKED",
+                        "runner": runner,
+                        "attempt": index,
+                        "reason": f"exit {code}, {len(rows)} tests",
+                    }
+                )
+            seen = set()
+            for name, status, ms, metrics in rows:
+                if name in seen:
+                    issues.append(
+                        {
+                            "status": "BLOCKED",
+                            "runner": runner,
+                            "attempt": index,
+                            "reason": "duplicate runner event",
+                        }
+                    )
+                    continue
+                seen.add(name)
+                results[runner, name].append(
+                    {
+                        "attempt": index,
+                        "started": start,
+                        "status": status,
+                        "duration_ms": ms,
+                        "exit": code,
+                        "values": metrics,
+                    }
+                )
+            for case in required:
+                if index <= case["repeats"] and p.test_key(case) not in seen:
+                    issues.append(
+                        {
+                            "status": "BLOCKED",
+                            "runner": runner,
+                            "attempt": index,
+                            "reason": "missing " + case["case"],
+                        }
+                    )
+    return results, issues
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--release", action="store_true", help="require external evidence too"
+    )
+    parser.add_argument(
+        "--review", action="store_true", help="show changes without approving them"
+    )
+    options = parser.parse_args()
+    before = snapshot()
+    data = p.catalog()
+    records = p.decisions()
+    reviewed = json.loads((p.HERE / "reviewed.json").read_text("utf-8"))
+    audit = p.audit(data, records, reviewed)
+    if options.review:
+        current = p.fingerprints(data, records)
+        print(
+            json.dumps(
+                {
+                    "pending": audit,
+                    "current": {
+                        k: v for k, v in current.items() if reviewed.get(k) != v
+                    },
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 2 if audit else 0
+
+    started = datetime.now(UTC)
+    parent = p.ROOT / ".harness/ci"
+    parent.mkdir(exist_ok=True, parents=True)
+    out = Path(tempfile.mkdtemp(prefix=started.strftime("%Y%m%dT%H%M%SZ-"), dir=parent))
+    cases = list(p.expand(data))
+    commands = tomllib.loads((p.ROOT / "harness.toml").read_text("utf-8"))["checks"]
+    try:
+        harness = run_harness()
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        harness = {"status": "BLOCKED", "reason": type(exc).__name__}
+    with tempfile.TemporaryDirectory(dir=out) as temp:
+        results, issues = collect(cases, Path(temp), commands)
+    evidence, unregistered = p.reconcile(cases, results)
+    after = snapshot()
+    if not p.unchanged(before, after):
+        issues.append(
+            {"status": "BLOCKED", "reason": "검사 전후 소스 또는 기준 불일치"}
+        )
+    for message in audit + unregistered:
+        issues.append({"status": "BLOCKED", "reason": message})
+    statuses = [harness["status"], *(i["status"] for i in issues)]
+    ci = p.verdict(
+        statuses + [c["status"] for c in evidence if c["runner"] in p.AUTOMATED]
+    )
+    # No native runner, release artifact or approval is implicit in a CI run.
+    release = p.verdict([ci, *(c["status"] for c in evidence)])
+    report = {
+        "schema": data["schema"],
+        "run": out.name,
+        "started": started.isoformat(),
+        "checkout": {"before": before, "after": after},
+        "criteria": p.digest(data),
+        "runtime": runtime(),
+        "harness": harness,
+        "issues": issues,
+        "ci": ci,
+        "retention": data["retention"],
+        "release": release,
+        "cases": evidence,
+    }
+    dest = out / "evidence.json"
+    dest.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"CI {ci} / release {release} / {dest.relative_to(p.ROOT)}")
+    for issue in issues:
+        print(issue)
+    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[release if options.release else ci]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

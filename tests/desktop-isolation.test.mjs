@@ -13,13 +13,25 @@ const launcher = new URL("../src-tauri/dev.mjs", import.meta.url).href;
 const base = await readFile(resolve(root, "src-tauri/tauri.conf.json"), "utf8");
 const fakeCargo = `
   const { spawn } = require("node:child_process");
-  const { readFileSync } = require("node:fs");
+  const { readFileSync, existsSync } = require("node:fs");
   setTimeout(() => process.exit(1), 45000).unref();
   const config = JSON.parse(readFileSync(process.argv[4]));
   const { CARGO_TARGET_DIR, GAMERULES_DATA_DIR, WEBVIEW2_USER_DATA_FOLDER, TEMP, GAMERULES_DEV_TITLE } = process.env;
   function boot() {
-    const app = spawn(process.execPath, ["-e", "setTimeout(() => {}, 50000)"], { windowsHide: true });
-    app.once("exit", () => boot());
+    const app = spawn(process.execPath, ["-e",
+      "process.stdin.once('data', message => process.exit(message.toString()==='close' ? 0 : 7)); setTimeout(() => process.exit(1), 50000)"
+    ], { windowsHide: true });
+    const watch = setInterval(() => {
+      if (!app.stdin.writableEnded && existsSync("finish")) {
+        const request = readFileSync("finish", "utf8");
+        if (request) app.stdin.end(request);
+      }
+    }, 50);
+    app.once("exit", (code, signal) => {
+      clearInterval(watch);
+      if (existsSync("finish")) process.exit(signal ? 1 : code ?? 1);
+      boot();
+    });
     process.stdout.write("READY " + JSON.stringify({
       config, cargo: process.pid, app: app.pid, title: GAMERULES_DEV_TITLE,
       target: CARGO_TARGET_DIR, data: GAMERULES_DATA_DIR, profile: WEBVIEW2_USER_DATA_FOLDER, temp: TEMP,
@@ -101,7 +113,7 @@ async function start(path, title, wrapper = false) {
     });
     return boots[n - 1];
   };
-  return { stop, ready };
+  return { stop, ready, exited };
 }
 
 test(
@@ -155,6 +167,55 @@ test(
       await until(() => [two.cargo, two.app, reopened.cargo, reopened.app].every((p) => !alive(p)));
     } finally {
       await Promise.all(trees.map((tree) => tree.stop()));
+    }
+  },
+);
+
+test(
+  "normal app exit releases the launcher, server and worktree lock",
+  {
+    skip: process.platform !== "win32",
+    timeout: 30000,
+  },
+  async (t) => {
+    const path = await project(t);
+    const controller = await start(path, "정상 종료");
+    try {
+      const first = await controller.ready(1);
+      await writeFile(resolve(path, "src-tauri/finish"), "close");
+      const [code, signal] = await Promise.race([
+        controller.exited,
+        sleep(10000, undefined, { ref: false }).then(() => assert.fail("exit timeout")),
+      ]);
+      assert.deepEqual([code, signal], [0, null]);
+      assert.ok(!alive(first.cargo) && !alive(first.app));
+      await assert.rejects(fetch(first.config.build.devUrl));
+      const lock = await lockWorktree(resolve(path, ".harness/dev"));
+      lock.close();
+    } finally {
+      await controller.stop();
+    }
+  },
+);
+
+test(
+  "failed app exit is not treated as a clean shutdown",
+  {
+    skip: process.platform !== "win32",
+    timeout: 30000,
+  },
+  async (t) => {
+    const path = await project(t);
+    const controller = await start(path, "종료 실패");
+    try {
+      const first = await controller.ready(1);
+      await writeFile(resolve(path, "src-tauri/finish"), "error");
+      const [code, signal] = await controller.exited;
+      assert.deepEqual([code, signal], [7, null]);
+      assert.ok(!alive(first.cargo) && !alive(first.app));
+      await assert.rejects(fetch(first.config.build.devUrl));
+    } finally {
+      await controller.stop();
     }
   },
 );
