@@ -238,6 +238,7 @@ pub fn bootstrap(workspace: &Workspace) -> Option<Startup> {
 
 pub fn ready(window: &WebviewWindow) -> Result<()> {
     let lease = window.state::<Lease>();
+    window.set_title(&lease.title()).map_err(error)?;
     let hwnd = window.hwnd().map_err(error)?;
     // SAFETY: this process owns the window, and the value is an opaque tag.
     unsafe { SetPropW(hwnd, &marker(&lease.instance), Some(HANDLE(hwnd.0))) }.map_err(error)?;

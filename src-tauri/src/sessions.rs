@@ -436,8 +436,13 @@ impl Store {
 
 fn locked(dir: &Path) -> Result<bool> {
     let path = dir.join("profile.lock");
-    if !path.try_exists().map_err(error)? {
-        return Ok(false);
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        // A real directory cannot be an open exclusive lock file. Leave
+        // the damaged path intact: claiming this profile will still fail.
+        Ok(meta) if meta.is_dir() && !storage::is_link(&meta) => return Ok(false),
+        Err(e) => return Err(error(e)),
+        _ => {}
     }
     directory(dir)?;
     Ok(exclusive(&path)?.is_none())
@@ -470,6 +475,14 @@ pub fn wait_owner(dir: &Path) -> Result<Option<Owner>> {
 }
 
 impl Lease {
+    pub fn title(&self) -> String {
+        let name = self
+            .profile
+            .as_ref()
+            .map_or("세션 열기", |p| p.name.as_str());
+        format!("{name} — Rulegraph")
+    }
+
     pub fn rename(&self, name: &str) -> Result<()> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
