@@ -1,0 +1,62 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { single, example, openReader, closeReader } = require("./windows.cjs");
+const { wait } = require("./native.cjs");
+
+// Target only the verified WebViews on the runner's inactive desktop.
+single("F05.KEYS", async (app, row) => {
+  await example(app, "단축키");
+  const page = app.page;
+  const active = page.locator("[data-el=t].rg-active");
+  const board = page.locator("#rg-board");
+  const filter = page.locator("#find");
+  await filter.fill("증기");
+  await filter.press("Backspace");
+  row.filter = await filter.inputValue();
+  assert.equal(row.filter, "증");
+  assert.equal(await active.count(), 1);
+  await board.focus();
+  row.composing = await board.evaluate((el) =>
+    el.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Delete", bubbles: true, cancelable: true, isComposing: true,
+    })),
+  );
+  assert.equal(row.composing, true, "IME Delete must stay with the input method");
+  await page.keyboard.press("Control+Delete");
+  row.selected = await active.count();
+  assert.equal(row.selected, 1);
+  await page.locator("#help").click();
+  await page.locator("#help-sheet[open]").waitFor();
+  await page.keyboard.press("Control+=");
+  await page.keyboard.press("Escape");
+  await page.locator("#help-sheet").waitFor({ state: "hidden" });
+  await page.locator("#issues").press("ArrowDown");
+  row.focus = await page.evaluate(() => document.activeElement.dataset.open);
+  assert.equal(row.focus, "c");
+  await page.keyboard.press("Escape");
+  assert.ok(await page.locator("#issues").evaluate((el) => el === document.activeElement));
+
+  const reader = await openReader(app);
+  row.reader = reader.id;
+  const zoom = (p) => p.evaluate(() => Number(localStorage.getItem("rulegraph.preview.appZoom.v1") || 100));
+  row.modalZoom = await zoom(page);
+  assert.equal(row.modalZoom, 100);
+  await reader.page.keyboard.press("Control+=");
+  await wait("reader zoom", async () => (await zoom(reader.page)) === 110);
+  await reader.page.keyboard.press("Delete");
+  row.readerZoom = await zoom(reader.page);
+  assert.equal(await active.count(), 1);
+  await closeReader(app, reader);
+
+  await page.reload();
+  await active.waitFor();
+  await board.focus();
+  await page.keyboard.press("Control+=");
+  await wait("one step after reload", async () => (await zoom(page)) === 120);
+  await page.keyboard.press("Delete");
+  await active.waitFor({ state: "detached" });
+  row.hidden = await page.locator("[data-el=t]").count();
+  row.reloadZoom = await zoom(page);
+  assert.equal(row.hidden, 0);
+  assert.equal(row.reloadZoom, 120);
+}, 3);

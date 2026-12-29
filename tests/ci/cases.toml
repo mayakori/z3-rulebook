@@ -2,6 +2,7 @@
 schema = 1
 [targets]
 F01 = "Rulegraph barebone 0.1.0"
+F05 = "Rulegraph commands and shortcuts 0.1.0"
 D02 = "Rulegraph dev 0.1.0 / worktree isolation"
 preview = "Rulegraph preview 0.1.0"
 D03 = "Q28 CI 1"
@@ -657,6 +658,32 @@ cases = [
   { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지", repeats = 3 },
   { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경", expected = "A만 갱신·재빌드, B 앱과 개발 서버 유지", repeats = 3 },
   { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리", repeats = 3 },
+]
+
+[[behavior]]
+id = "F05_EVIDENCE"
+scope = "F05"
+runner = "pytest"
+source = "tests/ci/test_f05.py"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","tests/ci/native/f05.cjs"]
+decisions = ["B00-007","B00-009","Q28-002","Q28-024"]
+given = "단축키 실앱 관측값 대역"
+keep = "증거 누락과 실제 동작 오류를 구분한다."
+cases = [
+  { key = "NATIVE", test = "test_f05_native_evidence", input = "정상 관측, 필수 값 누락, 조합·선택·포커스·배율·잔존 오류", expected = "정상 PASS, 누락 BLOCKED, 오류 FAIL" },
+]
+
+[[behavior]]
+id = "WIN.F05"
+scope = "F05"
+runner = "windows"
+source = "tests/ci/native/f05.cjs"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/keymap.js","src/shortcuts.js","src/board.js","src/workspace.js","src/article.js","src/issue-dropdown.js"]
+decisions = ["B00-007","B00-009","Q20-002","Q28-012","Q28-015","Q28-024"]
+given = "비활성 데스크톱에 복제한 발전 설비와 독립된 메인·상세 WebView2"
+keep = "사용자 데스크톱·전역 입력·클립보드 변경 금지. 조합 상태는 WebView의 합성 이벤트로만 확인한다."
+cases = [
+  { key = "KEYS", test = "F05.KEYS", input = "검색 편집, 조합 중 Delete·Ctrl+Delete, 도움말, 검증 결과, 상세 창 확대, 재로드 뒤 확대·숨김", expected = "증으로 편집, 선택 유지, 메뉴 c, 앱 100→110→120, 메인에서만 t 숨김, 종료 잔존 0", repeats = 3 },
 ]
 
 [[behavior]]
