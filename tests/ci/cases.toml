@@ -47,12 +47,12 @@ reason = "확장 검사 전체 실행 증거 대기"
 [environment.windows]
 environment = "비활성 Win32 데스크톱 / Tauri / WebView2 / Windows 폴더 선택창"
 cleanup = "정상 종료 후 창과 자식·잠금 잔존 0건"
-shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/native.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/ci/native/windows.cjs","tests/frontend/package-lock.json"]
+shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/native.cjs","tests/ci/native/ownership.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/ci/native/windows.cjs","tests/frontend/package-lock.json"]
 
 [environment.win_dev]
 environment = "비활성 Win32 데스크톱 / Tauri 개발 앱 두 개 / WebView2 CDP / 네이티브 폴더 선택창"
 cleanup = "작업별 프로세스·서버·임시 파일·데스크톱 해제, 사용자 화면 전환과 테스트 포커스 0회"
-shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/native.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/frontend/package-lock.json"]
+shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/native.cjs","tests/ci/native/ownership.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/frontend/package-lock.json"]
 
 [environment.candidate]
 environment = "배포 후보 / 최종 파일"
@@ -279,7 +279,7 @@ scope = "D02"
 decisions = ["B00-006","Q28-001","Q28-015","Q28-024","Q28-025"]
 runner = "node"
 source = "tests/desktop-isolation.test.mjs"
-dependencies = ["src-tauri/dev.cmd","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","tests/ci/native/environment.cjs"]
+dependencies = ["src-tauri/dev.cmd","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","tests/ci/native/environment.cjs","tests/ci/native/ownership.cjs"]
 given = "Windows의 임시 개발 루트와 창 없는 앱 대역"
 keep = "다른 작업의 프로세스와 원본 설정을 건드리지 않는다."
 cases = [
@@ -290,6 +290,7 @@ cases = [
   { key = "BAD_EXIT", test = "failed app exit is not treated as a clean shutdown", input = "앱 대역에 종료 오류 주입", expected = "실행기 종료 7, 신호 없음, 자식·서버 없음" },
   { key = "IMAGE", test = "cargo can replace its output while a launched generation is running", input = "이전 프로그램 실행 중 같은 Cargo 출력 파일 교체", expected = "교체 성공, 이전 프로그램의 종료 7 전달, 실행 사본 정리" },
   { key = "SCOPE", test = "test marker paths cannot be inherited across applications", input = "상위 프로세스에 임의의 이전 검사 경로를 지정", expected = "등록 중단 대상 A만 새 경로를 받고 재시작과 B에서 제거" },
+  { key = "REUSED_PID", test = "a recycled parent PID cannot claim an older process or its descendants", input = "부모 PID가 재사용된 뒤에도 남은 이전 자식과 생성 시각이 더 늦은 손자, 생성 시각 누락", expected = "이전 계보 전체 제외, 같은 시각의 실제 자식 추적, 소유권 근거 누락 시 중단" },
 ]
 
 [[behavior]]

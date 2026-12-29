@@ -1,5 +1,6 @@
 "use strict";
 const testEnvironment = require("./environment.cjs");
+const ownedProcesses = require("./ownership.cjs");
 const fs = require("node:fs"),
   path = require("node:path"),
   net = require("node:net");
@@ -102,12 +103,31 @@ function pidFor(s) {
   return app.Id;
 }
 function processes(s) {
-  return JSON.parse(
+  const candidates = JSON.parse(
     ps(
-      "$all=Get-CimInstance Win32_Process; $members=@([int]$env:RG_TEST_PARENT); do { $kids=@($all | Where-Object { $_.ParentProcessId -in $members -and $_.ProcessId -notin $members } | Select-Object -ExpandProperty ProcessId); $members+=$kids } while($kids.Count); $out=@($all|Where-Object { $_.ProcessId -in $members } | ForEach-Object { [pscustomobject]@{pid=$_.ProcessId;name=$_.Name;parent=$_.ParentProcessId;profile=($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine.Contains($env:RG_WEBVIEW))} }); ConvertTo-Json -InputObject $out -Compress",
+      `$ErrorActionPreference = 'Stop'
+      $all = Get-CimInstance Win32_Process
+      $members = @([int]$env:RG_TEST_PARENT)
+      do {
+        $kids = @($all | Where-Object {
+          $_.ParentProcessId -in $members -and $_.ProcessId -notin $members
+        } | Select-Object -ExpandProperty ProcessId)
+        $members += $kids
+      } while ($kids.Count)
+      $out = @($all | Where-Object { $_.ProcessId -in $members } | ForEach-Object {
+        [pscustomobject]@{
+          pid = $_.ProcessId
+          name = $_.Name
+          parent = $_.ParentProcessId
+          created = $_.CreationDate.ToUniversalTime().Ticks.ToString()
+          profile = ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -and $_.CommandLine.Contains($env:RG_WEBVIEW))
+        }
+      })
+      ConvertTo-Json -InputObject $out -Compress`,
       { RG_TEST_PARENT: String(s.proc.pid), RG_WEBVIEW: s.profile },
     ),
   );
+  return ownedProcesses(candidates, s.proc.pid);
 }
 async function freePort() {
   return new Promise((resolve, reject) => {

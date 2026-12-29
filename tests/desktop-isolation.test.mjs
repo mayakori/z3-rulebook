@@ -9,6 +9,21 @@ import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
 import testEnvironment from "./ci/native/environment.cjs";
 
+test("a recycled parent PID cannot claim an older process or its descendants", async () => {
+  const { default: ownedProcesses } = await import("./ci/native/ownership.cjs");
+  const root = { pid: 10, parent: 1, created: "133000000000000000" };
+  const webview = { pid: 20, parent: 10, created: "133000000000000090" };
+  const current = { pid: 30, parent: 20, created: webview.created };
+  // An unrelated process outlived the original owner of PID 20. Its child
+  // may itself be newer than the test. Neither belongs to the new owner.
+  const old = { pid: 40, parent: 20, created: "133000000000000080" };
+  const orphan = { pid: 50, parent: 40, created: "133000000000000140" };
+  const snapshot = [orphan, old, current, webview, root];
+  assert.deepEqual(ownedProcesses(snapshot, 10).map((p) => p.pid).sort(), [10, 20, 30]);
+  assert.throws(() => ownedProcesses([root, { ...webview, created: null }], 10));
+  assert.throws(() => ownedProcesses([webview], 10));
+});
+
 test("test marker paths cannot be inherited across applications", () => {
   const parent = { RULEGRAPH_CI_HOLD: "private", rulegraph_ci_data_root: "untrusted", KEEP: "ok" };
   const fresh = testEnvironment(parent, "data");
