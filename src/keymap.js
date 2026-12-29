@@ -172,11 +172,16 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
   // Preserve the file order for commands without defaults even when the UI
   // displays rows in a different registration or search order.
   const explicit = new Map();
+  const removed = new Set();
   for (const patch of previous) {
-    if (patch.command.startsWith("-")) explicit.delete(patch.command.slice(1));
-    else explicit.set(patch.command, patch.when ?? explicit.get(patch.command));
+    if (patch.command.startsWith("-")) {
+      const id = patch.command.slice(1);
+      removed.add(id);
+      explicit.delete(id);
+    } else explicit.set(patch.command, patch.when ?? explicit.get(patch.command));
   }
-  const order = new Set([...defaults.map((b) => b.command), ...explicit.keys(), ...desired.keys()]);
+  const initial = defaults.map((b) => b.command).filter((id) => !removed.has(id));
+  const order = new Set([...initial, ...explicit.keys(), ...desired.keys()]);
   for (const command of order) {
     if (!registeredIds.has(command) || !desired.has(command)) continue;
     const { key, global } = desired.get(command);
@@ -186,7 +191,10 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
       continue;
     }
     const when = explicit.get(command);
-    if (def && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
+    // Re-adding a removed default moves it to the end at that point in the
+    // file. Keep the removal so later edits cannot change the winner.
+    if (def && removed.has(command) && explicit.has(command)) out.push({ command: "-" + command });
+    else if (def && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
         (when === undefined || when === def.when)) continue;
     const change = { command, key, global };
     if (when !== undefined) change.when = when;

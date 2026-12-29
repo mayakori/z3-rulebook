@@ -218,6 +218,7 @@ def validate(name, row):
             "composing": True,
             "selected": 1,
             "focus": "c",
+            "held": {"repeats": 1, "clicks": 0, "focus": "c"},
             "reader": "c",
             "modalZoom": 100,
             "readerZoom": 110,

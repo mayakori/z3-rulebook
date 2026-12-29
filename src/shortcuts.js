@@ -28,7 +28,7 @@ export function createCommandRegistry(context = () => ({}), changed = () => {}) 
     }
     if (command.accepts ? !command.accepts(args) : args !== undefined) return false;
     if (command.enabled && !command.enabled(ctx, args)) return false;
-    keypress?.event.preventDefault();
+    keypress?.consume(command.repeat);
     await command.run(args, ctx);
     return true;
   }
@@ -49,6 +49,11 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
   let bindings = resolveKeymap(defaults, []);
   const locals = new Map(), globals = new Map();
   const captures = [];
+  // Focus can change on the first Enter. Until keyup, prevent its repeats
+  // from activating the newly focused button, even if when is now false.
+  const held = new Set();
+  const physical = (ev) => ev.code || ev.key.toLowerCase();
+  const repeating = (ev) => ev.repeat && held.has(physical(ev));
   let composing = false, dispose;
   let viewContext = getContext;
   const commands = createCommandRegistry(context, compile);
@@ -59,7 +64,7 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
     return {
       ...viewContext(target),
       inputFocused: editing(target) || editing(active),
-      controlFocused: !!target?.closest?.("button, a, input, select, textarea, [role=button]"),
+      controlFocused: !!target?.closest?.("button, a, input, select, textarea, [role=button], [tabindex]"),
       dialogOpen: [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true]")]
         .some((el) => !el.closest("[hidden], [aria-hidden=true]")),
     };
@@ -95,10 +100,19 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
 
   function onKeydown(event) {
     if (unavailable(event)) return;
+    if (repeating(event)) {
+      event.preventDefault();
+      return;
+    }
+    if (!event.repeat) held.delete(physical(event));
+    function consume(allowRepeat) {
+      event.preventDefault();
+      if (!allowRepeat) held.add(physical(event));
+    }
     const spec = keyEventToSpec(event);
     const capture = captures.at(-1);
     if (capture) {
-      event.preventDefault();
+      consume(false);
       if (!event.repeat) capture.onKey(spec, event);
       return;
     }
@@ -106,7 +120,7 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
     if (!key || globals.has(key)) return;
     const match = locals.get(key);
     if (!match) return;
-    void commands.run(match.binding.command, undefined, { event, key, when: match.when }).catch((error) => {
+    void commands.run(match.binding.command, undefined, { event, key, when: match.when, consume }).catch((error) => {
       console.error("[shortcuts] command failed", match.binding.command, error);
     });
   }
@@ -116,24 +130,31 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
     target[owner]?.();
     const begin = () => { composing = true; };
     const end = () => { composing = false; };
+    const release = (ev) => held.delete(physical(ev));
+    function blur() {
+      held.clear();
+      end();
+    }
     function stop() {
       if (dispose !== stop) return;
       target.removeEventListener("keydown", onKeydown);
+      target.removeEventListener("keyup", release, true);
       target.removeEventListener("compositionstart", begin);
       target.removeEventListener("compositionend", end);
-      target.removeEventListener("blur", end);
+      target.removeEventListener("blur", blur);
       target.removeEventListener("pagehide", stop);
       delete target[owner];
       dispose = undefined;
-      composing = false;
+      blur();
       captures.length = 0;
       onDispose?.();
     }
     dispose = target[owner] = stop;
     target.addEventListener("keydown", onKeydown);
+    target.addEventListener("keyup", release, true);
     target.addEventListener("compositionstart", begin);
     target.addEventListener("compositionend", end);
-    target.addEventListener("blur", end);
+    target.addEventListener("blur", blur);
     target.addEventListener("pagehide", stop);
     return stop;
   }
@@ -159,7 +180,7 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
   return {
     commands, start, capture, applyKeybindings, runGlobal,
     setContext(provider) { viewContext = provider; },
-    widgetBlocked: (event) => unavailable(event) || captures.length > 0,
+    widgetBlocked: (event) => unavailable(event) || repeating(event) || captures.length > 0,
     globalBindings: () => globalActive() ? [...globals.values()] : [],
   };
 }
