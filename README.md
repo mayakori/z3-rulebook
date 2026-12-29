@@ -102,7 +102,7 @@ CI는 기본 하네스와 개별 테스트에 이어 실제 Windows 앱 검사 8
 | `--extended` | 독립된 앱 쌍 3개로 메모리 증가 추세를 수집합니다. 기준 빌드가 없으면 추세 비교만 보류합니다. |
 | `--extended --memory-baseline <이전-실행의-evidence.json>` | 지정한 이전 정상 빌드의 같은 환경 3회와 비교합니다. 재현되는 증가에는 경고를 남기고, 유의한 회귀는 원인 확인까지 배포를 보류합니다. |
 
-판정은 `.harness/ci/<실행 ID>/evidence.json`의 `ci`, `compatibility`, `extended`, `release`에 남습니다. 같은 경로의 `open/`, `detail/`, `dpi/`, `report/`, `heap/`, `shared/`, `rebuild/`, `kill/`에 실측값을, 확장 실행에서는 `heap-2/`, `heap-3/`에 추가 측정값을 기록합니다. `--review`는 재검토 목록을 표시합니다. `--release`는 호환성·확장 검사와 최종 파일 대조 등 [배포 증거](docs/verification.md#사례별-ci-실행)를 모두 요구합니다. 실패는 종료 코드 1, 미검증은 2이며 이 명령은 배포하지 않습니다.
+판정은 `.harness/ci/<실행 ID>/evidence.json`의 `ci`, `compatibility`, `extended`, `release`에 남습니다. 같은 경로의 `installed/`, `open/`, `detail/`, `dpi/`, `report/`, `heap/`, `shared/`, `rebuild/`, `kill/`에 실측값을, 확장 실행에서는 `heap-2/`, `heap-3/`에 추가 측정값을 기록합니다. `--review`는 재검토 목록을 표시합니다. `--release`는 호환성·확장 검사와 최종 파일 대조 등 [배포 증거](docs/verification.md#사례별-ci-실행)를 모두 요구합니다. 실패는 종료 코드 1, 미검증은 2이며 이 명령은 배포하지 않습니다.
 
 | 기본 검사 | 확인하는 동작 |
 |---|---|
@@ -157,7 +157,7 @@ Rust만 실행할 때는 `cargo test --locked --no-default-features --manifest-p
 - [고급 검색과 노드 뷰](docs/node-view.md)는 현재 창에서 노드 이름과 명제를 찾는 고급 검색과 메인 윈도우에서 노드를 추가·제거하는 커맨드 팔레트를 구분합니다. 최근 검색, 다중선택, 자동 밀기와 우클릭 메뉴도 다룹니다.
 - [개인 설정과 실행 취소](docs/history-and-checks.md)는 즐겨찾기·북마크와 [검색·열람 기록](docs/node-view.md#이전-검색-기록)을 각각 저장하는 방식, Git 제외 범위, 앱 내부 변경의 취소 기준을 정리합니다.
 - [설계 TODO](docs/TODO.md)는 아직 결정할 동작과 기술 검토를 선행 질문·완료 기준별로 정리합니다. 검사 결과·알림 센터와 Git 기반 명제 변경 이력은 [보류 목록](docs/TODO.md#보류-중인-두-작업)에 따로 둡니다.
-- [단축키와 세션 분리](docs/desktop-system.md)에는 키 편집과 개발 워크트리별 격리 방식을 정리했습니다. [설치판](docs/desktop-system.md#설치판에서-여러-세션-열기)은 시작할 때 이전 작업을 복원하고, 실행 중 다시 열면 새 세션이나 저장된 세션을 고르는 시작 화면을 표시합니다.
+- [설치판](docs/desktop-system.md#설치판에서-여러-세션-열기)은 다시 시작하면 직전 폴더를 복원합니다. 실행 중 한 번 더 열면 새 창에서 **폴더 열기**로 같은 폴더도 선택할 수 있습니다. 외부 원본 변경은 양쪽에 반영되고 노드 뷰 조작은 창마다 독립적입니다.
 - [개인 설정과 기록](docs/desktop-system.md#데이터-폴더에-설정-저장)은 데이터 폴더의 `.gamerules/personal/`에 모아 Git에서 제외합니다. [폴더가 읽기 전용이거나 Git이 개인 파일을 이미 추적하면](docs/history-and-checks.md#저장-위치와-예외-처리) 새 변경을 이 PC에만 저장합니다. [직전 폴더 설정 복사](docs/desktop-system.md#직전-데이터-폴더에서-설정-복사)로 일반·외형·단축키 설정만 선택해 가져올 수 있습니다.
 - [창 가장자리 자석 스냅](docs/desktop-system.md#창-가장자리-자석-스냅)과 [트레이 상주](docs/desktop-system.md#트레이-상주)는 세션별로 설정합니다. [데스크톱 E2E 계획](docs/desktop-system.md#실제-데스크톱-e2e-테스트)은 기존 Windows 창 검사에서 확장할 항목을 다룹니다.
 - [AI 제어 CLI](docs/ai-cli.md)는 실행 중인 창을 지정해 규칙을 조회하고 승인 후 검사하는 제안입니다. [명령 요청 스키마](docs/ai-command.schema.json)와 발전량 반례 예시를 포함합니다.
