@@ -233,6 +233,25 @@ fn corrupt_registry_is_preserved() {
 }
 
 #[test]
+fn display_name_changes_do_not_move_or_merge_profiles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let a = register(&s, tmp.path(), "A");
+    let b = register(&s, tmp.path(), "B");
+    let one = open(&s, &a);
+    let two = open(&s, &b);
+    assert!(one.rename(" ").is_err());
+    one.rename("발전 설비").unwrap();
+    two.rename("발전 설비").unwrap();
+    let reg = s.read().unwrap();
+    assert_eq!(reg.restore, vec![a, b]);
+    assert_eq!(reg.profiles.len(), 2);
+    assert!(reg.profiles.iter().all(|p| p.name == "발전 설비"));
+    assert!(reg.profiles[0].folder.ends_with("A") && reg.profiles[1].folder.ends_with("B"));
+    assert_ne!(one.session_id, two.session_id);
+}
+
+#[test]
 fn release_during_activation_allows_a_new_claim() {
     let tmp = tempfile::tempdir().unwrap();
     let s = store(tmp.path());

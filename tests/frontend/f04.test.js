@@ -73,3 +73,21 @@ test("F04 installed workspace opens a separate session without switching its fol
   find("#quit-all").click();
   await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("quit_all", {}));
 });
+
+test("F04 rename only updates the current session title after confirmation", async () => {
+  await boot("session");
+  await vi.waitFor(() => expect(find("#work").hidden).toBe(false));
+  const dialog = find("#rename-session");
+  expect(dialog).not.toBeNull();
+  dialog.showModal = vi.fn();
+  dialog.close = vi.fn();
+  find("#rename").click();
+  expect(dialog.showModal).toHaveBeenCalledOnce();
+  find("#display-name").value = "발전량";
+  expect(find("#folder").textContent).toBe("발전 설비");
+  find("#save-name").click();
+  await vi.waitFor(() => expect(find("#folder").textContent).toBe("발전량"));
+  expect(document.title).toBe("발전량 — Rulegraph");
+  expect(ipc).toHaveBeenCalledWith("rename_session", { name: "발전량" });
+  expect(find("#work").hidden).toBe(false);
+});
