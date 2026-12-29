@@ -18,6 +18,7 @@ const rootOf = user.func("uintptr_t __stdcall GetAncestor(uintptr_t,uint32)");
 const open = kernel.func("void* __stdcall OpenProcess(uint32,int,uint32)");
 const image = kernel.func("int __stdcall QueryFullProcessImageNameW(void*,uint32,void*,_Inout_ uint32*)");
 const terminate = kernel.func("int __stdcall TerminateProcess(void*,uint32)");
+const waitForExit = kernel.func("uint32 __stdcall WaitForSingleObject(void*,uint32)");
 const close = kernel.func("int __stdcall CloseHandle(void*)");
 const exe = path.join(base, "installed.exe");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
@@ -78,10 +79,10 @@ async function pick(s, button, folder) {
 }
 
 async function gone(...sessions) {
-  // A process may already reject kill(pid, 0) while Windows is still closing
-  // its handles. Both observations must pass within the same teardown budget.
+  // Observe the original kernel process, not a later holder of the same PID.
+  // Both the process and its lock must be released in the same budget.
   await wait("installed processes and locks released", () => sessions.every((s) => {
-    if (alive(s.pid)) return false;
+    if (waitForExit(s.processHandle, 0) !== 0) return false;
     fs.closeSync(fs.openSync(path.join(s.dir, "profile.lock"), "r+"));
     return true;
   }), 10000);
@@ -96,7 +97,7 @@ async function closeOne(s) {
   await gone(s);
 }
 
-async function run(row) {
+async function run(row, tracked) {
   const local = fs.mkdtempSync(path.join(base, "installed-data-"));
   const root = path.join(local, "GameRules");
   const registry = () => read(path.join(root, "registry.json"));
@@ -127,6 +128,9 @@ async function run(row) {
       return main && { ...owner, handle: main.h, dir };
     }, 10000);
     verify(s);
+    s.processHandle = open(0x00100000, 0, s.pid);
+    assert.ok(s.processHandle);
+    tracked.push(s);
     for (const w of children(s.pid, s.handle, true).filter((w) => /Chrome|WebView/i.test(w.cls))) {
       global.checkDesktop("WebView2 child", w.h, s.pid, { hwnd: fmt(w.h) });
     }
@@ -264,11 +268,24 @@ async function run(row) {
   await closeOne(failed);
   await closeOne(good);
   await wait("all launchers exited", () => launches.every((p) => p.exitCode === 0), 10000);
-  row.remaining = [a, b, first, start, menu, next, single, other, empty, ...both, good, failed]
-    .filter((s) => alive(s.pid)).length;
+  row.observedProcesses = tracked.length;
+  row.remaining = tracked.filter((s) => waitForExit(s.processHandle, 0) !== 0).length;
   assert.equal(row.remaining, 0);
 }
 
 scenario("installed", async () => {
-  for (let n = 1; n <= 3; n++) await check("F04_NATIVE.SESSIONS", n, run);
+  for (let n = 1; n <= 3; n++) await check("F04_NATIVE.SESSIONS", n, async (row) => {
+    const tracked = [];
+    try {
+      await run(row, tracked);
+    } finally {
+      for (const s of tracked) {
+        if (waitForExit(s.processHandle, 0) === 258) {
+          verify(s);
+          post(s.handle, 0x10, 0, 0);
+        }
+        close(s.processHandle);
+      }
+    }
+  });
 });

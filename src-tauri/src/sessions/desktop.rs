@@ -15,8 +15,9 @@ use windows::{
     Win32::{
         Foundation::{HANDLE, HWND, LPARAM, WPARAM},
         UI::WindowsAndMessaging::{
-            GetPropW, GetWindowThreadProcessId, IsIconic, PostMessageW, SetForegroundWindow,
-            SetPropW, ShowWindowAsync, SW_RESTORE, SW_SHOW, WM_CLOSE,
+            GetGUIThreadInfo, GetPropW, GetWindowThreadProcessId, IsIconic, PostMessageW,
+            SetForegroundWindow, SetPropW, ShowWindowAsync, GUITHREADINFO, SW_RESTORE, SW_SHOW,
+            WM_CLOSE,
         },
     },
 };
@@ -61,7 +62,28 @@ fn activate(dir: &Path) -> Result<bool> {
         if !ShowWindowAsync(hwnd, mode).as_bool() {
             return Err("세션 창을 표시하지 못했습니다.".into());
         }
-        let _ = SetForegroundWindow(hwnd);
+        if !SetForegroundWindow(hwnd).as_bool() {
+            // Windows may decline foreground transfer. Do not synthesize
+            // input. Check whether SW_SHOW/RESTORE activated the target.
+            let thread = GetWindowThreadProcessId(hwnd, None);
+            let mut info = GUITHREADINFO {
+                cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+                ..Default::default()
+            };
+            let started = Instant::now();
+            while thread == 0
+                || GetGUIThreadInfo(thread, &mut info).is_err()
+                || info.hwndActive != hwnd
+                || IsIconic(hwnd).as_bool()
+            {
+                if started.elapsed() >= Duration::from_secs(2) {
+                    return Err(
+                        "세션 창을 앞으로 가져오지 못했습니다. 작업 표시줄에서 선택하세요.".into(),
+                    );
+                }
+                sleep(Duration::from_millis(30));
+            }
+        }
     }
     Ok(true)
 }
