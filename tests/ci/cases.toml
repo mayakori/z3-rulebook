@@ -754,7 +754,7 @@ decisions = ["B00-007","B00-009","Q28-002","Q28-024"]
 given = "단축키 실앱 관측값 대역"
 keep = "증거 누락과 실제 동작 오류를 구분한다."
 cases = [
-  { key = "NATIVE", test = "test_f05_native_evidence", input = "정상 관측, 필수 값 누락, 조합·선택·포커스·배율·잔존 오류", expected = "정상 PASS, 누락 BLOCKED, 오류 FAIL" },
+  { key = "NATIVE", test = "test_f05_native_evidence", input = "정상 관측, 필수 값 누락, 조합·선택·포커스·반복 클릭·배율·잔존 오류", expected = "정상 PASS, 누락 BLOCKED, 오류 FAIL" },
 ]
 
 [[behavior]]
@@ -767,7 +767,7 @@ decisions = ["B00-007","B00-009","Q20-002","Q28-012","Q28-015","Q28-024"]
 given = "비활성 데스크톱에 복제한 발전 설비와 독립된 메인·상세 WebView2"
 keep = "사용자 데스크톱·전역 입력·클립보드 변경 금지. 조합 상태는 WebView의 합성 이벤트로만 확인한다."
 cases = [
-  { key = "KEYS", test = "F05.KEYS", input = "검색 편집, 조합 중 Delete·Ctrl+Delete, 도움말, 검증 결과, 상세 창 확대, 재로드 뒤 확대·숨김", expected = "증으로 편집, 선택 유지, 메뉴 c, 앱 100→110→120, 메인에서만 t 숨김, 종료 잔존 0", repeats = 3 },
+  { key = "KEYS", test = "F05.KEYS", input = "검색 편집, 조합 중 Delete·Ctrl+Delete, 도움말, 검증 결과와 재배정한 Enter 길게 누르기, 상세 창 확대, 재로드 뒤 확대·숨김", expected = "증으로 편집, 선택 유지, 메뉴 c, 반복 1회에 추가 클릭 0건, 앱 100→110→120, 메인에서만 t 숨김, 종료 잔존 0", repeats = 3 },
 ]
 
 [[behavior]]

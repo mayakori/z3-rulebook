@@ -3,6 +3,34 @@ const assert = require("node:assert/strict");
 const { single, example, openReader, closeReader } = require("./windows.cjs");
 const { wait } = require("./native.cjs");
 
+async function heldEnter(page) {
+  // Supply just the personal keymap to this test WebView. Exercise the real
+  // default button activation after the first press moves focus into the menu.
+  const log = await page.evaluateHandle(async () => {
+    const { shortcuts } = await import(new URL("common.js", location.href).href);
+    shortcuts.applyKeybindings([{ command: "verification.toggle", key: "Enter", when: "!menuOpen" }]);
+    let repeats = 0, clicks = 0;
+    const key = (ev) => { if (ev.repeat) repeats++; };
+    const click = (ev) => { if (ev.target.closest("#entries button")) clicks++; };
+    window.addEventListener("keydown", key);
+    document.addEventListener("click", click, true);
+    return () => {
+      window.removeEventListener("keydown", key);
+      document.removeEventListener("click", click, true);
+      shortcuts.applyKeybindings([]);
+      return { repeats, clicks, focus: document.activeElement.dataset.open };
+    };
+  });
+  try {
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    return await log.evaluate((finish) => finish());
+  } finally {
+    await log.dispose();
+  }
+}
+
 // Target only the verified WebViews on the runner's inactive desktop.
 single("F05.KEYS", async (app, row) => {
   await example(app, "단축키");
@@ -35,6 +63,9 @@ single("F05.KEYS", async (app, row) => {
   assert.equal(row.focus, "c");
   await page.keyboard.press("Escape");
   assert.ok(await page.locator("#issues").evaluate((el) => el === document.activeElement));
+  row.held = await heldEnter(page);
+  assert.deepEqual(row.held, { repeats: 1, clicks: 0, focus: "c" });
+  await page.keyboard.press("Escape");
 
   const reader = await openReader(app);
   row.reader = reader.id;
