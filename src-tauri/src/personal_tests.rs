@@ -679,3 +679,41 @@ fn interruption_after_staging_the_original_restores_it() {
     assert_eq!(read(&f.data().join("workspace.json")), sheet(10));
     assert_eq!(fs::read_dir(f.data()).unwrap().count(), 2);
 }
+
+#[test]
+fn an_interrupted_ignore_edit_keeps_all_prior_rules_in_place() {
+    use crate::personal::transaction::interrupt;
+    let f = Fixture::new();
+    let ignore = f.root.join(".gitignore");
+    let before = "# existing\r\nprivate/\r\n*.bak";
+    fs::write(&ignore, before).unwrap();
+    interrupt("ignore");
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+        || f.open(&Workspace::default())
+    ))
+    .is_err());
+    assert_eq!(fs::read_to_string(&ignore).unwrap(), before);
+    assert!(!f.data().exists());
+    f.open(&Workspace::default());
+    assert_eq!(
+        fs::read_to_string(&ignore).unwrap(),
+        format!("{before}\r\n/.gamerules/personal/\r\n")
+    );
+}
+
+#[test]
+fn a_hardlinked_ignore_file_cannot_edit_the_source() {
+    let f = Fixture::new();
+    let source = f.root.join("notes.md");
+    fs::write(&source, "# note").unwrap();
+    fs::hard_link(&source, f.root.join(".gitignore")).unwrap();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"workspace":sheet(10)})).unwrap();
+    assert_eq!(fs::read_to_string(source).unwrap(), "# note");
+    assert_eq!(
+        fs::read_to_string(f.root.join(".gitignore")).unwrap(),
+        "# note"
+    );
+    assert_eq!(read(&f.local().join("workspace.json")), sheet(10));
+}

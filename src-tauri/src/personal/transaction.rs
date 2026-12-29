@@ -111,7 +111,7 @@ pub(crate) fn interrupt(stage: &'static str) {
     STOP.set(stage);
 }
 #[cfg(test)]
-fn stop(stage: &str) {
+pub(crate) fn stop(stage: &str) {
     if STOP.get() == stage {
         STOP.set("");
         panic!("interruption after {stage}");

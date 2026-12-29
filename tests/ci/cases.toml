@@ -133,6 +133,8 @@ cases = [
   { key = "PC_PRIVATE", test = "workspace::personal_tests::machine_profile_is_never_a_source_folder", input = "설치판 PC 프로필 개인 폴더 직접 열기와 상위 문서에서 참조", expected = "개인 폴더 탐색·이미지 공개·ID 등록 없음" },
   { key = "PUBLISH", test = "workspace::personal_tests::a_last_moment_external_publication_survives", input = "교체 직전 재검사 직후 다른 파일을 게시", expected = "외부 바이트를 보존하고 저장 성공으로 판정하지 않음" },
   { key = "SWAP_RECOVERY", test = "workspace::personal_tests::interruption_after_staging_the_original_restores_it", input = "기존 작업 공간 이동 직후 종료", expected = "작업 전 값 복원, 이전 파일·준비 기록 잔존 0개" },
+  { key = "IGNORE_RESTART", test = "workspace::personal_tests::an_interrupted_ignore_edit_keeps_all_prior_rules_in_place", input = "기존 제외 규칙 갱신 도중 중단하고 다시 열기", expected = "중단 직후에도 기존 규칙·주석·CRLF 원래 경로에 유지, 재시작 시 한 줄 보완" },
+  { key = "IGNORE_LINK", test = "workspace::personal_tests::a_hardlinked_ignore_file_cannot_edit_the_source", input = "기존 제외 파일과 원본이 하드 링크", expected = "두 파일 유지, PC 대체 저장" },
 ]
 
 [[behavior]]

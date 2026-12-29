@@ -334,6 +334,8 @@ fn install(
         .expect("backup inside selected root");
     let result = (|| {
         after_move();
+        #[cfg(test)]
+        if relative==Path::new(".gitignore") {crate::personal::transaction::stop("ignore");}
         let guarded = open(root, staged, true)?;
         if contents(&guarded, MAX_MD)? != before {
             return Err(io::Error::other("ID 저장 중 원본이 변경되었습니다."));
