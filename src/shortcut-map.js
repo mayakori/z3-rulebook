@@ -5,6 +5,20 @@ const modifiers = ["Ctrl", "Shift", "Alt", "Meta"];
 const labels = {
   Escape: "Esc", Meta: "⊞", Backspace: "⌫", Minus: "−", Plus: "+", Delete: "Del",
 };
+// The map shows the unshifted key legends. KeyboardEvent.key reports the
+// shifted character on the Korean/US layout. Plus and Minus use F05 names.
+const shifted = new Map([
+  ["`", "~"], ["1", "!"], ["2", "@"], ["3", "#"], ["4", "$"], ["5", "%"],
+  ["6", "^"], ["7", "&"], ["8", "*"], ["9", "("], ["0", ")"], ["[", "{"],
+  ["]", "}"], ["\\", "|"], [";", ":"], ["'", '"'], [",", "<"], [".", ">"], ["/", "?"],
+]);
+const legends = new Map([...shifted].map(([key, symbol]) => [symbol, key]));
+
+function combo(active, key) {
+  const mods = modifiers.filter((mod) => active.has(mod));
+  if (!key) return mods.join("+");
+  return [...mods, active.has("Shift") ? shifted.get(key) ?? key : key].join("+");
+}
 const layout = [
   "Escape :0.75 F1 F2 F3 F4 :0.5 F5 F6 F7 F8 :0.5 F9 F10 F11 F12 :0.25 Delete",
   "` 1 2 3 4 5 6 7 8 9 0 Minus Plus Backspace:2",
@@ -84,31 +98,28 @@ export function keyboardMap(board, pick) {
     } else {
       main = main === key.toLowerCase() ? "" : key.toLowerCase();
     }
-    const keys = modifiers.filter((mod) => active.has(mod));
-    if (main) keys.push(buttons.get(main)?.value || main);
-    pick(keys.join("+"));
+    pick(combo(active, buttons.get(main)?.value || main));
   });
 
   return (groups, query, initial) => {
     const parsed = parseKey(query);
     searching = !!query;
     active = new Set(initial ? ["Ctrl"] : parts(query).filter((part) => modifiers.includes(part)));
-    main = parsed?.key || "";
+    main = legends.get(parsed?.key) ?? parsed?.key ?? "";
     for (const button of board.querySelectorAll("[data-mod]"))
       button.setAttribute("aria-pressed", String(active.has(button.value)));
-    const byMain = new Map();
-    for (const [key, { titles }] of groups) {
+    const assigned = new Set();
+    for (const key of groups.keys()) {
       const name = key.split("+").at(-1);
-      if (!byMain.has(name)) byMain.set(name, []);
-      byMain.get(name).push(...titles);
+      assigned.add(legends.get(name) ?? name);
     }
     for (const [name, button] of buttons) {
-      const combo = [...active, button.value].join("+");
-      const titles = groups.get(normKey(combo))?.titles || [];
+      const spec = combo(active, button.value);
+      const titles = groups.get(normKey(spec))?.titles || [];
       button.dataset.state = titles.length > 1 ? "conflict" : titles.length ? "bound" :
-        byMain.has(name) ? "other" : "free";
+        assigned.has(name) ? "other" : "free";
       button.setAttribute("aria-pressed", String(name === main));
-      button.title = [combo, ...titles].join(" · ");
+      button.title = [spec, ...titles].join(" · ");
       const count = button.querySelector("small");
       count.hidden = titles.length < 2;
       count.textContent = count.hidden ? "" : String(titles.length);

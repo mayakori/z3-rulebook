@@ -109,7 +109,7 @@ export function installShortcutSettings(closeMenu) {
   const list = $("#shortcut-list"), name = $("#shortcut-name"), keyField = $("#shortcut-key");
   const conflicts = $("#shortcut-conflicts"), save = saveFeedback();
   const commands = shortcuts.commands;
-  let project, origin, rows, bindings, groups, overrides;
+  let project, received, origin, rows, bindings, groups, overrides;
   let mode, query, capture, release, held = "", initial;
 
   const map = keyboardMap($("#shortcut-map"), (spec) => {
@@ -273,7 +273,9 @@ export function installShortcutSettings(closeMenu) {
   sheet.onclose = () => {
     stopInput();
     save.flush();
-    if (!sheet.open) (origin?.isConnected ? origin : launcher).focus({ preventScroll: true });
+    if (sheet.open) return;
+    const available = origin?.isConnected && !origin.disabled && !origin.closest("[hidden], [inert]");
+    (available ? origin : launcher).focus({ preventScroll: true });
   };
   sheet.querySelector("[data-close-settings]").onclick = () => sheet.close();
 
@@ -281,8 +283,8 @@ export function installShortcutSettings(closeMenu) {
     id: "settings.open", title: "단축키 설정 열기",
     enabled: (ctx) => !ctx.dialogOpen,
     run() {
+      closeMenu(!!document.activeElement?.closest("#review"));
       origin = document.activeElement;
-      closeMenu();
       initial = true;
       query = name.value = "";
       keyField.textContent = "키 조합을 누르세요";
@@ -298,15 +300,17 @@ export function installShortcutSettings(closeMenu) {
   return {
     bindProject(data, writer) {
       const changed = project !== data.project;
+      const incoming = JSON.stringify(data.keybindings);
       if (changed) {
         save.flush();
         save.attach(writer);
-      } else if (save.dirty() || !Object.hasOwn(data, "keybindings")) return;
+      } else if (save.dirty() || !Object.hasOwn(data, "keybindings") || received === incoming) return;
       // On builds without F03, retain edits made on the welcome screen
       // when opening the first folder. Never transfer them to another folder.
       if (project !== undefined || Object.hasOwn(data, "keybindings"))
         shortcuts.applyKeybindings(data.keybindings);
       project = data.project;
+      received = incoming;
       if (sheet.open) { stopInput(); refresh(); }
     },
     flush: save.flush,
