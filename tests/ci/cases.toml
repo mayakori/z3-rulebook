@@ -87,6 +87,7 @@ cases = [
   { key = "REMEMBER", test = "workspace::personal_tests::picker_restart_records_only_the_last_success_outside_the_data_folder", input = "A와 B 열기, 유실 경로 선택 실패 후 종료", expected = "해당 워크트리 로컬 설정에 B만 기록, 다른 워크트리와 원본은 무변경" },
   { key = "RESTART", test = "workspace::personal_tests::picker_restart_suggests_the_saved_folder_without_opening_it", input = "A·B를 열고 새 작업 화면에서 반복 조회, 격리 범위 밖·이동·교체", expected = "유효한 B만 제안, 확정 전 폴더 열기·ID 등록·기록 변경 없음" },
   { key = "DAMAGE", test = "workspace::personal_tests::picker_restart_ignores_corruption_and_keeps_the_live_folder_on_write_failure", input = "손상된 위치 파일·상대 경로와 쓰기 실패", expected = "손상본에 자동 쓰기 없음, 위치 저장이 실패해도 현재 폴더 정상 사용" },
+  { key = "APP_LOCAL", test = "workspace::personal_tests::picker_restart_first_use_of_a_native_app_local_directory", input = "앱 로컬 설정 경로가 없는 첫 실행과 일반 절대 경로로 재시작", expected = "성공한 열기 뒤에만 위치 파일 생성, 새 창의 첫 선택 위치 복구" },
 ]
 
 [[behavior]]

@@ -841,3 +841,22 @@ fn picker_restart_ignores_corruption_and_keeps_the_live_folder_on_write_failure(
     assert_eq!(app.picker_location(None, Some(&config)), Some(a));
     assert!(saved.is_dir());
 }
+
+#[test]
+fn picker_restart_first_use_of_a_native_app_local_directory() {
+    let tmp = TempDir::new().unwrap();
+    let local = tmp.path().join("app-local");
+    let root = folder(tmp.path(), "발전 설비");
+    let app = Workspace::default();
+    assert_eq!(app.picker_location(None, Some(&local)), None);
+    assert!(!local.exists());
+    assert!(app
+        .open(tmp.path().join("missing"), Some(&local), |_| None)
+        .is_err());
+    assert!(!local.exists());
+    app.open(root.clone(), Some(&local), |_| None).unwrap();
+    drop(app);
+    let fresh = Workspace::default();
+    assert_eq!(fresh.picker_location(None, Some(&local)), Some(root));
+    assert!(fresh.current.lock().unwrap().is_none());
+}
