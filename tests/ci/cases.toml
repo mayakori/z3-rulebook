@@ -775,6 +775,27 @@ cases = [
 ]
 
 [[behavior]]
+id = "F13_SETTINGS"
+scope = "F13"
+runner = "vitest"
+source = "tests/frontend/f13-settings.test.js"
+dependencies = ["src/workspace.js","src/shortcut-settings.js","src/shortcut-settings.css","src/workspace.css","src/styles.css"]
+decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009"]
+given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연계와 전역 가능 명령은 대역으로 검증한다."
+keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
+cases = [
+  { key = "TAB", test = "F13 opens a single settings tab before folder selection and filters live commands", input = "시작 화면에서 설정 열기, 한국어 이름·ID·없는 명령 검색 후 닫기", expected = "단축키 탭 한 개, 등록 명령만 표시하고 설정 버튼으로 초점 복귀" },
+  { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
+  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "정확한 조합과 강조만 갱신하고 명령 실행 없음" },
+  { key = "CAPTURE", test = "F13 captures one full chord cancels with Escape and runs only after closing", input = "앱 확대 키 취소·한글 조합·F8 편집 후 닫고 재열기", expected = "Esc는 입력만 취소, 닫은 뒤 F8에 110% 한 번, 행 복원 가능" },
+  { key = "CONFLICT", test = "F13 shows both conflicting commands and supports clearing and restoring a binding", input = "Ctrl+0을 다른 명령에도 지정, 한쪽 해제 후 복원", expected = "충돌 1건·두 명령·키보드 배지 2, 해제와 기본 복원 반영" },
+  { key = "RESET", test = "F13 resets only registered rows after a continuous 900 ms hold", input = "899ms 포인터 취소, 900ms 키보드 유지", expected = "중단하면 유지, 성공 시 미등록 두 항목 보존" },
+  { key = "LIFETIME", test = "F13 releases capture and cancels unfinished reset on close or blur", input = "창 이탈·닫기·재열기와 초기화 중 닫기", expected = "캡처와 타이머 해제, 이전 값 유지" },
+  { key = "SCOPE", test = "F13 exposes global scope only for eligible commands and preserves the Q20 key", input = "전역 가능 명령 대역 등록·전환·복원과 키 검색", expected = "허용한 명령만 스위치 표시, 캡처 중 전역 중지·닫기 후 재개" },
+  { key = "SAVE", test = "F13 acknowledges only the latest F03 write and retries a failed change", input = "저장 대역에 두 번 편집, 300ms 전후·늦은 성공·실패·재시도·닫기와 프로필 변경", expected = "최신 요청만 저장됨, 실패 시 메모리 유지, 닫기 전 전달, 다른 프로필에 영향 없음" },
+]
+
+[[behavior]]
 id = "F13_EVIDENCE"
 scope = "F13"
 runner = "pytest"

@@ -1,0 +1,292 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { find, mount } from "./fixture.js";
+
+const ipc = mount("workspace.html", "main");
+const workspace = await import("../../src/workspace.js");
+const { shortcuts } = await import("../../src/common.js");
+const sheet = () => find("#settings-sheet");
+const all = (s) => [...document.querySelectorAll(s)];
+const ids = () => all("#settings-sheet [data-command]:not([hidden])").map((el) => el.dataset.command);
+const row = (id) => find('[data-command="' + id + '"]');
+const slot = (id) => row(id).querySelector("[data-bind]");
+const key = (name) => find('[data-key="' + name + '"]');
+const mod = (name) => find('[data-mod="' + name + '"]');
+const act = (id, action) => row(id).querySelector("[data-" + action + "]").click();
+const mode = (value) => find('[data-mode="' + value + '"]').click();
+const cancel = () => find("[data-close-settings]").click();
+const updates = () => shortcuts.keymap().overrides;
+
+function press(key, opts = {}, type = "keydown") {
+  const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...opts });
+  document.activeElement.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+function search(name) {
+  const input = find("#shortcut-name");
+  input.value = name;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function open() {
+  const button = find("#settings");
+  expect(button, "설정 버튼").toBeTruthy();
+  button.focus();
+  button.click();
+  expect(sheet().open).toBe(true);
+}
+beforeEach(() => {
+  // jsdom supplies the dialog element, without a native focus trap.
+  if (sheet()) {
+    sheet().showModal = function () { this.open = true; };
+    sheet().close = function () {
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+  }
+  shortcuts.applyKeybindings([]);
+});
+afterEach(() => {
+  if (sheet()?.open) sheet().close();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+test("F13 opens a single settings tab before folder selection and filters live commands", () => {
+  open();
+  expect(all("#settings-sheet [role=tab]")).toHaveLength(1);
+  expect(find("#settings-sheet [role=tab]").textContent.trim()).toBe("단축키");
+  expect(find("#settings-sheet [role=tab]").getAttribute("aria-selected")).toBe("true");
+  expect(new Set(ids())).toEqual(new Set(shortcuts.commands.list().map((c) => c.id)));
+  expect(sheet().textContent).not.toContain("갤러리");
+  expect(sheet().textContent).not.toContain("저장됨");
+  expect(find("[role=switch]")).toBeNull();
+  expect(document.activeElement).toBe(find("#shortcut-name"));
+  search("  ZOOMIN ");
+  expect(ids()).toEqual(["app.zoomIn", "graph.zoomIn"]);
+  search("상세 창");
+  expect(ids()).toEqual(["document.open"]);
+  search("없는 명령");
+  expect(ids()).toEqual([]);
+  expect(find("#shortcut-empty").hidden).toBe(false);
+  cancel();
+  expect(document.activeElement).toBe(find("#settings"));
+  expect(ipc).not.toHaveBeenCalled();
+});
+
+test("F13 map retains the selected main key and filters exact modifier sets", () => {
+  shortcuts.applyKeybindings([
+    { command: "graph.fit", key: "Ctrl+Alt+J" },
+    { command: "graph.zoomIn", key: "Ctrl+J" },
+  ]);
+  open();
+  expect(mod("ctrl").getAttribute("aria-pressed")).toBe("true");
+  expect(key("j").dataset.state).toBe("bound");
+  expect(key("delete").dataset.state).toBe("other");
+  key("j").click();
+  expect(ids()).toEqual(["graph.zoomIn"]);
+  expect(key("j").getAttribute("aria-pressed")).toBe("true");
+  mod("alt").click();
+  expect(ids()).toEqual(["graph.fit"]);
+  mod("alt").click();
+  expect(ids()).toEqual(["graph.zoomIn"]);
+  key("j").click();
+  expect(key("j").getAttribute("aria-pressed")).toBe("false");
+  expect(ids()).toContain("app.zoomIn");
+  expect(ids()).not.toContain("graph.fit");
+  mod("ctrl").click();
+  expect(ids()).toContain("graph.fit");
+  key("backspace").click();
+  expect(ids()).toEqual(["node.hide"]);
+  expect(key("delete").dataset.state).toBe("bound");
+  key("delete").click();
+  expect(ids()).toEqual(["node.hide"]);
+});
+
+test("F13 key search synchronizes physical presses releases and focus without invoking commands", () => {
+  open();
+  mode("key");
+  expect(document.activeElement).toBe(find("#shortcut-key"));
+  expect(press("Control", { ctrlKey: true })).toBe(true);
+  expect(ids()).toEqual(["app.zoomIn", "app.zoomOut", "app.zoomReset"]);
+  press("Alt", { ctrlKey: true, altKey: true });
+  expect(ids()).toEqual([]);
+  press("Alt", { ctrlKey: true, altKey: true }, "keyup");
+  expect(ids()).toHaveLength(3);
+  press("Control", { ctrlKey: true }, "keyup");
+  expect(ids()).toContain("node.hide");
+  expect(mod("ctrl").getAttribute("aria-pressed")).toBe("false");
+  press("+", { code: "Equal", shiftKey: true, ctrlKey: true });
+  press("Control", {}, "keyup");
+  expect(ids()).toEqual(["app.zoomIn"]);
+  expect(key("plus").getAttribute("aria-pressed")).toBe("true");
+  press("0", { ctrlKey: true });
+  expect(ids()).toEqual(["app.zoomReset"]);
+  find("[data-reset-keys]").focus();
+  press("F4");
+  expect(ids()).toEqual(["app.zoomReset"]);
+  find("#shortcut-key").focus();
+  press("Escape");
+  expect(ids()).toContain("node.hide");
+  expect(ipc).not.toHaveBeenCalled();
+});
+
+test("F13 captures one full chord cancels with Escape and runs only after closing", async () => {
+  open();
+  slot("app.zoomIn").click();
+  expect(press("Control", { ctrlKey: true })).toBe(true);
+  expect(slot("app.zoomIn").textContent).toContain("Ctrl");
+  press("j", { ctrlKey: true, isComposing: true });
+  expect(slot("app.zoomIn").dataset.capturing).toBe("true");
+  expect(press("Escape")).toBe(true);
+  expect(sheet().open).toBe(true);
+  expect(updates()).toEqual([]);
+  slot("app.zoomIn").click();
+  press("F8");
+  expect(row("app.zoomIn").dataset.customized).toBe("true");
+  expect(slot("app.zoomIn").textContent).toContain("F8");
+  expect(updates()).toEqual([{ command: "app.zoomIn", key: "F8", global: false }]);
+  expect(press("F8")).toBe(false);
+  expect(ipc).not.toHaveBeenCalled();
+  cancel();
+  expect(press("=", { ctrlKey: true })).toBe(false);
+  expect(press("F8")).toBe(true);
+  await vi.waitFor(() => expect(ipc).toHaveBeenCalledExactlyOnceWith("set_app_zoom", { percent: 110 }));
+  open();
+  expect(slot("app.zoomIn").textContent).toContain("F8");
+  act("app.zoomIn", "restore-key");
+  expect(updates()).toEqual([]);
+  expect(row("app.zoomIn").querySelector("[data-restore-key]").disabled).toBe(true);
+});
+
+test("F13 shows both conflicting commands and supports clearing and restoring a binding", () => {
+  open();
+  slot("graph.fit").click();
+  press("0", { ctrlKey: true });
+  const banner = find("#shortcut-conflicts");
+  expect(banner.hidden).toBe(false);
+  expect(banner.textContent).toContain("키 충돌 1건");
+  expect(banner.textContent).toContain("화면에 맞추기");
+  expect(banner.textContent).toContain("앱 배율 100%로 복원");
+  expect(key("0").dataset.state).toBe("conflict");
+  expect(key("0").querySelector("small").textContent).toBe("2");
+  expect(all("[data-conflict=true]")).toHaveLength(2);
+  act("app.zoomReset", "clear-key");
+  expect(banner.hidden).toBe(true);
+  expect(updates()).toContainEqual({ command: "-app.zoomReset" });
+  expect(slot("app.zoomReset").textContent).toContain("키 추가");
+  act("graph.fit", "clear-key");
+  act("app.zoomReset", "restore-key");
+  expect(updates()).toEqual([]);
+  expect(banner.hidden).toBe(true);
+});
+
+test("F13 resets only registered rows after a continuous 900 ms hold", () => {
+  vi.useFakeTimers();
+  const unknown = [{ command: "future", key: "Alt+Y" }, { command: "-future.off" }];
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  shortcuts.applyKeybindings([{ command: "graph.fit", key: "F7", when: "!busy" }, ...unknown]);
+  open();
+  slot("graph.fit").click();
+  press("F8");
+  expect(updates()).toContainEqual({ command: "graph.fit", key: "F8", global: false, when: "!busy" });
+  const button = find("[data-reset-keys]");
+  const pointer = (type) => button.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
+  pointer("pointerdown");
+  vi.advanceTimersByTime(899);
+  pointer("pointerleave");
+  vi.advanceTimersByTime(100);
+  expect(updates()).toHaveLength(3);
+  button.focus();
+  press(" ");
+  vi.advanceTimersByTime(899);
+  expect(updates()).toHaveLength(3);
+  vi.advanceTimersByTime(1);
+  expect(updates()).toEqual(unknown);
+  expect(row("graph.fit").dataset.customized).toBe("false");
+});
+
+test("F13 releases capture and cancels unfinished reset on close or blur", () => {
+  vi.useFakeTimers();
+  const release = vi.spyOn(shortcuts, "capture");
+  shortcuts.applyKeybindings([{ command: "graph.fit", key: "F8" }]);
+  open();
+  slot("node.hide").click();
+  window.dispatchEvent(new Event("blur"));
+  expect(slot("node.hide").dataset.capturing).toBe("false");
+  slot("node.hide").click();
+  cancel();
+  expect(press("F4")).toBe(false);
+  open();
+  const reset = find("[data-reset-keys]");
+  reset.focus();
+  press("Enter");
+  cancel();
+  vi.advanceTimersByTime(1000);
+  expect(updates()[0].key).toBe("F8");
+  expect(release).toHaveBeenCalledTimes(2);
+  expect(press("F4")).toBe(false);
+});
+
+test("F13 exposes global scope only for eligible commands and preserves the Q20 key", () => {
+  const remove = shortcuts.commands.register({
+    id: "window.toggleMinimize", title: "창 최소화·복원", global: true, run: vi.fn(),
+  });
+  try {
+    open();
+    const switches = all("#settings-sheet [role=switch]");
+    expect(switches).toHaveLength(1);
+    expect(switches[0].getAttribute("aria-checked")).toBe("true");
+    switches[0].click();
+    expect(updates()).toEqual([{ command: "window.toggleMinimize", global: false, key: "Ctrl+Alt+`" }]);
+    act("window.toggleMinimize", "restore-key");
+    expect(shortcuts.globalBindings()).toHaveLength(1);
+    mode("key");
+    expect(shortcuts.globalBindings()).toEqual([]);
+    cancel();
+    expect(shortcuts.globalBindings()).toHaveLength(1);
+  } finally { remove(); }
+});
+
+test("F13 acknowledges only the latest F03 write and retries a failed change", async () => {
+  vi.useFakeTimers();
+  const first = Promise.withResolvers();
+  const writer = {
+    edit: vi.fn(), retry: vi.fn(),
+    flush: vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce(false).mockResolvedValue(true),
+  };
+  const settings = workspace.shortcutSettings;
+  settings.bindProject({ project: "A", keybindings: [] }, writer);
+  open();
+  slot("graph.fit").click();
+  press("F2");
+  slot("graph.fit").click();
+  press("F3");
+  await vi.advanceTimersByTimeAsync(299);
+  expect(writer.edit).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings", [
+    { command: "graph.fit", key: "F3", global: false },
+  ]);
+  slot("graph.fit").click();
+  press("F8");
+  first.resolve(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(find("#shortcut-status").textContent).not.toContain("저장됨");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(find("#shortcut-retry").hidden).toBe(false);
+  settings.bindProject({ project: "A", keybindings: [] }, writer);
+  expect(updates()[0].key).toBe("F8");
+  find("#shortcut-retry").click();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writer.retry).toHaveBeenCalledOnce();
+  expect(find("#shortcut-status").textContent).toContain("저장됨");
+  slot("graph.fit").click();
+  press("F9");
+  cancel();
+  expect(writer.edit).toHaveBeenLastCalledWith("keybindings", [
+    { command: "graph.fit", key: "F9", global: false },
+  ]);
+  settings.bindProject({ project: "B", keybindings: [] });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(updates()).toEqual([]);
+  expect(find("#shortcut-status").textContent).not.toContain("저장됨");
+});
