@@ -705,14 +705,14 @@ id = "WIN_DEV"
 scope = "D02"
 runner = "win_dev"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/native/shared.cjs","tests/ci/native/rebuild.cjs","tests/ci/native/kill.cjs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","src-tauri/src/workspace.rs","src/workspace.js","src/app-zoom.js"]
-decisions = ["B00-006","B00-007","Q28-010","Q28-015","Q28-025","Q28-029","Q02-022","Q19-004"]
+dependencies = ["tests/ci/native/shared.cjs","tests/ci/native/rebuild.cjs","tests/ci/native/kill.cjs","tests/ci/native/f03.cjs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","src-tauri/src/workspace.rs","src/workspace.js","src/app-zoom.js","src/board.js","src/personal.js","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs"]
+decisions = ["B00-006","B00-007","Q28-010","Q28-015","Q28-025","Q28-029","Q02-022","Q19-004","Q20-006"]
 given = "별도 Windows의 실제 개발 앱 두 개, 동일 데이터 폴더 복사본"
 keep = "한쪽 설정·프로세스·빌드 상태가 다른 쪽에 섞이지 않는다."
 cases = [
   { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경, F03 증기터빈 이동·석유 발전기 숨김 후 재열기", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지, A의 선택·카메라·배치·숨김 복원, 원본에 개인 파일 없음", repeats = 3 },
   { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경", expected = "A만 갱신·재빌드, B 앱과 개발 서버 유지", repeats = 3 },
-  { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리", repeats = 3 },
+  { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료, 1·2회는 F03 시트 저장 완료 기록 전·후에도 별도 강제 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리, F03 완료 전 t·완료 후 o 복원", repeats = 3 },
 ]
 
 [[behavior]]
