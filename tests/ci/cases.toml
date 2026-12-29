@@ -45,9 +45,9 @@ cleanup = "주입한 오류와 대역 제거, 실패 최소 입력은 보존"
 reason = "확장 검사 전체 실행 증거 대기"
 
 [environment.windows]
-environment = "별도 대화형 Windows / 실제 WebView2"
+environment = "비활성 Win32 데스크톱 / Tauri / WebView2 / Windows 폴더 선택창"
 cleanup = "정상 종료 후 창과 자식·잠금 잔존 0건"
-reason = "실제 Windows 관측 대기"
+shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/native.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/ci/native/windows.cjs","tests/frontend/package-lock.json"]
 
 [environment.win_dev]
 environment = "비활성 Win32 데스크톱 / Tauri 개발 앱 두 개 / WebView2 CDP / 네이티브 폴더 선택창"
@@ -557,12 +557,33 @@ cases = [
 ]
 
 [[behavior]]
+id = "WINDOW_GATE"
+scope = "D03"
+runner = "pytest"
+source = "tests/ci/test_windows.py"
+decisions = ["B00-007","Q28-004","Q28-008","Q28-009","Q28-012","Q28-013","Q28-023","Q28-024","Q28-040","Q28-049"]
+dependencies = ["tests/ci/win_dev.py","tests/ci/policy.py","tests/ci/windows_cases.py"]
+given = "비활성 데스크톱 실측 형식의 정상·오류·누락 자료"
+keep = "실제 창을 열지 않고 판정 로직만 검사"
+cases = [
+  { key="FOLDER", test="test_native_folder_transactions", input="폴더 취소·새 문서 ID 오류", expected="상태 손실과 오연결 검출" },
+  { key="READER", test="test_distinct_native_readers", input="중복 핸들, 시간 초과, 창 잔존 또는 관측 누락", expected="재사용·지연·잔존은 실패, 누락은 보류" },
+  { key="DPI", test="test_dpi_drag_and_capture", input="배율 조합 누락, 좌표 오차 1px 및 초과, 캡처 잔존", expected="경계 유지, 초과와 잔존 검출" },
+  { key="EVIDENCE", test="test_missing_win_evidence_never_claims_success", input="단일 Windows DPI, 메모리·핸들 증가 또는 일부만 관측한 잔존 자원", expected="미검증 원인별 보류, 확인된 잔존은 실패 우선" },
+  { key="REPORT", test="test_real_report_evidence", input="판정·수치·미판정 사유 누락, 잘못된 명제, HTML 실행", expected="누락 보류, 오연결과 실행 실패" },
+  { key="SOLVER", test="test_bad_report_is_a_failure_not_an_unavailable_desktop", input="검증기 결과의 대상 명제 불일치", expected="보고서 검사를 실패 처리하고 독립된 후속 검사 유지" },
+  { key="HEAP", test="test_paired_native_memory_blocks_missing_or_suspect_evidence", input="메모리 증가·측정 누락·자원 잔존", expected="증가 의심과 누락은 보류, 잔존 실패" },
+  { key="BUDGET", test="test_full_native_memory_budget", input="준비·측정·추가 측정 합계 110회", expected="각 열기·해제 10초와 채집 시점까지 확보, 다른 검사 기한 유지" },
+]
+
+[[behavior]]
 id = "WIN"
 scope = "F01"
 runner = "windows"
-source = "docs/verification.md"
-decisions = ["Q28-004","Q28-005","Q28-006","Q28-007","Q28-008","Q28-009","Q28-010","Q28-012","Q28-013","Q28-015","Q28-018","Q28-023","Q28-024","Q28-029","Q28-049"]
-given = "대화형 Windows, 별도 WebView2 프로필, 예제 복사본"
+source = "tests/ci/win_dev.py"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/native/open.cjs","tests/ci/native/detail.cjs","tests/ci/native/dpi.cjs","tests/ci/native/report.cjs","tests/ci/native/heap.cjs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src/board.js","src/app-zoom.js","src/workspace.js","src/article.js","src/verification.js","docs/examples/verify_z3.py"]
+decisions = ["B00-007","Q28-004","Q28-005","Q28-006","Q28-007","Q28-008","Q28-009","Q28-010","Q28-012","Q28-013","Q28-015","Q28-018","Q28-023","Q28-024","Q28-029","Q28-040","Q28-049"]
+given = "비활성 Win32 데스크톱, 독립된 앱과 WebView2 프로필, 예제 복사본"
 keep = "사용자 데스크톱과 실제 작업 자료를 사용하지 않는다."
 cases = [
   { key = "OPEN", test = "WIN-OPEN", input = "폴더 선택·취소·전환 후 보고서 교체와 문서 추가", expected = "선택 취소 시 유지, 전달받은 결과와 실제 원본 ID 일치", repeats = 1 },

@@ -64,7 +64,12 @@ function replaceFile(file, data) {
   fs.renameSync(tmp, file);
 }
 async function check(name, iteration, fn) {
-  const row = { case: "WIN_DEV." + name, attempt: iteration, started: stamp(), status: "BLOCKED" };
+  const row = {
+    case: name.startsWith("WIN.") ? name : "WIN_DEV." + name,
+    attempt: iteration,
+    started: stamp(),
+    status: "BLOCKED",
+  };
   meta.checks.push(row);
   save();
   try {
@@ -223,7 +228,7 @@ async function openPair(a, b, folder) {
   await changeLayout(b);
   return state(b);
 }
-async function scenario(name, func) {
+async function scenario(name, func, repetitions = 3) {
   meta.commit = git("A", "rev-parse", "HEAD");
   assert.equal(meta.commit, git("B", "rev-parse", "HEAD"));
   assert.equal(git("A", "status", "--porcelain"), "");
@@ -232,7 +237,7 @@ async function scenario(name, func) {
 
   try {
     await func();
-    assert.equal(meta.checks.length, 3);
+    assert.equal(meta.checks.length, repetitions);
     assert.ok(meta.checks.every((x) => x.status === "PASS"));
     assert.equal(live.size, 0);
     assert.equal(git("A", "status", "--porcelain"), "");
@@ -259,6 +264,7 @@ module.exports = {
   run,
   check,
   startPair,
+  reset,
   pairDone,
   end,
   openPair,
@@ -267,5 +273,4 @@ module.exports = {
   selectNode,
   replaceFile,
   nonce,
-  reset,
 };

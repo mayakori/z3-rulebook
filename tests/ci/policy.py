@@ -10,7 +10,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 AUTOMATED = ("pytest", "rust", "node", "vitest")
-CI_RUNNERS = (*AUTOMATED, "win_dev")
+NATIVE = ("win_dev", "windows")
+CI_RUNNERS = (*AUTOMATED, *NATIVE)
 REQUIRED = ("tests", "lint", "rust", "frontend")
 
 

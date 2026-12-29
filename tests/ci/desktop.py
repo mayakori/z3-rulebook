@@ -9,6 +9,8 @@ import time
 import uuid
 from ctypes import wintypes as w
 
+from .windows_cases import suite_timeout
+
 P, H, D, S = c.c_void_p, w.HANDLE, w.DWORD, w.LPWSTR
 k = c.WinDLL("kernel32", use_last_error=True)
 u = c.WinDLL("user32", use_last_error=True)
@@ -110,7 +112,17 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 
 def run(root, dest, case, executable=None):
-    if case not in {"shared", "rebuild", "kill", "preview"}:
+    if case not in {
+        "shared",
+        "rebuild",
+        "kill",
+        "preview",
+        "open",
+        "detail",
+        "dpi",
+        "report",
+        "heap",
+    }:
         raise ValueError("unknown native suite")
     if not root.name.startswith("win-dev-") or root.parent.name != ".harness":
         raise ValueError("disposable worktrees required")
@@ -136,6 +148,7 @@ def run(root, dest, case, executable=None):
         "clipboardChanges": 0,
         "clipboardReadable": bool(seq()),
         "start": time.time(),
+        "watchdogSeconds": suite_timeout(case),
     }
     if not state["before"] or exists(tag) is not False:
         raise OSError("Cannot establish input desktop")
@@ -194,6 +207,7 @@ def run(root, dest, case, executable=None):
         state["driverPid"] = child.pid
         previous = fg()
         clip = seq()
+        deadline = time.monotonic() + state["watchdogSeconds"]
         if resume(child.thread) == 0xFFFFFFFF:
             raise c.WinError(c.get_last_error())
         while True:
@@ -212,7 +226,7 @@ def run(root, dest, case, executable=None):
             pos = seq()
             state["clipboardChanges"] += int(pos != clip)
             clip = pos
-            if state["testInput"] or time.time() - state["start"] > 300:
+            if state["testInput"] or time.monotonic() > deadline:
                 state["aborted"] = True
                 break
             if wait(child.process, 25) == 0:

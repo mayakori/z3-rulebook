@@ -393,7 +393,7 @@ GameRules에서는 보관함 하나에 데이터 폴더 하나를 대응시킨�
 
 **기본 검사.** [백그라운드 실행](../README.md#창-없이-테스트하기)과 `uv run --locked harness verify`는 Python/Z3, Ruff, Rust 및 Tauri 명령, 프런트엔드를 검사한다. [MockRuntime](https://v2.tauri.app/develop/tests/)은 실제 WebView를 실행하지 않는다. 프런트엔드는 jsdom에서 [mockIPC](https://v2.tauri.app/reference/javascript/api/namespacemocks/)로 요청과 응답을 확인한다. 두 모의 검사는 그래픽 렌더링과 네이티브 창의 포커스를 검증하지 않는다.
 
-**실제 창 검사**　[B00-007](verification.md#개발판-워크트리-두-개)에 따라 자동화는 비활성 Win32 데스크톱에서 실행한다. 창 없는 기본 하네스와 분리하고, CI에서는 워크트리 격리 검사 3개를 필수로 수행한다. [이전 프리뷰 검사](../tests/desktop-windows.ps1)는 `-Interactive`로 별도 WebView2 프로필과 비활성 데스크톱을 만든다. ‘출력 상한’과 ‘강화 효과’ 비교, 창 핸들, 최소화·복원·닫기와 메인 윈도우 종료 후 상세 창 유지를 확인한다. 실제 사용자 화면이 필요한 물리적 조작은 별도 확인 대상으로 남긴다.
+**실제 창 검사**　[B00-007](verification.md#개발판-워크트리-두-개)에 따라 자동화는 비활성 Win32 데스크톱에서 실행한다. 창 없는 기본 하네스와 분리하고, CI에서는 [베어본 실앱 검사 5개](verification.md#베어본-실앱-검사)와 워크트리 격리 검사 3개를 필수로 수행한다. [이전 프리뷰 검사](../tests/desktop-windows.ps1)는 `-Interactive`로 별도 WebView2 프로필과 비활성 데스크톱을 만든다. ‘출력 상한’과 ‘강화 효과’ 비교, 창 핸들, 최소화·복원·닫기와 메인 윈도우 종료 후 상세 창 유지를 확인한다. 실제 사용자 화면이 필요한 물리적 조작은 별도 확인 대상으로 남긴다.
 
 ### 실행 환경
 

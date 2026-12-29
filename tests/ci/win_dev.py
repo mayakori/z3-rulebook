@@ -1,4 +1,4 @@
-"""Run the native D02 matrix on a private Win32 desktop. Never fall back to Default."""
+"""Run native CI suites on private Win32 desktops. Never fall back to Default."""
 
 import argparse
 import json
@@ -11,9 +11,15 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import windows_cases
 from .policy import ROOT, test_key, verdict
 
 SUITES = {
+    "WIN-OPEN": "open",
+    "WIN-DETAIL": "detail",
+    "WIN-DPI": "dpi",
+    "WIN-REPORT": "report",
+    "WIN-HEAP": "heap",
     "WIN_DEV-SHARED": "shared",
     "WIN_DEV-REBUILD": "rebuild",
     "WIN_DEV-KILL": "kill",
@@ -98,7 +104,18 @@ def validate(case, state, events, attempts):
             for a in attempts
         ):
             return "BLOCKED"
-    return verdict(a["status"] for a in attempts)
+    statuses = [a["status"] for a in attempts]
+    if case["case"].startswith("WIN."):
+        if case["case"] in {"WIN.DETAIL", "WIN.REPORT", "WIN.HEAP"} and not any(
+            e["role"] == "reader" for e in events
+        ):
+            return "BLOCKED"
+        for attempt in attempts:
+            evidence = windows_cases.validate(case["case"], attempt)
+            attempt["collectionStatus"] = attempt["status"]
+            attempt["status"] = verdict([attempt["status"], evidence])
+            statuses.append(attempt["status"])
+    return verdict(statuses)
 
 
 def invoke(args, folder=ROOT, env=None, timeout=600):
@@ -220,6 +237,18 @@ def run_cases(cases, out, commit):
             for case in cases:
                 name = SUITES[case["test"]]
                 dest = out / name
+                if name == "report":
+                    try:
+                        windows_cases.prepare_reports(root)
+                    except (AssertionError, ValueError, KeyError, OSError) as exc:
+                        issues.append(
+                            {
+                                "case": case["case"],
+                                "status": "FAIL",
+                                "reason": f"Z3 report preparation failed: {type(exc).__name__}",
+                            }
+                        )
+                        continue
                 state = desktop.run(root, dest, name)
                 meta_path = dest / "observations.json"
                 meta = json.loads(meta_path.read_bytes()) if meta_path.exists() else {}
@@ -240,7 +269,9 @@ def run_cases(cases, out, commit):
                         {
                             "case": case["case"],
                             "status": status,
-                            "reason": "native check or desktop evidence incomplete",
+                            "reason": windows_cases.explain(
+                                case["case"], attempts, status
+                            ),
                         }
                     )
                 print(f"{case['case']} {status} ({len(attempts)} attempts)", flush=True)

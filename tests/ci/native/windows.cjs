@@ -1,0 +1,104 @@
+"use strict";
+// Helpers only for the native CI entry point after its desktop/owner check.
+const assert = require("node:assert/strict");
+const { reset, tree, meta, check, scenario, end } = require("./checks.cjs");
+const { boot, children, wait, post, fmt, snapshot, selectFolder, fixture } = require("./native.cjs");
+
+async function start(name) {
+  reset("A");
+  const app = await boot("A", "win-" + name.toLowerCase());
+  assert.ok(app.startMs <= 30000, "startup exceeded 30 seconds");
+  tree(app);
+  return app;
+}
+
+function single(name, fn, repeats = 1) {
+  const id = "WIN." + name;
+  scenario(
+    id,
+    async () => {
+      for (let i = 1; i <= repeats; i++) {
+        await check(id, i, async (row) => {
+          const app = await start(name + i);
+          row.window = snapshot(app);
+          await fn(app, row, i);
+          // DETAIL intentionally leaves the second reader open until WM_CLOSE.
+          row.exit = await end(app);
+          row.remaining = row.exit.remaining;
+          assert.equal(children(app.pid).length, 0);
+        });
+      }
+    },
+    repeats,
+  );
+}
+
+const readers = (s) =>
+  children(s.pid).filter(
+    (w) => w.cls === "Tauri Window" && fmt(w.h) !== fmt(s.handle) && w.title.includes(s.tag),
+  );
+const pages = (s) =>
+  s.browser
+    .contexts()
+    .flatMap((ctx) => ctx.pages())
+    .filter((p) => p.url() === s.url + "/article.html");
+
+async function openReader(s) {
+  const previous = new Set(readers(s).map((w) => fmt(w.h)));
+  const prior = new Set(pages(s));
+  const time = Date.now();
+  await s.page.locator("#rg-inspect [data-open=c]").click();
+  const [win, page] = await Promise.all([
+    wait(
+      "new detail HWND",
+      () => readers(s).find((w) => w.visible && w.title.includes("출력 상한") && !previous.has(fmt(w.h))),
+      10000,
+      20,
+    ),
+    wait("new detail WebView", () => pages(s).find((p) => !prior.has(p)), 10000, 20),
+  ]);
+  const hwnd = fmt(win.h);
+  global.checkDesktop("reader", win.h, s.pid, { tag: s.tag, hwnd });
+  const left = () => Math.max(1, 10000 - (Date.now() - time));
+  await page.locator(".facts .source").waitFor({ state: "visible", timeout: left() });
+  await page.locator(".markdown").first().waitFor({ state: "visible", timeout: left() });
+  const data = await page.evaluate(() => ({
+    id: document.querySelector(".facts .source").textContent.split("·").at(-1).trim(),
+    label: window.__TAURI__.window.getCurrentWindow().label,
+    ready:
+      document.querySelector("#document-title").textContent.includes("출력 상한") &&
+      !!document.querySelector('[data-node-open="t"]:enabled'),
+  }));
+  const elapsed = Date.now() - time;
+  assert.equal(data.id, "c");
+  assert.match(data.label, /^reader-[a-f\d-]+$/);
+  assert.ok(data.ready && elapsed <= 10000, "reader not ready in 10s");
+  assert.equal(readers(s).length, previous.size + 1);
+  return { win, page, hwnd, elapsed, ...data };
+}
+
+async function closeReader(s, r) {
+  assert.ok(readers(s).some((w) => fmt(w.h) === r.hwnd));
+  global.checkDesktop("reader-close", r.win.h, s.pid, { hwnd: r.hwnd });
+  const start = Date.now();
+  assert.ok(post(r.win.h, 0x10, 0, 0), "WM_CLOSE for reader");
+  await wait(
+    "reader teardown",
+    () => !readers(s).some((w) => fmt(w.h) === r.hwnd) && r.page.isClosed(),
+    10000,
+    20,
+  );
+  const elapsed = Date.now() - start;
+  assert.ok(elapsed <= 10000, "reader teardown exceeded 10s");
+  return elapsed;
+}
+
+async function example(s, name) {
+  const dir = fixture(name + "-" + meta.run + "-" + s.pid);
+  await selectFolder(s, dir);
+  await s.page.locator("[data-list=t]").click();
+  await s.page.locator("[data-el=t].rg-active").waitFor();
+  return dir;
+}
+
+module.exports = { single, example, openReader, closeReader, readers, pages };

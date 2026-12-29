@@ -324,7 +324,7 @@ def main():
         harness = {"status": "BLOCKED", "reason": type(exc).__name__}
     with tempfile.TemporaryDirectory(dir=out) as temp:
         results, issues = collect(cases, Path(temp), commands)
-    native = [case for case in cases if case["runner"] == "win_dev"]
+    native = [case for case in cases if case["runner"] in p.NATIVE]
     if before and harness["status"] == "PASS" and not audit:
         native_results, problems = win_dev.run_cases(native, out, before["commit"])
         results.update(native_results)
@@ -335,7 +335,7 @@ def main():
         )
     evidence, unregistered = p.reconcile(cases, results)
     for case in evidence:
-        if case["runner"] == "win_dev":
+        if case["runner"] in p.NATIVE:
             case["evidence"] = win_dev.SUITES[case["test"]]
             for item in issues:
                 if item.get("case") == case["case"]:

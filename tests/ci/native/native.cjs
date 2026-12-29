@@ -367,7 +367,9 @@ async function stop(s, kill = false) {
         const dlg = checkedDialog({ pid });
         if (dlg) post(dlg.h, 0x10, 0, 0);
         await delay(80);
-        const own = children(pid).find((w) => w.title.includes(s.tag) && w.visible);
+        const own = children(pid).find(
+          (w) => (!s.handle || fmt(w.h) === fmt(s.handle)) && w.title.includes(s.tag) && w.visible,
+        );
         if (own) {
           global.checkDesktop("close", own.h, pid, { tag: s.tag });
           s.stopAt = Date.now();
@@ -426,6 +428,10 @@ module.exports = {
   boot,
   attach,
   checkedDialog,
+  post,
+  watchPicker,
+  openThread,
+  getPid,
   children,
   cleanup,
   processes,
