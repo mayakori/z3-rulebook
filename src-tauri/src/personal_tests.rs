@@ -518,3 +518,26 @@ fn read_only_rules_and_personal_file_and_new_directory_at_same_path() {
     assert_eq!(read(&f.local().join("workspace.json")), sheet(4));
     assert!(!f.data().exists());
 }
+
+#[test]
+fn registered_entry_checks_scope_and_profile_before_writing() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let id = f.id.to_string();
+    let scope = f.root.parent().unwrap().as_os_str();
+    for (root, profile) in [
+        (f.root.parent().unwrap(), id.as_str()),
+        (&f.root, "../x"),
+        (&f.root, &Uuid::new_v4().to_string()),
+    ] {
+        assert!(app
+            .select_registered_scoped(root.to_owned(), Some(scope), profile, &f.pc)
+            .is_err());
+    }
+    assert!(!f.root.join(".gitignore").exists());
+    let v = app
+        .select_registered_scoped(f.root.clone(), Some(scope), &id, &f.pc)
+        .unwrap();
+    save(&app, &v, json!({"workspace":sheet(14)})).unwrap();
+    assert_eq!(read(&f.data().join("workspace.json")), sheet(14));
+}

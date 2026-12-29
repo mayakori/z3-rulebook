@@ -124,6 +124,7 @@ cases = [
   { key = "UNOWNED", test = "workspace::personal_tests::unavailable_private_destination_and_tracked_unowned_file_use_pc_without_adoption", input = "개인 디렉터리 생성 불가 또는 소유권 불명 파일의 기존 추적", expected = "임의 승계·훼손 금지, PC에서만 수정과 복원" },
   { key = "REPAIR", test = "workspace::personal_tests::retry_after_repair_rechecks_the_journal_first", input = "중단 후 충돌을 해소하고 재시도", expected = "준비 기록으로 복구 후 최신 변경만 저장" },
   { key = "REPLACE", test = "workspace::personal_tests::read_only_rules_and_personal_file_and_new_directory_at_same_path", input = "기존 제외 읽기 전용, 개인 파일 읽기 전용 전환, 같은 경로에 폴더 교체", expected = "제외 규칙 유지, PC 전환, 새 폴더에 이전 저장본 승계·덮어쓰기 금지" },
+  { key = "LEASE", test = "workspace::personal_tests::registered_entry_checks_scope_and_profile_before_writing", input = "F04 확정 폴더와 프로필 문자열, 허용 범위 밖 경로와 잘못된 ID", expected = "검사 사본 범위·프로필 디렉터리 확인 후에만 저장 시작" },
 ]
 
 [[behavior]]

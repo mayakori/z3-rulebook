@@ -350,10 +350,6 @@ impl Store {
             self.resume(&pc, false)?;
             return self.read_files(&pc);
         };
-        let binding: Value = serde_json::from_str(&self.owner).map_err(|_| OWNERSHIP)?;
-        if pc.base.file_name().and_then(|s| s.to_str()) != binding["profileId"].as_str() {
-            return Err(OWNERSHIP.into());
-        }
         let has_pc = match pc.dir(false) {
             Ok(Some(_)) => self.resume(&pc, false)?,
             Ok(None) => false,

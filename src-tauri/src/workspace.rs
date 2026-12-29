@@ -450,8 +450,25 @@ impl Workspace {
     }
 
     // Installed caller must already hold F04's lease for this folder and profile.
-    pub fn select_registered(&self, root: PathBuf, id: Uuid, dir: &Path) -> Result<View, String> {
+    pub(crate) fn select_registered_scoped(
+        &self,
+        root: PathBuf,
+        scope: Option<&std::ffi::OsStr>,
+        profile_id: &str,
+        dir: &Path,
+    ) -> Result<View, String> {
+        let id = Uuid::parse_str(profile_id).map_err(|_| "등록된 프로필 ID를 확인해 주세요.")?;
+        self.select_registered(Self::scoped_root(root, scope)?, id, dir)
+    }
+    fn select_registered(&self, root: PathBuf, id: Uuid, dir: &Path) -> Result<View, String> {
         let profile = dir.canonicalize().map_err(|e| e.to_string())?;
+        if !dir.is_absolute()
+            || !profile.is_dir()
+            || !profile.ends_with(id.to_string())
+            || storage::is_link(&dir.symlink_metadata().map_err(|e| e.to_string())?)
+        {
+            return Err("등록된 프로필의 저장 경로를 확인해 주세요.".into());
+        }
         self.open(root, |path| {
             Some(personal::Store::installed(path, id, &profile))
         })
