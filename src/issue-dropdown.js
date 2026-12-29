@@ -1,3 +1,5 @@
+import { shortcuts } from "./common.js";
+
 // Both the workbench and the preview use the toolbar's inline disclosure.
 // Its contents remain ordinary buttons and disclosures, with no focus trap.
 export function issueDropdown(toggle, panel, prepare) {
@@ -47,7 +49,7 @@ export function issueDropdown(toggle, panel, prepare) {
   document.addEventListener("focusin", outside);
   window.addEventListener("blur", () => close());
   document.addEventListener("keydown", (ev) => {
-    if (ev.defaultPrevented || ev.isComposing) return;
+    if (shortcuts.widgetBlocked(ev)) return;
     if (!panel.hidden && ev.key === "Escape") {
       ev.preventDefault();
       close(true);

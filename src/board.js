@@ -1,4 +1,4 @@
-import { $, e, ic, cap } from "./common.js";
+import { $, e, ic, cap, shortcuts } from "./common.js";
 import { art } from "./project.js";
 
 const width = 154,
@@ -85,7 +85,7 @@ function curve(from, to, label) {
   return `M ${a.x} ${a.y} C ${control(a)}, ${control(b)}, ${b.x} ${b.y}`;
 }
 
-export function createBoard({ select, highlight, remove, clearSelection }) {
+export function createBoard({ select, highlight, clearSelection }) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
     vertices = $("#rg-vertices");
@@ -391,11 +391,22 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
   board.addEventListener("pointercancel", cancel);
   board.addEventListener("contextmenu", (ev) => ev.preventDefault());
   window.addEventListener("blur", cancel);
+  const cameras = new Map();
+  for (const [tool, id, title, run] of [
+    ["fit", "graph.fit", "화면에 맞추기", fit],
+    ["reset", "graph.zoomReset", "노드 뷰 100%로 복원", () => zoom(1)],
+    ["in", "graph.zoomIn", "노드 뷰 확대", () => zoom(camera.z * 1.15)],
+    ["out", "graph.zoomOut", "노드 뷰 축소", () => zoom(camera.z / 1.15)],
+  ]) {
+    cameras.set(tool, id);
+    shortcuts.commands.register({
+      id, title, run, repeat: true,
+      enabled: (ctx) => ctx.rulesView && !drag && !ctx.menuOpen,
+    });
+  }
   board.addEventListener("click", (ev) => {
     const tool = ev.target.closest("[data-camera]")?.dataset.camera;
-    if (tool === "fit") fit();
-    else if (tool)
-      zoom(tool === "reset" ? 1 : camera.z * (tool === "in" ? 1.15 : 1 / 1.15));
+    if (tool) void shortcuts.commands.run(cameras.get(tool));
     else if (ev.target.closest("[data-mark]"))
       highlight(ev.target.closest("[data-mark]").dataset.mark, ev.altKey);
     else if (ev.detail === 0 && ev.target.closest("[data-el]"))
@@ -419,13 +430,10 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
     { passive: false },
   );
   board.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") {
+    // Cancelling the live pointer gesture takes precedence over keybindings.
+    if (drag && ev.key === "Escape" && !shortcuts.widgetBlocked(ev)) {
       cancel();
       ev.preventDefault();
-    }
-    if (!drag && ["Backspace", "Delete"].includes(ev.key)) {
-      ev.preventDefault();
-      remove();
     }
   });
   new ResizeObserver(() => {
@@ -436,5 +444,5 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
   function snapshot() {
     return { positions: [...positions], camera, fitted };
   }
-  return { render, focusBoard, fit, reveal, snapshot };
+  return { render, focusBoard, fit, reveal, snapshot, dragging: () => !!drag };
 }

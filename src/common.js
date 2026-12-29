@@ -1,7 +1,10 @@
 import { installAppZoom } from "./app-zoom.js";
+import { createShortcuts } from "./shortcuts.js";
 
 const root = document.getElementById("rg-workbench");
-installAppZoom(root);
+export const shortcuts = createShortcuts();
+const stopShortcuts = shortcuts.start(window, installAppZoom(root, shortcuts.commands));
+if (import.meta.hot) import.meta.hot.dispose(stopShortcuts);
 const $ = (s) => root.querySelector(s);
 const $$ = (s) => Array.from(root.querySelectorAll(s));
 const paths = {

@@ -7,26 +7,16 @@ function savedPercent(value) {
   return n >= min && n <= max && n % step === 0 ? n : 100;
 }
 
-function zoomKey(event) {
-  if (!event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
-  const { key, code } = event;
-  // On Korean/US keyboards '+' is Shift + '='. Accept either form.
-  if (key === "+" || key === "=" || code === "Equal" || code === "NumpadAdd") return step;
-  if (event.shiftKey) return;
-  if (key === "-" || code === "Minus" || code === "NumpadSubtract") return -step;
-  // With Num Lock off, Numpad0 is Insert (Ctrl+Insert copies text).
-  if (key === "0" || code === "Digit0") return 0;
-}
-
-export function installAppZoom(root) {
+export function installAppZoom(root, commands) {
   const dev = Boolean(window.__RULEGRAPH_DEV_SUFFIX__);
   const badge = document.createElement("span");
   badge.className = "rg-app-zoom";
   badge.setAttribute("role", "status");
   badge.hidden = true;
   root.appendChild(badge);
-  let timer;
+  let timer, disposed = false;
   function show(message) {
+    if (disposed) return;
     badge.hidden = false;
     badge.textContent = message;
     clearTimeout(timer);
@@ -35,6 +25,7 @@ export function installAppZoom(root) {
 
   let percent = 100;
   async function apply(next, local) {
+    if (disposed) return;
     if (next !== percent) {
       try {
         const request = { percent: next };
@@ -46,7 +37,7 @@ export function installAppZoom(root) {
       }
       percent = next;
     }
-    if (local) {
+    if (local && !disposed) {
       show(`앱 배율 ${percent}%`);
       try {
         localStorage.setItem(storageKey, String(percent));
@@ -67,7 +58,7 @@ export function installAppZoom(root) {
       // A window can still use the native value without browser storage.
     }
     const saved = dev ? await window.__TAURI__.core.invoke("dev_zoom").catch(() => null) : null;
-    if (receivedZoom) return;
+    if (receivedZoom || disposed) return;
     // Only the main window primes a reused port. A late reader must never
     // broadcast its startup value over a newer change from another window.
     if (saved != null && window.__TAURI__.window.getCurrentWindow().label === "main") {
@@ -81,18 +72,30 @@ export function installAppZoom(root) {
     await apply(savedPercent(saved ?? previous), false);
   }
   let pending = restore();
-  window.addEventListener("storage", (event) => {
+  function receive(event) {
     if (event.key !== storageKey) return;
     receivedZoom = true;
     pending = pending.then(() => apply(savedPercent(event.newValue), false));
-  });
-  window.addEventListener("keydown", (event) => {
-    const delta = zoomKey(event);
-    if (delta === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
+  }
+  window.addEventListener("storage", receive);
+  function change(delta) {
     pending = pending.then(() =>
       apply(delta === 0 ? 100 : Math.min(max, Math.max(min, percent + delta)), true),
     );
-  }, true);
+    return pending;
+  }
+  const unregister = [
+    ["app.zoomIn", "앱 확대", step],
+    ["app.zoomOut", "앱 축소", -step],
+    ["app.zoomReset", "앱 배율 100%로 복원", 0],
+  ].map(([id, title, delta]) => commands?.register({
+    id, title, repeat: true, allowInInput: true, run: () => change(delta),
+  }));
+  return () => {
+    disposed = true;
+    for (const remove of unregister) remove?.();
+    window.removeEventListener("storage", receive);
+    clearTimeout(timer);
+    badge.remove();
+  };
 }

@@ -18,7 +18,7 @@ function readSizes() {
   }
 }
 
-export function installPanes(work) {
+export function installPanes(work, widgetBlocked) {
   const frame = work.parentElement;
   const library = work.querySelector("#library");
   const inspector = work.querySelector("#rg-inspect");
@@ -157,7 +157,9 @@ export function installPanes(work) {
       layout();
     });
     handle.addEventListener("keydown", (ev) => {
+      if (ev.defaultPrevented || ev.isComposing || widgetBlocked?.(ev)) return;
       if (ev.key === "Escape" && drag) {
+        ev.preventDefault();
         finish(true);
         return;
       }

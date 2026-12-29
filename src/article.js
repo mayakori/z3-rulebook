@@ -1,7 +1,8 @@
-import { $, root, ic, e } from "./common.js";
+import { $, root, ic, e, shortcuts } from "./common.js";
 import {
   invoke,
-  openArticle,
+  articleTarget,
+  registerArticleCommand,
   art,
   badge,
   evidence,
@@ -191,6 +192,8 @@ function display(data) {
     "</div>";
   body.querySelector(".reading").scrollTop = oldScroll;
   body.querySelector(".facts").scrollTop = leftScroll;
+  if (project !== data.project || Object.hasOwn(data, "keybindings"))
+    shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;
 }
@@ -208,18 +211,17 @@ async function reload() {
     busy = false;
   }
 }
-root.addEventListener("click", async (ev) => {
+shortcuts.setContext(() => ({
+  detailView: true, rulesView: false, dataFolderOpen: !!project, busy, hasSelection: false,
+}));
+registerArticleCommand({
+  project: () => project,
+  onError(message) { status.textContent = message; },
+});
+root.addEventListener("click", (ev) => {
   const btn = ev.target.closest("[data-open],[data-node-open]");
   if (!btn) return;
-  try {
-    await openArticle(
-      project,
-      btn.dataset.nodeOpen || btn.dataset.open,
-      !!btn.dataset.nodeOpen,
-    );
-  } catch (err) {
-    status.textContent = String(err);
-  }
+  void shortcuts.commands.run("document.open", articleTarget(btn));
 });
 reload();
 const interval = setInterval(reload, 1250);

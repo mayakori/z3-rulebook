@@ -1,7 +1,8 @@
-import { $, $$, root, e, ic } from "./common.js";
+import { $, $$, root, e, ic, shortcuts } from "./common.js";
 import {
   invoke,
-  openArticle,
+  articleTarget,
+  registerArticleCommand,
   indexDocs,
   pickNode,
   art,
@@ -20,7 +21,7 @@ const lib = $("#rg-lib"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
-  layoutPanes = installPanes($("#work"));
+  layoutPanes = installPanes($("#work"), shortcuts.widgetBlocked);
 let catalog,
   index,
   problems,
@@ -54,12 +55,41 @@ function normalNotice() {
 const graph = createBoard({
   select,
   highlight,
-  remove,
   clearSelection() {
     state.selected = null;
     state.mark = null;
     draw();
   },
+});
+
+const { commands } = shortcuts;
+shortcuts.setContext((target) => ({
+  rulesView: !!catalog && !stale,
+  detailView: false,
+  dataFolderOpen: !!catalog && !stale,
+  hasSelection: !!state.selected,
+  boardFocused: !!target?.closest?.("#rg-board"),
+  menuOpen: !panel.hidden,
+  busy,
+}));
+commands.register({
+  id: "node.hide",
+  title: "선택한 노드를 화면에서 숨기기",
+  enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
+    !ctx.inputFocused && !ctx.menuOpen && !graph.dragging(),
+  run: remove,
+});
+registerArticleCommand({
+  project: () => !stale && catalog?.project,
+  selection: () => {
+    if (state.mark) return { id: state.mark };
+    if (state.selected && index.byId.has(state.selected))
+      return { id: state.selected, node: true };
+  },
+  beforeOpen() {
+    if (!panel.hidden) dropdown.close(true);
+  },
+  onError(message) { notice("상세 창을 열지 못했습니다. " + message); },
 });
 
 function library() {
@@ -298,16 +328,9 @@ function remove() {
   draw();
   graph.focusBoard();
 }
-async function open(id, node = false) {
-  try {
-    await openArticle(catalog.project, id, node);
-  } catch (err) {
-    notice("상세 창을 열지 못했습니다. " + String(err));
-  }
-}
 function highlight(id, detail) {
   if (detail) {
-    open(id);
+    void commands.run("document.open", { id });
     return;
   }
   const r = index.byId.get(id);
@@ -335,6 +358,8 @@ function reportContent() {
 function apply(data) {
   const reset = catalog?.project !== data.project;
   const next = indexDocs(data.docs);
+  if (reset || Object.hasOwn(data, "keybindings"))
+    shortcuts.applyKeybindings(data.keybindings);
   if (reset) {
     state = initial();
     filter.value = "";
@@ -470,11 +495,7 @@ root.addEventListener("click", (ev) => {
     state.placed.add(d.restore);
     draw();
   }
-  if (d.open) {
-    if (!panel.hidden) dropdown.close(true);
-    open(d.open);
-  }
-  if (d.nodeOpen) open(d.nodeOpen, true);
+  if (d.open || d.nodeOpen) void commands.run("document.open", articleTarget(btn));
 });
 function hover(ev, on) {
   const b = ev.target.closest("[data-mark],[data-rule]");

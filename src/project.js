@@ -1,9 +1,36 @@
-import { e, ic } from "./common.js";
+import { e, ic, shortcuts } from "./common.js";
 
 export const invoke = (name, args = {}) =>
   window.__TAURI__.core.invoke(name, args);
-export const openArticle = (project, id, node = false) =>
-  invoke("open_article", node ? { project, id, node: true } : { project, id });
+
+export function articleTarget(button) {
+  const data = button?.dataset;
+  if (data?.nodeOpen) return { id: data.nodeOpen, node: true };
+  if (data?.open) return { id: data.open };
+}
+
+// Resolve a keyboard request from the focused link or the current selection.
+// The project always comes from the view, never from keybindings or arguments.
+export function registerArticleCommand({ project, selection, beforeOpen, onError }) {
+  const target = () => articleTarget(document.activeElement) || selection?.();
+  shortcuts.commands.register({
+    id: "document.open",
+    title: "상세 창 열기",
+    accepts: (args) => args === undefined ||
+      (typeof args?.id === "string" && !!args.id && (args.node === undefined || typeof args.node === "boolean")),
+    enabled: (ctx, args) => !!project() && !!(args || target()),
+    async run({ id, node } = target()) {
+      const request = { project: project(), id };
+      if (node) request.node = true;
+      beforeOpen?.();
+      try {
+        await invoke("open_article", request);
+      } catch (err) {
+        onError(String(err));
+      }
+    },
+  });
+}
 
 export function art(node) {
   const symbols = {
