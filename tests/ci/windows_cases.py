@@ -212,6 +212,24 @@ def compatibility(row):
 
 
 def validate(name, row):
+    if name == "WIN.F13.SETTINGS":
+        expected = {
+            "search": ["app.zoomReset"],
+            "conflict": 2,
+            "focus": "settings",
+            "zoom": "115%",
+            "afterReset": "115%",
+            "remaining": 0,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        for size in ("desktop", "narrow"):
+            view = row.get(size)
+            if not isinstance(view, dict) or not {"overflow", "keys", "tab"} <= view.keys():
+                return "BLOCKED"
+            if view["overflow"] > 1 or view["keys"] <= 50 or view["tab"] != "단축키":
+                return "FAIL"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F05.KEYS":
         expected = {
             "filter": "증",

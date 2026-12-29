@@ -21,6 +21,7 @@ SUITES = {
     "WIN-REPORT": "report",
     "WIN-HEAP": "heap",
     "F05.KEYS": "f05",
+    "F13.SETTINGS": "f13",
     "WIN_DEV-SHARED": "shared",
     "WIN_DEV-REBUILD": "rebuild",
     "WIN_DEV-KILL": "kill",
