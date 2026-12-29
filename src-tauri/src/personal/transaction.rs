@@ -51,6 +51,11 @@ fn replace(dir: &Path, name: &str, old: Option<&str>, tmp: NamedTempFile) -> io:
             .set_permissions(fs::symlink_metadata(&target)?.permissions())?;
         // Windows denies replace while a read handle on the destination is live.
         drop(storage::guarded(dir, Path::new(name), previous.as_bytes())?);
+        #[cfg(test)]
+        if STOP.get()=="external" {
+            STOP.set("");
+            fs::write(&target,"external")?;
+        }
         tmp.persist(&target).map_err(|e| e.error)?;
     } else {
         tmp.persist_noclobber(&target).map_err(|e| e.error)?;

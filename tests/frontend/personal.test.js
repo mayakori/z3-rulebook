@@ -98,6 +98,29 @@ test("F03 rejects ambiguous IDs and keeps the camera on refresh", async () => {
   expect(saves()).toHaveLength(0);
 });
 
+test("F03 close hook waits for the last accepted board edit", async () => {
+  const { flushPersonal } = await import("../../src/workspace.js");
+  expect(flushPersonal).toBeTypeOf("function");
+  let release;
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "choose_folder") return folder("closing");
+    if (cmd === "save_personal" && saves().length === 1)
+      return new Promise((resolve) => { release = resolve; });
+    return null;
+  });
+  await choose();
+  find("[data-list=t]").click();
+  find("[data-list=o]").click();
+  const ready = vi.fn();
+  const wait = flushPersonal().then(ready);
+  await Promise.resolve();
+  expect(ready).not.toHaveBeenCalled();
+  release({});
+  await wait;
+  expect(ready).toHaveBeenCalledWith(true);
+  expect(saves().at(-1).change.workspace.selected).toBe("o");
+});
+
 test("F03 serializes edits and retries the newest failed snapshot before switching", async () => {
   let release, count = 0, next = folder("lag");
   ipc.mockImplementation(async (cmd) => {

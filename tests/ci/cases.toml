@@ -99,6 +99,7 @@ cases = [
   { key = "CONFLICT", test = "F03 rejects ambiguous IDs and keeps the camera on refresh", input = "중복 t로 복원 후 충돌 해소", expected = "중복 선택 보류, 고유 ID 재연결과 카메라 유지, 자동 덮어쓰기 없음" },
   { key = "RETRY", test = "F03 serializes edits and retries the newest failed snapshot before switching", input = "첫 저장 응답 지연 중 선택과 확대, 다음 쓰기 실패 후 재시도", expected = "한 번에 한 요청, 최신 상태와 안내 유지, 재시도 성공 후 폴더 분리" },
   { key = "UNBOUND", test = "F03 an unregistered picker stays usable without issuing writes", input = "미등록 설치판에서 선택 후 등록된 다른 폴더로 전환", expected = "경로 미확정 안내 유지, 저장 요청 없음, 폴더 전환 가능" },
+  { key = "FLUSH", test = "F03 close hook waits for the last accepted board edit", input = "종료 연결부 호출 시 첫 저장 지연과 대기 중인 선택 변경", expected = "마지막 저장 응답 확인 후에만 성공 반환" },
 ]
 
 [[behavior]]
@@ -125,6 +126,13 @@ cases = [
   { key = "REPAIR", test = "workspace::personal_tests::retry_after_repair_rechecks_the_journal_first", input = "중단 후 충돌을 해소하고 재시도", expected = "준비 기록으로 복구 후 최신 변경만 저장" },
   { key = "REPLACE", test = "workspace::personal_tests::read_only_rules_and_personal_file_and_new_directory_at_same_path", input = "기존 제외 읽기 전용, 개인 파일 읽기 전용 전환, 같은 경로에 폴더 교체", expected = "제외 규칙 유지, PC 전환, 새 폴더에 이전 저장본 승계·덮어쓰기 금지" },
   { key = "LEASE", test = "workspace::personal_tests::registered_entry_checks_scope_and_profile_before_writing", input = "F04 확정 폴더와 프로필 문자열, 허용 범위 밖 경로와 잘못된 ID", expected = "검사 사본 범위·프로필 디렉터리 확인 후에만 저장 시작" },
+  { key = "NESTED", test = "workspace::personal_tests::nested_git_never_exposes_personal_state", input = "데이터 루트 아래 .gamerules 또는 personal 자체가 별도 Git 저장소", expected = "내부 저장소에 파일을 쓰지 않고 PC에만 저장" },
+  { key = "INVALID_RETRY", test = "workspace::personal_tests::retry_after_removing_a_damaged_file_preserves_siblings", input = "손상 시트 저장 실패 후 사용자가 해당 파일을 별도로 옮기고 재시도", expected = "정상 설정과 손상본 백업 유지, 최신 시트 저장과 경고 해제" },
+  { key = "LIVE_RETRY", test = "workspace::personal_tests::retry_same_store_recovers_before_next_write", input = "실행 중 기존 값 교체 당시 중단된 기록이 남은 상태에서 재시도", expected = "준비 기록을 먼저 복구하고 이후 변경만 확정" },
+  { key = "LIVE_SWAP", test = "workspace::personal_tests::refresh_never_indexes_a_replacement_folder", input = "실행 중 같은 경로에 다른 데이터 폴더와 ID 없는 원본 생성", expected = "원본을 읽거나 ID를 쓰기 전에 갱신 거부, 상세 창 차단" },
+  { key = "PC_PRIVATE", test = "workspace::personal_tests::machine_profile_is_never_a_source_folder", input = "설치판 PC 프로필 개인 폴더 직접 열기와 상위 문서에서 참조", expected = "개인 폴더 탐색·이미지 공개·ID 등록 없음" },
+  { key = "PUBLISH", test = "workspace::personal_tests::a_last_moment_external_publication_survives", input = "교체 직전 재검사 직후 다른 파일을 게시", expected = "외부 바이트를 보존하고 저장 성공으로 판정하지 않음" },
+  { key = "SWAP_RECOVERY", test = "workspace::personal_tests::interruption_after_staging_the_original_restores_it", input = "기존 작업 공간 이동 직후 종료", expected = "작업 전 값 복원, 이전 파일·준비 기록 잔존 0개" },
 ]
 
 [[behavior]]

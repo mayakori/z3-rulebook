@@ -541,3 +541,141 @@ fn registered_entry_checks_scope_and_profile_before_writing() {
     save(&app, &v, json!({"workspace":sheet(14)})).unwrap();
     assert_eq!(read(&f.data().join("workspace.json")), sheet(14));
 }
+
+#[test]
+fn nested_git_never_exposes_personal_state() {
+    for nested in [".gamerules", ".gamerules/personal"] {
+        let f = Fixture::new();
+        let nested = folder(&f.root, nested);
+        git(&nested, &["init", "-q"]);
+        let app = Workspace::default();
+        let v = f.open(&app);
+        save(&app, &v, json!({"workspace":sheet(72)})).unwrap();
+        assert!(!f.data().join("workspace.json").exists());
+        assert!(personal(&v)["notice"].as_str().unwrap().contains("Git"));
+        assert_eq!(read(&f.local().join("workspace.json")), sheet(72));
+        assert!(!nested.join(".git/index").exists());
+    }
+}
+
+#[test]
+fn retry_after_removing_a_damaged_file_preserves_siblings() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    save(&app, &f.open(&app), json!({"appZoom":130})).unwrap();
+    let target = f.data().join("workspace.json");
+    fs::write(&target, "corrupt").unwrap();
+    let v = f.open(&app);
+    assert!(save(&app, &v, json!({"workspace":sheet(5)})).is_err());
+    let backup = f.data().join("damaged");
+    fs::rename(&target, &backup).unwrap();
+    let result = save(&app, &v, json!({"workspace":sheet(7)})).unwrap();
+    assert!(!result["notice"].as_str().unwrap().contains("복구 필요"));
+    assert_eq!(fs::read(&backup).unwrap(), b"corrupt");
+    assert_eq!(read(&target), sheet(7));
+    assert_eq!(personal(&f.open(&app))["appZoom"], 130);
+}
+
+#[test]
+fn retry_same_store_recovers_before_next_write() {
+    use crate::personal::{transaction::interrupt, Store};
+    let f = Fixture::new();
+    let mut store = Store::installed(&f.root, f.id, &f.pc);
+    let change = |x| serde_json::from_value(json!({"workspace":sheet(x)})).unwrap();
+    store.save(change(1)).unwrap();
+    interrupt("replaced");
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| store.save(change(2)))).is_err()
+    );
+    assert!(f.data().join(".pending.json").exists());
+    store.save(change(3)).unwrap();
+    assert_eq!(read(&f.data().join("workspace.json")), sheet(3));
+    assert!(!f.data().join(".pending.json").exists());
+}
+
+#[test]
+fn refresh_never_indexes_a_replacement_folder() {
+    let f = Fixture::new();
+    fs::write(
+        f.root.join("t.md"),
+        "---\n종류: 노드\nID: t\n이름: 터빈\n---",
+    )
+    .unwrap();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"workspace":sheet(33)})).unwrap();
+    let mut current = app.current.lock().unwrap();
+    let live = current.as_mut().unwrap();
+    live.watcher = None;
+    fs::rename(&f.root, f.root.with_file_name("이전")).unwrap();
+    fs::create_dir(&f.root).unwrap();
+    let original = "---\n종류: 노드\n이름: 새 원본\n---";
+    let doc = f.root.join("new.md");
+    fs::write(&doc, original).unwrap();
+    assert!(live.update().is_err());
+    assert!(live.unavailable);
+    assert!(live.detail("t").is_err());
+    assert_eq!(fs::read_to_string(doc).unwrap(), original);
+    assert!(!f.root.join(".gitignore").exists());
+}
+
+#[test]
+fn machine_profile_is_never_a_source_folder() {
+    let t = TempDir::new().unwrap();
+    let root = folder(t.path(), "GameRules");
+    let id = Uuid::new_v4();
+    let private = folder(&root, &format!("profiles/{id}/personal"));
+    let original = "---\n종류: 노드\n이름: 개인\n---";
+    fs::write(private.join("p.md"), original).unwrap();
+    fs::write(private.join("p.png"), "secret").unwrap();
+    fs::write(
+        root.join("t.md"),
+        format!("---\n종류: 노드\nID: t\n이름: 터빈\n---\n![x](profiles/{id}/personal/p.png)"),
+    )
+    .unwrap();
+    let data = Folder::new(root).unwrap();
+    assert_eq!(data.catalog.docs.len(), 1);
+    assert!(!data.detail("t").unwrap().html.contains("data:image"));
+    assert!(Folder::new(private.clone()).is_err());
+    assert_eq!(fs::read_to_string(private.join("p.md")).unwrap(), original);
+}
+
+#[test]
+fn a_last_moment_external_publication_survives() {
+    use crate::personal::transaction::interrupt;
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"workspace":sheet(10)})).unwrap();
+    interrupt("external");
+    assert!(save(&app, &v, json!({"workspace":sheet(20)})).is_err());
+    assert_eq!(
+        fs::read(f.data().join("workspace.json")).unwrap(),
+        b"external"
+    );
+    assert!(f.data().join(".pending.json").is_file());
+    assert!(!f.local().exists());
+}
+
+#[test]
+fn interruption_after_staging_the_original_restores_it() {
+    use crate::personal::transaction::interrupt;
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"workspace":sheet(10)})).unwrap();
+    interrupt("staged");
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| save(
+            &app,
+            &v,
+            json!({"workspace":sheet(20)})
+        )))
+        .is_err()
+    );
+    drop(app);
+    let app = Workspace::default();
+    assert_eq!(personal(&f.open(&app))["workspace"], sheet(10));
+    assert_eq!(read(&f.data().join("workspace.json")), sheet(10));
+    assert_eq!(fs::read_dir(f.data()).unwrap().count(), 2);
+}
