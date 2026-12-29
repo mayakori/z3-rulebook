@@ -20,6 +20,7 @@ const exe = path.join(base, "installed.exe");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const data = path.join(base, "data");
 const envFor = require("./environment.cjs");
+const { withInstalledHosts, spawnInstalled } = require("./lifetime.cjs");
 
 function verify(s, kill = false) {
   global.checkDesktop("Tauri", s.handle, s.pid, { hwnd: fmt(s.handle) });
@@ -104,10 +105,7 @@ async function run(row, tracked) {
   async function launch() {
     const started = Date.now();
     const profile = fs.mkdtempSync(path.join(local, "webview-"));
-    const child = spawn(exe, [], {
-      cwd: base, windowsHide: true, stdio: "ignore",
-      env: { ...env, WEBVIEW2_USER_DATA_FOLDER: profile },
-    });
+    const child = spawnInstalled(spawn, exe, base, { ...env, WEBVIEW2_USER_DATA_FOLDER: profile });
     global.checkDesktop("installed launcher", null, child.pid);
     const s = await observe(child.pid, tracked);
     const portFile = path.join(profile, "EBWebView", "DevToolsActivePort");
@@ -254,17 +252,16 @@ async function run(row, tracked) {
 
 scenario("installed", async () => {
   for (let n = 1; n <= 3; n++) await check("F04_NATIVE.SESSIONS", n, async (row) => {
-    const tracked = [];
-    try {
-      await run(row, tracked);
-    } finally {
-      for (const s of tracked) {
-        if (waitForExit(s.processHandle, 0) === 258) {
-          verify(s);
-          post(s.handle, 0x10, 0, 0);
-        }
-        close(s.processHandle);
-      }
-    }
+    await withInstalledHosts(
+      (tracked) => run(row, tracked),
+      (s) => {
+        const status = waitForExit(s.processHandle, 0);
+        if (status === 0) return;
+        assert.equal(status, 258, "installed process wait failed");
+        verify(s);
+        assert.ok(post(s.handle, 0x10, 0, 0), "installed WM_CLOSE");
+      },
+      (handle) => assert.ok(close(handle), "installed handle release"),
+    );
   });
 });

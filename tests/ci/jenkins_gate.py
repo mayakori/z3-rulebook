@@ -1,0 +1,493 @@
+"""Trusted local Git hook and Jenkins runner. Install a reviewed copy outside the checkout."""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import uuid
+from pathlib import Path
+
+JOB = "Z3-Rulebook-Local-Main"
+HERE = Path(__file__).resolve().parent
+OID = re.compile("[0-9a-f]{40}")
+TICKET = re.compile("[0-9a-f]{32}")
+REQUIRED = {"pytest", "vitest", "node", "rust", "windows", "win_dev"}
+APPROVAL = "Z3_RULEBOOK_MERGE_BUILD"
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def oid(value):
+    require(
+        OID.fullmatch(value) and value != "0" * 40, "Invalid or deleted main target"
+    )
+    return value
+
+
+def main_update(phase, lines):
+    if phase != "prepared":
+        return None
+    found = None
+    for line in lines:
+        old, new, ref = line.rstrip("\r\n").split(" ", 2)
+        if ref != "refs/heads/main":
+            continue
+        require(found is None, "Unexpected multiple main updates")
+        require(OID.fullmatch(old), "Unexpected main base")
+        oid(new)
+        if old != new:
+            found = (old, new)
+    return found
+
+
+def manifest(blob):
+    """Read the committed test contract independently of the checkout's Python."""
+    rows = {}
+    for group in tomllib.loads(blob.decode("utf8"))["behavior"]:
+        if group["runner"] not in REQUIRED:
+            continue
+        for case in group["cases"]:
+            key = group["id"] + "." + case["key"]
+            require(key not in rows, "Duplicate CI selector")
+            rows[key] = (group["runner"], case["test"], case.get("repeats", 1))
+    require(rows, "No CI cases")
+    return rows
+
+
+def validate_plan(old, candidate):
+    for key, (runner, test, repeats) in old.items():
+        require(
+            key in candidate
+            and candidate[key][:2] == (runner, test)
+            and candidate[key][2] >= repeats,
+            "Removed or reduced required case: " + key,
+        )
+
+
+def passed(report, revision, plan):
+    check = report.get("checkout", {})
+    before = check.get("before") or {}
+    require(
+        report.get("ci") == "PASS" and report.get("issues") == [],
+        "Full CI did not pass",
+    )
+    require(
+        before == check.get("after")
+        and before.get("commit") == revision
+        and before.get("inputs"),
+        "CI ran against a different commit or inputs",
+    )
+    harness = report.get("harness", {})
+    checks = harness.get("checks", [])
+    require(
+        harness.get("status") == "PASS"
+        and len(checks) == 4
+        and {c["name"] for c in checks if c.get("status") == "PASS"}
+        == {"tests", "lint", "rust", "frontend"},
+        "Incomplete harness",
+    )
+    rows = [r for r in report.get("cases", []) if r.get("runner") in REQUIRED]
+    require({r["runner"] for r in rows} == REQUIRED, "Incomplete CI runner set")
+    require(
+        len(rows) == len(plan) and {r["case"] for r in rows} == set(plan),
+        "Report does not cover the committed test catalog",
+    )
+    for row in rows:
+        runner, test, repeats = plan[row["case"]]
+        results = row.get("observed", [])
+        require(
+            row.get("status") == "PASS"
+            and (row.get("runner"), row.get("test"), row.get("repeats"))
+            == (runner, test, repeats)
+            and len(results) >= repeats
+            and results
+            and all(
+                x.get("status") == "PASS" and x.get("attempt") == i
+                for i, x in enumerate(results, 1)
+            ),
+            "Missing or failed CI attempts",
+        )
+    return len(rows)
+
+
+def confirm(result, ticket, old, revision, build):
+    require(
+        result.get("job") == JOB
+        and result.get("build") == build
+        and result.get("ticket") == ticket
+        and result.get("old") == old
+        and result.get("revision") == revision
+        and result.get("ci") == "PASS"
+        and type(result.get("cases")) is int
+        and result["cases"] > 0,
+        "Jenkins receipt does not match this exact main update",
+    )
+
+
+def git(*args, cwd=None):
+    result = subprocess.run(
+        ["git", "--no-replace-objects", *args],
+        cwd=cwd,
+        check=True,
+        stdout=subprocess.PIPE,
+    )
+    return result.stdout.decode("utf8").strip()
+
+
+def checkout(common, dest, revision):
+    """Read an unreferenced merge commit without touching the developer's index or refs."""
+    oid(revision)
+    objects = common / "objects"
+    require(
+        objects.is_dir() and not dest.exists(), "Expected an empty checkout location"
+    )
+    git("init", "--quiet", "--initial-branch=ci", str(dest))
+    # Tauri's generated resource filenames can put the nested Windows test
+    # worktrees past MAX_PATH. This setting belongs to the disposable repo.
+    git("config", "--local", "core.longpaths", "true", cwd=dest)
+    alternate = dest / ".git/objects/info/alternates"
+    alternate.write_text(
+        objects.resolve().as_posix() + "\n", encoding="utf8", newline="\n"
+    )
+    git("checkout", "-q", "--detach", revision, cwd=dest)
+    # Copy only reachable history; sever the reference before any project code runs.
+    git("repack", "-q", "-a", cwd=dest)
+    alternate.unlink()
+    git("fsck", "--connectivity-only", "--no-reflogs", cwd=dest)
+    require(
+        git("rev-parse", "HEAD", cwd=dest) == revision
+        and not git("status", "--porcelain", cwd=dest),
+        "Not a clean candidate",
+    )
+
+
+def execute(command, root, timeout):
+    # An inherited pipe can hold communicate() open after the immediate child
+    # times out. Keep only the CI report, never arbitrary process output.
+    result = subprocess.run(
+        command,
+        cwd=root,
+        check=False,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=timeout,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    return result.returncode
+
+
+def own_children():
+    """Keep a non-inheritable Windows job handle for the runner's lifetime."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    k = c.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype = w.HANDLE
+    k.GetCurrentProcess.restype = w.HANDLE
+    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION on the project's 64-bit Windows agent.
+    require(c.sizeof(w.HANDLE) == 8, "64-bit Windows runner required")
+    job = k.CreateJobObjectW(None, None)
+    if not job:
+        raise c.WinError(c.get_last_error())
+    limits = c.create_string_buffer(144)
+    w.DWORD.from_buffer(limits, 16).value = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not k.SetInformationJobObject(
+        w.HANDLE(job), 9, c.byref(limits), c.sizeof(limits)
+    ) or not k.AssignProcessToJobObject(w.HANDLE(job), w.HANDLE(k.GetCurrentProcess())):
+        error = c.get_last_error()
+        k.CloseHandle(w.HANDLE(job))
+        raise c.WinError(error)
+    # Only the worker holds this handle. Process exit closes it even on timeout.
+
+
+def build():
+    require(os.environ.get("JOB_NAME") == JOB, "Unexpected Jenkins job")
+    own_children()
+    ticket = os.environ["GATE_TICKET"]
+    require(TICKET.fullmatch(ticket), "Invalid Jenkins ticket")
+    number = int(os.environ["BUILD_NUMBER"])
+    pending = HERE / "requests" / (ticket + ".json")
+    claim = pending.with_suffix(".claimed")
+    pending.rename(claim)
+    try:
+        data = json.loads(claim.read_bytes())
+    finally:
+        claim.unlink()
+    revision = oid(data["revision"])
+    old = oid(data["old"])
+    require(os.environ["GATE_REVISION"] == revision, "Ticket for another revision")
+    cfg = json.loads((HERE / "settings.json").read_bytes())
+    os.environ["PATH"] = os.pathsep.join(cfg["paths"] + [os.environ["PATH"]])
+    for key in list(os.environ):
+        if key.upper().startswith(("GIT_", "RULEGRAPH_", "GAMERULES_", "WEBVIEW2_")):
+            del os.environ[key]
+    os.environ["GIT_TERMINAL_PROMPT"] = "0"
+    store = Path(cfg["store"])
+    store.mkdir(parents=True, exist_ok=True)
+    dest = store / ticket
+    dest.mkdir()
+    summary = {
+        "job": JOB,
+        "build": number,
+        "revision": revision,
+        "old": old,
+        "ticket": ticket,
+        "ci": "BLOCKED",
+        "cases": 0,
+    }
+    print("Verifying", revision, "for main at", old, flush=True)
+    try:
+        with tempfile.TemporaryDirectory(dir=store, prefix="candidate-") as scratch:
+            repo = Path(scratch) / "src"
+
+            def contract(sha):
+                return manifest(
+                    subprocess.check_output(
+                        [
+                            "git",
+                            "--no-replace-objects",
+                            "--git-dir=" + str(HERE.parent),
+                            "show",
+                            sha + ":tests/ci/cases.toml",
+                        ]
+                    )
+                )
+
+            plan = contract(revision)
+            validate_plan(contract(old), plan)
+            checkout(HERE.parent, repo, revision)
+            print("Clean checkout ready. Installing locked dependencies.", flush=True)
+            require(
+                execute(
+                    [
+                        "npm.cmd",
+                        "--prefix",
+                        "tests/frontend",
+                        "ci",
+                        "--ignore-scripts",
+                        "--no-audit",
+                        "--no-fund",
+                    ],
+                    repo,
+                    300,
+                )
+                == 0,
+                "npm ci failed",
+            )
+            print("Running full CI including isolated Windows suites.", flush=True)
+            rc = execute(
+                [
+                    "uv",
+                    "run",
+                    "--locked",
+                    "python",
+                    "-X",
+                    "utf8",
+                    "-u",
+                    "-m",
+                    "tests.ci.run",
+                ],
+                repo,
+                3600,
+            )
+            files = list((repo / ".harness/ci").glob("*/evidence.json"))
+            require(len(files) == 1, "Missing or ambiguous CI report")
+            path = files[0]
+            report = json.loads(path.read_bytes())
+            shutil.copyfile(path, dest / "evidence.json")
+            if report.get("ci") == "FAIL":
+                summary["ci"] = "FAIL"
+            print("CI", report.get("ci"), "exit", rc, "release", report.get("release"))
+            print(
+                "Unsuccessful required cases:",
+                [
+                    c.get("case")
+                    for c in report.get("cases", [])
+                    if c.get("runner") in REQUIRED and c.get("status") != "PASS"
+                ],
+            )
+            require(rc == 0, "Full CI process failed or was blocked")
+            count = passed(report, revision, plan)
+            require(
+                git("rev-parse", "HEAD", cwd=repo) == revision
+                and not git("status", "--porcelain", cwd=repo),
+                "Checkout changed during verification",
+            )
+        summary.update(ci="PASS", cases=count)
+        print("Required cases passed:", count)
+    finally:
+        out = Path("evidence") / str(number)
+        out.mkdir(parents=True, exist_ok=False)
+        text = json.dumps(summary, indent=2)
+        (out / "gate.json").write_text(text, encoding="utf8")
+        (dest / "gate.json").write_text(text, encoding="utf8")
+
+
+def approve(old, revision):
+    oid(old)
+    oid(revision)
+    cfg = json.loads((HERE / "settings.json").read_bytes())
+    proof = os.environ.get(APPROVAL)
+    if proof:
+        ticket, number = proof.split(":")
+        require(
+            TICKET.fullmatch(ticket) and re.fullmatch("[1-9][0-9]{0,9}", number),
+            "Invalid build reference",
+        )
+    else:
+        ticket, number = uuid.uuid4().hex, "0"
+    path = HERE / "requests" / (ticket + ".json")
+    if not proof:
+        with path.open("x", encoding="utf8") as f:
+            json.dump({"old": old, "revision": revision}, f)
+    try:
+        command = [
+            cfg["pwsh"],
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(HERE / "jenkins.ps1"),
+            "-Ticket",
+            ticket,
+            "-Revision",
+            revision,
+            "-Build",
+            number,
+        ]
+        # Keep the git hook's stdout clean. The controller writes status to stderr.
+        data = json.loads(subprocess.check_output(command, timeout=4250))
+        build_no = data["number"]
+        require(
+            type(build_no) is int
+            and build_no > 0
+            and (not proof or int(number) == build_no)
+            and data["result"] == "SUCCESS",
+            "Jenkins did not confirm success",
+        )
+        confirm(data["receipt"], ticket, old, revision, build_no)
+        print(
+            f"[Jenkins] PASS #{build_no} {revision[:12]} ({data['receipt']['cases']} cases)",
+            file=sys.stderr,
+        )
+        return f"{ticket}:{build_no}"
+    finally:
+        if not proof:
+            path.unlink(missing_ok=True)
+
+
+def clean_main():
+    require(
+        git("symbolic-ref", "HEAD") == "refs/heads/main", "Run from the main worktree"
+    )
+    require(
+        not git("status", "--porcelain"),
+        "Commit or save existing changes before merging",
+    )
+    return oid(git("rev-parse", "HEAD"))
+
+
+def merge(ref, check=approve):
+    """Preflight the exact fast-forward target or an unreferenced two-parent merge."""
+    base = clean_main()
+    tip = oid(git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}"))
+    ancestor = git("merge-base", base, tip)
+    if ancestor == tip:
+        print("Already up to date.")
+        return
+    if ancestor == base:
+        candidate = tip
+    else:
+        tree = oid(git("merge-tree", "--write-tree", base, tip))
+        candidate = oid(
+            git(
+                "commit-tree",
+                tree,
+                "-p",
+                base,
+                "-p",
+                tip,
+                "-m",
+                f"Merge {tip[:12]} into main",
+            )
+        )
+    proof = check(base, candidate)
+    require(
+        clean_main() == base
+        and git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}") == tip,
+        "Branch changed during CI. Run the merge again.",
+    )
+    subprocess.run(
+        ["git", "merge", "--ff-only", candidate],
+        check=True,
+        env={**os.environ, APPROVAL: proof},
+    )
+
+
+def configure():
+    require(
+        Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+        == HERE.parent,
+        "Install the trusted copy in this repository's common Git directory first",
+    )
+    cmd = " ".join(
+        [
+            shlex.quote(Path(sys.executable).as_posix()),
+            "-I -B -u",
+            shlex.quote(Path(__file__).resolve().as_posix()),
+        ]
+    )
+    git("config", "--local", "hook.z3-rulebook-ci.command", cmd + " hook")
+    git(
+        "config",
+        "--local",
+        "--replace-all",
+        "hook.z3-rulebook-ci.event",
+        "reference-transaction",
+    )
+    git("config", "--local", "alias.jenkins-merge", "!" + cmd + " merge")
+    require(
+        "z3-rulebook-ci" in git("hook", "list", "reference-transaction"),
+        "Reference hook is not active",
+    )
+
+
+def main(args):
+    if args[:1] == ["hook"] and len(args) == 2:
+        change = main_update(
+            args[1],
+            sys.stdin.buffer.read().decode("utf8", errors="replace").splitlines(),
+        )
+        if change:
+            approve(*change)
+    elif args == ["build"]:
+        build()
+    elif args == ["configure"]:
+        configure()
+    elif args[:1] == ["merge"] and len(args) == 2:
+        merge(args[1])
+    else:
+        raise ValueError("Expected git jenkins-merge <branch>")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
+        print(f"[Jenkins] main update blocked: {exc}", file=sys.stderr)
+        sys.exit(1)

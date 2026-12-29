@@ -9,6 +9,43 @@ import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
 import testEnvironment from "./ci/native/environment.cjs";
 
+test("a lost restored HWND cannot hide the first failure or strand the CDP driver", async () => {
+  const { withInstalledHosts, spawnInstalled } = await import("./ci/native/lifetime.cjs");
+  let references = 0;
+  const start = (exe, args, options) => {
+    assert.equal(exe, "sample.exe");
+    assert.deepEqual(args, []);
+    assert.equal(options.stdio, "ignore");
+    assert.equal(options.windowsHide, true);
+    references++;
+    return { pid: 71, unref() { references--; } };
+  };
+  assert.equal(spawnInstalled(start, "sample.exe", "base", {}).pid, 71);
+  assert.equal(references, 0);
+  const calls = [];
+  const host = (id) => ({
+    processHandle: id,
+    browser: { isConnected: () => true, close: async () => calls.push("cdp" + id) },
+  });
+  await assert.rejects(withInstalledHosts(
+    async (tracked) => {
+      tracked.push(host(1), host(2));
+      throw Error("two restored windows timed out");
+    },
+    ({ processHandle }) => {
+      if (processHandle === 1) throw Error("desktop name inaccessible");
+      calls.push("window" + processHandle);
+    },
+    (handle) => calls.push("handle" + handle),
+  ), /two restored windows timed out.*desktop name inaccessible/);
+  assert.deepEqual(calls.sort(), ["cdp1", "cdp2", "handle1", "handle2", "window2"]);
+  await assert.rejects(withInstalledHosts(
+    async (tracked) => tracked.push(host(3)),
+    () => { throw Error("unverified owner"); },
+    () => {},
+  ), /unverified owner/);
+});
+
 test("server shutdown distinguishes port reuse from the original instance", async () => {
   const { serverRelease } = await import("./ci/native/lifetime.cjs");
   const id = "156a7cd7-5057-43d8-b7a3-99dfbdc8818e";

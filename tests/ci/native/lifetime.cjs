@@ -69,4 +69,43 @@ function remoteDriveCount(mask, type) {
   return count;
 }
 
-module.exports = { profiles, currentImage, left, serverRelease, releaseEvidence, remoteDriveCount };
+function spawnInstalled(spawn, exe, cwd, env) {
+  // Process lifetimes are checked by Win32 handles and the desktop job. A
+  // vanished window must not keep the automation event loop alive on error.
+  const child = spawn(exe, [], { cwd, env, windowsHide: true, stdio: "ignore" });
+  child.unref();
+  return child;
+}
+
+async function withInstalledHosts(run, closeWindow, closeHandle) {
+  const tracked = [], failures = [];
+  try {
+    await run(tracked);
+  } catch (error) {
+    failures.push(error);
+  }
+  // A failed owner check must stop that WM_CLOSE, not prevent CDP disconnect
+  // or cleanup of the other hosts. Preserve the scenario's original failure.
+  for (const host of tracked) {
+    try {
+      if (host.browser?.isConnected()) await host.browser.close();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      closeWindow(host);
+    } catch (error) {
+      failures.push(error);
+    } finally {
+      try {
+        closeHandle(host.processHandle);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, failures.map((e) => e.message).join(" / "));
+}
+
+module.exports = { profiles, currentImage, left, serverRelease, releaseEvidence, remoteDriveCount, spawnInstalled, withInstalledHosts };
