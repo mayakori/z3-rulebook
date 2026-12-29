@@ -2,6 +2,7 @@
 schema = 1
 [targets]
 F01 = "Rulegraph barebone 0.1.0"
+F04 = "Rulegraph installed sessions 0.1.0 / desktop-system §1a–1c"
 D02 = "Rulegraph dev 0.1.0 / worktree isolation"
 preview = "Rulegraph preview 0.1.0"
 D03 = "Q28 CI 1"
@@ -70,6 +71,38 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "F04"
+scope = "F04"
+runner = "rust"
+source = "src-tauri/src/f04_tests.rs"
+dependencies = ["src-tauri/src/sessions.rs","src-tauri/src/sessions/desktop.rs","src-tauri/src/storage.rs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","docs/desktop-system.md"]
+decisions = ["B00-006","B00-007","Q02-003","Q20-002","Q28-002","Q28-015"]
+given = "설치판별 임시 등록부, 발전량·재료 데이터 사본과 독립 프로세스 잠금"
+keep = "설치판 시작·복원 명세 1a·1b를 적용하고 워크트리별 실행과 개인 파일 저장을 분리한다."
+cases = [
+  { key="BLANK", test="f04_tests::blank_cancel_and_confirm", input="복원 기록 없음, 재실행, 생성 취소·잘못된 이름·확정", expected="빈 시작 화면 하나, 실행 ID·취소 흔적 0개, 확정 시 빈 폴더 한 개" },
+  { key="LEASE", test="f04_tests::aliases_copies_and_lease_recovery", input="동일 경로 별칭·동명 사본·비정상 해제와 재시작", expected="프로필별 배타 잠금과 WebView2 분리, 재실행 시 프로필 유지·실행 UUID 교체" },
+  { key="RACE", test="f04_tests::startup_race_has_one_restore_and_one_blank", input="동시 시작 요청 5개", expected="복원 한 번과 시작 화면 한 개, 나머지 요청은 재사용" },
+  { key="QUIT", test="f04_tests::sequential_quit_all_and_crash_keep_distinct_restore_sets", input="빈 창 닫기, 재료 먼저 종료·전체 종료·강제 종료", expected="빈 창 제외, 순차 종료는 마지막 프로필, 전체·비정상 종료는 두 프로필 복원" },
+  { key="MISSING", test="f04_tests::missing_profile_isolated_without_recreating_data", input="발전량 경로 누락과 정상 재료 동시 복원", expected="이름·원인 안내, 누락 폴더 생성 없음, 재료만 정상 열림" },
+  { key="CORRUPT", test="f04_tests::corrupt_registry_is_preserved", input="손상 등록부로 기동·폴더 열기", expected="덮어쓰기·새 프로필 대체 금지" },
+]
+
+[[behavior]]
+id = "F04_UI"
+scope = "F04"
+runner = "vitest"
+source = "tests/frontend/f04.test.js"
+dependencies = ["src/workspace.js","src/sessions.js","src/workspace.css","src-tauri/src/sessions/desktop.rs"]
+decisions = ["B00-003","Q02-003","Q28-002","Q28-008"]
+given = "설치판 시작 화면과 노드 0개인 작업 세션, 모의 IPC"
+keep = "시작 화면은 규칙·검증 결과를 읽지 않는다. 폴더 열기와 개발판 전환을 구분한다."
+cases = [
+  { key="START", test="F04 empty start only fetches recent profiles and restore errors", input="목록·실패 안내, 새 세션 취소와 확정, 최근·저장된 세션 열기", expected="선택 전 등록 요청 없음, 경로 대신 등록 ID 또는 기본 선택창 요청" },
+  { key="OPEN", test="F04 installed workspace opens a separate session without switching its folder", input="빈 데이터 폴더 복원, 세션 열기와 전체 종료", expected="현재 작업 유지, 새 시작 화면 요청 및 앱 전체 종료 1회" },
+]
 
 [[behavior]]
 id = "DEMO"

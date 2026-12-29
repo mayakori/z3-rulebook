@@ -299,6 +299,9 @@ mod ipc_tests;
 mod folder_tests;
 
 #[cfg(test)]
+mod f04_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
