@@ -2,92 +2,61 @@ import { expect, test, vi } from "vitest";
 import { mount, find } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
-const layout = document.body.innerHTML;
-async function boot(role, restoring = false) {
+const html = document.body.innerHTML;
+const selected = (folder, project) => ({
+  folder, project, revision: 1, docs: [], warnings: [], watching: true,
+  report: { state: "none", message: "결과 없음", issues: [], checks: {} },
+});
+
+async function boot(restore) {
   vi.resetModules();
-  document.body.innerHTML = layout;
-  vi.stubGlobal("__RULEGRAPH_INSTALLED__", { role, name: "발전 설비" });
+  document.body.innerHTML = html;
+  vi.stubGlobal("__RULEGRAPH_SESSION_ID__", "a4c2d141-9d48-452b-be3b-ce2ca2a65b51");
+  vi.stubGlobal("__RULEGRAPH_RESTORE__", restore);
   ipc.mockImplementation(async (cmd) => {
-    if (cmd === "session_list" && restoring) {
-      restoring = false;
-      return { profiles: [], failures: [], restoring: true };
-    }
-    if (cmd === "session_list") return {
-      profiles: [{ profileId: "a", name: "<발전량>", folder: "D:/A" }],
-      failures: ["재료 · 데이터 폴더가 없습니다."],
-    };
-    if (cmd === "refresh_folder") return {
-      folder: "A", watching: true, project: "run", revision: 1, docs: [],
-      warnings: [], report: { state: "none", message: "결과 없음", issues: [], checks: {} },
-    };
-    return null;
+    if (cmd === "refresh_folder") return selected("발전 설비", "first");
+    if (cmd === "choose_folder") return selected("재료", "second");
+    throw Error("Unexpected IPC " + cmd);
   });
   await import("../../src/workspace.js");
 }
 
-test("F04 active start receives late restore failures without refocus", async () => {
-  await boot("start", true);
-  await vi.waitFor(() => expect(find("#restore-errors").textContent).toContain("재료"), {
-    timeout: 1500,
-  });
-  expect(ipc.mock.calls.map(([cmd]) => cmd)).toEqual(["session_list", "session_list"]);
-});
-
-test("F04 empty start only fetches recent profiles and restore errors", async () => {
-  await boot("start");
-  await vi.waitFor(() => expect(find("#welcome").textContent).toContain("저장된 세션 열기"));
-  expect(find("#welcome").textContent).toContain("새 세션 만들기");
-  expect(find("#welcome").textContent).toContain("재료 · 데이터 폴더가 없습니다.");
-  expect(find("[data-profile]").textContent).toContain("<발전량>");
-  expect(find("[data-profile]").textContent).toContain("D:/A");
-  expect(find("#work").hidden).toBe(true);
-  expect(ipc.mock.calls.map(([cmd]) => cmd)).toEqual(["session_list"]);
-  find("#new-session").click();
-  find("#session-name").value = "새 작업";
-  find("#cancel-session").click();
-  expect(ipc).toHaveBeenCalledTimes(1);
-  find("[data-profile]").click();
-  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("open_session", { profileId: "a" }));
-  await vi.waitFor(() => expect(find("#start").disabled).toBe(false));
+test("F04 ordinary launch keeps original folder controls and no session menu", async () => {
+  await boot(undefined);
+  expect(find("#welcome").hidden).toBe(false);
+  expect(find("#start").textContent).toContain("데이터 폴더 열기");
+  expect(find("#choose").textContent).toContain("폴더 열기");
+  expect(find("#file-menu, #new-session, #quit-all, #recent-sessions")).toBeNull();
+  expect(ipc).not.toHaveBeenCalled();
   find("#start").click();
-  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("open_session", {}));
-  await vi.waitFor(() => expect(find("#new-session").disabled).toBe(false));
-  find("#new-session").click();
-  find("#session-name").value = "재료";
-  find("#create-session").click();
-  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("create_session", { name: "재료" }));
+  await vi.waitFor(() => expect(find("#folder").textContent).toBe("재료"));
+  expect(ipc.mock.calls[0]).toEqual(["choose_folder", {}]);
 });
 
-test("F04 installed workspace opens a separate session without switching its folder", async () => {
-  await boot("session");
-  await vi.waitFor(() => expect(find("#work").hidden).toBe(false));
-  expect(find("#folder").textContent).toBe("발전 설비");
+test("F04 restore reads native selection then changes the same window", async () => {
+  await boot({ opened: true });
+  await vi.waitFor(() => expect(find("#folder").textContent).toBe("발전 설비"));
+  expect(find("#choose").textContent).toContain("폴더 변경");
+  expect(find("#work").hidden).toBe(false);
   expect(find("#count").textContent).toBe("0");
-  expect(find("#choose").textContent).toContain("세션 열기");
+  expect(ipc.mock.calls[0]).toEqual(["refresh_folder", { project: "", revision: 0, force: false }]);
+  const run = window.__RULEGRAPH_SESSION_ID__;
   find("#choose").click();
-  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("show_start", {}));
-  expect(ipc.mock.calls.some(([cmd]) => cmd === "choose_folder")).toBe(false);
-  expect(find("#work").hidden).toBe(false);
-  expect(find("#quit-all").textContent).toContain("앱 전체 종료");
-  await vi.waitFor(() => expect(find("#quit-all").disabled).toBe(false));
-  find("#quit-all").click();
-  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("quit_all", {}));
+  await vi.waitFor(() => expect(find("#folder").textContent).toBe("재료"));
+  expect(window.__RULEGRAPH_SESSION_ID__).toBe(run);
+  expect(ipc.mock.calls[1]).toEqual(["choose_folder", {}]);
+  ipc.mockResolvedValueOnce(null);
+  find("#choose").click();
+  await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
+  expect(find("#folder").textContent).toBe("재료");
 });
 
-test("F04 rename only updates the current session title after confirmation", async () => {
-  await boot("session");
-  await vi.waitFor(() => expect(find("#work").hidden).toBe(false));
-  const dialog = find("#rename-session");
-  expect(dialog).not.toBeNull();
-  dialog.showModal = vi.fn();
-  dialog.close = vi.fn();
-  find("#rename").click();
-  expect(dialog.showModal).toHaveBeenCalledOnce();
-  find("#display-name").value = "발전량";
-  expect(find("#folder").textContent).toBe("발전 설비");
-  find("#save-name").click();
-  await vi.waitFor(() => expect(find("#folder").textContent).toBe("발전량"));
-  expect(document.title).toBe("발전량 — Rulegraph");
-  expect(ipc).toHaveBeenCalledWith("rename_session", { name: "발전량" });
-  expect(find("#work").hidden).toBe(false);
+test("F04 failed restore leaves the original picker available", async () => {
+  await boot({ error: "발전 설비 · 데이터 폴더가 없습니다." });
+  expect(find("#status").textContent).toContain("발전 설비");
+  expect(find("#welcome").hidden).toBe(false);
+  expect(ipc).not.toHaveBeenCalled();
+  find("#choose").click();
+  await vi.waitFor(() => expect(find("#folder").textContent).toBe("재료"));
+  expect(find("#status").textContent).toBe("");
 });

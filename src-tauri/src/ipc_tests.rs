@@ -60,17 +60,13 @@ fn invoke(source: &WebviewWindow, cmd: &str, args: Value) -> Result<(), Value> {
 fn f04_replacement_folder_cannot_inherit_installed_access() {
     let (app, main) = fixture();
     let temp = tempfile::tempdir().unwrap();
-    let store = crate::sessions::Store::new(temp.path().join("local")).unwrap();
+    let run = crate::sessions::Session::start(&temp.path().join("local"), None).unwrap();
     let root = temp.path().join("설비");
     std::fs::create_dir(&root).unwrap();
-    let id = store.register(&root).unwrap().profile_id;
-    let crate::sessions::Open::New(lease) = store.acquire(&id).unwrap() else {
-        panic!();
-    };
-    app.manage(lease);
+    app.manage(run.session);
     let state = app.state::<Workspace>();
     state.select(root.clone()).unwrap();
-    assert!(invoke(&main, "choose_folder", json!({})).is_err());
+    assert!(invoke(&main, "choose_folder", json!({})).is_ok());
     std::fs::rename(&root, temp.path().join("original")).unwrap();
     std::fs::create_dir(&root).unwrap();
     let doc = root.join("new.md");

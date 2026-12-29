@@ -1,126 +1,121 @@
-use crate::sessions::{Lease, Open, Start, Store};
+//! F04: one identity per process, any number of views of the same data.
+use crate::sessions::{FolderRef, Session, Startup};
 use std::{fs, path::Path, sync::Barrier};
 use uuid::Uuid;
 
-fn store(tmp: &Path) -> Store {
-    Store::new(tmp.join("GameRules")).unwrap()
+fn start(root: &Path) -> Startup {
+    Session::start(&root.join("GameRules"), None).unwrap()
 }
-
-fn register(store: &Store, tmp: &Path, name: &str) -> String {
-    let path = tmp.join(name);
+fn folder(root: &Path, name: &str) -> FolderRef {
+    let path = root.join(name);
     fs::create_dir_all(&path).unwrap();
-    store.register(&path).unwrap().profile_id
-}
-
-fn open(store: &Store, id: &str) -> Lease {
-    let Open::New(lease) = store.acquire(id).unwrap() else {
-        panic!("expected an independent session")
-    };
-    lease.ready(42).unwrap();
-    lease
-}
-
-fn restoring(store: &Store) -> Vec<String> {
-    let Start::Restore(ids, _guard) = store.startup().unwrap() else {
-        panic!("missing restore request")
-    };
-    ids
+    FolderRef::capture(&path).unwrap()
 }
 
 #[test]
-fn blank_cancel_and_confirm() {
+fn every_launch_has_a_uuid_even_before_a_folder_is_selected() {
     let tmp = tempfile::tempdir().unwrap();
-    let store = store(tmp.path());
-    let Start::Blank(blank) = store.startup().unwrap() else {
-        panic!("first launch should be empty")
-    };
-    assert!(blank.session_id.is_none() && blank.profile.is_none());
-    blank.ready(1).unwrap();
-    assert!(matches!(store.startup().unwrap(), Start::Existing(dir) if dir == blank.dir));
-    assert!(store.create(None, "발전 설비").unwrap().is_none());
-    for name in [
-        "",
-        ".",
-        "..",
-        "../escape",
-        "A/B",
-        "C:\\bad",
-        "x:y",
-        "bad.",
-        "NUL",
-    ] {
-        assert!(store.create(Some(tmp.path()), name).is_err(), "{name}");
+    let root = tmp.path();
+    let first = start(root);
+    let other = start(root);
+    assert!(first.previous.is_none() && other.previous.is_none());
+    assert!(first.children.is_empty() && other.children.is_empty());
+    assert_ne!(first.session.id, other.session.id);
+    for app in [&first, &other] {
+        assert_eq!(app.session.id.get_version_num(), 4);
+        app.session.finish().unwrap();
     }
-    blank.finish().unwrap();
-    drop(blank);
-    assert!(!tmp.path().join("발전 설비").exists());
-    assert!(store.read().unwrap().profiles.is_empty());
-    assert!(store.read().unwrap().restore.is_empty());
-    let profile = store
-        .create(Some(tmp.path()), "발전 설비")
-        .unwrap()
-        .unwrap();
-    assert!(profile.folder.is_dir());
-    assert_eq!(fs::read_dir(&profile.folder).unwrap().count(), 0);
-    assert!(store.create(Some(tmp.path()), "발전 설비").is_err());
-    assert_eq!(store.read().unwrap().profiles.len(), 1);
+    for name in ["profiles", "registry.json", "start", "sessions.json"] {
+        assert!(!root.join("GameRules").join(name).exists(), "{name}");
+    }
 }
 
 #[test]
-fn aliases_copies_and_lease_recovery() {
+fn shared_selection_and_switch_are_per_instance() {
     let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "A/설비");
-    let b = register(&s, tmp.path(), "B/설비");
-    assert_ne!(a, b);
-    Uuid::parse_str(&a).unwrap();
-    let alias = tmp.path().join("A/설비/../설비");
-    assert_eq!(s.register(&alias).unwrap().profile_id, a);
-    assert_eq!(s.read().unwrap().profiles.len(), 2);
-    let one = open(&s, &a);
-    let two = open(&s, &b);
-    let first = one.session_id.clone().unwrap();
-    Uuid::parse_str(&first).unwrap();
-    assert_ne!(first, a);
-    assert_ne!(one.session_id, two.session_id);
-    assert!(one.webview.is_absolute());
-    assert!(one
-        .webview
-        .ends_with(Path::new("profiles").join(&a).join("webview")));
-    assert_ne!(one.webview, two.webview);
-    assert!(one.dir.join("cache").is_dir());
-    let Open::Existing(dir) = s.acquire(&a).unwrap() else {
-        panic!("already open")
-    };
-    assert_eq!(dir, one.dir);
-    #[cfg(windows)]
-    assert_eq!(
-        fs::File::open(dir.join("profile.lock"))
-            .unwrap_err()
-            .raw_os_error(),
-        Some(32)
-    );
-    drop(one); // crash: no graceful finish
-    assert!(dir.join("profile.lock").is_file());
-    let next = open(&s, &a);
-    assert_eq!(next.dir, dir);
-    assert_ne!(next.session_id.unwrap(), first);
-    assert!(matches!(s.acquire(&b).unwrap(), Open::Existing(_)));
+    let root = tmp.path();
+    let a = start(root);
+    let b = start(root);
+    let x = folder(root, "발전 설비");
+    let alias = FolderRef::capture(&x.path.join("../발전 설비")).unwrap();
+    let y = folder(root, "재료");
+    let id = a.session.id;
+    a.session.selected(&x).unwrap();
+    b.session.selected(&alias).unwrap();
+    assert!(start(root).previous.is_none());
+    a.session.selected(&y).unwrap();
+    assert_eq!(a.session.id, id);
+    a.session.finish().unwrap();
+    drop(a);
+    b.session.finish().unwrap();
+    drop(b);
+    let restarted = start(root);
+    assert_ne!(restarted.session.id, id);
+    assert_eq!(restarted.previous.unwrap().path, x.path);
+    assert!(restarted.children.is_empty());
+    assert_eq!(fs::read_dir(&x.path).unwrap().count(), 0);
 }
 
 #[test]
-fn startup_race_has_one_restore_and_one_blank() {
+fn empty_cancel_and_failed_selection_preserve_last_successful_folder() {
     let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "발전량");
-    open(&s, &a).finish().unwrap();
+    let root = tmp.path();
+    let app = start(root);
+    let data = folder(root, "발전 설비");
+    app.session.selected(&data).unwrap();
+    let unused = start(root);
+    assert!(FolderRef::capture(&root.join("없음")).is_err());
+    app.session.finish().unwrap();
+    drop(app);
+    unused.session.finish().unwrap();
+    drop(unused);
+    assert_eq!(start(root).previous.unwrap().path, data.path);
+    assert!(!root.join("없음").exists());
+}
+
+#[test]
+fn interrupted_instances_restore_duplicates_once_with_new_ids() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let x = folder(root, "A");
+    let a = start(root);
+    let b = start(root);
+    let old = [a.session.id, b.session.id];
+    std::thread::scope(|s| {
+        s.spawn(|| a.session.selected(&x).unwrap());
+        b.session.selected(&x).unwrap();
+    });
+    drop((a, b)); // no graceful close
+    let restored = start(root);
+    assert_eq!(restored.previous.unwrap().path, x.path);
+    assert_eq!(restored.children.len(), 1);
+    let ticket = &restored.children[0];
+    let second = Session::start(&root.join("GameRules"), Some(ticket)).unwrap();
+    assert_eq!(second.previous.unwrap().path, x.path);
+    assert!(second.children.is_empty());
+    assert_ne!(second.session.id, restored.session.id);
+    assert!(!old.contains(&second.session.id) && !old.contains(&restored.session.id));
+    assert!(Session::start(&root.join("GameRules"), Some(ticket)).is_err());
+    assert!(Session::start(&root.join("GameRules"), Some("../A")).is_err());
+    assert!(start(root).previous.is_none());
+}
+
+#[test]
+fn racing_launches_elect_one_restorer_without_reusing_windows() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let x = folder(root, "A");
+    let app = start(root);
+    app.session.selected(&x).unwrap();
+    app.session.finish().unwrap();
+    drop(app);
     let barrier = Barrier::new(5);
     let launches = std::thread::scope(|scope| {
         let threads: Vec<_> = (0..5)
             .map(|_| {
                 scope.spawn(|| {
                     barrier.wait();
-                    s.startup().unwrap()
+                    start(root)
                 })
             })
             .collect();
@@ -130,266 +125,77 @@ fn startup_race_has_one_restore_and_one_blank() {
             .collect::<Vec<_>>()
     });
     assert_eq!(
-        launches
-            .iter()
-            .filter(|l| matches!(l, Start::Restore(ids, _) if ids == &vec![a.clone()]))
-            .count(),
+        launches.iter().filter(|run| run.previous.is_some()).count(),
         1
     );
-    assert_eq!(
-        launches
-            .iter()
-            .filter(|l| matches!(l, Start::Blank(_)))
-            .count(),
-        1
-    );
-    assert_eq!(
-        launches
-            .iter()
-            .filter(|l| matches!(l, Start::Existing(_)))
-            .count(),
-        3
-    );
+    let ids: std::collections::HashSet<Uuid> = launches.iter().map(|s| s.session.id).collect();
+    assert_eq!(ids.len(), 5);
+    assert!(launches.iter().all(|s| s.children.is_empty()));
 }
 
 #[test]
-fn sequential_quit_all_and_crash_keep_distinct_restore_sets() {
+fn invalid_or_replaced_folder_is_not_recreated_or_granted_access() {
     let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "발전량");
-    let b = register(&s, tmp.path(), "재료");
-    let both = vec![a.clone(), b.clone()];
-    let one = open(&s, &a);
-    let two = open(&s, &b);
-    assert_eq!(s.read().unwrap().restore, both);
-    let Start::Blank(blank) = s.startup().unwrap() else {
-        panic!()
-    };
-    blank.ready(1).unwrap();
-    blank.finish().unwrap();
-    drop(blank);
-    assert_eq!(s.read().unwrap().restore, both);
-    two.finish().unwrap();
-    drop(two);
-    assert_eq!(s.read().unwrap().restore, vec![a.clone()]);
-    one.finish().unwrap();
-    drop(one);
-    assert_eq!(restoring(&s), vec![a.clone()]);
-    let one = open(&s, &a);
-    let two = open(&s, &b);
-    assert_eq!(s.quit_all().unwrap().len(), 2);
-    one.finish().unwrap();
-    drop(one);
-    two.finish().unwrap();
-    drop(two);
-    assert_eq!(restoring(&s), both);
-    let one = open(&s, &a);
-    let two = open(&s, &b);
-    drop((one, two));
-    assert_eq!(restoring(&s), both);
-    let one = open(&s, &a);
-    let two = open(&s, &b);
-    one.finish().unwrap();
-    drop(one);
-    two.finish().unwrap();
-    drop(two);
-    assert_eq!(restoring(&s), vec![b]);
-}
-
-#[test]
-fn missing_profile_isolated_without_recreating_data() {
-    let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "발전량");
-    let b = register(&s, tmp.path(), "재료");
-    let both = (open(&s, &a), open(&s, &b));
-    drop(both);
-    fs::remove_dir(tmp.path().join("발전량")).unwrap();
-    let ids = restoring(&s);
-    assert_eq!(ids.len(), 2);
-    let Err(reason) = s.acquire(&ids[0]) else {
-        panic!("missing folder accepted")
-    };
-    assert!(
-        reason.contains("발전량") && reason.contains("폴더"),
-        "{reason}"
-    );
-    assert!(!tmp.path().join("발전량").exists());
-    let _good = open(&s, &ids[1]);
-    assert_eq!(s.read().unwrap().restore, vec![b]);
-    assert_eq!(s.read().unwrap().profiles.len(), 2);
-    assert!(s.acquire("../unregistered").is_err());
-}
-
-#[test]
-fn corrupt_registry_is_preserved() {
-    let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let file = tmp.path().join("GameRules/registry.json");
-    fs::write(&file, "{oops").unwrap();
-    assert!(s.startup().is_err());
-    assert!(s.register(tmp.path()).is_err());
-    assert_eq!(fs::read_to_string(file).unwrap(), "{oops");
-}
-
-#[test]
-fn main_window_title_tracks_the_registered_name_on_restart() {
-    let tmp = tempfile::tempdir().unwrap();
-    let store = store(tmp.path());
-    let Start::Blank(blank) = store.startup().unwrap() else {
-        panic!()
-    };
-    assert_eq!(blank.title(), "세션 열기 — Rulegraph");
-    drop(blank);
-    let id = register(&store, tmp.path(), "A");
-    let first = open(&store, &id);
-    assert_eq!(first.title(), "A — Rulegraph");
-    first.rename("발전량").unwrap();
-    first.finish().unwrap();
-    drop(first);
-    let next = open(&store, &id);
-    assert_eq!(next.title(), "발전량 — Rulegraph");
-}
-
-#[test]
-fn display_name_changes_do_not_move_or_merge_profiles() {
-    let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "A");
-    let b = register(&s, tmp.path(), "B");
-    let one = open(&s, &a);
-    let two = open(&s, &b);
-    assert!(one.rename(" ").is_err());
-    one.rename("발전 설비").unwrap();
-    two.rename("발전 설비").unwrap();
-    let reg = s.read().unwrap();
-    assert_eq!(reg.restore, vec![a, b]);
-    assert_eq!(reg.profiles.len(), 2);
-    assert!(reg.profiles.iter().all(|p| p.name == "발전 설비"));
-    assert!(reg.profiles[0].folder.ends_with("A") && reg.profiles[1].folder.ends_with("B"));
-    assert_ne!(one.session_id, two.session_id);
-}
-
-#[test]
-fn release_during_activation_allows_a_new_claim() {
-    let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "A");
-    let lease = open(&s, &a);
-    let dir = lease.dir.clone();
-    lease.finish().unwrap();
-    let releasing = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(60));
-        drop(lease);
-    });
-    assert!(crate::sessions::wait_owner(&dir).unwrap().is_none());
-    releasing.join().unwrap();
-    let _again = open(&s, &a);
-}
-
-#[test]
-fn direct_selection_updates_recents_but_restoration_does_not() {
-    let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "A");
-    let b = register(&s, tmp.path(), "B");
-    for id in [&a, &b, &a] {
-        s.remember(id).unwrap();
+    let root = tmp.path();
+    let app = start(root);
+    let problem = folder(root, "A");
+    let good = folder(root, "B");
+    app.session.selected(&problem).unwrap();
+    let peer = start(root);
+    peer.session.selected(&good).unwrap();
+    drop((app, peer));
+    fs::rename(&problem.path, root.join("old")).unwrap();
+    assert!(problem.validate().is_err());
+    assert!(!problem.path.exists());
+    fs::create_dir(&problem.path).unwrap();
+    assert!(problem.validate().is_err());
+    let first = start(root);
+    let second = Session::start(&root.join("GameRules"), Some(&first.children[0])).unwrap();
+    let mut valid = 0;
+    for session in [first, second] {
+        let old = session.previous.unwrap();
+        match old.validate() {
+            Ok(()) => {
+                assert_eq!(old.path, good.path);
+                valid += 1;
+            }
+            Err(msg) => {
+                assert!(msg.contains("A") && msg.contains("폴더"));
+                session.session.forget().unwrap();
+            }
+        }
     }
-    let _auto = open(&s, &b);
-    assert_eq!(s.read().unwrap().recent, vec![a, b.clone()]);
-    assert_eq!(s.read().unwrap().restore, vec![b]);
+    assert_eq!(valid, 1);
+    assert_eq!(start(root).previous.unwrap().path, good.path);
+    assert_eq!(fs::read_dir(problem.path).unwrap().count(), 0);
 }
 
 #[test]
-fn quit_all_skips_a_closed_profile_with_a_directory_instead_of_a_lock() {
+fn corrupt_restart_file_is_preserved() {
     let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "A");
-    let b = register(&s, tmp.path(), "B");
-    let first = open(&s, &a);
-    let closed = open(&s, &b);
-    let path = closed.dir.join("profile.lock");
-    closed.finish().unwrap();
-    drop(closed);
-    fs::remove_file(&path).unwrap();
-    fs::create_dir(&path).unwrap();
-    assert!(s.acquire(&b).is_err());
-    let targets = s.quit_all().unwrap();
-    assert_eq!(targets.len(), 1);
-    assert_eq!(targets[0].session_id, first.session_id);
-    first.finish().unwrap();
-    drop(first);
-    assert_eq!(restoring(&s), vec![a]);
-    assert!(path.is_dir());
+    let dir = tmp.path().join("GameRules");
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("sessions.json");
+    fs::write(&path, "{oops").unwrap();
+    assert!(Session::start(&dir, None).is_err());
+    assert_eq!(fs::read_to_string(path).unwrap(), "{oops");
 }
 
 #[test]
-fn broken_peer_lock_does_not_block_healthy_sessions() {
+fn switching_an_instance_updates_only_its_own_restore_entry() {
     let tmp = tempfile::tempdir().unwrap();
-    let s = store(tmp.path());
-    let a = register(&s, tmp.path(), "A");
-    let b = register(&s, tmp.path(), "B");
-    let bad = open(&s, &b);
-    let lock = bad.dir.join("profile.lock");
-    drop((open(&s, &a), bad));
-    fs::remove_file(&lock).unwrap();
-    fs::create_dir(&lock).unwrap();
-    assert_eq!(restoring(&s).len(), 2);
-    assert!(s.acquire(&b).is_err());
-    let good = open(&s, &a);
-    good.finish().unwrap();
-    drop(good);
-    assert_eq!(restoring(&s), vec![a]);
-    assert!(lock.is_dir());
-}
-
-#[test]
-fn explicit_reselection_uses_the_actual_directory() {
-    let tmp = tempfile::tempdir().unwrap();
-    let store = store(tmp.path());
-    let id = register(&store, tmp.path(), "A");
-    let moved = tmp.path().join("B");
-    fs::rename(tmp.path().join("A"), &moved).unwrap();
-    assert!(store.acquire(&id).is_err());
-    let selected = store.register(&moved).unwrap();
-    assert_eq!(selected.folder, moved.canonicalize().unwrap());
-    let lease = open(&store, &selected.profile_id);
-    assert_eq!(lease.profile.unwrap().folder, selected.folder);
-    assert!(!tmp.path().join("A").exists());
-}
-
-#[test]
-fn profile_without_a_window_cannot_be_lost_on_quit() {
-    let tmp = tempfile::tempdir().unwrap();
-    let store = store(tmp.path());
-    let a = register(&store, tmp.path(), "A");
-    let b = register(&store, tmp.path(), "B");
-    let _live = open(&store, &a);
-    let Open::New(pending) = store.acquire(&b).unwrap() else {
-        panic!()
-    };
-    let reason = store.quit_all().err().expect("B is not ready for WM_CLOSE");
-    assert!(reason.contains("PROFILE_IN_USE"));
-    assert_eq!(store.read().unwrap().restore, vec![a]);
-    pending.ready(2).unwrap();
-    assert_eq!(store.quit_all().unwrap().len(), 2);
-    assert!(store.acquire(&b).is_err());
-}
-
-#[test]
-fn one_bad_restore_entry_does_not_disable_valid_profiles() {
-    let tmp = tempfile::tempdir().unwrap();
-    let store = store(tmp.path());
-    let a = register(&store, tmp.path(), "A");
-    open(&store, &a).finish().unwrap();
-    let path = tmp.path().join("GameRules/registry.json");
-    let mut data: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    data["restore"] = serde_json::json!(["../outside", a]);
-    fs::write(&path, data.to_string()).unwrap();
-    let ids = restoring(&store);
-    assert!(store.acquire(&ids[0]).is_err());
-    let _good = open(&store, &a);
-    assert_eq!(store.read().unwrap().restore, vec![a]);
-    assert!(!tmp.path().join("outside").exists());
+    let root = tmp.path();
+    let (a, b) = (start(root), start(root));
+    let x = folder(root, "A");
+    let y = folder(root, "B");
+    for app in [&a, &b] {
+        app.session.selected(&x).unwrap();
+    }
+    b.session.selected(&y).unwrap();
+    drop((a, b));
+    let a = start(root);
+    let b = Session::start(&root.join("GameRules"), Some(&a.children[0])).unwrap();
+    let mut paths = vec![a.previous.unwrap().path, b.previous.unwrap().path];
+    paths.sort();
+    assert_eq!(paths, vec![x.path, y.path]);
 }

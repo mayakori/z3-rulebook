@@ -1,4 +1,4 @@
-"""F04 isolation and evidence. This test never starts a native application."""
+"""Only the private desktop can provide native application evidence."""
 
 from . import policy, win_dev
 
@@ -34,19 +34,17 @@ def test_installed_session_evidence():
             "case": case["case"],
             "status": "PASS",
             "pids": [101, 102],
-            "profileIds": ["A", "B"],
-            "sessionIds": ["1", "2", "3"],
-            "webviews": ["profiles/A/webview", "profiles/B/webview"],
-            "startCount": 1,
+            "windows": ["401", "402"],
+            "sessionIds": ["one", "two", "three", "four"],
+            "folders": ["발전 설비", "발전 설비"],
+            "restored": ["발전 설비", "발전 설비"],
             "cancelled": 0,
-            "activated": True,
-            "targetHwnd": "321",
-            "activeHwnd": "321",
-            "focusRoot": "321",
+            "independentViews": True,
+            "externalChanges": [True, True],
+            "reportChanges": [True, True],
             "siblingUpdated": True,
-            "sequential": ["A"],
-            "together": ["A", "B"],
-            "missing": ["B"],
+            "folderSwitch": True,
+            "missing": True,
             "remaining": 0,
         }
         for i in range(1, 4)
@@ -58,18 +56,17 @@ def test_installed_session_evidence():
     assert result() == "PASS"
     for key, bad in [
         ("pids", [101, 101]),
-        ("profileIds", ["A", "A"]),
-        ("sessionIds", ["1", "2", "1"]),
-        ("webviews", ["profiles/A/webview", "profiles/A/webview"]),
-        ("startCount", 2),
+        ("windows", ["401", "401"]),
+        ("sessionIds", ["one", "two", "one", "four"]),
+        ("folders", ["발전 설비", "재료"]),
+        ("restored", ["발전 설비"]),
         ("cancelled", 1),
-        ("activated", False),
-        ("activeHwnd", "456"),
-        ("focusRoot", "456"),
+        ("externalChanges", [True, False]),
+        ("reportChanges", [False, True]),
+        ("independentViews", False),
+        ("folderSwitch", False),
         ("siblingUpdated", False),
-        ("sequential", ["A", "B"]),
-        ("together", ["A"]),
-        ("missing", []),
+        ("missing", False),
         ("remaining", 1),
     ]:
         value = runs[0].pop(key)
