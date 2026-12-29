@@ -4,12 +4,13 @@ mod personal_tests;
 
 use crate::{
     catalog::{Catalog, Document, Kind},
-    markdown,
+    markdown, personal,
     report::Report,
-    AppHandle, WebviewWindow,
+    storage, AppHandle, WebviewWindow,
 };
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -29,6 +30,7 @@ struct Folder {
     dirty: Arc<AtomicBool>,
     watcher: Option<notify::RecommendedWatcher>,
     unavailable: bool,
+    personal: Option<personal::Store>,
 }
 
 fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
@@ -40,6 +42,9 @@ fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatc
                 !matches!(e.kind, EventKind::Access(_))
                     && (e.paths.is_empty()
                         || e.paths.iter().any(|p| {
+                            if storage::personal_path(p) {
+                                return false;
+                            }
                             let ext = p
                                 .extension()
                                 .unwrap_or_default()
@@ -86,6 +91,8 @@ pub struct View {
     #[serde(flatten)]
     catalog: Catalog,
     watching: bool,
+    personal: Value,
+    keybindings: Value,
 }
 
 #[derive(Serialize)]
@@ -105,17 +112,31 @@ pub struct Detail {
     nodes: Vec<Document>,
     related: Vec<Document>,
     report: Report,
+    keybindings: Value,
+    #[serde(rename = "appZoom")]
+    app_zoom: Value,
 }
 
 const LOCK_ERROR: &str = "폴더 정보를 읽을 수 없습니다.";
 
 impl Folder {
+    fn personal(&self) -> Value {
+        self.personal
+            .as_ref()
+            .map(personal::Store::view)
+            .unwrap_or_else(
+                || json!({"notice":"폴더의 프로필이 확정되지 않아 개인 설정을 저장하지 않습니다."}),
+            )
+    }
     fn view(&self) -> View {
+        let personal = self.personal();
         View {
             project: self.id.clone(),
             revision: self.revision,
             catalog: self.catalog.clone(),
             watching: self.watcher.is_some(),
+            keybindings: personal["keybindings"].clone(),
+            personal,
         }
     }
 
@@ -132,6 +153,7 @@ impl Folder {
             watcher,
             revision: 1,
             unavailable: false,
+            personal: None,
         })
     }
 
@@ -215,7 +237,10 @@ impl Folder {
                 }
             }
         }
+        let personal = self.personal();
         Ok(Detail {
+            keybindings: personal["keybindings"].clone(),
+            app_zoom: personal["appZoom"].clone(),
             revision: self.revision,
             project: self.id.clone(),
             doc: doc.clone(),
@@ -393,13 +418,9 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
 }
 
 impl Workspace {
-    fn select_scoped(
-        &self,
-        root: PathBuf,
-        scope: Option<&std::ffi::OsStr>,
-    ) -> Result<View, String> {
+    fn scoped_root(root: PathBuf, scope: Option<&std::ffi::OsStr>) -> Result<PathBuf, String> {
         let Some(scope) = scope else {
-            return self.select(root);
+            return Ok(root);
         };
         let fixtures = Path::new(scope);
         let selected = root.canonicalize().map_err(|e| e.to_string())?;
@@ -414,15 +435,50 @@ impl Workspace {
         {
             return Err("실앱 검사는 전용 예제 복사본만 열 수 있습니다.".into());
         }
-        self.select(selected)
+        Ok(selected)
+    }
+    fn select_scoped(
+        &self,
+        root: PathBuf,
+        scope: Option<&std::ffi::OsStr>,
+    ) -> Result<View, String> {
+        self.select(Self::scoped_root(root, scope)?)
     }
 
     pub fn select(&self, root: PathBuf) -> Result<View, String> {
+        self.open(root, |_| None)
+    }
+
+    // Installed caller must already hold F04's lease for this folder and profile.
+    pub fn select_registered(&self, root: PathBuf, id: Uuid, dir: &Path) -> Result<View, String> {
+        let profile = dir.canonicalize().map_err(|e| e.to_string())?;
+        self.open(root, |path| {
+            Some(personal::Store::installed(path, id, &profile))
+        })
+    }
+    fn select_development(&self, root: PathBuf, data: &Path) -> Result<View, String> {
+        self.open(root, |path| Some(personal::Store::development(path, data)))
+    }
+    fn open(
+        &self,
+        root: PathBuf,
+        bind: impl FnOnce(&Path) -> Option<personal::Store>,
+    ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
-        let folder = Folder::new(root)?;
+        let mut folder = Folder::new(root)?;
+        folder.personal = bind(&folder.root);
         let view = folder.view();
         *state = Some(folder);
         Ok(view)
+    }
+    fn save(&self, project: &str, change: personal::Change) -> Result<Value, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let store = state
+            .as_mut()
+            .filter(|f| f.id == project && !f.unavailable)
+            .and_then(|f| f.personal.as_mut())
+            .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
+        store.save(change)
     }
     pub fn forget(&self, label: &str) {
         if let Ok(mut readers) = self.readers.lock() {
@@ -550,10 +606,12 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
             let Some(root) = pick_folder(scope.clone())? else {
                 return Ok(None);
             };
-            window
-                .state::<Workspace>()
-                .select_scoped(root, scope.as_deref())
-                .map(Some)
+            let state = window.state::<Workspace>();
+            if let Some(dev) = window.try_state::<crate::dev::Profile>() {
+                let root = Workspace::scoped_root(root, scope.as_deref())?;
+                return state.select_development(root, dev.appdata()).map(Some);
+            }
+            state.select_scoped(root, scope.as_deref()).map(Some)
         })
         .await
         .map_err(|e| e.to_string())?
@@ -562,6 +620,18 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
     {
         Ok(None)
     }
+}
+
+#[tauri::command]
+pub async fn save_personal(
+    window: WebviewWindow,
+    project: String,
+    change: personal::Change,
+) -> Result<Value, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || window.state::<Workspace>().save(&project, change))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
