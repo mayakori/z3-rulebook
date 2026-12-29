@@ -101,6 +101,41 @@ fn interrupted_instances_restore_duplicates_once_with_new_ids() {
 }
 
 #[test]
+fn last_graceful_close_wins_after_a_different_instance_crashes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (a, b) = (start(root), start(root));
+    let x = folder(root, "발전 설비");
+    let y = folder(root, "재료");
+    a.session.selected(&x).unwrap();
+    b.session.selected(&y).unwrap();
+    drop(a);
+    b.session.finish().unwrap();
+    drop(b);
+    let reopened = start(root);
+    assert_eq!(reopened.previous.unwrap().path, y.path);
+    assert!(reopened.children.is_empty());
+}
+
+#[test]
+fn successful_finish_releases_the_run_and_rejects_a_late_picker() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let first = start(root);
+    let x = folder(root, "발전 설비");
+    first.session.selected(&x).unwrap();
+    first.session.finish().unwrap();
+    let next = start(root);
+    assert_eq!(next.previous.unwrap().path, x.path);
+    assert!(first.session.selected(&folder(root, "늦은 선택")).is_err());
+    first.session.finish().unwrap();
+    drop((first, next.session));
+    let reopened = start(root);
+    assert_eq!(reopened.previous.unwrap().path, x.path);
+    assert!(reopened.children.is_empty());
+}
+
+#[test]
 fn racing_launches_elect_one_restorer_without_reusing_windows() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

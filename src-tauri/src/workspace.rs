@@ -288,6 +288,25 @@ mod tests {
     }
 
     #[test]
+    fn f04_rechecks_directory_at_the_start_of_each_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("source");
+        fs::create_dir(&root).unwrap();
+        let mut view = Folder::new(root.clone()).unwrap();
+        view.binding = Some(crate::sessions::FolderRef::capture(&root).unwrap());
+        validate_binding(&view).unwrap();
+        // Simulate replacement after IPC validation but before scanning.
+        fs::rename(&root, tmp.path().join("previous")).unwrap();
+        fs::create_dir(&root).unwrap();
+        let doc = root.join("new.md");
+        let body = "---\n종류: 노드\n이름: 새 원본\n---\n본문";
+        fs::write(&doc, body).unwrap();
+        let result = view.update();
+        assert_eq!(fs::read_to_string(&doc).unwrap(), body);
+        assert!(result.is_err());
+    }
+
+    #[test]
     fn same_folder_in_two_sessions_shares_files_but_not_views() {
         let temp = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
