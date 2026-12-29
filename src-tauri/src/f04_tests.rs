@@ -101,6 +101,50 @@ fn interrupted_instances_restore_duplicates_once_with_new_ids() {
 }
 
 #[test]
+fn closing_a_good_window_before_a_failed_restore_keeps_its_folder() {
+    for already_claimed in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let a = start(root);
+        let b = start(root);
+        let x = folder(root, "발전 설비");
+        let y = folder(root, "재료");
+        a.session.selected(&x).unwrap();
+        b.session.selected(&y).unwrap();
+        drop((a, b));
+        fs::remove_dir(&y.path).unwrap();
+        let a = start(root);
+        a.session.selected(&x).unwrap();
+        let claim = || Session::start(&root.join("GameRules"), Some(&a.children[0])).unwrap();
+        let pending = already_claimed.then(claim);
+        a.session.finish().unwrap();
+        let b = pending.unwrap_or_else(claim);
+        assert!(b.previous.unwrap().validate().is_err());
+        b.session.forget().unwrap();
+        b.session.finish().unwrap();
+        let last = start(root);
+        assert_eq!(last.previous.unwrap().path, x.path);
+        assert!(last.children.is_empty());
+    }
+}
+
+#[test]
+fn interrupted_open_window_takes_precedence_over_a_closed_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (a, b) = (start(root), start(root));
+    let x = folder(root, "발전 설비");
+    let y = folder(root, "재료");
+    a.session.selected(&x).unwrap();
+    b.session.selected(&y).unwrap();
+    a.session.finish().unwrap();
+    drop((a, b));
+    let reopened = start(root);
+    assert_eq!(reopened.previous.unwrap().path, y.path);
+    assert!(reopened.children.is_empty());
+}
+
+#[test]
 fn last_graceful_close_wins_after_a_different_instance_crashes() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

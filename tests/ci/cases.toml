@@ -94,6 +94,8 @@ cases = [
   { key="SWITCH", test="f04_tests::switching_an_instance_updates_only_its_own_restore_entry", input="같은 폴더를 열어 둔 두 창 중 B만 전환", expected="중단 후 A·B 최종 경로를 각각 복원" },
   { key="MIXED", test="f04_tests::last_graceful_close_wins_after_a_different_instance_crashes", input="A 비정상 종료 후 B 정상 종료", expected="마지막 정상 종료한 B만 복원" },
   { key="HANDOFF", test="f04_tests::successful_finish_releases_the_run_and_rejects_a_late_picker", input="종료 기록 직후 재실행·이전 앱의 늦은 선택", expected="수명 해제와 기록 확정이 동시에 적용되고 닫은 앱의 쓰기 거부" },
+  { key="FALLBACK", test="f04_tests::closing_a_good_window_before_a_failed_restore_keeps_its_folder", input="B 복원 대기 또는 검사 중 A 정상 종료 후 B 복원 실패", expected="누락된 B를 제외하고 A의 마지막 정상 작업 복원" },
+  { key="ACTIVE", test="f04_tests::interrupted_open_window_takes_precedence_over_a_closed_one", input="A를 먼저 닫고 열린 B가 중단됨", expected="사용자가 닫은 A는 제외하고 열려 있던 B만 복원" },
 ]
 
 [[behavior]]
