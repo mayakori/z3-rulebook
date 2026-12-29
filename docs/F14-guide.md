@@ -9,7 +9,7 @@
 | 앱 없이 전체 사용법 확인 | `gamerules --help` |
 | 지원 버전·명령 색인 | `gamerules help --json` |
 | 명령 한 개의 입력과 결과·승인·복구 | `gamerules help document.open --json` |
-| 앱을 직접 실행하고 폴더 열기 | `gamerules session.open --folder "D:\예시\발전 설비 예시" --id start-01` |
+| 설치판을 직접 실행하고 폴더 열기 | `gamerules session.open --mode prod --folder "D:\예시\발전 설비 예시" --id start-01` |
 | 외부 제어를 허용한 세션 | `gamerules sessions` |
 | 해당 세션의 실제 명령과 현재 상태 | `gamerules commands.list --session $sid`와 `gamerules app.state --session $sid` |
 | 문서 ID와 연결 자료 찾기 | `gamerules catalog.search --session $sid --query "출력 상한"`과 `gamerules document.links --session $sid --document c` |
@@ -55,7 +55,7 @@
   "command": "plan.apply",
   "args": {
     "actions": [
-      {"command": "session.open", "args": {"folder": "D:\\예시\\발전 설비 예시"}},
+      {"command": "session.open", "args": {"mode": "prod", "folder": "D:\\예시\\발전 설비 예시"}},
       {"command": "document.read", "args": {"documentId": "c", "range": "full", "includeLinked": true}},
       {"command": "node.show", "args": {"ids": ["t", "o"]}},
       {"command": "document.open", "args": {"documentId": "c", "line": 15}}
@@ -64,6 +64,7 @@
 }
 ```
 
+- 설치판이 해당 폴더를 새로 열거나 기존 인스턴스 하나를 확인한다. 후속 동작은 그 실행 ID에서만 수행한다. 개발판으로 시작할 때는 `mode: dev`와 워크트리 식별자를 함께 지정한다. 기존 작업의 권한을 우회하려고 시작 명령을 쓰지 않는다.
 - 위 ID와 15행은 [발전 설비 예시](<examples/발전 설비 예시/명제/출력 상한.md>)의 값이다. 낯선 폴더에서 이름이나 줄 번호를 추측하지 않는다. 명령 설명과 허용 범위를 확인하고, 검색 결과 또는 승인 전 앱이 확인한 ID로 작업 대상을 좁힌다.
 - 사용자에게 대상 폴더, 읽을 문서, 화면에 표시할 노드, 열 위치와 실행 순서를 한 번에 보여 준다. 승인한 묶음만 실행한다. 거절·만료·권한 부족이면 그 범위를 넓혀 다시 시도하지 않는다.
 - 각 단계의 결과를 확인한다. 본문과 연결 문서까지 요청했다면 `c`, `supply`, `simulation`을 확인한다. 응답이 잘렸다면 같은 문서 버전의 다음 페이지까지 읽은 뒤 전체를 읽었다고 보고한다.
@@ -103,6 +104,45 @@
    ```
 
 5. 요청한 위치를 확인했다면 “발전 설비의 ‘출력 상한’ 상세 창에서 설계 의도 15행을 열었습니다”라고 알린다. 사용자가 요청하지 않은 노드 선택·배치·파일 변경은 하지 않는다.
+
+## 인스턴스 선택
+
+**기존 작업에 보내는 모든 명령에 전체 실행 ID를 지정한다.** [목업 ④](<mockups/F14 · AI 앱 제어 CLI와 사용 안내.html#instances>)에서는 같은 폴더를 연 두 개발판이 모두 ‘발전 설비’라는 제목과 명제 ID `c`를 쓴다. B가 맨 앞에 있어도 A를 지정한 요청은 A에서만 처리한다.
+
+| 공개 세션 예시 | 모드 | 작업명 | 전체 `sessionId` |
+| --- | --- | --- | --- |
+| A · 워크트리 1 | dev | 발전 설비 | `29bbd17e-43a8-4b20-9ecc-bcf328378203` |
+| B · 워크트리 2 | dev | 발전 설비 | `f085daa9-abf9-44b1-a5dd-58c8ce4d6bed` |
+
+1. `gamerules sessions`에서 사용자가 지목한 작업을 찾는다. 이름이 겹치면 사용자가 앱의 외부 제어 화면에서 실행 ID를 대조할 수 있게 안내한다. A·B와 짧은 표기는 설명용이다.
+2. A의 전체 ID로 `commands.list`와 `app.state`를 조회한다. 응답의 실행 ID, 현재 폴더 토큰, 상태 번호와 창 목록을 확인한다. 같은 문서를 여러 번 열었으면 기존 창을 이동하거나 닫을 때 해당 `windowId`까지 지정한다.
+3. 승인, 실행, 본문 페이지 이어 읽기, 결과 조회까지 같은 실행 ID를 유지한다. 응답의 실행 ID나 요청 ID가 다르면 결과를 쓰지 않는다. 다른 창이 맨 앞으로 와도 대상을 바꾸지 않는다.
+4. 대상이 종료되거나 다시 실행되면 중단한다. 새 실행 ID와 권한을 확인하고 새 요청으로 승인받는다. 폴더가 바뀌거나 창이 사라졌을 때도 다른 대상으로 재시도하지 않는다.
+
+아래는 A의 시트에 두 노드를 표시한 뒤 명제 상세 창을 여는 예시다. `project`와 `ifRevision`은 A에서 조회한 값이다. `main`은 A 안에서만 해석한다.
+
+```json
+{
+  "v": 2,
+  "sessionId": "29bbd17e-43a8-4b20-9ecc-bcf328378203",
+  "project": "folder-a-17",
+  "windowId": "main",
+  "requestId": "compare-01",
+  "ifRevision": 17,
+  "command": "plan.apply",
+  "args": {"actions": [
+    {"command": "node.show", "args": {"ids": ["t", "o"]}},
+    {"command": "document.open", "args": {"documentId": "c", "line": 15}}
+  ]}
+}
+```
+
+A와 B에서 각각 `compare-01`을 사용해도 결과는 분리된다. A가 응답을 놓치면 아래처럼 A에서만 원래 요청을 조회한다. 바깥 요청 ID는 조회 자체의 ID이며 안쪽 응답의 요청 ID가 `compare-01`이다. 두 실행 ID는 모두 A와 일치해야 한다.
+
+```powershell
+$sid = '29bbd17e-43a8-4b20-9ecc-bcf328378203'
+gamerules request.get --session $sid --target compare-01
+```
 
 ## 응답이 끊겼을 때
 
