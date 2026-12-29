@@ -1,6 +1,7 @@
 import { installAppZoom } from "./app-zoom.js";
 
 const root = document.getElementById("rg-workbench");
+if (window.__RULEGRAPH_DEV_TITLE__) document.title = window.__RULEGRAPH_DEV_TITLE__;
 installAppZoom(root);
 const $ = (s) => root.querySelector(s);
 const $$ = (s) => Array.from(root.querySelectorAll(s));
