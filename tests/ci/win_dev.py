@@ -15,6 +15,7 @@ from . import trend, windows_cases
 from .policy import ROOT, test_key, verdict
 
 SUITES = {
+    "F04-SESSIONS": "installed",
     "WIN-OPEN": "open",
     "WIN-DETAIL": "detail",
     "WIN-DPI": "dpi",
@@ -24,6 +25,32 @@ SUITES = {
     "WIN_DEV-REBUILD": "rebuild",
     "WIN_DEV-KILL": "kill",
 }
+
+
+def installed_evidence(row):
+    lengths = {"profileIds": 2, "pids": 2, "webviews": 2, "sessionIds": 3}
+    required = {
+        "startCount": 1,
+        "cancelled": 0,
+        "activated": True,
+        "siblingUpdated": True,
+        "remaining": 0,
+    }
+    if not (lengths.keys() | required.keys() | {"sequential", "together", "missing"}) <= row.keys():
+        return "BLOCKED"
+    for key, count in lengths.items():
+        if not isinstance(row[key], list) or len(row[key]) != count:
+            return "BLOCKED"
+        if not all(row[key]) or len(set(row[key])) != count:
+            return "FAIL"
+    a, b = row["profileIds"]
+    required.update(
+        sequential=[a],
+        together=[a, b],
+        missing=[b],
+        webviews=[f"profiles/{a}/webview", f"profiles/{b}/webview"],
+    )
+    return "PASS" if all(row[k] == v for k, v in required.items()) else "FAIL"
 
 
 def validate(case, state, events, attempts):
@@ -105,6 +132,12 @@ def validate(case, state, events, attempts):
         ):
             return "BLOCKED"
     statuses = [a["status"] for a in attempts]
+    if case["case"] == "F04_NATIVE.SESSIONS":
+        if state.get("clipboardChanges") != 0:
+            return "BLOCKED"
+        for attempt in attempts:
+            attempt["status"] = verdict([attempt["status"], installed_evidence(attempt)])
+            statuses.append(attempt["status"])
     if case["case"].startswith("WIN."):
         if case["case"] in {"WIN.DETAIL", "WIN.REPORT", "WIN.HEAP"} and not any(
             e["role"] == "reader" for e in events
@@ -169,6 +202,21 @@ def prepare(tree):
             "TAURI_CONFIG": '{"build":{"devUrl":"http://127.0.0.1:1420"}}',
         },
     )
+
+
+def prepare_installed(root):
+    # Reuse compiled dependencies only. Preserve the installed binary separately
+    # before the worktree launcher rebuilds with its normal development flags.
+    tree = root / "A"
+    target = ".harness/dev/target"
+    invoke(
+        [
+            "cargo", "build", "--locked", "--manifest-path", "src-tauri/Cargo.toml",
+            "--target-dir", target, "--jobs", "5", "--quiet",
+        ],
+        tree,
+    )
+    shutil.copyfile(tree / target / "debug/rulegraph-preview.exe", root / "installed.exe")
 
 
 @contextmanager
@@ -288,6 +336,8 @@ def run_cases(cases, out, commit, samples=None):
                 dest = out / (name if iteration == 1 else f"heap-{iteration}")
                 if iteration > 1 and (not samples or samples[-1]["status"] != "PASS"):
                     continue
+                if name == "installed":
+                    prepare_installed(root)
                 if name == "report":
                     try:
                         windows_cases.prepare_reports(root)

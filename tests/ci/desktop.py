@@ -117,6 +117,7 @@ def run(root, dest, case, executable=None):
         "rebuild",
         "kill",
         "preview",
+        "installed",
         "open",
         "detail",
         "dpi",

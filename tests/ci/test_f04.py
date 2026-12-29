@@ -50,7 +50,7 @@ def test_installed_session_evidence():
     ]
 
     def result():
-        return win_dev.validate(case, state, events, runs)
+        return win_dev.validate(case, state, events, [dict(row) for row in runs])
 
     assert result() == "PASS"
     for key, bad in [

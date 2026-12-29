@@ -3,7 +3,7 @@ const fs = require("node:fs"),
   util = require("node:util");
 const [op, tag, dir] = process.argv.slice(2);
 if (
-  !["shared", "rebuild", "kill", "open", "detail", "dpi", "report", "heap"].includes(op) ||
+  !["shared", "rebuild", "kill", "open", "detail", "dpi", "report", "heap", "installed"].includes(op) ||
   !/^RGTest-[a-f0-9]{12}$/.test(tag) ||
   !path.basename(process.cwd()).startsWith("win-dev-")
 )
