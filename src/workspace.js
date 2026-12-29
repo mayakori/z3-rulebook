@@ -10,6 +10,8 @@ import {
   tint,
 } from "./project.js";
 import { createBoard } from "./board.js";
+import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
+import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
 import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
@@ -39,9 +41,11 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
+let writer, sheet, storageNotice = "";
 function notice(message) {
-  $("#status").textContent = message || "";
-  $("footer").hidden = !message && $("#warnings").hidden;
+  const text = [storageNotice, message].filter(Boolean).join(" · ");
+  $("#status").textContent = $("#status").title = text;
+  $("footer").hidden = !text && $("#warnings").hidden;
 }
 function normalNotice() {
   if (stale) return;
@@ -52,6 +56,7 @@ function normalNotice() {
   );
 }
 const graph = createBoard({
+  changed: remember,
   select,
   highlight,
   remove,
@@ -274,10 +279,16 @@ function inspect() {
     links.map(row).join("") +
     "</div></section>";
 }
-function draw(reset = false, saved) {
+function remember() {
+  if (!writer || stale) return;
+  sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
+  writer.edit("workspace", sheet);
+}
+function draw(edit = true, reset = false, saved) {
   library();
   inspect();
-  graph.render(state, index, problems, reset, saved);
+  graph.render(state, index, problems, reset, saved, sheet?.board.positions);
+  if (edit) remember();
 }
 function select(id, fromList = false, only = false) {
   if (state.missing.has(id)) {
@@ -337,10 +348,29 @@ function apply(data) {
   const next = indexDocs(data.docs);
   if (reset) {
     state = initial();
+    sheet = data.personal?.workspace;
+    if (sheet) Object.assign(state, restoreSheet(sheet, next));
+    storageNotice = "";
+    $("#retry-save").hidden = true;
+    writer = data.personal && personalWriter(data, (message, failed) => {
+      storageNotice = message;
+      $("#retry-save").hidden = !failed;
+      if (catalog?.project === data.project) normalNotice();
+    });
+    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer.edit("appZoom", n));
+    inspectedId = null;
     filter.value = "";
     dropdown.close();
     if (warnings.open) warnings.close();
   } else {
+    if (sheet) {
+      const restored = restoreSheet(sheet, next);
+      for (const id of restored.placed) state.placed.add(id);
+      if (!state.selected && restored.selected) {
+        state.selected = restored.selected;
+        state.mark = restored.mark;
+      }
+    }
     for (const key of state.placed) {
       if (next.byId.get(key)?.kind === "node") {
         state.missing.delete(key);
@@ -387,7 +417,7 @@ function apply(data) {
   $("#welcome").hidden = true;
   $("#work").hidden = false;
   if (reset) layoutPanes();
-  draw(reset);
+  draw(false, reset, reset ? sheet?.board : graph.snapshot());
   if (!panel.hidden) reportContent();
   else $("#entries").replaceChildren();
   if (warnings.open) warningContent();
@@ -404,6 +434,11 @@ async function load(action) {
     $("#start").disabled = $("#choose").disabled = true;
   }
   try {
+    if (choosing && writer) {
+      $("#work").inert = true;
+      await waitForZoom();
+      if (!(await writer.flush())) return;
+    }
     const data = choosing
       ? await invoke("choose_folder")
       : await invoke("refresh_folder", {
@@ -428,6 +463,7 @@ async function load(action) {
     }
     notice("폴더를 열 수 없습니다. " + String(err));
   } finally {
+    if (choosing) $("#work").inert = false;
     if (choosing) $("#start").disabled = $("#choose").disabled = false;
     busy = false;
     if (queuedChoose) {
@@ -438,6 +474,7 @@ async function load(action) {
 }
 
 $("#start").onclick = $("#choose").onclick = () => load("choose");
+$("#retry-save").onclick = () => writer?.retry();
 $("#help").onclick = () => {
   dropdown.close();
   $("#help-sheet").showModal();
@@ -462,6 +499,7 @@ root.addEventListener("click", (ev) => {
       ? state.folded.delete(d.group)
       : state.folded.add(d.group);
     library();
+    remember();
   }
   if (d.list) select(d.list, true, ev.altKey);
   if (d.rule) highlight(d.rule, ev.altKey);
@@ -532,11 +570,11 @@ if (import.meta.hot && location.hostname === "127.0.0.1") {
       if (index.byId.get(view.mark)?.nodes.includes(state.selected))
         state.mark = view.mark;
       filter.value = view.filter;
-      draw(true, view.board);
+      draw(false, true, view.board);
     } catch {
       state = initial();
       filter.value = "";
-      draw(true);
+      draw(false, true);
     }
   });
 }

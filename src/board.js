@@ -85,7 +85,7 @@ function curve(from, to, label) {
   return `M ${a.x} ${a.y} C ${control(a)}, ${control(b)}, ${b.x} ${b.y}`;
 }
 
-export function createBoard({ select, highlight, remove, clearSelection }) {
+export function createBoard({ select, highlight, remove, clearSelection, changed = () => {} }) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
     vertices = $("#rg-vertices");
@@ -236,7 +236,7 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
       }
     }
   }
-  function render(s, idx, problemIds, reset = false, saved) {
+  function render(s, idx, problemIds, reset = false, saved, remembered) {
     if (drag) cancel();
     state = s;
     docs = idx.byId;
@@ -258,6 +258,10 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
     }
     for (const id of positions.keys())
       if (!s.placed.has(id)) positions.delete(id);
+    for (const [id, p] of remembered || []) {
+      if (s.placed.has(id) && !positions.has(id) && vacant(p, [...positions.values()]))
+        positions.set(id, p);
+    }
     let added = false;
     const keys = [...s.placed];
     for (const key of keys) {
@@ -386,6 +390,7 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
     drag = null;
     world.classList.remove("rg-panning");
     if (!pan) select(key);
+    else changed();
   });
   board.addEventListener("lostpointercapture", cancel);
   board.addEventListener("pointercancel", cancel);
@@ -400,6 +405,7 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
       highlight(ev.target.closest("[data-mark]").dataset.mark, ev.altKey);
     else if (ev.detail === 0 && ev.target.closest("[data-el]"))
       select(ev.target.closest("[data-el]").dataset.el);
+    if (tool) changed();
     focusBoard();
   });
   board.addEventListener(
@@ -415,6 +421,7 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
         ev.clientX - r.x - r.width / 2,
         ev.clientY - r.y - (r.height - 34) / 2,
       );
+      changed();
     },
     { passive: false },
   );
@@ -432,9 +439,8 @@ export function createBoard({ select, highlight, remove, clearSelection }) {
     if (fitted) fit();
     else cameraView();
   }).observe(board);
-  // Only the development page uses this when Vite replaces the whole page.
   function snapshot() {
-    return { positions: [...positions], camera, fitted };
+    return { positions: [...positions], camera: { ...camera }, fitted };
   }
   return { render, focusBoard, fit, reveal, snapshot };
 }
