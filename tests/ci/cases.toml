@@ -779,7 +779,7 @@ id = "F13_SETTINGS"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-settings.test.js"
-dependencies = ["src/workspace.js","src/shortcut-settings.js","src/shortcut-settings.css","src/workspace.css","src/styles.css"]
+dependencies = ["src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css"]
 decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009"]
 given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연계와 전역 가능 명령은 대역으로 검증한다."
 keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
@@ -793,6 +793,9 @@ cases = [
   { key = "LIFETIME", test = "F13 releases capture and cancels unfinished reset on close or blur", input = "창 이탈·닫기·재열기와 초기화 중 닫기", expected = "캡처와 타이머 해제, 이전 값 유지" },
   { key = "SCOPE", test = "F13 exposes global scope only for eligible commands and preserves the Q20 key", input = "전역 가능 명령 대역 등록·전환·복원과 키 검색", expected = "허용한 명령만 스위치 표시, 캡처 중 전역 중지·닫기 후 재개" },
   { key = "SAVE", test = "F13 acknowledges only the latest F03 write and retries a failed change", input = "저장 대역에 두 번 편집, 300ms 전후·늦은 성공·실패·재시도·닫기와 프로필 변경", expected = "최신 요청만 저장됨, 실패 시 메모리 유지, 닫기 전 전달, 다른 프로필에 영향 없음" },
+  { key = "SYMBOL", test = "F13 shifted symbols share one physical map key and conflict count", input = "Shift+1과 Shift+/ 입력, 맵 키 선택과 Shift 해제", expected = "실제 기호와 물리 위치 일치, 충돌 수 2와 다른 조합 구분" },
+  { key = "RETURN", test = "F13 restores focus to the visible toolbar when invoked from the verification menu", input = "검증 결과 메뉴 항목에서 F4로 설정을 열고 닫기", expected = "메뉴는 닫히고 검증 결과 버튼으로 포커스 복귀" },
+  { key = "REFRESH", test = "F13 identical folder refresh preserves key input and pending hold", input = "행 캡처·키 검색·초기화 도중 같은 폴더 키맵 다시 전달", expected = "편집·키 검색 및 900ms 누르기가 끊기지 않음" },
 ]
 
 [[behavior]]
@@ -813,7 +816,7 @@ id = "WIN.F13"
 scope = "F13"
 runner = "windows"
 source = "tests/ci/native/f13.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/keymap.js","src/shortcuts.js","src/board.js"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js"]
 decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046"]
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"

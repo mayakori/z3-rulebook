@@ -290,3 +290,70 @@ test("F13 acknowledges only the latest F03 write and retries a failed change", a
   expect(updates()).toEqual([]);
   expect(find("#shortcut-status").textContent).not.toContain("저장됨");
 });
+
+test("F13 shifted symbols share one physical map key and conflict count", () => {
+  shortcuts.applyKeybindings([
+    { command: "graph.fit", key: "Shift+!" },
+    { command: "app.zoomIn", key: "shift+!" },
+    { command: "app.zoomOut", key: "Shift+?" },
+  ]);
+  open();
+  mode("key");
+  press("!", { code: "Digit1", shiftKey: true });
+  expect(key("1").dataset.state).toBe("conflict");
+  expect(key("1").getAttribute("aria-pressed")).toBe("true");
+  expect(key("1").querySelector("small").textContent).toBe("2");
+  expect(ids()).toEqual(["app.zoomIn", "graph.fit"]);
+  key("/").click();
+  expect(ids()).toEqual(["app.zoomOut"]);
+  expect(key("/").getAttribute("aria-pressed")).toBe("true");
+  key("1").click();
+  expect(ids()).toEqual(["app.zoomIn", "graph.fit"]);
+  mod("shift").click();
+  expect(ids()).toEqual([]);
+  expect(key("1").dataset.state).toBe("other");
+});
+
+test("F13 restores focus to the visible toolbar when invoked from the verification menu", async () => {
+  ipc.mockImplementation(async (cmd) => cmd === "choose_folder" ? {
+    project: "menu", folder: "발전 설비", revision: 1, watching: true, warnings: [], docs: [],
+    keybindings: [{ command: "settings.open", key: "F4" }],
+    report: {
+      state: "complete", message: "문제 1건", checks: {},
+      issues: [{ kind: "violation", targets: ["c"], related: [], message: "출력 상한" }],
+    },
+  } : null);
+  find("#choose").click();
+  await vi.waitFor(() => expect(find("#issues").disabled).toBe(false));
+  find("#issues").focus();
+  press("ArrowDown");
+  expect(document.activeElement.dataset.open).toBe("c");
+  expect(press("F4")).toBe(true);
+  expect(sheet().open).toBe(true);
+  cancel();
+  expect(find("#review").hidden).toBe(true);
+  expect(document.activeElement).toBe(find("#issues"));
+});
+
+test("F13 identical folder refresh preserves key input and pending hold", () => {
+  vi.useFakeTimers();
+  const settings = workspace.shortcutSettings;
+  const data = { project: "refresh", keybindings: [{ command: "graph.fit", key: "F7" }] };
+  settings.bindProject(data);
+  open();
+  slot("graph.fit").click();
+  settings.bindProject(structuredClone(data));
+  expect(slot("graph.fit").dataset.capturing).toBe("true");
+  press("Escape");
+  const reset = find("[data-reset-keys]");
+  reset.focus();
+  press("Enter");
+  vi.advanceTimersByTime(500);
+  settings.bindProject(structuredClone(data));
+  vi.advanceTimersByTime(400);
+  expect(updates()).toEqual([]);
+  mode("key");
+  settings.bindProject(structuredClone(data));
+  press("0", { ctrlKey: true });
+  expect(ids()).toEqual(["app.zoomReset"]);
+});
