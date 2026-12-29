@@ -105,6 +105,32 @@ cases = [
 ]
 
 [[behavior]]
+id = "F04_GATE"
+scope = "F04"
+runner = "pytest"
+source = "tests/ci/test_f04.py"
+dependencies = ["tests/ci/win_dev.py","tests/ci/desktop.py","tests/ci/policy.py"]
+decisions = ["B00-007","Q28-001","Q28-015","Q28-019"]
+given = "설치판 실측 증거 사본 및 비활성 데스크톱 기록"
+keep = "프로세스·복원 기록의 중복, 증거 누락, 격리 실패를 구분한다."
+cases = [
+  { key="PROOF", test="test_installed_session_evidence", input="정상 3회와 항목별 결측·불일치·클립보드 변경", expected="정상 PASS, 결측 BLOCKED, 불일치 FAIL, 반복 누락 통과 불가" },
+]
+
+[[behavior]]
+id = "F04_NATIVE"
+scope = "F04"
+runner = "windows"
+source = "tests/ci/win_dev.py"
+dependencies = ["tests/ci/native/installed.cjs","src-tauri/src/sessions.rs","src-tauri/src/sessions/desktop.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/sessions.js","src/workspace.css"]
+decisions = ["B00-003","B00-006","B00-007","Q02-003","Q28-001","Q28-015","Q28-029"]
+given = "전용 비활성 데스크톱·사본·LOCALAPPDATA, 번들 화면의 설치판과 두 개발판"
+keep = "사용자 입력과 저장 경로를 공유하지 않고 실제 창과 프로세스를 소유권으로 식별한다."
+cases = [
+  { key="SESSIONS", test="F04-SESSIONS", input="빈 시작·취소, 창 재사용, 두 폴더와 중복 열기, 한쪽 강제 종료, 순차·전체 종료와 경로 누락 재시작", expected="시작 창 하나, 취소 생성 0, PID·WebView2·UUID 분리, 기존 창 복원, 다른 세션 갱신 유지, 마지막 또는 둘 다 복원, 실패 항목만 안내, 잔존 0", repeats=3 },
+]
+
+[[behavior]]
 id = "DEMO"
 scope = "F01"
 decisions = ["B00-003","Q28-009"]
