@@ -36,7 +36,7 @@ fn blank_cancel_and_confirm() {
     };
     assert!(blank.session_id.is_none() && blank.profile.is_none());
     blank.ready(1).unwrap();
-    assert!(matches!(store.startup().unwrap(), Start::Existing(_)));
+    assert!(matches!(store.startup().unwrap(), Start::Existing(dir) if dir == blank.dir));
     assert!(store.create(None, "발전 설비").unwrap().is_none());
     for name in [
         "",
@@ -230,4 +230,54 @@ fn corrupt_registry_is_preserved() {
     assert!(s.startup().is_err());
     assert!(s.register(tmp.path()).is_err());
     assert_eq!(fs::read_to_string(file).unwrap(), "{oops");
+}
+
+#[test]
+fn explicit_reselection_uses_the_actual_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store(tmp.path());
+    let id = register(&store, tmp.path(), "A");
+    let moved = tmp.path().join("B");
+    fs::rename(tmp.path().join("A"), &moved).unwrap();
+    assert!(store.acquire(&id).is_err());
+    let selected = store.register(&moved).unwrap();
+    assert_eq!(selected.folder, moved.canonicalize().unwrap());
+    let lease = open(&store, &selected.profile_id);
+    assert_eq!(lease.profile.unwrap().folder, selected.folder);
+    assert!(!tmp.path().join("A").exists());
+}
+
+#[test]
+fn profile_without_a_window_cannot_be_lost_on_quit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store(tmp.path());
+    let a = register(&store, tmp.path(), "A");
+    let b = register(&store, tmp.path(), "B");
+    let _live = open(&store, &a);
+    let Open::New(pending) = store.acquire(&b).unwrap() else {
+        panic!()
+    };
+    let reason = store.quit_all().err().expect("B is not ready for WM_CLOSE");
+    assert!(reason.contains("PROFILE_IN_USE"));
+    assert_eq!(store.read().unwrap().restore, vec![a]);
+    pending.ready(2).unwrap();
+    assert_eq!(store.quit_all().unwrap().len(), 2);
+    assert!(store.acquire(&b).is_err());
+}
+
+#[test]
+fn one_bad_restore_entry_does_not_disable_valid_profiles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = store(tmp.path());
+    let a = register(&store, tmp.path(), "A");
+    open(&store, &a).finish().unwrap();
+    let path = tmp.path().join("GameRules/registry.json");
+    let mut data: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    data["restore"] = serde_json::json!(["../outside", a]);
+    fs::write(&path, data.to_string()).unwrap();
+    let ids = restoring(&store);
+    assert!(store.acquire(&ids[0]).is_err());
+    let _good = open(&store, &a);
+    assert_eq!(store.read().unwrap().restore, vec![a]);
+    assert!(!tmp.path().join("outside").exists());
 }
