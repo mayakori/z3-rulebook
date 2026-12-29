@@ -9,6 +9,39 @@ import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
 import testEnvironment from "./ci/native/environment.cjs";
 
+test("an exited generation is distinguished from two live app images", async () => {
+  const { currentImage } = await import("./ci/native/lifetime.cjs");
+  const first = { Id: 1, HasExited: true };
+  const second = { Id: 2, HasExited: false };
+  assert.deepEqual(
+    currentImage([first, second], (id) => id === 2),
+    second,
+  );
+  assert.throws(() => currentImage([first, second], () => true));
+  assert.throws(() => currentImage([{ ...first, HasExited: false }, second], () => true));
+  assert.throws(() => currentImage([{ Id: 1 }, second], () => false));
+});
+
+test("a missing profile is excused only after that WebView process exits", async () => {
+  const { profiles } = await import("./ci/native/lifetime.cjs");
+  const ok = { pid: 1, profile: true, readable: true };
+  const gone = { pid: 2, profile: false, readable: false };
+  assert.deepEqual(
+    profiles([ok, gone], (pid) => pid === 1),
+    [ok],
+  );
+  assert.throws(() => profiles([ok, gone], () => true));
+  assert.throws(() => profiles([ok, { ...gone, readable: true }], () => false));
+  assert.throws(() => profiles([gone], () => false));
+});
+
+test("app startup waits share one deadline independent of interaction timeouts", async () => {
+  const { left } = await import("./ci/native/lifetime.cjs");
+  assert.equal(left(1000, 30000, 17600), 13400);
+  assert.equal(left(1000, 30000, 30999), 1);
+  assert.throws(() => left(1000, 30000, 31000));
+});
+
 test("reader ownership survives a temporary title change", async () => {
   const { default: readers } = await import("./ci/native/reader-handles.cjs");
   const list = [

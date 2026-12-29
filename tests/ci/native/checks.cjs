@@ -25,6 +25,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const assert = require("node:assert/strict");
+const { profiles } = require("./lifetime.cjs");
 const { execFileSync } = require("node:child_process");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
 const kernel = ffi.load("kernel32.dll");
@@ -112,14 +113,13 @@ function tree(s) {
   assert.ok(list.some((x) => x.name === "node.exe"));
   assert.ok(list.some((x) => x.name === "cargo-tauri.exe"));
   assert.ok(list.some((x) => x.pid === s.pid && x.name === "rulegraph-preview.exe"));
-  const web = list.filter((x) => x.name === "msedgewebview2.exe");
-  assert.ok(web.length, "no WebView2 children");
-  const wrong = web.filter((x) => !x.profile);
-  assert.equal(wrong.length, 0, "unverified WebView2 profile for PID " + wrong.map((x) => x.pid).join(","));
+  const observed = list.filter((x) => x.name === "msedgewebview2.exe");
+  const web = profiles(observed, alive);
   global.checkDesktop("process tree", null, process.pid, {
     tag: s.tag,
     pids: list.map((p) => p.pid),
     webviewPids: web.map((w) => w.pid),
+    exitedWhileReading: observed.filter((p)=>!p.profile).map((p)=>p.pid),
   });
   for (const browser of web) {
     const hwnd = children(browser.pid)[0];

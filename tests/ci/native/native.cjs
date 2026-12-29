@@ -1,6 +1,7 @@
 "use strict";
 const testEnvironment = require("./environment.cjs");
 const ownedProcesses = require("./ownership.cjs");
+const { currentImage, left } = require("./lifetime.cjs");
 const fs = require("node:fs"),
   path = require("node:path"),
   net = require("node:net");
@@ -92,12 +93,18 @@ function ps(code, fields = {}) {
 }
 function pidFor(s) {
   const data = ps(
-    "Get-Process -Name 'rulegraph-preview' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($env:RG_NATIVE_PATH, [StringComparison]::OrdinalIgnoreCase) } | Select-Object Id, Path | ConvertTo-Json -Compress;exit 0",
+    "Get-Process -Name 'rulegraph-preview' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($env:RG_NATIVE_PATH, [StringComparison]::OrdinalIgnoreCase) } | Select-Object Id, Path, HasExited | ConvertTo-Json -Compress;exit 0",
     { RG_NATIVE_PATH: path.join(s.root, ".harness/dev/run") + path.sep },
   );
   if (!data) return null;
-  const app = JSON.parse(data);
-  assert.ok(!Array.isArray(app), "duplicate dev process");
+  const images = [].concat(JSON.parse(data));
+  if (images.length > 1)
+    note(
+      "image snapshot",
+      images.map((p) => [p.Id, p.HasExited, path.basename(path.dirname(p.Path))]),
+    );
+  const app = currentImage(images, alive);
+  if (!app) return null;
   assert.equal(hash(app.Path), hash(s.exe), "running image must match this checkout");
   s.generation = path.basename(path.dirname(app.Path));
   return app.Id;
@@ -120,6 +127,7 @@ function processes(s) {
           name = $_.Name
           parent = $_.ParentProcessId
           created = $_.CreationDate.ToUniversalTime().Ticks.ToString()
+          readable = [bool]$_.CommandLine
           profile = ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -and $_.CommandLine.Contains($env:RG_WEBVIEW))
         }
       })
@@ -150,6 +158,7 @@ function note(...info) {
 }
 async function attach(s, previous, timeout = 30000) {
   const start = Date.now();
+  const remaining = () => left(start, timeout);
   const cdpUrl = "http://127.0.0.1:" + s.cdp;
   const target = await wait(
     "WebView " + s.side,
@@ -166,7 +175,7 @@ async function attach(s, previous, timeout = 30000) {
   const visibility = await wait(
     "native window " + s.side,
     () => children(appId).find((w) => w.visible && w.title.includes(s.tag)),
-    3500,
+    remaining(),
   );
   global.checkDesktop("Tauri", visibility.h, appId, { tag: s.tag, hwnd: fmt(visibility.h) });
   for (const frame of children(appId, visibility.h, true).filter((w) => /Chrome|WebView/i.test(w.cls))) {
@@ -176,23 +185,34 @@ async function attach(s, previous, timeout = 30000) {
       cls: frame.cls,
     });
   }
-  const browser = await chromium.connectOverCDP(cdpUrl, { timeout: 5000 });
-  const page = await wait("workspace", () =>
-    browser
-      .contexts()
-      .flatMap((c) => c.pages())
-      .find((p) => p.url() === s.url + "/workspace.html"),
+  const browser = await chromium.connectOverCDP(cdpUrl, { timeout: remaining() });
+  const page = await wait(
+    "workspace",
+    () =>
+      browser
+        .contexts()
+        .flatMap((c) => c.pages())
+        .find((p) => p.url() === s.url + "/workspace.html"),
+    remaining(),
   );
-  page.setDefaultTimeout(3000);
-  await page.locator("#choose:enabled").waitFor();
+  await page.locator("#choose:enabled").waitFor({ timeout: remaining() });
   await page.waitForFunction(
     (tag) =>
       window.__TAURI__?.core?.invoke &&
       window.__RULEGRAPH_DEV_SUFFIX__?.includes(tag) &&
       document.querySelector("#choose")?.onclick,
     s.tag,
+    { timeout: remaining(), polling: 50 },
   );
-  await page.evaluate(() => document.fonts.ready);
+  await page.waitForFunction(
+    async () => {
+      await document.fonts.ready;
+      return true;
+    },
+    null,
+    { timeout: remaining(), polling: 50 },
+  );
+  page.setDefaultTimeout(3000);
   global.checkDesktop("WebView2 content", visibility.h, appId, {
     tag: s.tag,
     cdp: true,
@@ -282,8 +302,8 @@ async function boot(side, tag) {
   );
   note("start", s.tag, proc.pid);
   try {
-    await wait("dev url", () => s.url, 10000);
-    await attach(s, null, 30000);
+    await wait("dev url", () => s.url, left(started, 30000));
+    await attach(s, null, left(started, 30000));
     s.startMs = Date.now() - started;
     return s;
   } catch (e) {
