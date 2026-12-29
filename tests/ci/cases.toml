@@ -216,6 +216,7 @@ given = "두 워크트리와 서로 다른 개발 프로필"
 keep = "다른 워크트리 설정 접근 금지"
 cases = [
   { key = "SWAP", test = "dev::tests::stable_profile_per_checkout_even_when_ports_change", input = "배율 120%·90% 저장 후 포트 교환과 잘못된 경로 전달", expected = "배율은 각 경로를 따르고 빈 경로·상대 경로·타 프로필은 거부" },
+  { key = "TASK", test = "dev::tests::dev_main_shows_only_the_task_but_readers_keep_the_document", input = "F13 단축키 설정으로 베어본·프리뷰·상세 창을 두 포트에서 열기", expected = "개발 메인은 작업명만 표시하고 상세 창은 문서명·작업명·포트를 유지" },
 ]
 
 [[behavior]]
@@ -297,7 +298,7 @@ keep = "다른 작업의 프로세스와 원본 설정을 건드리지 않는다
 cases = [
   { key = "OCCUPIED", test = "a busy range never connects to someone else's Vite", input = "한 포트를 전부 사용한 범위에서 재기동", expected = "NO_FREE_PORT, 기존 Vite 접속 금지" },
   { key = "JUNCTION", test = "a redirected worktree root cannot write another checkout's state", input = "다른 경로로 연결된 개발 루트로 기동", expected = "INVALID_DEV_PATH, 외부 루트에 dev 생성 0건" },
-  { key = "KILL", test = "separate jobs, profiles and servers survive a sibling rebuild or forced exit", input = "두 실행기 동시 시작, A 앱 교체, 실행기 강제 종료 및 다시 열어 래퍼 종료", expected = "A 하위 프로세스와 서버 해제, B 응답 유지, A 재실행 프로필과 식별자 동일", repeats = 3 },
+  { key = "KILL", test = "separate jobs, profiles and servers survive a sibling rebuild or forced exit", input = "두 실행기 동시 시작, A 앱 교체, 실행기 강제 종료 및 다시 열어 래퍼 종료", expected = "작업명과 개발 포트를 분리해 전달, A 하위 프로세스와 서버 해제, B 응답 유지, A 재실행 프로필과 식별자 동일", repeats = 3 },
   { key = "EXIT", test = "normal app exit releases the launcher, server and worktree lock", input = "앱 정상 종료 요청 후 10초 안에 종료 결과 대조", expected = "종료 0, 신호 없음, 자식·서버 없음, 같은 잠금 재획득", repeats = 3 },
   { key = "BAD_EXIT", test = "failed app exit is not treated as a clean shutdown", input = "앱 대역에 종료 오류 주입", expected = "실행기 종료 7, 신호 없음, 자식·서버 없음" },
   { key = "IMAGE", test = "cargo can replace its output while a launched generation is running", input = "이전 프로그램 실행 중 같은 Cargo 출력 파일 교체", expected = "교체 성공, 이전 프로그램의 종료 7 전달, 실행 사본 정리" },
@@ -329,11 +330,11 @@ scope = "D02"
 decisions = ["B00-006","Q28-012"]
 runner = "vitest"
 source = "tests/frontend/dev-session.test.js"
-dependencies = ["src/app-zoom.js","src/workspace.js"]
+dependencies = ["src/app-zoom.js","src/workspace.js","src/common.js","src-tauri/src/dev.rs","src-tauri/dev.mjs"]
 given = "기존 포트 저장값 80%, 해당 워크트리 배율 130%"
 keep = "다른 포트의 과거 저장값을 우선하지 않는다."
 cases = [
-  { key = "RESTART", test = "worktree title and native zoom survive a change of Vite port", input = "새 포트에서 공통 폴더를 열고 배율 증가", expected = "작업명과 포트가 제목에 남고 130% 적용 후 140% 저장" },
+  { key = "RESTART", test = "worktree title and native zoom survive a change of Vite port", input = "개발 메인 창을 열고 폴더를 두 번 선택한 뒤 배율 증가", expected = "창 제목은 F13 단축키 설정으로 유지, 현재 폴더는 도구 모음에 표시, 130% 적용 후 140% 저장" },
 ]
 
 [[behavior]]

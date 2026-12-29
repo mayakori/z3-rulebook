@@ -116,6 +116,20 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
 mod tests {
     use super::*;
     #[test]
+    fn dev_main_shows_only_the_task_but_readers_keep_the_document() {
+        let task = "F13 단축키 설정";
+        for port in [1420, 1421] {
+            let suffix = format!(" [{task} · {port}]");
+            assert_eq!(window_title("main", "Rulegraph", task, &suffix), task);
+            assert_eq!(window_title("main", "Rulegraph — 발전 설비", task, &suffix), task);
+            assert_eq!(
+                window_title("reader-1", "출력 상한 — Rulegraph", task, &suffix),
+                format!("출력 상한 — Rulegraph{suffix}")
+            );
+        }
+    }
+
+    #[test]
     fn stable_profile_per_checkout_even_when_ports_change() {
         let a = tempfile::tempdir().unwrap();
         let b = tempfile::tempdir().unwrap();
