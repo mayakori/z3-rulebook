@@ -1,0 +1,163 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { find, mount } from "./fixture.js";
+
+const ipc = mount("workspace.html", "main");
+await import("../../src/workspace.js");
+const common = await import("../../src/common.js");
+const board = find("#rg-board");
+const filter = find("#find");
+const open = { project: "power", id: "c" };
+const press = (el, key, opts = {}) => {
+  const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...opts });
+  el.dispatchEvent(ev);
+  return ev.defaultPrevented;
+};
+const zoom = () => ipc.mock.calls.filter(([cmd]) => cmd === "set_app_zoom");
+const articles = () => ipc.mock.calls.filter(([cmd]) => cmd === "open_article");
+
+async function load(project, keybindings) {
+  const folder = {
+    project, revision: 1, folder: "발전 설비", watching: true, warnings: [], keybindings,
+    docs: [
+      { id: "t", name: "증기터빈", kind: "node", nodes: [] },
+      { id: "o", name: "석유 발전기", kind: "node", nodes: [] },
+      { id: "c", name: "출력 상한", kind: "relation", nodes: ["t", "o"], text: "상한", file: "c.md" },
+    ],
+    report: {
+      state: "complete", message: "제약 위반 1건", checks: {},
+      issues: [{ kind: "violation", targets: ["c"], related: [], message: "상한" }],
+    },
+  };
+  ipc.mockImplementation(async (cmd) => cmd === "choose_folder" ? folder : null);
+  find("#choose").click();
+  await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
+  find("[data-list=t]").click();
+  expect(document.activeElement).toBe(board);
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  find("#help-sheet").removeAttribute("open");
+  filter.value = "";
+});
+
+test("F05 board Delete respects IME modifiers consumption repeat and selection", async () => {
+  await load("guards");
+  for (const opts of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true },
+    { altKey: true }, { metaKey: true }, { shiftKey: true }, { repeat: true }]) {
+    press(board, "Delete", opts);
+    expect(find("[data-el=t].rg-active")).toBeTruthy();
+  }
+  board.addEventListener("keydown", (e) => e.preventDefault(), { once: true, capture: true });
+  press(board, "Delete");
+  expect(find("[data-el=t].rg-active")).toBeTruthy();
+  filter.focus();
+  expect(press(filter, "Backspace")).toBe(false);
+  expect(find("[data-el=t].rg-active")).toBeTruthy();
+  board.focus();
+  expect(press(board, "Backspace")).toBe(true);
+  expect(find("[data-el=t]")).toBeNull();
+  expect(press(board, "Delete")).toBe(false);
+  find("[data-list=t]").click();
+  expect(press(board, "Delete")).toBe(true);
+  expect(find("[data-el=t]")).toBeNull();
+});
+
+test("F05 opens one claim through its button menu Alt click and rebound key", async () => {
+  await load("power", JSON.stringify([{ command: "document.open", key: "F4", when: "rulesView && !inputFocused" }]));
+  find("[data-mark=c]").click();
+  const run = vi.spyOn(common.shortcuts.commands.get("document.open"), "run");
+  find("#rg-inspect [data-open=c]").click();
+  expect(run).toHaveBeenCalledTimes(1);
+  find("#issues").click();
+  find("#entries [data-open=c]").click();
+  expect(find("#review").hidden).toBe(true);
+  expect(document.activeElement).toBe(find("#issues"));
+  expect(run).toHaveBeenCalledTimes(2);
+  find("[data-rule=c]").dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+  expect(run).toHaveBeenCalledTimes(3);
+  board.focus();
+  expect(press(board, "F4")).toBe(true);
+  press(board, "F4", { repeat: true });
+  expect(run).toHaveBeenCalledTimes(4);
+  expect(articles()).toEqual(Array.from({ length: 4 }, () => ["open_article", open]));
+  expect(await common.shortcuts.commands.run("document.open", { id: 1, node: true })).toBe(false);
+  expect(press(board, "Enter", { ctrlKey: true })).toBe(false);
+  expect(common.shortcuts.commands.get("rule.check")).toBeUndefined();
+  expect(articles()).toHaveLength(4);
+});
+
+test("F05 preserves widget precedence capture and modal focus", async () => {
+  await load("modal", ["Escape", "ArrowDown", "Home"].map((key, i) => ({
+    command: ["app.zoomIn", "app.zoomOut", "app.zoomReset"][i], key,
+  })));
+  const btn = find("#issues");
+  btn.focus();
+  expect(press(btn, "ArrowDown")).toBe(true);
+  expect(document.activeElement.dataset.open).toBe("c");
+  expect(press(document.activeElement, "Escape")).toBe(true);
+  expect(document.activeElement).toBe(btn);
+  expect(find("#review").hidden).toBe(true);
+  const capture = vi.fn();
+  const release = common.shortcuts.capture(capture);
+  try {
+    expect(press(btn, "ArrowDown")).toBe(true);
+    expect(find("#review").hidden).toBe(true);
+    expect(capture).toHaveBeenCalledOnce();
+  } finally { release(); }
+  const dialog = find("#help-sheet");
+  dialog.open = true;
+  expect(press(dialog, "Escape")).toBe(false);
+  dialog.open = false;
+  await Promise.resolve();
+  expect(zoom()).toEqual([]);
+});
+
+test("F05 switches folder bindings without leaking aliases or reinstalling zoom", async () => {
+  const custom = [
+    { command: "node.hide", key: "J", when: "" },
+    { command: "app.zoomIn", key: "F7" },
+    { command: "graph.zoomIn", key: "F8" },
+  ];
+  await load("power-a", custom);
+  expect(press(board, "Delete")).toBe(false);
+  expect(press(board, "Backspace")).toBe(false);
+  expect(press(board, "=", { ctrlKey: true })).toBe(false);
+  expect(press(board, "F7")).toBe(true);
+  await vi.waitFor(() => expect(zoom()).toEqual([["set_app_zoom", { percent: 110 }]]));
+  find("[data-camera=reset]").click();
+  expect(press(board, "F8")).toBe(true);
+  expect(find(".rg-ratio").textContent).toBe("115%");
+  filter.focus();
+  expect(press(filter, "j")).toBe(false);
+  expect(find("[data-el=t]")).toBeTruthy();
+  board.focus();
+  expect(press(board, "j")).toBe(true);
+  expect(find("[data-el=t]")).toBeNull();
+  await load("power-b", [{ command: "-node.hide" }]);
+  expect(press(board, "j")).toBe(false);
+  expect(press(board, "F7")).toBe(false);
+  expect(press(board, "Delete")).toBe(false);
+  expect(press(board, "Backspace")).toBe(false);
+  expect(press(board, "0", { ctrlKey: true })).toBe(true);
+  await vi.waitFor(() => expect(zoom().at(-1)).toEqual(["set_app_zoom", { percent: 100 }]));
+  await load("power-c");
+  expect(press(board, "Delete")).toBe(true);
+  expect(find("[data-el=t]")).toBeNull();
+});
+
+test("F05 modal and IME zoom never reach IPC and pagehide detaches the store", async () => {
+  await load("closing");
+  const dialog = find("#help-sheet");
+  dialog.open = true;
+  expect(press(dialog, "=", { ctrlKey: true })).toBe(false);
+  dialog.open = false;
+  expect(press(board, "=", { ctrlKey: true, keyCode: 229 })).toBe(false);
+  board.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
+  press(board, "=", { ctrlKey: true });
+  window.dispatchEvent(new Event("pagehide"));
+  expect(press(board, "=", { ctrlKey: true })).toBe(false);
+  window.dispatchEvent(new StorageEvent("storage", { key: "rulegraph.preview.appZoom.v1", newValue: "130" }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(zoom()).toEqual([]);
+});

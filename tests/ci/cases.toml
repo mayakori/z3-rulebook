@@ -661,6 +661,73 @@ cases = [
 ]
 
 [[behavior]]
+id = "F05_KEYMAP"
+scope = "F05"
+runner = "vitest"
+source = "tests/frontend/f05-keymap.test.js"
+dependencies = ["src/keymap.js"]
+decisions = ["Q20-001","Q20-002","Q20-007","B00-003","B00-009","Q28-002","Q28-046"]
+given = "창 복원과 앱 배율 기본 키맵, 파일 본문 또는 개인 설정 항목"
+keep = "기본 목록과 미등록 항목 보존. 해석 중 파일 쓰기 없음."
+cases = [
+  { key = "SPEC", test = "F05 normalizes one key and round trips exact modifiers", input = "수정키 순서·대소문자·단독 키와 연속 입력", expected = "네 수정키와 주 키 하나 왕복, 잘못된 조합은 제외" },
+  { key = "ZOOM", test = "F05 serializes zoom keys without taking Ctrl Insert or extra modifiers", input = "일반 키와 숫자패드, Shift+=, Ctrl+Insert", expected = "Plus·Minus·0 표준화, 복사 키와 추가 수정키 구분" },
+  { key = "WHEN", test = "F05 compiles only the when grammar and warns once per unknown name", input = "이름·부정·논리곱, 잘못된 문법과 미등록 이름 반복", expected = "허용 문법만 처리, 미상은 1회 경고하고 거짓, 부정하면 참" },
+  { key = "LOAD", test = "F05 reads missing corrupt and mixed settings without rewriting them", input = "파일 누락, 잘못된 JSON, 배열에 정상·오류 혼합", expected = "기본값 복귀 또는 오류 항목만 제외, 원본 유지" },
+  { key = "MERGE", test = "F05 patches defaults in place and respects explicit fields and unbinds", input = "기존 키 교체, 추가, 해제와 잘못된 항목", expected = "위치·생략 필드 유지, 명시한 값만 변경" },
+  { key = "DELTA", test = "F05 keeps custom conditions and unknown entries through edits and reset", input = "충돌·직접 편집 when·미등록 키 및 해제, 변경과 초기화", expected = "양방향 충돌 표시, 편집 때 when 유지, 초기화 때 미등록 항목 보존" },
+  { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵 점검", expected = "배율·숨김과 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
+]
+
+[[behavior]]
+id = "F05_DISPATCH"
+scope = "F05"
+runner = "vitest"
+source = "tests/frontend/f05-shortcuts.test.js"
+dependencies = ["src/shortcuts.js","src/keymap.js"]
+decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q20-008","Q28-002","Q28-024"]
+given = "격리된 명령 등록부와 창별 이벤트 대상. Raw Input 수신부는 대역으로 구분한다."
+keep = "OS 등록·타 세션 변경·키 기록 없음"
+cases = [
+  { key = "REGISTRY", test = "F05 registers ordered commands with validated arguments and awaited results", input = "중복 등록과 해제, 미상·조건 불충족·잘못된 인자·정상 요청", expected = "등록 순서 유지, 새 처리기만 호출하고 완료 후 참" },
+  { key = "WINNER", test = "F05 chooses the last registered candidate in list order without fallback", input = "앞 항목 수정, 마지막 조건 반전, 미등록 명령 등록과 해제", expected = "최종 순서의 승자만 실행, 조건 불충족 시 기본 동작 유지" },
+  { key = "FOCUS", test = "F05 checks live focus guards IME and consumed events before dispatch", input = "입력 요소·대화상자·한글 조합·처리된 키와 반복", expected = "조건을 만족하는 첫 키만 1회 호출" },
+  { key = "LIFETIME", test = "F05 keeps a single listener through restarts replacements and pagehide", input = "네 번 교체·재시작·다른 인스턴스·옛 해제 함수·창 종료", expected = "대상당 리스너 1개, 종료 뒤 호출 0회" },
+  { key = "CAPTURE", test = "F05 separates session capture and global presses from local keydown", input = "두 세션에 같은 조합, 중첩 캡처 도중 재배정, 중복 해제와 반복", expected = "세션별 1회, 캡처 동안 중단, 해제 후 최신 키만 복원" },
+  { key = "GLOBAL", test = "F05 filters unsupported globals and keeps only the last eligible binding", input = "동일 키와 로컬 전용 명령·미등록 항목", expected = "전역 허용된 마지막 명령만 호출, 종료 후 호출 0회" },
+]
+
+[[behavior]]
+id = "F05_WORKSPACE"
+scope = "F05"
+runner = "vitest"
+source = "tests/frontend/f05-workspace.test.js"
+dependencies = ["src/keymap.js","src/shortcuts.js","src/workspace.js","src/board.js","src/issue-dropdown.js","src/panes.js","src/verification.js"]
+decisions = ["B00-002","B00-003","B00-009","Q01-021","Q09-012","Q10-037","Q20-002","Q28-024"]
+given = "선택한 증기터빈, 연결된 출력 상한과 검증 메뉴가 있는 메인 윈도우"
+keep = "외부 AI 결과를 읽기만 하고 원본 문서를 변경하지 않는다."
+cases = [
+  { key = "DELETE", test = "F05 board Delete respects IME modifiers consumption repeat and selection", input = "조합 중·수정키·반복·소비된 Delete와 검색 편집, 일반 Backspace·Delete", expected = "노드 뷰 선택 시 일반 키로만 숨김, 선택 해제 후 기본 동작 유지" },
+  { key = "OPEN", test = "F05 opens one claim through its button menu Alt click and rebound key", input = "상세 창 버튼·검증 메뉴·Alt 클릭·사용자 키·반복·잘못된 인자", expected = "같은 명령으로 c를 경로당 1번씩 열고 검사 IPC 없음" },
+  { key = "WIDGET", test = "F05 preserves widget precedence capture and modal focus", input = "드롭다운 방향키와 Esc, 캡처, 대화상자", expected = "위젯이 소비한 키와 캡처 도중 배율 호출 0회" },
+  { key = "FOLDER", test = "F05 switches folder bindings without leaking aliases or reinstalling zoom", input = "서로 다른 설정의 폴더 3개에서 재배정·해제·복원", expected = "기존 키와 별칭 해제, 앱 110%와 그래프 115% 독립, 기본 키 복원" },
+  { key = "DISPOSE", test = "F05 modal and IME zoom never reach IPC and pagehide detaches the store", input = "대화상자·조합·소비된 확대와 종료 후 키·저장소 이벤트", expected = "배율 IPC 0회" },
+]
+
+[[behavior]]
+id = "F05_ARTICLE"
+scope = "F05"
+runner = "vitest"
+source = "tests/frontend/f05-article.test.js"
+dependencies = ["src/keymap.js","src/shortcuts.js","src/article.js"]
+decisions = ["B00-002","B00-009","Q20-002","Q28-002"]
+given = "증기터빈으로 연결되는 출력 상한 상세 창의 사용자 키맵"
+keep = "메인 윈도우 명령은 상세 창에서 비활성"
+cases = [
+  { key = "LINK", test = "F05 reader uses its own context and the same command for link and key", input = "숨김·확대·포커스 전후 링크 열기와 키 반복", expected = "상세 창 전용 조건으로 배율 110%, 버튼과 키로 노드 t를 각각 1회 열기" },
+]
+
+[[behavior]]
 id = "F05_EVIDENCE"
 scope = "F05"
 runner = "pytest"

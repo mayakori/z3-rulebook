@@ -1,0 +1,143 @@
+import { afterEach, expect, test, vi } from "vitest";
+import {
+  DEFAULT_KEYBINDINGS, parseKey, keyEventToSpec, normKey, parseWhen,
+  readKeybindings, resolveKeymap, buildRows, computeOverrides,
+} from "../../src/keymap.js";
+
+afterEach(() => vi.restoreAllMocks());
+const silence = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+const event = (key, options) => new KeyboardEvent("keydown", { key, ...options });
+
+test("F05 normalizes one key and round trips exact modifiers", () => {
+  expect(parseKey(" Meta + alt + CTRL + ShiFt + F12 ")).toEqual({
+    ctrl: true, shift: true, alt: true, meta: true, key: "f12",
+  });
+  expect(parseKey("x")).toEqual({
+    ctrl: false, shift: false, alt: false, meta: false, key: "x",
+  });
+  for (const bad of ["", "Ctrl", "Ctrl+Shift", "Hyper+X", "X+Y", "Ctrl++", "Ctrl+K Ctrl+C", "K C", null])
+    expect(parseKey(bad)).toBeNull();
+  for (const key of ["Control", "Alt", "Shift", "Meta", "Process", "Dead", "Unidentified"])
+    expect(keyEventToSpec(event(key))).toBeNull();
+  for (const key of ["x", "F5", "Enter", "Escape", "ArrowDown", " "]) {
+    const spec = keyEventToSpec(event(key, { metaKey: true, ctrlKey: true, altKey: true, shiftKey: true }));
+    expect(spec).toBe("Ctrl+Shift+Alt+Meta+" + (key === " " ? "Space" : key.toUpperCase() === "X" ? "X" : key));
+    expect(parseKey(spec).key).toBe(key === " " ? "space" : key.toLowerCase());
+  }
+  expect(normKey("shift+CTRL+x")).toBe(normKey("Ctrl+Shift+X"));
+  expect(normKey("Ctrl+X")).not.toBe(normKey("Ctrl+Shift+X"));
+});
+
+test("F05 serializes zoom keys without taking Ctrl Insert or extra modifiers", () => {
+  const ctrl = (key, code, shiftKey = false) =>
+    keyEventToSpec(event(key, { code, ctrlKey: true, shiftKey }));
+  for (const [key, code, shift] of [["=", "Equal"], ["+", "Equal", true], ["=", "Equal", true], ["+", "NumpadAdd"]])
+    expect(ctrl(key, code, shift)).toBe("Ctrl+Plus");
+  for (const code of ["Minus", "NumpadSubtract"])
+    expect(ctrl("-", code)).toBe("Ctrl+Minus");
+  expect(ctrl("0", "Digit0")).toBe("Ctrl+0");
+  expect(ctrl("Insert", "Numpad0")).toBe("Ctrl+Insert");
+  expect(ctrl("_", "Minus", true)).not.toBe("Ctrl+Minus");
+  expect(ctrl("+", "NumpadAdd", true)).toBe("Ctrl+Shift+Plus");
+  expect(normKey("Ctrl+=")).toBe(normKey("Ctrl+Plus"));
+  expect(normKey("Ctrl+-")).toBe(normKey("ctrl+minus"));
+});
+
+test("F05 compiles only the when grammar and warns once per unknown name", () => {
+  for (const expr of [undefined, "", " \t "]) expect(parseWhen(expr)({})).toBe(true);
+  const ready = parseWhen(" rulesView && selected2 && ! busy ");
+  expect(ready({ rulesView: true, selected2: true, busy: false })).toBe(true);
+  expect(ready({ rulesView: true, selected2: true, busy: true })).toBe(false);
+  expect(ready({ rulesView: false, selected2: true, busy: false })).toBe(false);
+  for (const bad of ["x &&", "a || b", "&& a", "a && && b", "(a)", "!", "!!a", "a_b", "1a", "x.y", "x==y", 7])
+    expect(parseWhen(bad)).toBeNull();
+  const warn = silence();
+  const unknown = parseWhen("missingFlag");
+  expect(unknown({})).toBe(false);
+  expect(unknown({})).toBe(false);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(unknown({ missingFlag: true })).toBe(true);
+  expect(parseWhen("!unknownFlag")({})).toBe(true);
+  expect(parseWhen("constructor")({})).toBe(false);
+});
+
+test("F05 reads missing corrupt and mixed settings without rewriting them", () => {
+  const warn = silence();
+  expect(readKeybindings(null)).toEqual([]);
+  expect(readKeybindings(undefined)).toEqual([]);
+  expect(warn).not.toHaveBeenCalled();
+  expect(readKeybindings("{")).toEqual([]);
+  expect(readKeybindings("{}")).toEqual([]);
+  expect(warn).toHaveBeenCalledTimes(2);
+  const valid = { command: "doc", key: "Alt+J", when: "rulesView", global: false };
+  const entries = [null, {}, { ...valid, extra: 1 }, { command: "-other" }, { command: "-" },
+    { ...valid, command: " " }, { ...valid, key: 3 }, { ...valid, when: false },
+    { ...valid, global: 1 }, { ...valid, key: "Meta++" }, { ...valid, when: "a || b" }];
+  const raw = JSON.stringify(entries);
+  expect(readKeybindings(raw)).toEqual([valid, { command: "-other" }]);
+  expect(readKeybindings(entries)).toEqual(readKeybindings(raw));
+  expect(JSON.stringify(entries)).toBe(raw);
+});
+
+const defaults = [
+  { command: "first", key: "Ctrl+1", when: "rulesView" },
+  { command: "second", key: "Ctrl+2", global: true, when: "!busy" },
+];
+
+test("F05 patches defaults in place and respects explicit fields and unbinds", () => {
+  const warn = silence();
+  const base = structuredClone(defaults);
+  const updates = [
+    { key: "F8", command: "second" }, { key: "F3", command: "third", when: "ok" },
+    { key: "F8", command: "first" }, { key: "Hyper+X", command: "first" },
+    { key: "F2", command: "third", when: "a || b" }, { command: "-absent" },
+  ];
+  const result = resolveKeymap(base, updates);
+  expect(result).toEqual([
+    { ...defaults[0], key: "F8" }, { ...defaults[1], key: "F8" }, updates[1],
+  ]);
+  expect(warn).toHaveBeenCalled();
+  expect(base).toEqual(defaults);
+  expect(resolveKeymap(base, [...updates, { command: "-first" },
+    { key: "F6", command: "second", global: false, when: "" }])).toEqual([
+    { key: "F6", command: "second", global: false, when: "" }, updates[1],
+  ]);
+  expect(resolveKeymap(base, [])).toEqual(defaults);
+});
+
+test("F05 keeps custom conditions and unknown entries through edits and reset", () => {
+  silence();
+  const commands = ["first", "second", "third"].map((id) => ({ id, title: id }));
+  const ids = new Set(commands.map(({ id }) => id));
+  const unknown = [{ command: "future", key: "Ctrl+1" }, { command: "-other" }];
+  const overrides = [{ command: "first", key: "ctrl+2", when: "!inputFocused" }, ...unknown];
+  const rows = buildRows(commands, resolveKeymap(defaults, overrides), defaults);
+  expect(rows.map((r) => [r.key, r.global, r.customized, r.conflictWith])).toEqual([
+    ["ctrl+2", false, true, ["second"]], ["Ctrl+2", true, false, ["first"]], [null, false, false, []],
+  ]);
+  const desired = new Map([
+    ["first", { key: "F7", global: false }], ["second", { key: null, global: false }],
+    ["third", { key: "F9", global: false }],
+  ]);
+  const changes = computeOverrides(desired, defaults, overrides, ids);
+  expect(changes).toEqual([
+    { command: "first", key: "F7", global: false, when: "!inputFocused" },
+    { command: "-second" }, { command: "third", key: "F9", global: false }, ...unknown,
+  ]);
+  expect(resolveKeymap(defaults, changes).map((b) => b.command)).toEqual(["first", "third", "future"]);
+  expect(computeOverrides(new Map(), defaults, changes, ids)).toEqual(unknown);
+  expect(computeOverrides(new Map([["first", { key: "Ctrl+1", global: false }]]), defaults, [], ids)).toEqual([]);
+});
+
+test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () => {
+  const bindings = new Map(DEFAULT_KEYBINDINGS.map((b) => [b.command, b.key]));
+  expect(bindings.get("app.zoomIn")).toBe("Ctrl+Plus");
+  expect(bindings.get("app.zoomOut")).toBe("Ctrl+Minus");
+  expect(bindings.get("app.zoomReset")).toBe("Ctrl+0");
+  expect(DEFAULT_KEYBINDINGS.filter((b) => b.global)).toEqual([
+    { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
+  ]);
+  expect(bindings.get("node.hide")).toBe("Delete");
+  for (const key of ["Ctrl+D", "Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
+    expect([...bindings.values()]).not.toContain(key);
+});
