@@ -350,12 +350,13 @@ function apply(data) {
     state = initial();
     sheet = data.personal?.workspace;
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
-    storageNotice = "";
+    storageNotice = data.personal?.notice || "";
     $("#retry-save").hidden = true;
-    writer = data.personal && personalWriter(data, (message, failed) => {
+    writer = data.personal && data.personal.available !== false && personalWriter(data, (message, failed) => {
+      if (catalog?.project !== data.project) return;
       storageNotice = message;
       $("#retry-save").hidden = !failed;
-      if (catalog?.project === data.project) normalNotice();
+      normalNotice();
     });
     bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer.edit("appZoom", n));
     inspectedId = null;

@@ -44,7 +44,8 @@ struct Sheet {
 struct Board {
     positions: Vec<(String, Point)>,
     camera: Camera,
-    fitted: bool,
+    #[serde(rename = "fitted")]
+    _fitted: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,7 +68,6 @@ impl Sheet {
         let positions: HashSet<_> = self.board.positions.iter().map(|(id, _)| id).collect();
         let camera = &self.board.camera;
         let valid_point = |x: f64, y: f64| x.abs() <= 1e8 && y.abs() <= 1e8;
-        let _fit_mode = self.board.fitted;
         self.version == 1
             && all.len() == self.placed.len() + self.hidden.len()
             && all.iter().all(|s| !s.is_empty())
@@ -119,7 +119,7 @@ impl Slot {
             return false;
         };
         match self {
-            Profile => v == json!({"version":1,"profileId":owner}),
+            Profile => text == owner,
             Settings => {
                 v.is_object()
                     && v["version"] == 1
@@ -230,7 +230,16 @@ impl Store {
     }
     fn open(root: &Path, id: Option<Uuid>, base: &Path) -> Self {
         let key = identity(root).unwrap_or_default();
-        let owner = id.map(|v| v.to_string()).unwrap_or_else(|| key.clone());
+        // Bind a portable copy and its PC fallback to the same confirmed folder.
+        // Q18 has no migration decision. Never claim a copy by path alone.
+        let owner = id
+            .map(|id| {
+                json!({
+                    "version":1, "profileId":id.to_string(), "directory":key
+                })
+                .to_string()
+            })
+            .unwrap_or_else(|| key.clone());
         let mut relative = PathBuf::from("personal");
         if id.is_none() {
             relative.push(&key);
@@ -304,7 +313,7 @@ impl Store {
                 break;
             }
         }
-        if portable && any && owner.is_none() {
+        if any && self.portable.is_some() && owner.is_none() {
             return Err(OWNERSHIP.into());
         }
         Ok(any)
@@ -341,15 +350,36 @@ impl Store {
             self.resume(&pc, false)?;
             return self.read_files(&pc);
         };
-        if pc.base.file_name().and_then(|s| s.to_str()) != Some(&self.owner) {
+        let binding: Value = serde_json::from_str(&self.owner).map_err(|_| OWNERSHIP)?;
+        if pc.base.file_name().and_then(|s| s.to_str()) != binding["profileId"].as_str() {
             return Err(OWNERSHIP.into());
         }
-        let has_data = self.resume(&data, true)?;
         let has_pc = match pc.dir(false) {
             Ok(Some(_)) => self.resume(&pc, false)?,
-            _ => false,
+            Ok(None) => false,
+            Err(_) if pc.base.join(&pc.relative).is_file() => false,
+            Err(_) => return Err(RECOVERY.into()),
         };
-        let policy = exclusion::ensure(&self.root);
+        let mut policy = exclusion::ensure(&self.root);
+        let path = data.base.join(&data.relative);
+        let has_data = if data.dir(false).is_err() {
+            policy = Err(exclusion::UNWRITABLE.into());
+            false
+        } else if policy.is_err()
+            && !path
+                .join(Profile.name())
+                .try_exists()
+                .map_err(|_| RECOVERY)?
+            && !path
+                .join(".pending.json")
+                .try_exists()
+                .map_err(|_| RECOVERY)?
+        {
+            // An unowned, already tracked file isn't a migration source.
+            false
+        } else {
+            self.resume(&data, true)?
+        };
         if has_pc {
             self.on_pc = true;
             self.notice = match policy {
@@ -400,7 +430,16 @@ impl Store {
     pub fn save(&mut self, change: Change) -> Result<Value, String> {
         self.current()?;
         if self.blocked {
-            return Err(self.notice());
+            self.files.clear();
+            self.invalid.clear();
+            self.notice.clear();
+            self.on_pc = self.portable.is_none();
+            if let Err(reason) = self.load() {
+                self.files.clear();
+                self.notice = reason.clone();
+                return Err(reason);
+            }
+            self.blocked = false;
         }
         let (key, value) = match change {
             Change::Workspace(v) => (Workspace, v),
@@ -440,7 +479,6 @@ impl Store {
             &self.local
         };
         let dir = loc.dir(true).map_err(|_| WRITE_ERROR)?.ok_or(WRITE_ERROR)?;
-        let owner = json!({"version":1,"profileId":self.owner}).to_string();
         let mut changes = Files::from([(key, next)]);
         let mut old = &self.files;
         let empty = Files::new();
@@ -461,7 +499,7 @@ impl Store {
             old = &empty;
         }
         if !old.contains_key(&Profile) && self.portable.is_some() {
-            changes.insert(Profile, owner);
+            changes.insert(Profile, self.owner.clone());
         }
         if old.contains_key(&Profile)
             && optional(&dir, Profile.name(), MAX_FILE)

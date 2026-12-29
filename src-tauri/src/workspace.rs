@@ -125,7 +125,7 @@ impl Folder {
             .as_ref()
             .map(personal::Store::view)
             .unwrap_or_else(
-                || json!({"notice":"폴더의 프로필이 확정되지 않아 개인 설정을 저장하지 않습니다."}),
+                || json!({"available":false, "notice":"폴더의 프로필이 확정되지 않아 개인 설정을 저장하지 않습니다."}),
             )
     }
     fn view(&self) -> View {
