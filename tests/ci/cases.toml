@@ -73,6 +73,19 @@ cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
 
 [[behavior]]
+id = "F03_DEV"
+scope = "F03"
+decisions = ["B00-006","Q19-004"]
+runner = "rust"
+source = "src-tauri/src/dev.rs"
+dependencies = ["src-tauri/src/personal.rs","src-tauri/dev.mjs"]
+given = "개발 실행기의 일반 절대 경로"
+keep = "실행기 검증을 통과한 appdata만 개인 파일의 기준으로 삼는다."
+cases = [
+  { key = "ROOT", test = "dev::tests::f03_launcher_appdata_keeps_the_verified_root", input = "워크트리의 실제 절대 경로 전달", expected = "검증을 마친 정규화된 경로 유지" },
+]
+
+[[behavior]]
 id = "F03_VIEW"
 scope = "F03"
 decisions = ["Q02-022","Q04-005","Q01-020","Q19-004","Q20-006"]

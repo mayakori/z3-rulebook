@@ -8,6 +8,22 @@ use tempfile::{NamedTempFile, TempPath};
 pub const MAX_MD: u64 = 4 * 1024 * 1024;
 pub const MAX_REPORT: u64 = 16 * 1024 * 1024;
 
+pub fn personal_path(path: &Path) -> bool {
+    path.ancestors().any(|p| {
+        let name =
+            |p: &Path, name: &str| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name));
+        name(p, "personal")
+            && p.parent().is_some_and(|dir| {
+                name(dir, ".gamerules")
+                    || (name(dir, "appdata")
+                        && dir.parent().is_some_and(|dev| {
+                            name(dev, "dev")
+                                && dev.parent().is_some_and(|base| name(base, ".harness"))
+                        }))
+            })
+    })
+}
+
 // The guard is shared by processes opening the same canonical data folder.
 // A kernel object leaves no lock files in the user's project on failure.
 #[cfg(windows)]
@@ -137,6 +153,15 @@ fn contents(f: &fs::File, limit: u64) -> io::Result<Vec<u8>> {
 
 pub fn read(root: &Path, relative: &Path, limit: u64) -> io::Result<Vec<u8>> {
     contents(&open(root, relative, false)?, limit)
+}
+
+// Keep an in-place writer out while publishing a verified personal file.
+pub fn guarded(root: &Path, relative: &Path, before: &[u8]) -> io::Result<fs::File> {
+    let file = open(root, relative, true)?;
+    if contents(&file, before.len() as u64)? != before {
+        return Err(io::Error::other("저장 중 파일이 변경되었습니다."));
+    }
+    Ok(file)
 }
 
 // The only write in the reader. The caller must first verify both versions of

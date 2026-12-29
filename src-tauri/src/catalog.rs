@@ -335,6 +335,13 @@ impl Catalog {
     }
 
     pub fn read(root: &Path) -> Result<Self, String> {
+        if storage::personal_path(root)
+            || root
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case(".gamerules"))
+        {
+            return Err("개인 설정 경로는 데이터 폴더로 열 수 없습니다.".into());
+        }
         // A scan may insert missing IDs. No reader can see another app's
         // temporary rename. Never keep this guard in a Folder or a window.
         let _guard = storage::scan_guard(root).map_err(|e| format!("문서 등록 대기 실패 · {e}"))?;
@@ -379,10 +386,12 @@ impl Catalog {
                 }
                 if entry.file_type().is_dir() {
                     let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-                    if matches!(
-                        name.as_str(),
-                        ".git" | ".gamerules" | ".lake" | ".obsidian" | "node_modules"
-                    ) {
+                    if storage::personal_path(entry.path())
+                        || matches!(
+                            name.as_str(),
+                            ".git" | ".gamerules" | ".lake" | ".obsidian" | "node_modules"
+                        )
+                    {
                         return false;
                     }
                     if entry
