@@ -508,6 +508,7 @@ cases = [
   { key = "PORT_REUSE", test = "server shutdown distinguishes port reuse from the original instance", input = "종료 직후 포트 거부, 다른 인스턴스, 기존 서버, 불명 응답, 연결 오류", expected = "거부와 새 Rulegraph 서버를 구분하고 기존 서버, 불명 응답, 시간 초과 및 연결 초기화는 실패" },
   { key = "EXIT_CLOCK", test = "a new server's response time is separate from original process release", input = "해제 9.8초 뒤 새 서버의 응답 0.4초, 프로세스 잔존 또는 10.2초 해제", expected = "원래 자원 해제까지의 시간과 확인 시간을 각각 보존하고 잔존 프로세스는 해제 인정 금지" },
   { key = "DRIVE_TYPES", test = "isolated drive checks require every visible type to be known", input = "목록 없음, 유형 불명, 로컬 전용, 원격 혼합", expected = "유형 불명은 증거 없음, 원격 0건은 전부 확인된 로컬 드라이브에서만 인정" },
+  { key = "RESTORE_CLEANUP", test = "a lost restored HWND cannot hide the first failure or strand the CDP driver", input = "생성 프로세스 참조와 복원 중 오류, 첫 창의 데스크톱 확인 실패", expected = "실행기 잔여 참조 0개, 두 오류 기록, 모든 연결·핸들 정리, 정리만 실패해도 실패" },
 ]
 
 [[behavior]]
