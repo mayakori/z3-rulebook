@@ -1,0 +1,183 @@
+// A real launcher + Vite, with a windowless Node stand-in for cargo and the app.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import test from "node:test";
+import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
+
+const root = resolve(import.meta.dirname, "..");
+const launcher = new URL("../src-tauri/dev.mjs", import.meta.url).href;
+const base = await readFile(resolve(root, "src-tauri/tauri.conf.json"), "utf8");
+const fakeCargo = `
+  const { spawn } = require("node:child_process");
+  const { readFileSync } = require("node:fs");
+  setTimeout(() => process.exit(1), 45000).unref();
+  const config = JSON.parse(readFileSync(process.argv[4]));
+  const { CARGO_TARGET_DIR, GAMERULES_DATA_DIR, WEBVIEW2_USER_DATA_FOLDER, TEMP, GAMERULES_DEV_TITLE } = process.env;
+  function boot() {
+    const app = spawn(process.execPath, ["-e", "setTimeout(() => {}, 50000)"], { windowsHide: true });
+    app.once("exit", () => boot());
+    process.stdout.write("READY " + JSON.stringify({
+      config, cargo: process.pid, app: app.pid, title: GAMERULES_DEV_TITLE,
+      target: CARGO_TARGET_DIR, data: GAMERULES_DATA_DIR, profile: WEBVIEW2_USER_DATA_FOLDER, temp: TEMP,
+    }) + "\\n");
+  }
+  boot();
+`;
+
+async function until(check) {
+  const deadline = Date.now() + 15000;
+  do {
+    if (await check()) return;
+    await sleep(50);
+  } while (Date.now() < deadline);
+  assert.fail("Timeout: " + check.toString());
+}
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    if (err.code === "ESRCH") return false;
+    throw err;
+  }
+}
+
+async function project(t) {
+  const parent = resolve(root, ".harness");
+  await mkdir(parent, { recursive: true });
+  const dir = await mkdtemp(resolve(parent, "dev 격리-"));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 6 }));
+  return dir;
+}
+
+async function start(path, title, wrapper = false) {
+  await mkdir(resolve(path, "src-tauri"), { recursive: true });
+  await mkdir(resolve(path, "src"), { recursive: true });
+  await writeFile(resolve(path, "src-tauri/tauri.conf.json"), base);
+  await writeFile(resolve(path, "src-tauri/tauri"), fakeCargo);
+  await writeFile(resolve(path, "src/index.html"), title);
+  const cwd = resolve(path, "src-tauri");
+  await copyFile(resolve(root, "src-tauri/dev.cmd"), resolve(cwd, "dev.cmd"));
+  const script =
+    "import {launch} from " +
+    JSON.stringify(launcher) +
+    "; process.exitCode = await launch(" +
+    JSON.stringify(path) +
+    ', process.argv.slice(2).join(" "), process.execPath)';
+  await writeFile(resolve(cwd, "dev.mjs"), script);
+  const child = spawn(
+    wrapper ? "cmd.exe" : process.execPath,
+    wrapper ? ["/d", "/c", "dev.cmd", title] : ["dev.mjs", title],
+    { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let output = "";
+  const boots = [];
+  child.stdout.setEncoding("utf8").on("data", (s) => {
+    output += s;
+    boots.splice(
+      0,
+      boots.length,
+      ...[...output.matchAll(/^READY (.+)\n/gm)].map((m) => JSON.parse(m[1])),
+    );
+  });
+  let error = "";
+  child.stderr.setEncoding("utf8").on("data", (s) => {
+    error += s;
+  });
+  const exited = once(child, "exit");
+  const stop = async () => {
+    if (child.exitCode == null && child.signalCode == null) child.kill("SIGKILL");
+    await exited;
+  };
+  const ready = async (n) => {
+    await until(() => {
+      if (child.exitCode != null || child.signalCode != null)
+        assert.fail("launcher stopped: " + error + output);
+      return boots.length >= n;
+    });
+    return boots[n - 1];
+  };
+  return { stop, ready };
+}
+
+test(
+  "separate jobs, profiles and servers survive a sibling rebuild or forced exit",
+  { skip: process.platform !== "win32", timeout: 50000 },
+  async (t) => {
+    const parent = await project(t);
+    const left = resolve(parent, "A"),
+      right = resolve(parent, "B");
+    const trees = [];
+    try {
+      const a = await start(left, "D02 작업 A");
+      trees.push(a);
+      const b = await start(right, "D02 작업 B");
+      trees.push(b);
+      const [one, two] = await Promise.all([a.ready(1), b.ready(1)]);
+      const url = (tree) => tree.config.build.devUrl;
+      assert.notEqual(url(one), url(two));
+      assert.notEqual(one.config.identifier, two.config.identifier);
+      for (const [tree, path, title] of [
+        [one, left, "D02 작업 A"],
+        [two, right, "D02 작업 B"],
+      ]) {
+        const work = resolve(path, ".harness/dev");
+        assert.equal(tree.target, resolve(work, "target"));
+        assert.equal(tree.profile, resolve(work, "webview"));
+        assert.equal(tree.data, resolve(work, "appdata"));
+        assert.equal(tree.temp, resolve(work, "tmp"));
+        assert.equal(tree.title, title + " · " + new URL(url(tree)).port);
+        assert.ok((await (await fetch(url(tree))).text()).includes(title));
+        assert.equal(await readFile(resolve(path, "src-tauri/tauri.conf.json"), "utf8"), base);
+        await assert.rejects(lockWorktree(work), /WORKTREE_IN_USE/);
+      }
+      process.kill(one.app, "SIGKILL"); // Only the stand-in restarts.
+      const next = await a.ready(2);
+      assert.equal(next.cargo, one.cargo);
+      assert.notEqual(next.app, one.app);
+      assert.equal(url(next), url(one));
+      await a.stop();
+      await until(() => !alive(one.cargo) && !alive(next.app));
+      await assert.rejects(fetch(url(one)));
+      assert.ok(alive(two.cargo) && alive(two.app));
+      assert.ok((await fetch(url(two))).ok);
+      const again = await start(left, "restart", true);
+      trees.push(again);
+      const reopened = await again.ready(1);
+      assert.equal(reopened.config.identifier, one.config.identifier);
+      assert.equal(reopened.profile, one.profile);
+      await again.stop();
+      await b.stop();
+      await until(() => [two.cargo, two.app, reopened.cargo, reopened.app].every((p) => !alive(p)));
+    } finally {
+      await Promise.all(trees.map((tree) => tree.stop()));
+    }
+  },
+);
+
+test("a busy range never connects to someone else's Vite", async (t) => {
+  const work = await project(t);
+  const src = resolve(work, "src");
+  await mkdir(src);
+  const csp = JSON.parse(base).app.security.csp;
+  const session = await serve(src, work, csp);
+  const port = Number(new URL(session.devUrl).port);
+  try {
+    await assert.rejects(serve(src, work, csp, port, port), /NO_FREE_PORT/);
+  } finally {
+    await session.server.close();
+  }
+});
+
+test("a redirected worktree root cannot write another checkout's state", async (t) => {
+  const path = await project(t);
+  const foreign = resolve(path, "other");
+  await mkdir(foreign);
+  await symlink(foreign, resolve(path, ".harness"), "junction");
+  await assert.rejects(launch(path, "invalid", process.execPath), /INVALID_DEV_PATH/);
+  await assert.rejects(readFile(resolve(foreign, "dev")), { code: "ENOENT" });
+});

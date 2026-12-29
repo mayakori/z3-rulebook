@@ -3,11 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run --environment jsdom"
+    "test": "node --test ../desktop-dev.test.mjs ../desktop-isolation.test.mjs && vitest run --environment jsdom"
   },
   "devDependencies": {
     "@tauri-apps/api": "2.11.1",
     "jsdom": "31.3.0",
+    "koffi": "2.16.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"
   }

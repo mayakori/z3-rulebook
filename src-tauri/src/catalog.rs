@@ -280,6 +280,9 @@ impl Catalog {
     }
 
     pub fn read(root: &Path) -> Result<Self, String> {
+        // A scan may insert missing IDs. No reader can see another app's
+        // temporary rename. Never keep this guard in a Folder or a window.
+        let _guard = storage::scan_guard(root).map_err(|e| format!("문서 등록 대기 실패 · {e}"))?;
         Self::read_stable(root, report_bytes)
     }
 
@@ -307,7 +310,7 @@ impl Catalog {
         let mut docs = vec![];
         let mut warnings = vec![];
         let mut counts = BTreeMap::new();
-        let files = WalkDir::new(root)
+        let mut files = WalkDir::new(root)
             .follow_links(false)
             .sort_by_file_name()
             .into_iter()
@@ -336,7 +339,7 @@ impl Catalog {
                 }
                 true
             });
-        for result in files {
+        while let Some(result) = files.next() {
             let f = match result {
                 Ok(v) => v,
                 Err(e) => {
@@ -346,6 +349,9 @@ impl Catalog {
             };
             let filename = f.file_name().to_string_lossy();
             if filename.starts_with(".rulegraph-id-") && filename.ends_with(".bak") {
+                if f.file_type().is_dir() {
+                    files.skip_current_dir();
+                }
                 warnings.push(format!(
                     "ID 등록이 중단됐을 수 있습니다. 보존된 원본을 확인하세요 · {}",
                     f.path().display()

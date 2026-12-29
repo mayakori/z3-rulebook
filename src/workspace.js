@@ -371,7 +371,7 @@ function apply(data) {
   $("#folder").title = data.folder;
   $("#choose span").textContent = "폴더 변경";
   $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + data.folder;
-  document.title = data.folder + " — Rulegraph";
+  document.title = data.folder + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
   $("#issues").title = summary;

@@ -19,6 +19,7 @@ function zoomKey(event) {
 }
 
 export function installAppZoom(root) {
+  const dev = Boolean(window.__RULEGRAPH_DEV_SUFFIX__);
   const badge = document.createElement("span");
   badge.className = "rg-app-zoom";
   badge.setAttribute("role", "status");
@@ -36,7 +37,9 @@ export function installAppZoom(root) {
   async function apply(next, local) {
     if (next !== percent) {
       try {
-        await window.__TAURI__.core.invoke("set_app_zoom", { percent: next });
+        const request = { percent: next };
+        if (dev && local) request.persist = true;
+        await window.__TAURI__.core.invoke("set_app_zoom", request);
       } catch {
         show("앱 배율을 변경하지 못했습니다.");
         return;
@@ -54,14 +57,33 @@ export function installAppZoom(root) {
   }
 
   // Sequence rapid key presses using the last successfully applied value.
-  let pending = Promise.resolve();
-  try {
-    pending = apply(savedPercent(localStorage.getItem(storageKey)), false);
-  } catch {
-    // Start at 100% if storage is unavailable.
+  let receivedZoom = false;
+  async function restore() {
+    // Browser storage is scoped to the port. The worktree survives a port change.
+    let previous;
+    try {
+      previous = localStorage.getItem(storageKey);
+    } catch {
+      // A window can still use the native value without browser storage.
+    }
+    const saved = dev ? await window.__TAURI__.core.invoke("dev_zoom").catch(() => null) : null;
+    if (receivedZoom) return;
+    // Only the main window primes a reused port. A late reader must never
+    // broadcast its startup value over a newer change from another window.
+    if (saved != null && window.__TAURI__.window.getCurrentWindow().label === "main") {
+      try {
+        if (localStorage.getItem(storageKey) === previous && previous !== String(saved))
+          localStorage.setItem(storageKey, String(saved));
+      } catch {
+        // Native persistence is independent of browser storage.
+      }
+    }
+    await apply(savedPercent(saved ?? previous), false);
   }
+  let pending = restore();
   window.addEventListener("storage", (event) => {
     if (event.key !== storageKey) return;
+    receivedZoom = true;
     pending = pending.then(() => apply(savedPercent(event.newValue), false));
   });
   window.addEventListener("keydown", (event) => {

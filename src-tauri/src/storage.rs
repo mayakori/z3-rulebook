@@ -8,6 +8,57 @@ use tempfile::{NamedTempFile, TempPath};
 pub const MAX_MD: u64 = 4 * 1024 * 1024;
 pub const MAX_REPORT: u64 = 16 * 1024 * 1024;
 
+// The guard is shared by processes opening the same canonical data folder.
+// A kernel object leaves no lock files in the user's project on failure.
+#[cfg(windows)]
+pub fn scan_guard(root: &Path) -> io::Result<impl Drop> {
+    use windows::{
+        core::HSTRING,
+        Win32::{
+            Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT},
+            System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
+        },
+    };
+    struct Guard(HANDLE);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            // SAFETY: the synchronous scan owns this mutex on the current thread.
+            unsafe {
+                let _ = ReleaseMutex(self.0);
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+    let key = crate::catalog::digest(&root.to_string_lossy().to_lowercase());
+    let name = HSTRING::from(format!(r"Local\Rulegraph-scan-{key}"));
+    // SAFETY: name is live, the handle is private and is closed on every path.
+    unsafe {
+        let handle = CreateMutexW(None, false, &name)?;
+        match WaitForSingleObject(handle, 30_000) {
+            WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Guard(handle)),
+            result => {
+                let error = if result == WAIT_TIMEOUT {
+                    io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "같은 폴더의 문서 등록이 진행 중입니다.",
+                    )
+                } else {
+                    io::Error::last_os_error()
+                };
+                let _ = CloseHandle(handle);
+                Err(error)
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn scan_guard(root: &Path) -> io::Result<fs::File> {
+    let directory = fs::File::open(root)?;
+    directory.lock()?;
+    Ok(directory)
+}
+
 pub fn is_link(m: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -122,8 +173,19 @@ fn install(
     after_move: impl FnOnce(),
 ) -> io::Result<()> {
     let target = checked_path(root, relative)?;
-    let backup = target.with_file_name(format!(".rulegraph-id-{}.bak", uuid::Uuid::new_v4()));
-    fs::rename(&target, &backup)?;
+    // If a launcher dies between the two moves, retain the complete original
+    // name as well as its bytes. The backup directory sits beside the document.
+    let dir = target.with_file_name(format!(".rulegraph-id-{}.bak", uuid::Uuid::new_v4()));
+    let backup = dir.join(
+        target
+            .file_name()
+            .ok_or_else(|| io::Error::other("잘못된 파일명"))?,
+    );
+    fs::create_dir(&dir)?;
+    if let Err(e) = fs::rename(&target, &backup) {
+        let _ = fs::remove_dir(&dir);
+        return Err(e);
+    }
     let staged = backup
         .strip_prefix(root)
         .expect("backup inside selected root");
@@ -137,7 +199,7 @@ fn install(
         drop(guarded);
         Ok(())
     })();
-    match result {
+    let outcome = match result {
         Ok(()) => fs::remove_file(&backup).map_err(|e| {
             io::Error::other(format!(
                 "ID 저장 후 원본 백업 유지 · {} · {e}",
@@ -156,7 +218,11 @@ fn install(
                 ))),
             }
         }
-    }
+    };
+    // Only an empty staging directory may be removed. A conflicting original
+    // or any other file left behind must survive for manual recovery.
+    let _ = fs::remove_dir(&dir);
+    outcome
 }
 
 #[test]
@@ -181,5 +247,32 @@ fn concurrent_edits_at_publication_are_never_overwritten() {
     assert!(fs::read_dir(root)
         .unwrap()
         .flatten()
-        .any(|e| fs::read(e.path()).unwrap() == b"before"));
+        .any(|e| fs::read(e.path().join(rel)).is_ok_and(|bytes| bytes == b"before")));
+}
+
+#[test]
+fn interrupted_registration_preserves_the_original_path_and_never_indexes_the_backup() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let rel = Path::new("설비/원본.md");
+    fs::create_dir(root.join("설비")).unwrap();
+    let original = "---\n종류: 노드\n이름: 발전기\n---\n보존할 본문".as_bytes();
+    fs::write(root.join(rel), original).unwrap();
+    let pending = NamedTempFile::new_in(&root).unwrap();
+    let stopped = std::panic::catch_unwind(|| {
+        let _ = install(&root, rel, original, pending, || {
+            panic!("simulated interruption")
+        });
+    });
+    assert!(stopped.is_err());
+    let catalog = crate::catalog::Catalog::read(&root).unwrap();
+    assert!(catalog.docs.is_empty());
+    assert_eq!(catalog.warnings.len(), 1);
+    let dir = fs::read_dir(root.join("설비"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(fs::read(dir.join("원본.md")).unwrap(), original);
 }

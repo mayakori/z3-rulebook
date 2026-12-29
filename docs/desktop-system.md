@@ -210,13 +210,13 @@ GameRules에서는 보관함 하나에 데이터 폴더 하나를 대응시킨�
 
 | 항목 | 설치판 | 개발판 |
 | --- | --- | --- |
-| 동시 실행 | 데이터 폴더마다 한 프로세스. 서로 다른 폴더는 동시에 연다. | 워크트리당 한 개. 다른 워크트리는 동시에 실행한다. |
-| 화면과 서버 | 번들 화면. 개발 서버 없음 | `node scripts/dev.mjs "발전량 보너스 검증"`으로 작업 제목과 포트를 표시한다. |
-| 데이터 폴더 | 사용자가 선택한 폴더에 규칙을 두고, 개인 설정과 기록은 그 안의 `.gamerules/personal/`에 둔다. | `GAMERULES_DATA_DIR=<워크트리>/target/.dev/appdata` 아래 `data/`를 데이터 폴더로 쓴다. |
-| 캐시와 WebView2 | 기기별 저장 위치 아래 `cache/`, `webview/` | `<워크트리>/target/.dev/appdata/cache/`와 `<워크트리>/target/.dev/webview/` |
+| 동시 실행 | 데이터 폴더마다 한 프로세스. 서로 다른 폴더는 동시에 연다. | 워크트리당 한 개. 다른 워크트리는 같은 폴더도 동시에 열 수 있다. |
+| 화면과 서버 | 번들 화면. 개발 서버 없음 | `.\src-tauri\dev.cmd "D02 개발 인스턴스 분리"`로 작업 제목과 포트를 표시한다. |
+| 데이터 폴더 | 사용자가 선택한 폴더에 규칙을 두고, 개인 설정과 기록은 그 안의 `.gamerules/personal/`에 둔다. | 규칙은 사용자가 선택한 폴더에서 읽는다. 개인 설정은 워크트리별 `.harness/dev/appdata/`에 둔다. |
+| 캐시와 WebView2 | 기기별 저장 위치 아래 `cache/`, `webview/` | `.harness/dev/appdata/cache/`와 `.harness/dev/webview/` |
 | 창 위치·크기·최대화 | 창 상태 파일 `.window-state-prod-<profileId>.json`. 같은 문서도 열린 창별로 구분한다. | `.window-state-dev-<worktreeKey>.json`. 정규화한 워크트리 절대 경로에서 안정적으로 구한 키를 쓴다. |
 | 임시 상태 | 실행별 검사 대기열, 결과, 로그, 승인과 제어 연결 | 같은 방식으로 분리한다. |
-| [개인 설정과 기록의 대체 저장 위치](history-and-checks.md#저장-위치와-예외-처리) | 해당 프로필의 기기별 저장 위치 아래 `personal/`을 쓴다. | 해당 워크트리의 `target/.dev/appdata/personal/`만 쓴다. |
+| [개인 설정과 기록의 대체 저장 위치](history-and-checks.md#저장-위치와-예외-처리) | 해당 프로필의 기기별 저장 위치 아래 `personal/`을 쓴다. | 해당 워크트리의 `.harness/dev/appdata/personal/`만 쓴다. |
 
 ### 데이터 폴더에 설정 저장
 
@@ -335,15 +335,15 @@ GameRules에서는 보관함 하나에 데이터 폴더 하나를 대응시킨�
 
 베어본의 [실행 방법](../README.md#rulegraph-베어본-실행)에 따라 개발 프로필, 설정과 빌드는 워크트리의 `.harness/dev/`에 둔다. 아래의 세션 제어, CLI 승인과 설치판 연동은 전체판 설계에 해당한다.
 
-개발 런처는 `CARGO_TARGET_DIR`을 해당 워크트리의 `target/`으로 고정한다. 검사 프로세스의 임시 파일과 로그에는 해당 실행 ID별 하위 경로를 쓴다. 개발 데이터는 `target/` 정리 시 사라질 수 있다. 사용자가 직접 같은 외부 파일을 연 경우의 동시 편집이나 서로 다른 Windows 보안 계정 수준의 격리는 이 설계 범위 밖이다.
+**같은 폴더를 여는 경우**　개발판은 실행 중인 워크트리마다 같은 데이터 폴더를 열 수 있다. 원본 Markdown·이미지와 검증 보고서의 변경은 각 앱의 감시기가 감지한다. 한쪽의 폴더 변경, 노드 배치, 선택, 앱 배율과 상세 창은 다른 쪽에 전달하지 않는다. 외부 편집기 간의 동시 편집 조정이나 Windows 계정 수준의 보안 격리는 제공하지 않는다.
 
-1. 개발 빌드는 별도 런처로만 시작한다. 원본은 `DCBROWSER_DATA_DIR`의 존재로 분기하지만 GameRules는 빌드 모드와 두 경로의 유효성을 함께 확인한다. 빈 경로나 잘못된 개발 경로로 설치판 데이터를 여는 일은 차단한다.
-2. 개발 런처가 워크트리 전용 실행 잠금을 먼저 획득한다. 이미 잠겼으면 `WORKTREE_IN_USE`로 끝낸다. **원본에 추가하는 보호 장치**다. 원본은 같은 워크트리에서 두 번 실행하면 `.dev/tauri-dev.json`, 데이터, 프로필과 실행 파일을 공유한다.
-3. `1420…1519` 중 사용 가능한 첫 포트를 찾는다. IPv4·IPv6 루프백 중 지원하는 주소를 모두 확인한다. Vite를 [strictPort](https://v5.vite.dev/config/server-options#server-strictport)로 띄운다. 동시 기동 경쟁으로 포트를 빼앗기면 다음 포트로 재시도한다. 단순 연결 성공만으로 준비 완료를 판단하지 않는다. 런처가 생성한 시작 식별값을 **자신의** Vite가 돌려줄 때만 앱을 시작한다. 모두 점유되면 `NO_FREE_PORT`로 끝낸다.
-4. 기존 창 옵션을 유지한 채 제목, `build.devUrl`, 중복 Vite 기동을 막는 `beforeDevCommand`를 `.dev/tauri-dev.json`에 적고 [`cargo tauri dev --config`](https://v2.tauri.app/reference/cli/)로 전달한다. 추적 중인 기본 설정은 수정하지 않는다. 설정 → 일반에 실행 모드, 세션 ID 복사, 개발 포트를 표시한다.
-5. 런처는 Vite와 Cargo/Tauri를 각각 자식으로 관리한다. 환경 변수는 자식 실행 범위로 한정한다. 앱 생성 전에 [WebView2 데이터 위치](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/webview2-idl)를 지정한다. [프로필 분리](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/user-data-folder)와 Rust 저장 경로 분리가 모두 필요하다. 빌드 출력과 설정, 프로필, 로그는 소스 스냅샷에서 제외한다.
-6. Windows는 두 프로세스 트리를 런처가 보유한 [Job Object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)에 귀속하고 `KILL_ON_JOB_CLOSE`를 사용한다. 원본은 연결 실패 시 경고하고 계속한다. GameRules는 [일시 정지 상태로 생성](https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags) 후 귀속에 성공한 경우에만 실행하고 실패 시 자신이 만든 자식만 정리한다. 실행 파일명이나 부모 소멸 여부로 다른 앱을 일괄 종료하지 않는다.
-7. 앱 재시작 동안 Vite와 워크트리 잠금은 유지한다. 앱이 교체되면 예전 제어 연결·승인은 폐기한다. 새 프로세스는 새 ID를 발급받는다. 웹 화면만 새로 고치면 ID와 Rust의 처리 기록은 유지하고 이전 화면의 미승인 요청은 취소한다. 최종 종료 때는 해당 세션의 제어 등록·자식·잠금만 정리한다. 비정상 종료로 남은 목록 항목은 다음 조회 때 연결 검증에 실패하면 제외한다.
+1. [실행기](../src-tauri/dev.mjs)는 실제 워크트리 경로를 기준으로 실행 잠금과 개발 앱 식별자를 정한다. Windows는 명명된 파이프를 쓴다. 중복 기동은 `WORKTREE_IN_USE`로 중단한다. 의존성 준비는 잠금을 얻은 실행기만 수행한다.
+2. Windows에서는 [실행기 자체를 전용 Job에 먼저 등록](../src-tauri/win-job.mjs)한다. [Job Object의 자식 프로세스 상속](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)과 `KILL_ON_JOB_CLOSE`를 이용한다. 등록 실패 시 서버와 앱을 시작하지 않는다. 실행기를 강제 종료하면 해당 Cargo·Tauri 하위 프로세스만 정리된다. `dev.cmd`로 시작하면 해당 명령 프로세스의 종료도 핸들로 감지한다.
+3. Vite는 실행기 안에서만 구동한다. 지원하는 IPv4·IPv6 루프백의 `1420…1519`를 검사하며 포트 선점 시 다음 후보로 넘어간다. 시작 식별값을 직접 대조한 뒤 Cargo를 실행한다. 빈 포트가 없으면 `NO_FREE_PORT`로 중단한다.
+4. 기본 설정을 유지하면서 워크트리별 Tauri 식별자·`build.devUrl`·개발용 CSP를 `.harness/dev/tauri-<포트>.json`에 기록한다. 메인 윈도우와 상세 창의 제목에 작업명과 포트를 붙인다. 작업명 생략 시 워크트리 폴더명을 쓴다.
+5. 자식 실행 환경에서만 `CARGO_TARGET_DIR`은 `target/`, `WEBVIEW2_USER_DATA_FOLDER`는 `webview/`, `GAMERULES_DATA_DIR`은 `appdata/`, 임시 경로는 `tmp/`로 지정한다. 전부 `.harness/dev/` 아래에 있다. [Rust 개발 프로필](../src-tauri/src/dev.rs)은 창을 만들기 전에 경로를 확인한다. 앱 배율은 `appdata/config/app-zoom`에 보관해 포트가 바뀌어도 유지한다.
+6. 두 앱이 같은 파일에 ID를 동시에 등록하는 일을 막기 위해 [원본을 읽어 목록을 만드는 동안](../src-tauri/src/catalog.rs)만 폴더별로 순서를 정한다. 읽기가 끝나면 바로 해제한다. ID 저장이 중단된 경우 [백업과 원본 확인 절차](../README.md#예제의-z3-결과-갱신)를 따른다.
+7. Rust 재빌드 동안 서버와 워크트리 잠금을 유지하고 종료할 때 해제한다. 추후 CLI를 추가할 때는 앱 프로세스가 교체되면 이전 연결과 승인을 폐기하고 새 세션 ID를 발급한다. 웹 화면만 다시 불러올 때는 이전 화면의 미승인 요청만 취소한다.
 
 ## 개발 진척도 관리
 

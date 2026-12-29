@@ -14,7 +14,7 @@ use std::{
         Arc, Mutex,
     },
 };
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl};
 use uuid::Uuid;
 
 struct Folder {
@@ -233,6 +233,66 @@ mod tests {
     };
 
     #[test]
+    fn same_folder_in_two_sessions_shares_files_but_not_views() {
+        let temp = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        // Two simultaneous opens may discover the same unregistered documents.
+        for i in 0..12 {
+            fs::write(
+                root.join(format!("{i}.md")),
+                format!("---\n종류: 노드\n이름: 증기{i}\n---\n본문"),
+            )
+            .unwrap();
+        }
+        let (a, b) = (Workspace::default(), Workspace::default());
+        let barrier = std::sync::Barrier::new(2);
+        let open = |session: &Workspace| {
+            barrier.wait();
+            session.select(root.to_owned()).unwrap()
+        };
+        let (first, second) = std::thread::scope(|s| {
+            let left = s.spawn(|| open(&a));
+            let right = open(&b);
+            (left.join().unwrap(), right)
+        });
+        assert_ne!(first.project, second.project);
+        for view in [&first, &second] {
+            assert!(
+                view.catalog.warnings.is_empty(),
+                "{:?}",
+                view.catalog.warnings
+            );
+            assert_eq!(view.catalog.docs.len(), 12);
+        }
+        for doc in &first.catalog.docs {
+            assert_eq!(second.catalog.find(&doc.id).unwrap().file, doc.file);
+        }
+        assert_eq!(fs::read_dir(root).unwrap().count(), 12);
+        a.select(other.path().to_owned()).unwrap();
+        let mut view = b.current.lock().unwrap();
+        let folder = view.as_mut().unwrap();
+        assert_eq!(folder.id, second.project);
+        assert_eq!(folder.root, root.canonicalize().unwrap());
+        fs::write(
+            root.join("added.md"),
+            "---\n종류: 노드\nID: new\n이름: 전기\n---\n",
+        )
+        .unwrap();
+        folder.update().unwrap();
+        assert_eq!(folder.catalog.find("new").unwrap().name, "전기");
+        assert!(a
+            .current
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .catalog
+            .docs
+            .is_empty());
+    }
+
+    #[test]
     fn changed_body_updates_detail_and_changed_header_invalidates_the_record() {
         let temp = tempfile::tempdir().unwrap();
         let node = "ID: n\n종류: 노드\n이름: 증기";
@@ -414,17 +474,18 @@ pub async fn open_article(
         .lock()
         .map_err(|_| LOCK_ERROR)?
         .insert(key.clone(), Reader { project, id, kind });
-    let created = WebviewWindowBuilder::new(app, &key, WebviewUrl::App("article.html".into()))
-        .title(format!(
-            "{} — Rulegraph",
-            name.chars().take(120).collect::<String>()
-        ))
-        .zoom_hotkeys_enabled(false)
-        .inner_size(932., 680.)
-        .min_inner_size(420., 320.)
-        .resizable(true)
-        .prevent_overflow()
-        .build();
+    let created = crate::dev::window(
+        app,
+        &key,
+        WebviewUrl::App("article.html".into()),
+        &format!("{} — Rulegraph", name.chars().take(120).collect::<String>()),
+    )
+    .zoom_hotkeys_enabled(false)
+    .inner_size(932., 680.)
+    .min_inner_size(420., 320.)
+    .resizable(true)
+    .prevent_overflow()
+    .build();
     match created {
         Ok(w) => {
             let _ = w.set_focus();

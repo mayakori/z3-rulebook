@@ -151,7 +151,7 @@ function display(data) {
   const oldScroll = body.querySelector(".reading")?.scrollTop || 0;
   const leftScroll = body.querySelector(".facts")?.scrollTop || 0;
   $("#document-title").innerHTML = ic(node ? "layers" : "page") + e(doc.name);
-  document.title = doc.name + " — Rulegraph";
+  document.title = doc.name + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
   status.textContent = doc.file;
   const description =
     node && doc.intro?.description

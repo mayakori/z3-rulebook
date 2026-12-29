@@ -3,6 +3,7 @@
 #[cfg(any(test, all(windows, feature = "desktop")))]
 mod caption;
 mod catalog;
+mod dev;
 mod markdown;
 mod report;
 mod storage;
@@ -10,9 +11,11 @@ mod workspace;
 use workspace::Workspace;
 
 use std::sync::Mutex;
+#[cfg(test)]
+use tauri::WebviewWindowBuilder;
 #[cfg(not(test))]
 use tauri::{AppHandle, WebviewWindow};
-use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl};
 
 // The actual IPC handler is compiled against the mock runtime in every unit test.
 #[cfg(test)]
@@ -120,17 +123,21 @@ fn detail_window(
     }
 
     // No parent/owner. Each document has its own top-level OS window and taskbar entry.
-    let win = WebviewWindowBuilder::new(app, label, WebviewUrl::App("detail.html".into()))
-        .title(format!("{title} — Rulegraph"))
-        .zoom_hotkeys_enabled(false)
-        .inner_size(858., 665.)
-        .min_inner_size(360., 290.)
-        .resizable(true)
-        .decorations(true)
-        .skip_taskbar(false)
-        .visible(false)
-        .prevent_overflow()
-        .build()?;
+    let win = dev::window(
+        app,
+        label,
+        WebviewUrl::App("detail.html".into()),
+        &format!("{title} — Rulegraph"),
+    )
+    .zoom_hotkeys_enabled(false)
+    .inner_size(858., 665.)
+    .min_inner_size(360., 290.)
+    .resizable(true)
+    .decorations(true)
+    .skip_taskbar(false)
+    .visible(false)
+    .prevent_overflow()
+    .build()?;
     if let Some(monitor) = source.current_monitor()? {
         let area = monitor.work_area();
         let size = win.outer_size()?;
@@ -178,13 +185,26 @@ async fn open_detail(window: WebviewWindow, id: String, compare: bool) -> Result
 // Keep the native Ctrl+wheel gesture disabled so the graph owns its camera.
 // Each view applies the shared preference to its own WebView, never another HWND.
 #[tauri::command]
-fn set_app_zoom(window: WebviewWindow, percent: u16) -> Result<(), String> {
+fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> Result<(), String> {
     if !(50..=200).contains(&percent) || percent % 10 != 0 {
         return Err("앱 배율은 50%에서 200%까지 10% 단위로 조절할 수 있습니다.".into());
     }
     window
         .set_zoom(f64::from(percent) / 100.0)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if persist == Some(true) {
+        if let Some(profile) = window.try_state::<dev::Profile>() {
+            if let Err(e) = profile.save_zoom(percent) {
+                eprintln!("개발 배율 저장 실패: {e}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn dev_zoom(window: WebviewWindow) -> Option<u16> {
+    window.try_state::<dev::Profile>()?.zoom()
 }
 
 #[cfg(not(test))]
@@ -202,6 +222,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_detail,
             set_app_zoom,
+            dev_zoom,
             workspace::choose_folder,
             workspace::refresh_folder,
             workspace::open_article,
@@ -227,7 +248,17 @@ fn main() {
             }
         })
         .setup(move |app| {
-            let dashboard = WebviewWindowBuilder::new(
+            if !cfg!(feature = "custom-protocol") {
+                let config = app.config();
+                let port = config
+                    .build
+                    .dev_url
+                    .as_ref()
+                    .and_then(|url| url.port())
+                    .ok_or("Rulegraph 개발 실행기를 사용하세요.")?;
+                app.manage(dev::Profile::load(&config.identifier, port)?);
+            }
+            let dashboard = dev::window(
                 app,
                 "main",
                 WebviewUrl::App(
@@ -238,12 +269,12 @@ fn main() {
                     }
                     .into(),
                 ),
+                if preview {
+                    "Rulegraph — 발전 설비"
+                } else {
+                    "Rulegraph"
+                },
             )
-            .title(if preview {
-                "Rulegraph — 발전 설비"
-            } else {
-                "Rulegraph"
-            })
             .zoom_hotkeys_enabled(false)
             .inner_size(1216., 746.)
             .min_inner_size(680., 510.)
