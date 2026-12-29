@@ -5,44 +5,13 @@ const fs = require("node:fs"),
 const { randomUUID } = require("node:crypto");
 const { single, example } = require("./windows.cjs");
 const { replaceFile, meta } = require("./checks.cjs");
+const { finishPicker } = require("./picker.cjs");
 const {
   state,
-  post,
-  getPid,
-  openThread,
-  watchPicker,
-  fmt,
-  wait,
-  children,
-  checkedDialog,
   selectFolder,
   fixture,
 } = require("./native.cjs");
 
-async function finishPicker(s, confirm = false) {
-  const action = confirm ? "confirm current" : "cancel";
-  await s.page.locator("#choose").click();
-  const dlg = await wait(action + " dialog", () => checkedDialog(s));
-  const button = await wait(action + " button", () =>
-    children(s.pid, dlg.h, true).find(
-      (w) => w.cls === "Button" && w.visible && w.enabled && w.id === (confirm ? 1 : 2),
-    ),
-  );
-  global.checkDesktop(action + " folder", dlg.h, s.pid, { hwnd: fmt(dlg.h) });
-  global.checkDesktop(action + " button", button.h, s.pid);
-  const owner = [0];
-  const thread = openThread(0x00100000, 0, getPid(dlg.h, owner));
-  assert.ok(thread && owner[0] === s.pid);
-  const start = Date.now(),
-    released = watchPicker(thread, start);
-  assert.ok(post(button.h, 0xf5, 0, 0));
-  await wait(action + " dismissed", () => !checkedDialog(s));
-  await s.page.locator("#choose:enabled").waitFor();
-  const elapsed = Date.now() - start;
-  const releaseMs = await released;
-  assert.ok(elapsed <= 3000 && releaseMs !== null && releaseMs <= 10000);
-  return { elapsed, releaseMs };
-}
 async function view(s) {
   return s.page.evaluate(() =>
     window.__TAURI__.core.invoke("refresh_folder", { project: "", revision: 0, force: false }),

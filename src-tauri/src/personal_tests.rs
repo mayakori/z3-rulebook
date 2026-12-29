@@ -763,15 +763,81 @@ fn picker_restart_records_only_the_last_success_outside_the_data_folder() {
     let peer = folder(tmp.path(), "B/.harness/dev/appdata/config");
     let app = Workspace::default();
     app.select_development(a.clone(), &data).unwrap();
-    assert!(saved.is_file(), "a successful open must survive process exit");
+    assert!(
+        saved.is_file(),
+        "a successful open must survive process exit"
+    );
     assert_eq!(read(&saved)["path"], json!(a));
     app.select_development(b.clone(), &data).unwrap();
     let before = fs::read(&saved).unwrap();
-    assert!(app.select_development(tmp.path().join("사라짐"), &data).is_err());
+    assert!(app
+        .select_development(tmp.path().join("사라짐"), &data)
+        .is_err());
     drop(app);
     assert_eq!(fs::read(&saved).unwrap(), before);
     assert_eq!(read(&saved)["path"], json!(b));
     assert_eq!(fs::read_dir(peer).unwrap().count(), 0);
     assert_eq!(fs::read_dir(a).unwrap().count(), 0);
     assert_eq!(fs::read_dir(b).unwrap().count(), 0);
+}
+
+#[test]
+fn picker_restart_suggests_the_saved_folder_without_opening_it() {
+    let tmp = TempDir::new().unwrap();
+    let data = folder(tmp.path(), "A/.harness/dev/appdata");
+    let config = folder(&data, "config");
+    let peer = folder(tmp.path(), "B/.harness/dev/appdata/config");
+    let a = folder(tmp.path(), "예제/발전 설비 A");
+    let b = folder(tmp.path(), "예제/발전 설비 B");
+    let app = Workspace::default();
+    app.select_development(a, &data).unwrap();
+    app.select_development(b.clone(), &data).unwrap();
+    drop(app);
+    let fresh = Workspace::default();
+    let scope = b.parent().unwrap().as_os_str();
+    let saved = config.join("last-folder.json");
+    let before = fs::read(&saved).unwrap();
+    let note = b.join("new.md");
+    let original = "---\n종류: 노드\n이름: 새 노드\n---\n";
+    fs::write(&note, original).unwrap();
+    for _ in 0..2 {
+        assert_eq!(fresh.picker_location(None, Some(&config)), Some(b.clone()));
+        assert_eq!(
+            fresh.picker_location(Some(scope), Some(&config)),
+            Some(b.clone())
+        );
+    }
+    assert!(fresh.current.lock().unwrap().is_none());
+    assert_eq!(fs::read_to_string(note).unwrap(), original);
+    assert_eq!(fs::read(&saved).unwrap(), before);
+    assert_eq!(fresh.picker_location(None, Some(&peer)), None);
+    assert_eq!(
+        fresh.picker_location(Some(peer.as_os_str()), Some(&config)),
+        None
+    );
+    fs::rename(&b, b.with_file_name("이동")).unwrap();
+    assert_eq!(fresh.picker_location(None, Some(&config)), None);
+    assert!(!b.exists());
+    fs::create_dir(&b).unwrap();
+    assert_eq!(fresh.picker_location(None, Some(&config)), None);
+}
+
+#[test]
+fn picker_restart_ignores_corruption_and_keeps_the_live_folder_on_write_failure() {
+    let tmp = TempDir::new().unwrap();
+    let data = folder(tmp.path(), "A/.harness/dev/appdata");
+    let config = folder(&data, "config");
+    let saved = config.join("last-folder.json");
+    let app = Workspace::default();
+    for bad in ["{", r#"{"path":"..","identity":"bogus"}"#] {
+        fs::write(&saved, bad).unwrap();
+        assert_eq!(app.picker_location(None, Some(&config)), None);
+        assert_eq!(fs::read_to_string(&saved).unwrap(), bad);
+    }
+    fs::remove_file(&saved).unwrap();
+    fs::create_dir(&saved).unwrap();
+    let a = folder(tmp.path(), "발전 설비 A");
+    app.select_development(a.clone(), &data).unwrap();
+    assert_eq!(app.picker_location(None, Some(&config)), Some(a));
+    assert!(saved.is_dir());
 }

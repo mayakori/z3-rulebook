@@ -80,11 +80,13 @@ runner = "rust"
 source = "src-tauri/src/personal_tests.rs"
 dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/personal.rs"]
 given = "임시 폴더 두 개와 독립적인 작업 화면"
-keep = "폴더 변경의 시작 위치만 정한다. 사용자가 확정하기 전에 경로나 원본을 쓰지 않는다."
+keep = "폴더 열기와 변경의 시작 위치만 정한다. 사용자가 확정하기 전에 경로나 원본을 쓰지 않는다."
 cases = [
   { key = "LAST", test = "workspace::personal_tests::change_picker_starts_at_the_last_successfully_opened_folder", input = "최초 열기, A 열기, 유실 경로 열기 실패, B 전환", expected = "현재 작업의 마지막 성공 위치만 사용하고 다른 창에는 전달하지 않음" },
   { key = "SCOPE", test = "workspace::personal_tests::change_picker_never_suggests_an_outside_or_replaced_folder", input = "검사용 범위 밖 경로, 유실 및 같은 경로의 다른 폴더", expected = "초기 위치 후보에서 제외, 유실 폴더를 재생성하지 않음" },
   { key = "REMEMBER", test = "workspace::personal_tests::picker_restart_records_only_the_last_success_outside_the_data_folder", input = "A와 B 열기, 유실 경로 선택 실패 후 종료", expected = "해당 워크트리 로컬 설정에 B만 기록, 다른 워크트리와 원본은 무변경" },
+  { key = "RESTART", test = "workspace::personal_tests::picker_restart_suggests_the_saved_folder_without_opening_it", input = "A·B를 열고 새 작업 화면에서 반복 조회, 격리 범위 밖·이동·교체", expected = "유효한 B만 제안, 확정 전 폴더 열기·ID 등록·기록 변경 없음" },
+  { key = "DAMAGE", test = "workspace::personal_tests::picker_restart_ignores_corruption_and_keeps_the_live_folder_on_write_failure", input = "손상된 위치 파일·상대 경로와 쓰기 실패", expected = "손상본에 자동 쓰기 없음, 위치 저장이 실패해도 현재 폴더 정상 사용" },
 ]
 
 [[behavior]]
@@ -686,7 +688,7 @@ id = "WIN"
 scope = "F01"
 runner = "windows"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/native/open.cjs","tests/ci/native/detail.cjs","tests/ci/native/dpi.cjs","tests/ci/native/report.cjs","tests/ci/native/heap.cjs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src/board.js","src/app-zoom.js","src/workspace.js","src/article.js","src/verification.js","docs/examples/verify_z3.py"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/native/open.cjs","tests/ci/native/picker.cjs","tests/ci/native/detail.cjs","tests/ci/native/dpi.cjs","tests/ci/native/report.cjs","tests/ci/native/heap.cjs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src/board.js","src/app-zoom.js","src/workspace.js","src/article.js","src/verification.js","docs/examples/verify_z3.py"]
 decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-005","Q28-006","Q28-007","Q28-008","Q28-009","Q28-010","Q28-012","Q28-013","Q28-015","Q28-018","Q28-023","Q28-024","Q28-029","Q28-040","Q28-049"]
 given = "비활성 Win32 데스크톱, 독립된 앱과 WebView2 프로필, 예제 복사본"
 keep = "사용자 데스크톱과 실제 작업 자료를 사용하지 않는다."
@@ -730,13 +732,13 @@ id = "WIN_DEV"
 scope = "D02"
 runner = "win_dev"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/native/shared.cjs","tests/ci/native/rebuild.cjs","tests/ci/native/kill.cjs","tests/ci/native/f03.cjs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","src-tauri/src/workspace.rs","src/workspace.js","src/app-zoom.js","src/board.js","src/personal.js","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs"]
+dependencies = ["tests/ci/native/shared.cjs","tests/ci/native/rebuild.cjs","tests/ci/native/picker.cjs","tests/ci/native/kill.cjs","tests/ci/native/f03.cjs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","src-tauri/src/workspace.rs","src/workspace.js","src/app-zoom.js","src/board.js","src/personal.js","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs"]
 decisions = ["B00-006","B00-007","Q28-010","Q28-015","Q28-025","Q28-029","Q02-022","Q19-004","Q20-006"]
 given = "별도 Windows의 실제 개발 앱 두 개, 동일 데이터 폴더 복사본"
 keep = "한쪽 설정·프로세스·빌드 상태가 다른 쪽에 섞이지 않는다."
 cases = [
   { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경, F03 증기터빈 이동·석유 발전기 숨김 후 재열기", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지, A의 선택·카메라·배치·숨김 복원, 원본에 개인 파일 없음", repeats = 3 },
-  { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경", expected = "A만 갱신·재빌드, B 앱과 개발 서버 유지", repeats = 3 },
+  { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경, 재시작 후 첫 폴더 선택창에서 경로 입력 없이 확인", expected = "A만 갱신·재빌드, 빈 화면에서 마지막 폴더와 선택 복원, B 앱과 개발 서버 유지", repeats = 3 },
   { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료, 1·2회는 F03 시트 저장 완료 기록 전·후에도 별도 강제 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리, F03 완료 전 t·완료 후 o 복원", repeats = 3 },
 ]
 
