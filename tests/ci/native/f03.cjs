@@ -8,7 +8,7 @@ const { boot, state, wait, selectFolder } = require("./native.cjs");
 const { end, tree } = require("./checks.cjs");
 
 function insertBarriers(source) {
-  const line = "publish(dir, DONE, None, &done).map_err(|_| WRITE_ERROR)?;";
+  const line = "publish(dir, DONE, &done).map_err(|_| WRITE_ERROR)?;";
   assert.equal(source.split(line).length, 2);
   function barrier(point) {
     return `

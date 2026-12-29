@@ -1,6 +1,9 @@
 //! Only query the repository. The sole edit is the selected folder's ignore file.
 use super::{transaction::publish, *};
-use std::process::{Command, Output};
+use std::{
+    io::{Read, Write},
+    process::{Command, Output},
+};
 
 const RULE: &str = "/.gamerules/personal/";
 const UNKNOWN: &str = "Git 제외 또는 추적 상태를 확인할 수 없습니다.";
@@ -80,6 +83,61 @@ fn ignored(root: &Path) -> Result<bool, String> {
     }
 }
 
+// Never take an existing ignore file out of service, even momentarily.
+// Open it without truncation and verify the same handle before appending.
+fn append(root: &Path, before: &str, addition: &str) -> io::Result<()> {
+    let path = storage::checked_path(root, Path::new(".gitignore"))?;
+    let mut options = fs::OpenOptions::new();
+    options.read(true).append(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
+        options
+            .share_mode(FILE_SHARE_READ.0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0);
+    }
+    let mut file = options.open(&path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || storage::is_link(&meta) || meta.permissions().readonly() {
+        return Err(io::Error::other(UNWRITABLE));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::{
+            Foundation::HANDLE,
+            Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION},
+        };
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: file owns this live handle throughout the metadata query.
+        unsafe {
+            GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info)?;
+        }
+        if info.nNumberOfLinks != 1 {
+            return Err(io::Error::other(UNWRITABLE));
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        file.try_lock()?;
+        let current = path.symlink_metadata()?;
+        if meta.nlink() != 1 || current.ino() != meta.ino() || current.dev() != meta.dev() {
+            return Err(io::Error::other(UNWRITABLE));
+        }
+    }
+    let mut bytes = Vec::new();
+    (&file).take(storage::MAX_MD + 1).read_to_end(&mut bytes)?;
+    if bytes != before.as_bytes() {
+        return Err(io::Error::other(CONFLICT));
+    }
+    #[cfg(test)]
+    transaction::stop("ignore");
+    file.write_all(addition.as_bytes())?;
+    file.sync_all()
+}
+
 pub(super) fn ensure(root: &Path) -> Result<(), String> {
     // An ancestor's ignore rules do not cross a nested repository boundary.
     let mut dir = root.to_owned();
@@ -142,7 +200,18 @@ pub(super) fn ensure(root: &Path) -> Result<(), String> {
     }
     next.push_str(RULE);
     next.push_str(newline);
-    publish(root, ".gitignore", old.as_deref(), &next).map_err(|_| UNWRITABLE)?;
+    if old.is_some() {
+        append(root, text, &next[text.len()..]).map_err(|_| UNWRITABLE)?;
+    } else {
+        publish(root, ".gitignore", &next).map_err(|_| UNWRITABLE)?;
+    }
+    if optional(root, ".gitignore", storage::MAX_MD)
+        .map_err(|_| UNKNOWN)?
+        .as_deref()
+        != Some(&next)
+    {
+        return Err(CONFLICT.into());
+    }
     if repo && !ignored(root)? {
         return Err(UNKNOWN.into());
     }

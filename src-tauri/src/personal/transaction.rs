@@ -92,12 +92,7 @@ fn replace(
     }
     Ok(())
 }
-pub(super) fn publish(dir: &Path, name: &str, old: Option<&str>, text: &str) -> io::Result<()> {
-    if let Some(before) = old {
-        // .gitignore is outside the personal journal. Reuse the reader's
-        // preimage check, backup and no-clobber publication protocol.
-        return storage::register(dir, Path::new(name), before.as_bytes(), text.as_bytes());
-    }
+pub(super) fn publish(dir: &Path, name: &str, text: &str) -> io::Result<()> {
     stage(dir, text)?
         .persist_noclobber(dir.join(name))
         .map_err(|e| e.error)?;
@@ -288,7 +283,7 @@ pub(super) fn commit(
         return Err(WRITE_ERROR.into());
     }
     check()?;
-    publish(dir, PENDING, None, &raw).map_err(|_| WRITE_ERROR)?;
+    publish(dir, PENDING, &raw).map_err(|_| WRITE_ERROR)?;
     let result = (|| -> Result<(), String> {
         for (key, tmp) in staged {
             check()?;
@@ -326,7 +321,7 @@ pub(super) fn commit(
         {
             return Err(RECOVERY.into());
         }
-        publish(dir, DONE, None, &done).map_err(|_| WRITE_ERROR)?;
+        publish(dir, DONE, &done).map_err(|_| WRITE_ERROR)?;
         #[cfg(test)]
         stop("committed");
         Ok(())
