@@ -66,7 +66,7 @@ function replaceFile(file, data) {
 }
 async function check(name, iteration, fn) {
   const row = {
-    case: name.startsWith("WIN.") ? name : "WIN_DEV." + name,
+    case: /^(WIN|F04_NATIVE)\./.test(name) ? name : "WIN_DEV." + name,
     attempt: iteration,
     started: stamp(),
     status: "BLOCKED",

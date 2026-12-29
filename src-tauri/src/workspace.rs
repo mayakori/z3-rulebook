@@ -25,6 +25,7 @@ use uuid::Uuid;
 struct Folder {
     id: String,
     root: PathBuf,
+    binding: Option<crate::sessions::FolderRef>,
     catalog: Catalog,
     revision: u64,
     dirty: Arc<AtomicBool>,
@@ -214,12 +215,30 @@ impl Folder {
     }
 
     fn new(root: PathBuf) -> Result<Self, String> {
+        Self::open(root, None)
+    }
+
+    fn read_catalog(
+        root: &Path,
+        binding: Option<&crate::sessions::FolderRef>,
+    ) -> Result<Catalog, String> {
+        match binding {
+            Some(folder) => Catalog::read_checked(root, || folder.pin()),
+            None => Catalog::read(root),
+        }
+    }
+
+    fn open(root: PathBuf, binding: Option<crate::sessions::FolderRef>) -> Result<Self, String> {
         let root = root.canonicalize().map_err(|e| e.to_string())?;
+        if binding.as_ref().is_some_and(|b| b.path != root) {
+            return Err("데이터 폴더 경로가 변경되었습니다.".into());
+        }
         let dirty = Arc::new(AtomicBool::new(false));
         let watcher = watch(&root, &dirty);
-        let catalog = Catalog::read(&root)?;
+        let catalog = Self::read_catalog(&root, binding.as_ref())?;
         Ok(Self {
             root,
+            binding,
             id: Uuid::new_v4().to_string(),
             catalog,
             dirty,
@@ -237,7 +256,7 @@ impl Folder {
             .personal
             .as_ref()
             .map_or(Ok(()), personal::Store::current);
-        match same_folder.and_then(|_| Catalog::read(&self.root)) {
+        match same_folder.and_then(|_| Self::read_catalog(&self.root, self.binding.as_ref())) {
             Ok(catalog) => {
                 if self.unavailable || self.watcher.is_none() {
                     self.watcher = watch(&self.root, &self.dirty)
@@ -394,6 +413,81 @@ mod tests {
     }
 
     #[test]
+    fn f04_only_manual_selection_updates_the_picker_hint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let fixtures = tmp.path().join("fixtures");
+        let config = tmp.path().join("local");
+        let make = |name: &str| {
+            let path = fixtures.join(name);
+            fs::create_dir_all(&path).unwrap();
+            crate::sessions::FolderRef::capture(&path).unwrap()
+        };
+        let first = make("직접 선택");
+        let second = make("자동 복원");
+        let scope = Some(fixtures.as_os_str());
+        let run = crate::sessions::Session::start(&tmp.path().join("GameRules"), None).unwrap();
+        let ws = Workspace::default();
+        let fresh = Workspace::default();
+        ws.pick_installed(first.path.clone(), scope, Some(&run.session), Some(&config))
+            .unwrap();
+        assert_eq!(
+            fresh.picker_location(scope, Some(&config)),
+            Some(first.path.clone())
+        );
+        ws.select_installed(second.clone(), scope, Some(&run.session))
+            .unwrap();
+        assert_eq!(ws.picker_start(scope), Some(second.path.clone()));
+        assert!(ws
+            .pick_installed(tmp.path().into(), scope, Some(&run.session), Some(&config))
+            .is_err());
+        assert_eq!(
+            fresh.picker_location(scope, Some(&config)),
+            Some(first.path)
+        );
+        assert_eq!(ws.picker_start(scope), Some(second.path.clone()));
+        run.session.finish().unwrap();
+        let next = crate::sessions::Session::start(&tmp.path().join("GameRules"), None).unwrap();
+        assert_eq!(next.previous.unwrap().path, second.path);
+    }
+
+    #[test]
+    fn f04_installed_scans_never_register_private_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let private = tmp.path().join(".gamerules/personal");
+        fs::create_dir_all(&private).unwrap();
+        let doc = private.join("secret.md");
+        let text = "---\n종류: 노드\n이름: 개인 자료\n---\n";
+        fs::write(&doc, text).unwrap();
+        let ws = Workspace::default();
+        for dir in [&private, private.parent().unwrap()] {
+            let target = crate::sessions::FolderRef::capture(dir).unwrap();
+            let opened = ws.select_installed(target, None, None);
+            assert_eq!(fs::read_to_string(&doc).unwrap(), text);
+            assert!(opened.is_err());
+        }
+        assert!(ws.current.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn f04_rechecks_directory_at_the_start_of_each_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("source");
+        fs::create_dir(&root).unwrap();
+        let mut view = Folder::new(root.clone()).unwrap();
+        view.binding = Some(crate::sessions::FolderRef::capture(&root).unwrap());
+        validate_binding(&view).unwrap();
+        // Simulate replacement after IPC validation but before scanning.
+        fs::rename(&root, tmp.path().join("previous")).unwrap();
+        fs::create_dir(&root).unwrap();
+        let doc = root.join("new.md");
+        let body = "---\n종류: 노드\n이름: 새 원본\n---\n본문";
+        fs::write(&doc, body).unwrap();
+        let result = view.update();
+        assert_eq!(fs::read_to_string(&doc).unwrap(), body);
+        assert!(result.is_err());
+    }
+
+    #[test]
     fn same_folder_in_two_sessions_shares_files_but_not_views() {
         let temp = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
@@ -498,6 +592,13 @@ fn main_only(win: &WebviewWindow) -> Result<(), String> {
     }
 }
 
+fn validate_binding(folder: &Folder) -> Result<(), String> {
+    if let Some(selected) = &folder.binding {
+        return selected.validate();
+    }
+    Ok(())
+}
+
 impl Workspace {
     fn picker_location(
         &self,
@@ -516,6 +617,7 @@ impl Workspace {
         if folder.unavailable || !folder.root.is_dir() {
             return None;
         }
+        validate_binding(folder).ok()?;
         if let Some(store) = &folder.personal {
             store.current().ok()?;
         }
@@ -547,6 +649,45 @@ impl Workspace {
         scope: Option<&std::ffi::OsStr>,
     ) -> Result<View, String> {
         self.select(Self::scoped_root(root, scope)?)
+    }
+
+    #[cfg(any(test, all(windows, feature = "desktop")))]
+    fn pick_installed(
+        &self,
+        root: PathBuf,
+        scope: Option<&std::ffi::OsStr>,
+        session: Option<&crate::sessions::Session>,
+        config: Option<&Path>,
+    ) -> Result<View, String> {
+        let root = Self::scoped_root(root, scope)?;
+        let target = crate::sessions::FolderRef::capture(&root)?;
+        let view = self.select_installed(target.clone(), scope, session)?;
+        // A restored window must not replace the user's last manual choice.
+        if let Some(config) = config {
+            if target.validate().is_ok() && LastFolder::save(config, &target.path).is_err() {
+                eprintln!("다음 실행의 폴더 선택 위치를 저장하지 못했습니다.");
+            }
+        }
+        Ok(view)
+    }
+
+    #[cfg(any(test, all(windows, feature = "desktop")))]
+    pub(crate) fn select_installed(
+        &self,
+        target: crate::sessions::FolderRef,
+        scope: Option<&std::ffi::OsStr>,
+        session: Option<&crate::sessions::Session>,
+    ) -> Result<View, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        target.validate()?;
+        let selected = Self::scoped_root(target.path.clone(), scope)?;
+        let folder = Folder::open(selected, Some(target.clone()))?;
+        if let Some(session) = session {
+            session.selected(&target)?;
+        }
+        let view = folder.view();
+        *state = Some(folder);
+        Ok(view)
     }
 
     pub fn select(&self, root: PathBuf) -> Result<View, String> {
@@ -754,15 +895,14 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
     #[cfg(all(feature = "desktop", not(test)))]
     {
         tauri::async_runtime::spawn_blocking(move || {
-            let scope = if cfg!(feature = "custom-protocol") {
-                None
-            } else {
-                std::env::var_os("RULEGRAPH_CI_DATA_ROOT")
-            };
+            let scope = std::env::var_os("RULEGRAPH_CI_DATA_ROOT");
             let state = window.state::<Workspace>();
             let dev = window.try_state::<crate::dev::Profile>();
             let config = if let Some(profile) = &dev {
                 Some(profile.appdata().join("config"))
+            } else if scope.is_some() {
+                // A scoped native run must not read or write the real Shell directory.
+                std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("GameRules"))
             } else if cfg!(feature = "custom-protocol") {
                 window.path().app_local_data_dir().ok()
             } else {
@@ -775,6 +915,21 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
             if let Some(dev) = dev {
                 let root = Workspace::scoped_root(root, scope.as_deref())?;
                 return state.select_development(root, dev.appdata()).map(Some);
+            }
+            #[cfg(windows)]
+            if window
+                .try_state::<crate::sessions::StartupScript>()
+                .is_some()
+            {
+                let session = window.try_state::<crate::sessions::Session>();
+                return state
+                    .pick_installed(
+                        root,
+                        scope.as_deref(),
+                        session.as_deref(),
+                        config.as_deref(),
+                    )
+                    .map(Some);
             }
             if let Some(config) = config {
                 let root = Workspace::scoped_root(root, scope.as_deref())?;
@@ -817,6 +972,10 @@ pub async fn refresh_folder(
         let Some(folder) = state.as_mut() else {
             return Ok(None);
         };
+        if let Err(e) = validate_binding(folder) {
+            folder.unavailable = true;
+            return Err(e);
+        }
         let dirty = folder.dirty.swap(false, Ordering::AcqRel);
         if force
             || folder
@@ -849,6 +1008,7 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
             .as_ref()
             .filter(|f| f.id == project)
             .ok_or("다른 데이터 폴더가 열렸습니다. 기존 상세 창을 닫아 주세요.")?;
+        validate_binding(folder)?;
         if !folder.unavailable && revision == folder.revision {
             return Ok(None);
         }
@@ -879,6 +1039,7 @@ pub async fn open_article(
             .as_ref()
             .filter(|f| !f.unavailable && f.id == project)
             .ok_or("폴더를 다시 확인해 주세요.")?;
+        validate_binding(folder)?;
         let item = folder
             .catalog
             .find(&id)

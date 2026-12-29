@@ -7,6 +7,7 @@ use std::{
 use tauri::{Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 pub struct Profile {
+    pub session_id: uuid::Uuid,
     webview: PathBuf,
     config: PathBuf,
     title: String,
@@ -79,6 +80,7 @@ impl Profile {
         let config = work.join("appdata/config");
         checked(&config, &data.join("config"))?;
         Ok(Self {
+            session_id: uuid::Uuid::new_v4(),
             webview,
             config,
             title,
@@ -122,6 +124,10 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
 ) -> WebviewWindowBuilder<'a, R, M> {
     let label = label.into();
     let builder = WebviewWindowBuilder::new(app, &label, url);
+    #[cfg(all(windows, feature = "desktop", not(test)))]
+    if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {
+        return builder.title(title).initialization_script(&script.0);
+    }
     let Some(profile) = app.try_state::<Profile>() else {
         return builder.title(title);
     };
@@ -132,15 +138,32 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
         .title(&caption)
         .data_directory(profile.webview.clone())
         .initialization_script(format!(
-            "window.__RULEGRAPH_DEV_SUFFIX__ = {}; window.__RULEGRAPH_DEV_TITLE__ = {};",
+            "window.__RULEGRAPH_DEV_SUFFIX__ = {}; window.__RULEGRAPH_DEV_TITLE__ = {}; window.__RULEGRAPH_SESSION_ID__ = '{}';",
             serde_json::Value::String(suffix),
-            serde_json::Value::String(caption)
+            serde_json::Value::String(caption),
+            profile.session_id
         ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn f04_local_root_survives_app_rebuild_but_session_changes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join(".harness/dev");
+        let data = work.join("appdata");
+        let webview = work.join("webview");
+        fs::create_dir_all(data.join("config")).unwrap();
+        fs::create_dir_all(&webview).unwrap();
+        let a = Profile::new(tmp.path(), &data, &webview, "이전".into(), 1420).unwrap();
+        let b = Profile::new(tmp.path(), &data, &webview, "갱신".into(), 1421).unwrap();
+        assert_eq!(a.appdata(), data.canonicalize().unwrap());
+        assert_eq!(b.appdata(), a.appdata());
+        assert_ne!(a.session_id, b.session_id);
+        assert!(!data.join("profiles").exists());
+    }
+
     #[test]
     fn dev_main_shows_only_the_task_but_readers_keep_the_document() {
         let task = "F13 단축키 설정";

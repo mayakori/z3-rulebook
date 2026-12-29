@@ -580,7 +580,14 @@ window.addEventListener("pagehide", () => clearInterval(interval), {
 
 // A dev reload keeps the native folder open. Store view state only, per tab
 // and native project token. Never reopen a path supplied by browser storage.
-if (import.meta.hot && location.hostname === "127.0.0.1") {
+const restore = window.__RULEGRAPH_RESTORE__;
+if (restore?.opened) {
+  load("poll").then(() => {
+    if (restore.error) notice(restore.error);
+  });
+} else if (restore?.error) {
+  notice(restore.error);
+} else if (import.meta.hot && location.hostname === "127.0.0.1") {
   const key = "rulegraph.dev.view";
   window.addEventListener("pagehide", () => {
     if (!catalog || stale) return;

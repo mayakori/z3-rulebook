@@ -1,0 +1,270 @@
+"use strict";
+// Invoked only by desktop.run through entry.cjs in the private desktop job.
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path");
+const { spawn } = require("node:child_process");
+const { setTimeout: delay } = require("node:timers/promises");
+const { randomUUID } = require("node:crypto");
+const { scenario, check, startPair, end, replaceFile, selectNode } = require("./checks.cjs");
+const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, selectFolder, state, wait } = require("./native.cjs");
+const { chromium } = require(path.resolve("A/tests/frontend/node_modules/playwright-core"));
+const ffi = require(path.resolve("A/tests/frontend/node_modules/koffi"));
+const user = ffi.load("user32.dll"), kernel = ffi.load("kernel32.dll");
+const setText = user.func("intptr_t __stdcall SendMessageTimeoutW(void*,uint32,uintptr_t,str16,uint32,uint32,void*)");
+const open = kernel.func("void* __stdcall OpenProcess(uint32,int,uint32)");
+const image = kernel.func("int __stdcall QueryFullProcessImageNameW(void*,uint32,void*,_Inout_ uint32*)");
+const terminate = kernel.func("int __stdcall TerminateProcess(void*,uint32)");
+const waitForExit = kernel.func("uint32 __stdcall WaitForSingleObject(void*,uint32)");
+const close = kernel.func("int __stdcall CloseHandle(void*)");
+const exe = path.join(base, "installed.exe");
+const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+const data = path.join(base, "data");
+const envFor = require("./environment.cjs");
+
+function verify(s, kill = false) {
+  global.checkDesktop("Tauri", s.handle, s.pid, { hwnd: fmt(s.handle) });
+  const h = open(0x1000 | (kill ? 1 : 0), 0, s.pid);
+  assert.ok(h);
+  try {
+    const buf = Buffer.alloc(65536), size = [32768];
+    assert.ok(image(h, 0, buf, size));
+    assert.equal(buf.toString("utf16le", 0, 2 * size[0]), exe);
+    if (kill) assert.ok(terminate(h, 3));
+  } finally {
+    close(h);
+  }
+}
+
+async function pick(s, button, folder) {
+  verify(s);
+  await s.page.locator(button).click();
+  const dlg = await wait("installed folder picker", () => checkedDialog(s), 5000);
+  global.checkDesktop("folder picker", dlg.h, s.pid, { hwnd: fmt(dlg.h) });
+  const controls = await wait("picker controls", () => {
+    const items = children(s.pid, dlg.h, true).filter((w) => w.visible && w.enabled);
+    const edit = items.find((w) => w.cls === "Edit" && [1152, 1001].includes(w.id));
+    const ok = items.find((w) => w.cls === "Button" && w.id === (folder ? 1 : 2));
+    return ok && edit && { ok, edit };
+  });
+  if (folder) {
+    assert.ok(folder === data || path.dirname(folder) === data);
+    global.checkDesktop("picker edit", controls.edit.h, s.pid);
+    const out = Buffer.alloc(8);
+    assert.ok(setText(controls.edit.h, 0xc, 0, folder, 2, 1500, out) && out.readUInt32LE(0));
+    await delay(60);
+  }
+  global.checkDesktop("picker button", controls.ok.h, s.pid);
+  assert.ok(post(controls.ok.h, 0xf5, 0, 0));
+  await wait("picker closed", () => !checkedDialog(s), 5000);
+}
+
+async function gone(s, force = false) {
+  verify(s, force);
+  if (!force) assert.ok(post(s.handle, 0x10, 0, 0));
+  await wait("installed process exited", () => waitForExit(s.processHandle, 0) === 0, 10000);
+  if (s.browser?.isConnected()) await s.browser.close();
+}
+
+async function observe(pid, tracked) {
+  const main = await wait("Rulegraph HWND", () =>
+    children(pid).find((w) => w.visible && w.title.includes("Rulegraph")), 30000);
+  const s = { pid, handle: main.h };
+  verify(s);
+  s.processHandle = open(0x00100000, 0, pid);
+  assert.ok(s.processHandle);
+  tracked.push(s);
+  const frames = children(pid, main.h, true).filter((w) => /Chrome|WebView/i.test(w.cls));
+  for (const w of frames) global.checkDesktop("WebView2 child", w.h, pid, { hwnd: fmt(w.h) });
+  return s;
+}
+
+async function choose(s, folder) {
+  await pick(s, "#choose", folder);
+  await s.page.waitForFunction((name) => !document.querySelector("#choose").disabled &&
+    document.querySelector("#folder").textContent === name, path.basename(folder), { timeout: 3000 });
+  assert.equal(await s.page.evaluate(() => window.__RULEGRAPH_SESSION_ID__), s.id);
+}
+
+const pages = (browser) => browser.contexts().flatMap((c) => c.pages())
+  .filter((p) => /^https?:\/\/tauri\.localhost\/workspace\.html$/.test(p.url()));
+const sessionId = (page) => page.evaluate(() => window.__RULEGRAPH_SESSION_ID__);
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+
+async function run(row, tracked) {
+  const local = fs.mkdtempSync(path.join(base, "installed-data-"));
+  const root = path.join(local, "GameRules");
+  const history = path.join(root, "sessions.json");
+  const env = envFor(process.env, data);
+  for (const key of Object.keys(env))
+    if (/^(LOCALAPPDATA|GAMERULES_DATA_DIR|RULEGRAPH_RESTORE_TICKET|WEBVIEW2_.*)$/i.test(key)) delete env[key];
+  env.LOCALAPPDATA = local;
+  env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS =
+    "--remote-debugging-port=0 --remote-debugging-address=127.0.0.1 --disable-background-timer-throttling --disable-renderer-backgrounding";
+
+  async function launch() {
+    const started = Date.now();
+    const profile = fs.mkdtempSync(path.join(local, "webview-"));
+    const child = spawn(exe, [], {
+      cwd: base, windowsHide: true, stdio: "ignore",
+      env: { ...env, WEBVIEW2_USER_DATA_FOLDER: profile },
+    });
+    global.checkDesktop("installed launcher", null, child.pid);
+    const s = await observe(child.pid, tracked);
+    const portFile = path.join(profile, "EBWebView", "DevToolsActivePort");
+    const port = await wait("isolated WebView2 port", () => {
+      const p = Number(fs.readFileSync(portFile, "utf8").split("\n")[0]);
+      return Number.isInteger(p) && p > 0 && p <= 65535 && p;
+    }, 6000);
+    s.browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {timeout:5000});
+    s.page = await wait("bundled workspace", () => pages(s.browser)[0], 8000);
+    s.page.setDefaultTimeout(3000);
+    await s.page.waitForFunction(() => !!document.querySelector("#choose")?.onclick);
+    s.id = await sessionId(s.page);
+    assert.match(s.id, uuid);
+    assert.equal(await s.page.locator("#file-menu, #new-session").count(), 0);
+    assert.ok(Date.now() - started <= 30000);
+    note("installed", s.pid, fmt(s.handle), s.id, Date.now() - started);
+    return s;
+  }
+
+  const shared = fixture("공통-" + randomUUID());
+  const other = fixture("전환-" + randomUUID(), "Z3 발전 효율");
+  const markdown = path.join(shared, "요소", "증기터빈.md");
+  const report = path.join(shared, ".gamerules", "verification.json");
+  const source = fs.readFileSync(markdown, "utf8");
+  const reportBefore = fs.readFileSync(report);
+  const pair = [await launch(), await launch()];
+  const [a,b] = pair;
+  row.pids = pair.map((s) => s.pid);
+  row.windows = pair.map((s) => fmt(s.handle));
+  assert.notEqual(a.pid,b.pid);
+  assert.notEqual(a.id,b.id);
+  assert.notEqual(fmt(a.handle), fmt(b.handle));
+  await pick(a, "#start", null);
+  await a.page.locator("#start:enabled").waitFor();
+  row.cancelled = Number(fs.existsSync(history)) + Number(fs.existsSync(path.join(root,"profiles")));
+  assert.equal(row.cancelled,0);
+  await Promise.all(pair.map((s) => choose(s, shared)));
+  row.folders = await Promise.all(pair.map(async (s) => (await state(s)).folder));
+  assert.deepEqual(row.folders, [path.basename(shared),path.basename(shared)]);
+  assert.deepEqual(read(history).open.map((entry) => entry.key).sort(), [a.id,b.id].sort());
+  assert.equal(new Set(read(history).open.map((entry) => entry.folder.path)).size,1);
+  for (const s of pair) await selectNode(s);
+  const aBefore = await state(a);
+  const card = await b.page.locator("[data-el=t]").boundingBox();
+  const x = card.x + card.width / 2, y = card.y + card.height / 2;
+  await b.page.mouse.move(x,y);
+  await b.page.mouse.down();
+  await b.page.mouse.move(x+39,y+21,{steps:5});
+  await b.page.mouse.up();
+  await b.page.locator("#find").fill("증기");
+  await b.page.locator("[data-camera=in]").click();
+  const bBefore = await state(b);
+  assert.notDeepEqual(aBefore.nodes, bBefore.nodes);
+  assert.notEqual(aBefore.camera, bBefore.camera);
+  assert.deepEqual(await state(a), aBefore);
+
+  const marker = "F04-" + randomUUID();
+  replaceFile(markdown,source.replace("증기를 공급받아",marker + " 증기를 공급받아"));
+  row.externalChanges = await Promise.all(pair.map(async ({page}) => {
+    await page.waitForFunction((value) => document.querySelector("#rg-inspect").textContent.includes(value),
+      marker,{timeout:3000,polling:55});
+    return true;
+  }));
+  replaceFile(report, JSON.stringify({v:2,state:"pending",runId:randomUUID()}));
+  row.reportChanges = await Promise.all(pair.map(async ({page}) => {
+    await page.waitForFunction(() => document.querySelector("#summary").textContent === "결과 갱신 대기",
+      null, {timeout:3000,polling:55});
+    return true;
+  }));
+  replaceFile(report,reportBefore);
+  for (const s of pair)
+    await s.page.waitForFunction(() => document.querySelector("#summary").textContent.includes("제약 위반"),
+      null, {timeout:3000,polling:55});
+  assert.deepEqual(await state(a),aBefore);
+  assert.deepEqual(await state(b),bBefore);
+  row.independentViews = true;
+  await choose(a, other);
+  assert.deepEqual(await state(b), bBefore);
+  await choose(a, shared);
+  row.folderSwitch = true;
+
+  if (row.attempt === 1) {
+    const [devA, devB] = await startPair("F04");
+    await selectFolder(devA, shared);
+    await selectFolder(devB, shared);
+    row.concurrent = [a.pid,b.pid,devA.pid,devB.pid];
+    assert.equal(new Set(row.concurrent).size,4);
+    await end(devA,true);
+    assert.ok(alive(devB.pid) && alive(a.pid) && alive(b.pid));
+    await end(devB);
+  }
+  await gone(a,true);
+  const after = "동료-" + randomUUID();
+  replaceFile(markdown,source.replace("증기를 공급받아", after + " 증기를 공급받아"));
+  await b.page.waitForFunction((value) => document.querySelector("#rg-inspect").textContent.includes(value),
+    after,{timeout:3000,polling:55});
+  assert.deepEqual(await state(b), bBefore);
+  row.siblingUpdated = true;
+  await gone(b,true);
+
+  // The two restored hosts share this test launch's isolated browser data
+  // directory. Verify both native owners, then both pages and session IDs.
+  const restored = await launch();
+  const child = await wait("restored process", () => {
+    const raw = ps("Get-CimInstance Win32_Process -Filter ('ParentProcessId = ' + $env:RG_PARENT) | " +
+      "Where-Object { $_.ExecutablePath -eq $env:RG_EXE } | Select-Object -ExpandProperty ProcessId",
+      {RG_PARENT: String(restored.pid), RG_EXE: exe});
+    return raw && Number(raw);
+  }, 10000);
+  const sibling = await observe(child, tracked);
+  const tabs = await wait("two restored windows", () => {
+    const views = pages(restored.browser);
+    return views.length === 2 && views;
+  },10000);
+  const ids = await Promise.all(tabs.map(sessionId));
+  row.sessionIds = [a.id,b.id,...ids];
+  for (const id of ids) assert.match(id,uuid);
+  assert.equal(new Set(row.sessionIds).size,4);
+  assert.deepEqual(read(history).open.map((r) => r.key).sort(), [...ids].sort());
+  row.restored = await Promise.all(tabs.map(async (p) => {
+    await p.locator("#work").waitFor({timeout:5000});
+    return p.locator("#folder").textContent();
+  }));
+  assert.deepEqual(row.restored,row.folders);
+  await gone(sibling);
+  await gone(restored);
+  assert.equal(read(history).open.length,0);
+  const last = await launch();
+  await last.page.locator("#work").waitFor();
+  assert.equal((await state(last)).folder, path.basename(shared));
+  await choose(last, other);
+  await gone(last);
+  fs.renameSync(other, other+"-moved");
+  const missing = await launch();
+  await missing.page.locator("#welcome").waitFor();
+  assert.ok((await missing.page.locator("#status").textContent()).includes(path.basename(other)));
+  assert.ok(!fs.existsSync(other));
+  await choose(missing,shared);
+  row.missing = true;
+  await gone(missing);
+  row.remaining = tracked.filter((s) => waitForExit(s.processHandle,0) !== 0).length;
+  assert.equal(row.remaining,0);
+}
+
+scenario("installed", async () => {
+  for (let n = 1; n <= 3; n++) await check("F04_NATIVE.SESSIONS", n, async (row) => {
+    const tracked = [];
+    try {
+      await run(row, tracked);
+    } finally {
+      for (const s of tracked) {
+        if (waitForExit(s.processHandle, 0) === 258) {
+          verify(s);
+          post(s.handle, 0x10, 0, 0);
+        }
+        close(s.processHandle);
+      }
+    }
+  });
+});

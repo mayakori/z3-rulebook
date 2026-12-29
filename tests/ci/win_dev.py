@@ -15,6 +15,7 @@ from . import trend, windows_cases
 from .policy import ROOT, test_key, verdict
 
 SUITES = {
+    "F04-SESSIONS": "installed",
     "WIN-OPEN": "open",
     "WIN-DETAIL": "detail",
     "WIN-DPI": "dpi",
@@ -26,6 +27,34 @@ SUITES = {
     "WIN_DEV-REBUILD": "rebuild",
     "WIN_DEV-KILL": "kill",
 }
+
+
+def installed_evidence(row):
+    distinct = {"sessionIds": 4, "pids": 2, "windows": 2}
+    required = {
+        "cancelled": 0,
+        "independentViews": True,
+        "externalChanges": [True, True],
+        "reportChanges": [True, True],
+        "siblingUpdated": True,
+        "folderSwitch": True,
+        "missing": True,
+        "remaining": 0,
+    }
+    if not (distinct.keys() | required.keys() | {"folders", "restored"}) <= row.keys():
+        return "BLOCKED"
+    for key, count in distinct.items():
+        values = row[key]
+        if not isinstance(values, list) or len(values) != count:
+            return "BLOCKED"
+        if not all(values) or len(set(values)) != count:
+            return "FAIL"
+    folders = row["folders"]
+    if not isinstance(folders, list) or len(folders) != 2 or not all(folders):
+        return "BLOCKED"
+    if folders[0] != folders[1] or row["restored"] != folders:
+        return "FAIL"
+    return "PASS" if all(row[k] == v for k, v in required.items()) else "FAIL"
 
 
 def validate(case, state, events, attempts):
@@ -107,6 +136,14 @@ def validate(case, state, events, attempts):
         ):
             return "BLOCKED"
     statuses = [a["status"] for a in attempts]
+    if case["case"] == "F04_NATIVE.SESSIONS":
+        if state.get("clipboardChanges") != 0:
+            return "BLOCKED"
+        for attempt in attempts:
+            attempt["status"] = verdict(
+                [attempt["status"], installed_evidence(attempt)]
+            )
+            statuses.append(attempt["status"])
     if case["case"].startswith("WIN."):
         if case["case"] in {"WIN.DETAIL", "WIN.REPORT", "WIN.HEAP", "WIN.F05.KEYS"} and not any(
             e["role"] == "reader" for e in events
@@ -170,6 +207,31 @@ def prepare(tree):
             **os.environ,
             "TAURI_CONFIG": '{"build":{"devUrl":"http://127.0.0.1:1420"}}',
         },
+    )
+
+
+def prepare_installed(root):
+    # Reuse compiled dependencies only. Preserve the installed binary separately
+    # before the worktree launcher rebuilds with its normal development flags.
+    tree = root / "A"
+    target = ".harness/dev/target"
+    invoke(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--manifest-path",
+            "src-tauri/Cargo.toml",
+            "--target-dir",
+            target,
+            "--jobs",
+            "5",
+            "--quiet",
+        ],
+        tree,
+    )
+    shutil.copyfile(
+        tree / target / "debug/rulegraph-preview.exe", root / "installed.exe"
     )
 
 
@@ -290,6 +352,8 @@ def run_cases(cases, out, commit, samples=None):
                 dest = out / (name if iteration == 1 else f"heap-{iteration}")
                 if iteration > 1 and (not samples or samples[-1]["status"] != "PASS"):
                     continue
+                if name == "installed":
+                    prepare_installed(root)
                 if name == "report":
                     try:
                         windows_cases.prepare_reports(root)

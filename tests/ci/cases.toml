@@ -3,6 +3,7 @@ schema = 1
 [targets]
 F01 = "Rulegraph barebone 0.1.0"
 F03 = "Rulegraph F03 / 단일 시트와 개인 설정"
+F04 = "Rulegraph F04 v2 / shared sources and instance restart"
 F05 = "Rulegraph commands and shortcuts 0.1.0"
 F13 = "Rulegraph shortcut settings tab 0.1.0"
 D02 = "Rulegraph dev 0.1.0 / worktree isolation"
@@ -73,6 +74,115 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+# F04 v2 adopts the user's same-folder decision. 8d7b2e3 preserves the retired
+# profile chooser / activation / whole-app quit assertions and their evidence.
+[[behavior]]
+id = "F04"
+scope = "F04"
+runner = "rust"
+source = "src-tauri/src/f04_tests.rs"
+dependencies = ["src-tauri/src/sessions.rs","src-tauri/src/storage.rs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","docs/F04.md"]
+decisions = ["B00-003","B00-006","B00-007","Q02-003","Q20-002","Q28-002","Q28-015"]
+given = "설치판의 앱별 실행 UUID와 공용 원본 폴더, 독립된 임시 복원 기록"
+keep = "동일 원본을 동시에 열고 화면과 실행 식별값을 따로 유지한다. 기존 폴더 열기와 변경을 사용한다."
+cases = [
+  { key="BLANK", test="f04_tests::every_launch_has_a_uuid_even_before_a_folder_is_selected", input="선택 전 두 번 기동한 뒤 취소", expected="서로 다른 v4 UUID 두 개, 프로필·복원 목록·새 폴더 생성 없음" },
+  { key="SHARED", test="f04_tests::shared_selection_and_switch_are_per_instance", input="두 앱에서 같은 폴더와 별칭을 선택하고 A만 전환·종료", expected="폴더 전환 시 실행 ID 유지, B 종료 후 B 폴더와 새 UUID 복원" },
+  { key="CANCEL", test="f04_tests::empty_cancel_and_failed_selection_preserve_last_successful_folder", input="추가 빈 창과 잘못된 폴더 선택", expected="마지막 정상 선택 유지, 빈 창 복원 제외" },
+  { key="CRASH", test="f04_tests::interrupted_instances_restore_duplicates_once_with_new_ids", input="같은 폴더 두 앱 동시 기록 후 비정상 종료", expected="중복 위치 두 건을 다른 새 UUID로 한 번씩 복원, 만료 요청·임의 경로 거부" },
+  { key="RACE", test="f04_tests::racing_launches_elect_one_restorer_without_reusing_windows", input="동시 기동 5회", expected="직전 기록 한 번 복원, 독립된 실행 UUID 5개" },
+  { key="MISSING", test="f04_tests::invalid_or_replaced_folder_is_not_recreated_or_granted_access", input="경로 누락·같은 위치에 다른 폴더 생성", expected="교체 폴더 자동 접근 거부, 유효한 복원과 명시적 재선택 가능" },
+  { key="CORRUPT", test="f04_tests::corrupt_restart_file_is_preserved", input="손상 복원 기록", expected="기존 파일 보존" },
+  { key="SWITCH", test="f04_tests::switching_an_instance_updates_only_its_own_restore_entry", input="같은 폴더를 열어 둔 두 창 중 B만 전환", expected="중단 후 A·B 최종 경로를 각각 복원" },
+  { key="MIXED", test="f04_tests::last_graceful_close_wins_after_a_different_instance_crashes", input="A 비정상 종료 후 B 정상 종료", expected="마지막 정상 종료한 B만 복원" },
+  { key="HANDOFF", test="f04_tests::successful_finish_releases_the_run_and_rejects_a_late_picker", input="종료 기록 직후 재실행·이전 앱의 늦은 선택", expected="수명 해제와 기록 확정이 동시에 적용되고 닫은 앱의 쓰기 거부" },
+  { key="FALLBACK", test="f04_tests::closing_a_good_window_before_a_failed_restore_keeps_its_folder", input="B 복원 대기 또는 검사 중 A 정상 종료 후 B 복원 실패", expected="누락된 B를 제외하고 A의 마지막 정상 작업 복원" },
+  { key="ACTIVE", test="f04_tests::interrupted_open_window_takes_precedence_over_a_closed_one", input="A를 먼저 닫고 열린 B가 중단됨", expected="사용자가 닫은 A는 제외하고 열려 있던 B만 복원" },
+]
+
+[[behavior]]
+id = "F04_SCAN"
+scope = "F04"
+runner = "rust"
+source = "src-tauri/src/workspace.rs"
+dependencies = ["src-tauri/src/sessions.rs","src-tauri/src/storage.rs","src-tauri/src/catalog.rs"]
+decisions = ["B00-006","Q04-019","Q28-002"]
+given = "두 앱이 열 수 있는 원본 폴더와 ID 없는 교체 문서"
+keep = "자동 등록이 확정된 폴더에서만 동작한다."
+cases = [
+  { key="CHECK", test="workspace::tests::f04_rechecks_directory_at_the_start_of_each_scan", input="IPC 확인과 실제 스캔 사이에 같은 경로의 다른 폴더 배치", expected="스캔 전에 교체 감지, 새 문서의 ID 등록 0건" },
+  { key="PRIVATE", test="workspace::tests::f04_installed_scans_never_register_private_settings", input="설치판에서 .gamerules와 personal을 원본으로 지정", expected="두 경로 모두 거부하고 개인 문서 등록과 원본 변경 0건" },
+  { key="PICKER", test="workspace::tests::f04_only_manual_selection_updates_the_picker_hint", input="직접 연 A와 자동 복원한 B, 이후 사본 범위 밖 선택", expected="새 선택창은 A를 제안, 현재 창과 복원 기록은 B 유지, 범위 밖 선택 거부" },
+]
+
+[[behavior]]
+id = "F04_IPC"
+scope = "F04"
+runner = "rust"
+source = "src-tauri/src/ipc_tests.rs"
+dependencies = ["src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs"]
+decisions = ["B00-003","B00-006","Q28-002"]
+given = "설치판의 기존 폴더 선택 명령과 선택 후 교체된 폴더"
+keep = "직접 선택은 허용하고 원본이 바뀌었을 때 자동 ID 등록은 막는다."
+cases = [
+  { key="BOUND", test="ipc_tests::f04_replacement_folder_cannot_inherit_installed_access", input="폴더 변경 IPC와 같은 경로의 다른 폴더 재조회", expected="명시적 선택 가능, 다른 폴더로 바뀌면 자동 읽기·쓰기 거부" },
+  { key="OFFLINE", test="ipc_tests::f04_unavailable_history_still_validates_the_selected_source", input="복원 기록 사용 불가 상태에서 직접 선택한 경로 교체", expected="복원 없이 같은 보호 적용, 원본 쓰기 0건" },
+]
+
+[[behavior]]
+id = "F04_DEV"
+scope = "F04"
+runner = "rust"
+source = "src-tauri/src/dev.rs"
+dependencies = ["src-tauri/dev.mjs","src-tauri/src/workspace.rs"]
+decisions = ["B00-006","Q20-002","Q28-002"]
+given = "동일 워크트리, 변경된 앱 프로세스·작업 제목·포트"
+keep = "기존 개발 실행기 프로필 경로를 그대로 사용한다."
+cases = [
+  { key="LOCAL", test="dev::tests::f04_local_root_survives_app_rebuild_but_session_changes", input="개발판 앱 재빌드 전후", expected="검증된 appdata 경로 유지, 실행 UUID 교체, 설치판 등록 0건" },
+]
+
+[[behavior]]
+id = "F04_UI"
+scope = "F04"
+runner = "vitest"
+source = "tests/frontend/f04.test.js"
+dependencies = ["src/workspace.js","src/workspace.css","src-tauri/src/main.rs","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
+decisions = ["B00-003","B00-006","Q02-003","Q28-002","Q28-008"]
+given = "설치판 시작 및 복원, 기존 폴더 선택 명령과 모의 IPC"
+keep = "프로필 메뉴 없이 베어본의 폴더 선택과 변경을 같은 창에서 처리한다."
+cases = [
+  { key="START", test="F04 ordinary launch keeps original folder controls and no session menu", input="기록 없는 추가 실행", expected="원래 폴더 열기 화면, 선택 전 호출 없음" },
+  { key="RESTORE", test="F04 restore reads native selection then changes the same window", input="노드 0개인 폴더 복원·전환·취소", expected="현재 창과 실행 ID 유지, 폴더 변경만 반영" },
+  { key="MISSING", test="F04 failed restore leaves the original picker available", input="복원 대상 경로 누락", expected="이름과 원인 안내 후 기존 선택기로 다른 폴더 열기 가능" },
+]
+
+[[behavior]]
+id = "F04_GATE"
+scope = "F04"
+runner = "pytest"
+source = "tests/ci/test_f04.py"
+dependencies = ["tests/ci/win_dev.py","tests/ci/desktop.py","tests/ci/policy.py"]
+decisions = ["B00-007","Q28-001","Q28-015","Q28-019"]
+given = "설치판 실측 증거 사본 및 비활성 데스크톱 기록"
+keep = "프로세스·복원 기록의 중복, 증거 누락, 격리 실패를 구분한다."
+cases = [
+  { key="PROOF", test="test_installed_session_evidence", input="정상 3회와 항목별 결측·원본 공유·창별 상태 불일치·클립보드 변경", expected="정상 PASS, 결측 BLOCKED, 불일치 FAIL, 반복 누락 통과 불가" },
+]
+
+[[behavior]]
+id = "F04_NATIVE"
+scope = "F04"
+runner = "windows"
+source = "tests/ci/win_dev.py"
+dependencies = ["tests/ci/native/installed.cjs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/workspace.css","src/workspace.html","src/common.js","src/app-zoom.js","src/shortcuts.js","src/keymap.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/board.js","src/personal.js"]
+decisions = ["B00-003","B00-006","B00-007","Q02-003","Q28-001","Q28-015","Q28-029"]
+given = "전용 비활성 데스크톱·사본·LOCALAPPDATA, 번들 화면의 설치판과 두 개발판"
+keep = "사용자 입력과 저장 경로를 공유하지 않고 실제 창과 프로세스를 소유권으로 식별한다."
+cases = [
+  { key="SESSIONS", test="F04-SESSIONS", input="두 앱 동일 폴더 열기·외부 편집·보고서 교체·화면 조작·전환·중단 후 복원", expected="서로 다른 PID·HWND·실행 UUID, 두 창에서 원본 갱신, 화면별 배치·선택 유지, 취소 생성 0, 중복 경로 복원, 누락 안내, 잔존 0", repeats=3 },
+]
 
 [[behavior]]
 id = "F03_PICKER"

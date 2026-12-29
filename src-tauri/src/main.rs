@@ -7,6 +7,7 @@ mod dev;
 mod markdown;
 mod personal;
 mod report;
+mod sessions;
 mod storage;
 mod workspace;
 use workspace::Workspace;
@@ -215,11 +216,24 @@ fn main() {
     let preview = cfg!(feature = "preview-start")
         || compare
         || arg.as_deref() == Some(std::ffi::OsStr::new("--preview"));
+    let workspace = Workspace::default();
     let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = if cfg!(feature = "custom-protocol") && !preview {
+        let (session, script) = sessions::bootstrap(&workspace);
+        let builder = builder.manage(script);
+        if let Some(session) = session {
+            builder.manage(session)
+        } else {
+            builder
+        }
+    } else {
+        builder
+    };
     #[cfg(windows)]
     let builder = builder.on_page_load(|webview, _| caption::sync(&webview.window(), None));
     builder
-        .manage(Workspace::default())
+        .manage(workspace)
         .invoke_handler(tauri::generate_handler![
             open_detail,
             set_app_zoom,
@@ -233,6 +247,17 @@ fn main() {
         .on_window_event(move |w, event| {
             #[cfg(windows)]
             match event {
+                tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
+                    if let Some(session) = w.try_state::<sessions::Session>() {
+                        if let Err(reason) = session.finish() {
+                            api.prevent_close();
+                            if let Some(main) = w.get_webview_window("main") {
+                                let msg = serde_json::json!(format!("세션 종료 기록을 저장하지 못했습니다. {reason}"));
+                                let _ = main.eval(format!("document.querySelector('footer').hidden=false;document.querySelector('#status').textContent={msg}"));
+                            }
+                        }
+                    }
+                }
                 tauri::WindowEvent::ThemeChanged(theme) => caption::sync(w, Some(*theme)),
                 tauri::WindowEvent::Focused(true) => caption::sync(w, None),
                 _ => {}
@@ -299,6 +324,9 @@ mod ipc_tests;
 
 #[cfg(test)]
 mod folder_tests;
+
+#[cfg(test)]
+mod f04_tests;
 
 #[cfg(test)]
 mod tests {

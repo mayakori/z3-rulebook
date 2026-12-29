@@ -335,6 +335,13 @@ impl Catalog {
     }
 
     pub fn read(root: &Path) -> Result<Self, String> {
+        Self::read_checked(root, || Ok(()))
+    }
+
+    pub fn read_checked<G>(
+        root: &Path,
+        pin: impl FnOnce() -> Result<G, String>,
+    ) -> Result<Self, String> {
         if storage::personal_path(root)
             || root
                 .file_name()
@@ -345,6 +352,7 @@ impl Catalog {
         // A scan may insert missing IDs. No reader can see another app's
         // temporary rename. Never keep this guard in a Folder or a window.
         let _guard = storage::scan_guard(root).map_err(|e| format!("문서 등록 대기 실패 · {e}"))?;
+        let _pin = pin()?;
         Self::read_stable(root, report_bytes)
     }
 
