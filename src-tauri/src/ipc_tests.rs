@@ -57,6 +57,33 @@ fn invoke(source: &WebviewWindow, cmd: &str, args: Value) -> Result<(), Value> {
 }
 
 #[test]
+fn f04_unavailable_history_still_validates_the_selected_source() {
+    let (app, main) = fixture();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("원본");
+    std::fs::create_dir(&root).unwrap();
+    let ws = app.state::<Workspace>();
+    ws.select_installed(
+        crate::sessions::FolderRef::capture(&root).unwrap(),
+        None,
+        None,
+    )
+    .unwrap();
+    std::fs::rename(&root, temp.path().join("old")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    let file = root.join("new.md");
+    let body = "---\n종류: 노드\n이름: 미등록\n---";
+    std::fs::write(&file, body).unwrap();
+    assert!(invoke(
+        &main,
+        "refresh_folder",
+        json!({"project":"","revision":0,"force":true})
+    )
+    .is_err());
+    assert_eq!(std::fs::read_to_string(file).unwrap(), body);
+}
+
+#[test]
 fn f04_replacement_folder_cannot_inherit_installed_access() {
     let (app, main) = fixture();
     let temp = tempfile::tempdir().unwrap();

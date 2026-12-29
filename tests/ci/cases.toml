@@ -120,6 +120,7 @@ given = "설치판의 기존 폴더 선택 명령과 선택 후 교체된 폴더
 keep = "직접 선택은 허용하고 원본이 바뀌었을 때 자동 ID 등록은 막는다."
 cases = [
   { key="BOUND", test="ipc_tests::f04_replacement_folder_cannot_inherit_installed_access", input="폴더 변경 IPC와 같은 경로의 다른 폴더 재조회", expected="명시적 선택 가능, 다른 폴더로 바뀌면 자동 읽기·쓰기 거부" },
+  { key="OFFLINE", test="ipc_tests::f04_unavailable_history_still_validates_the_selected_source", input="복원 기록 사용 불가 상태에서 직접 선택한 경로 교체", expected="복원 없이 같은 보호 적용, 원본 쓰기 0건" },
 ]
 
 [[behavior]]
