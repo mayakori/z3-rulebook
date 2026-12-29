@@ -298,15 +298,19 @@ def gate_status(statuses, evidence):
     )
 
     def gate(group):
-        return p.verdict(
-            [ci, p.verdict(c["status"] for c in evidence if c["runner"] == group)]
-        )
+        return p.verdict(c["status"] for c in evidence if c["runner"] == group)
 
     return (
         ci,
         gate("compatibility"),
         gate("trend"),
-        p.verdict([ci, *(c["status"] for c in evidence)]),
+        p.verdict(
+            [
+                ci,
+                *(c["status"] for c in evidence),
+                *("BLOCKED" for c in evidence if c.get("release_hold")),
+            ]
+        ),
     )
 
 
@@ -487,6 +491,7 @@ def main():
         "ci": ci,
         "retention": data["retention"],
         "release": release,
+        "releaseHolds": [c["release_hold"] for c in evidence if c.get("release_hold")],
         "cases": evidence,
     }
     dest = out / "evidence.json"
@@ -499,6 +504,8 @@ def main():
     )
     if measurement["warning"]:
         print("WARN · 반복된 메모리 증가 추세 · 정밀 분석 필요")
+    for hold in report["releaseHolds"]:
+        print("Release BLOCKED ·", hold)
     if physical["reason"]:
         print(physical["reason"])
     selected = [ci]

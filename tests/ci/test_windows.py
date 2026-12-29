@@ -258,6 +258,13 @@ def test_memory_trend_is_separate_and_needs_reproducible_excess():
     assert regression["status"] == "BLOCKED" and regression["warning"]
     assert regression["pValue"] == 0.05
     assert regression["regression"]
+    # An inter-build regression need not grow at each step inside a run.
+    uneven = [dict(s, risingSteps=2) for s in persistent]
+    assert assess(uneven, old)["persistentRuns"] == 0
+    assert (
+        assess(uneven, old)["regression"] and assess(uneven, old)["status"] == "BLOCKED"
+    )
+    assert assess([sample(106)] * 3, old)["status"] == "PASS"
     assert not assess([*persistent[:2], quiet[0]], old)["regression"]
     assert assess(quiet[:2], old)["status"] == "BLOCKED"
     assert assess([{"status": "FAIL"}], None)["status"] == "FAIL"
@@ -281,6 +288,16 @@ def test_extended_results_do_not_mask_real_failures():
     assert gate_status(
         ["PASS"], [core, dict(compat, status="PASS"), dict(trend, status="PASS")]
     ) == ("PASS", "PASS", "PASS", "PASS")
+    assert gate_status(
+        ["PASS"], [dict(core, status="FAIL"), compat, dict(trend, status="PASS")]
+    ) == ("FAIL", "BLOCKED", "PASS", "FAIL")
+    held = dict(trend, status="PASS", release_hold="D06-MEM-001")
+    assert gate_status(["PASS"], [core, dict(compat, status="PASS"), held]) == (
+        "PASS",
+        "PASS",
+        "PASS",
+        "BLOCKED",
+    )
 
 
 def test_unavailable_extra_desktop_keeps_basic_verdict():

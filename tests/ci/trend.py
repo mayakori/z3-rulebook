@@ -123,13 +123,15 @@ def assess(samples, prior):
     band = max(0, center) + max(3 * mad, median(s["controlNoise"] for s in prior))
     slopes = [s["slope"] for s in samples]
     prob = _probability(slopes, old)
-    regression = all(ongoing) and min(slopes) > band and prob <= 0.05
+    # Between-build separation can be significant even with non-monotonic
+    # samples within each application. Never suppress it with the warning rule.
+    regression = min(slopes) > band and prob <= 0.05
     result.update(
         pValue=prob, priorSlopes=old, naturalUpper=band, regression=regression
     )
     if regression:
         return dict(
             result,
-            reason="지속적인 메모리 증가가 이전 빌드의 변동 폭을 초과함 · 원인 확인 전 배포 보류",
+            reason="보정 기울기가 이전 빌드의 변동 폭을 유의하게 초과함 · 원인 확인 전 배포 보류",
         )
     return dict(result, status="PASS", reason="")
