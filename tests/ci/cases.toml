@@ -3,6 +3,7 @@ schema = 1
 [targets]
 F01 = "Rulegraph barebone 0.1.0"
 F05 = "Rulegraph commands and shortcuts 0.1.0"
+F13 = "Rulegraph shortcut settings tab 0.1.0"
 D02 = "Rulegraph dev 0.1.0 / worktree isolation"
 preview = "Rulegraph preview 0.1.0"
 D03 = "Q28 CI 1"
@@ -771,6 +772,32 @@ given = "비활성 데스크톱에 복제한 발전 설비와 독립된 메인·
 keep = "사용자 데스크톱·전역 입력·클립보드 변경 금지. 조합 상태는 WebView의 합성 이벤트로만 확인한다."
 cases = [
   { key = "KEYS", test = "F05.KEYS", input = "검색 편집, 조합 중 Delete·Ctrl+Delete, 도움말, 검증 결과와 재배정한 Enter 길게 누르기, 상세 창 확대, 재로드 뒤 확대·숨김", expected = "증으로 편집, 선택 유지, 메뉴 c, 반복 1회에 추가 클릭 0건, 앱 100→110→120, 메인에서만 t 숨김, 종료 잔존 0", repeats = 3 },
+]
+
+[[behavior]]
+id = "F13_EVIDENCE"
+scope = "F13"
+runner = "pytest"
+source = "tests/ci/test_f13.py"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/native/f13.cjs","tests/ci/win_dev.py"]
+decisions = ["B00-007","Q28-002","Q28-024","Q28-046"]
+given = "설정 화면 실앱 관측값 대역"
+keep = "누락과 실제 동작 오류를 구분한다."
+cases = [
+  { key = "NATIVE", test = "test_f13_native_evidence", input = "창 너비별 관측, 설정 충돌·재설정·잔존 오류와 누락", expected = "정상 PASS, 누락 BLOCKED, 오류 FAIL" },
+]
+
+[[behavior]]
+id = "WIN.F13"
+scope = "F13"
+runner = "windows"
+source = "tests/ci/native/f13.cjs"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/keymap.js","src/shortcuts.js","src/board.js"]
+decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046"]
+given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
+keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
+cases = [
+  { key = "SETTINGS", test = "F13.SETTINGS", input = "설정 열기, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 480px 창, 닫고 실행, 전체 초기화", expected = "단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, 한 번 확대해 115%, 초기화 뒤 유지, 잔존 0" },
 ]
 
 [[behavior]]
