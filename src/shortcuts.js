@@ -16,17 +16,19 @@ export function createCommandRegistry(context = () => ({}), changed = () => {}) 
 
   // Evaluate command guards for every entry point. A key is consumed
   // synchronously only after the handler, arguments and state are known.
-  async function run(id, args, event) {
+  async function run(id, args, keypress) {
     const command = entries.get(id);
     if (!command) return false;
-    const ctx = context(event);
+    const ctx = context(keypress?.event);
+    if (keypress) {
+      const { event, key, when } = keypress;
+      if (ctx.dialogOpen || !when(ctx)) return false;
+      if (ctx.inputFocused && !command.allowInInput?.(key)) return false;
+      if (event.repeat && !command.repeat) return false;
+    }
     if (command.accepts ? !command.accepts(args) : args !== undefined) return false;
     if (command.enabled && !command.enabled(ctx, args)) return false;
-    if (event) {
-      if (ctx.inputFocused && !command.allowInInput) return false;
-      if (event.repeat && !command.repeat) return false;
-      event.preventDefault();
-    }
+    keypress?.event.preventDefault();
     await command.run(args, ctx);
     return true;
   }
@@ -34,9 +36,9 @@ export function createCommandRegistry(context = () => ({}), changed = () => {}) 
 }
 
 function editing(el) {
-  return !!(el?.isContentEditable || el?.closest?.("input, textarea, select, [role=textbox]") ||
-    el?.closest?.("[contenteditable]")?.getAttribute("contenteditable")?.toLowerCase() === "true" ||
-    el?.closest?.('[contenteditable=""], [contenteditable="plaintext-only"]'));
+  if (el?.isContentEditable || el?.closest?.("input, textarea, select, [role=textbox]")) return true;
+  const mode = el?.closest?.("[contenteditable]")?.getAttribute("contenteditable");
+  return ["", "true", "plaintext-only"].includes(mode?.toLowerCase());
 }
 
 // Use the event target itself as the owner so replacing an entire module
@@ -58,7 +60,8 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
       ...viewContext(target),
       inputFocused: editing(target) || editing(active),
       controlFocused: !!target?.closest?.("button, a, input, select, textarea, [role=button]"),
-      dialogOpen: !!document.querySelector('dialog[open], [role=dialog][aria-modal=true]:not([hidden])'),
+      dialogOpen: [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true]")]
+        .some((el) => !el.closest("[hidden], [aria-hidden=true]")),
     };
   }
 
@@ -103,9 +106,7 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
     if (!key || globals.has(key)) return;
     const match = locals.get(key);
     if (!match) return;
-    const ctx = context(event);
-    if (ctx.dialogOpen || !match.when(ctx)) return;
-    void commands.run(match.binding.command, undefined, event).catch((error) => {
+    void commands.run(match.binding.command, undefined, { event, key, when: match.when }).catch((error) => {
       console.error("[shortcuts] command failed", match.binding.command, error);
     });
   }

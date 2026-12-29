@@ -22,10 +22,12 @@ export function parseKey(spec) {
   let key = parts.pop();
   if (!key || /\s/.test(key) || modifiers.includes(key) || ignored.has(key)) return null;
   if (parts.some((part) => !modifiers.includes(part))) return null;
+  const shiftedEqual = key === "=" && parts.includes("ctrl") &&
+    !parts.includes("alt") && !parts.includes("meta");
   if (key === "=") key = "plus";
   if (key === "-") key = "minus";
   return {
-    ctrl: parts.includes("ctrl"), shift: parts.includes("shift"),
+    ctrl: parts.includes("ctrl"), shift: parts.includes("shift") && !shiftedEqual,
     alt: parts.includes("alt"), meta: parts.includes("meta"), key,
   };
 }
@@ -167,13 +169,17 @@ export function buildRows(commands, effective, defaults = DEFAULT_KEYBINDINGS) {
 // empty map to restore every registered command. Unknown owners keep their data.
 export function computeOverrides(desired, defaults, previous, registeredIds) {
   const out = [];
+  // Preserve the file order for commands without defaults even when the UI
+  // displays rows in a different registration or search order.
   const explicit = new Map();
   for (const patch of previous) {
     if (patch.command.startsWith("-")) explicit.delete(patch.command.slice(1));
-    else if (patch.when !== undefined) explicit.set(patch.command, patch.when);
+    else explicit.set(patch.command, patch.when ?? explicit.get(patch.command));
   }
-  for (const [command, { key, global }] of desired) {
-    if (!registeredIds.has(command)) continue;
+  const order = new Set([...defaults.map((b) => b.command), ...explicit.keys(), ...desired.keys()]);
+  for (const command of order) {
+    if (!registeredIds.has(command) || !desired.has(command)) continue;
+    const { key, global } = desired.get(command);
     const def = defaults.find((b) => b.command === command);
     if (key === null) {
       if (def) out.push({ command: "-" + command });

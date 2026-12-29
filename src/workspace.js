@@ -467,8 +467,17 @@ $("#help").onclick = () => {
   dropdown.close();
   $("#help-sheet").showModal();
 };
-$("#issues").onclick = (ev) =>
-  panel.hidden ? dropdown.open(!ev.detail) : dropdown.close();
+commands.register({
+  id: "verification.toggle",
+  title: "검증 결과 열기·닫기",
+  accepts: (focus) => focus === undefined || typeof focus === "boolean",
+  enabled: (ctx) => ctx.rulesView && !$("#issues").disabled,
+  run(focus = true) {
+    if (panel.hidden) dropdown.open(focus);
+    else dropdown.close(focus);
+  },
+});
+$("#issues").onclick = (ev) => commands.run("verification.toggle", !ev.detail);
 $("#warnings").onclick = () => {
   dropdown.close();
   warningContent();

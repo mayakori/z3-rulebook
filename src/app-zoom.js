@@ -89,7 +89,9 @@ export function installAppZoom(root, commands) {
     ["app.zoomOut", "앱 축소", -step],
     ["app.zoomReset", "앱 배율 100%로 복원", 0],
   ].map(([id, title, delta]) => commands?.register({
-    id, title, repeat: true, allowInInput: true, run: () => change(delta),
+    id, title, repeat: true,
+    allowInInput: (key) => ["ctrl+plus", "ctrl+minus", "ctrl+0"].includes(key),
+    run: () => change(delta),
   }));
   return () => {
     disposed = true;
