@@ -111,3 +111,84 @@ test("F13 reflects a successful workspace retry in the settings tab", async () =
     expect(saved()[1]).toEqual({ project: "footer-retry", change: { keybindings: [binding] } });
   } finally { dialog.close(); }
 });
+
+test("F13 blocks commands throughout folder selection and resumes on cancel or error", async () => {
+  let response = folder("owner", [{ command: "settings.open", key: "F4" }, binding]);
+  let poll = null;
+  ipc.mockImplementation(async (name) =>
+    name === "choose_folder" ? response : name === "refresh_folder" ? poll : null);
+  await choose();
+  const refresh = Promise.withResolvers();
+  poll = refresh.promise;
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("refresh_folder", expect.anything()));
+  response = null;
+  find("#choose").click();
+  try {
+    expect(find("#settings").disabled).toBe(true);
+    expect(press("F4")).toBe(false);
+    expect(dialog.open).toBe(false);
+  } finally {
+    refresh.resolve(null);
+    poll = null;
+  }
+  await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
+  expect(ipc.mock.calls.filter(([name]) => name === "choose_folder")).toHaveLength(2);
+  for (const cancel of [true, false]) {
+    const picker = Promise.withResolvers();
+    response = picker.promise;
+    ipc.mockClear();
+    find("#choose").click();
+    await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("choose_folder", {}));
+    try {
+      expect(find("#settings").disabled).toBe(true);
+      find("#settings").click();
+      expect(press("F4")).toBe(false);
+      expect(dialog.open).toBe(false);
+      expect(press("F8")).toBe(false);
+      expect(pressWithCtrl()).toBe(false);
+      expect(saved()).toHaveLength(0);
+    } finally {
+      if (cancel) picker.resolve(null);
+      else picker.reject(new Error("열기 실패"));
+    }
+    await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
+    expect(find("#folder").textContent).toBe("owner");
+    expect(find("#settings").disabled).toBe(false);
+    expect(press("F4")).toBe(true);
+    expect(dialog.open).toBe(true);
+    dialog.close();
+  }
+});
+
+function pressWithCtrl() {
+  const ev = new KeyboardEvent("keydown", { ctrlKey: true, key: "=", cancelable: true });
+  window.dispatchEvent(ev);
+  return ev.defaultPrevented;
+}
+
+test("F13 keeps capture active when a folder refresh returns the just saved bindings", async () => {
+  let next = null;
+  ipc.mockImplementation(async (name) => {
+    if (name === "choose_folder") return folder("refresh-save");
+    return name === "refresh_folder" ? next : null;
+  });
+  await choose();
+  rebind();
+  try {
+    expect(await workspace.flushPersonal()).toBe(true);
+    expect(saved()).toEqual([{ project: "refresh-save", change: { keybindings: [binding] } }]);
+    const current = () => find('[data-command="app.zoomOut"] [data-bind]');
+    current().click();
+    expect(current().dataset.capturing).toBe("true");
+    next = {
+      ...folder("refresh-save", [{ command: "graph.zoomIn", global: false, key: "F8" }]),
+      revision: 2, folder: "updated",
+    };
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(find("#folder").textContent).toBe("updated"));
+    expect(current().dataset.capturing).toBe("true");
+    expect(press("Escape")).toBe(true);
+    expect(saved()).toHaveLength(1);
+  } finally { dialog.close(); }
+});

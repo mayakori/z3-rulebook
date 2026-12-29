@@ -9,6 +9,7 @@ import {
   problem,
 } from "./project.js";
 import { solverReport } from "./verification.js";
+import { bindFolderZoom } from "./app-zoom.js";
 
 let project = "",
   revision = 0,
@@ -147,6 +148,7 @@ function claimFacts({ doc, nodes, report, related }) {
 }
 
 function display(data) {
+  bindFolderZoom(data.project, data.appZoom);
   const { doc, extras } = data;
   const node = doc.kind === "node";
   const oldScroll = body.querySelector(".reading")?.scrollTop || 0;

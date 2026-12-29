@@ -236,7 +236,7 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
       }
     }
   }
-  function render(s, idx, problemIds, reset = false, saved) {
+  function render(s, idx, problemIds, reset = false, saved, remembered) {
     if (drag) cancel();
     state = s;
     docs = idx.byId;
@@ -258,6 +258,10 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     }
     for (const id of positions.keys())
       if (!s.placed.has(id)) positions.delete(id);
+    for (const [id, p] of remembered || []) {
+      if (s.placed.has(id) && !positions.has(id) && vacant(p, [...positions.values()]))
+        positions.set(id, p);
+    }
     let added = false;
     const keys = [...s.placed];
     for (const key of keys) {
@@ -386,6 +390,7 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     drag = null;
     world.classList.remove("rg-panning");
     if (!pan) select(key);
+    else changed();
   });
   board.addEventListener("lostpointercapture", cancel);
   board.addEventListener("pointercancel", cancel);
@@ -430,6 +435,7 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
         ev.clientX - r.x - r.width / 2,
         ev.clientY - r.y - (r.height - 34) / 2,
       );
+      changed();
     },
     { passive: false },
   );
@@ -444,9 +450,8 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     if (fitted) fit();
     else cameraView();
   }).observe(board);
-  // Only the development page uses this when Vite replaces the whole page.
   function snapshot() {
-    return { positions: [...positions], camera, fitted };
+    return { positions: [...positions], camera: { ...camera }, fitted };
   }
   return { render, focusBoard, fit, reveal, snapshot, dragging: () => !!drag };
 }

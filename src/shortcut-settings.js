@@ -1,5 +1,5 @@
 import { $, e, ic, shortcuts } from "./common.js";
-import { DEFAULT_KEYBINDINGS, buildRows, computeOverrides } from "./keymap.js";
+import { DEFAULT_KEYBINDINGS, buildRows, computeOverrides, readKeybindings } from "./keymap.js";
 import { caps, heldModifiers, keyboardMap, keyGroups, matches } from "./shortcut-map.js";
 
 const holdMs = 900;
@@ -20,14 +20,15 @@ function saveFeedback() {
     show(writer ? "" : "이 창에만 적용");
   }
   async function send(retrying = false) {
+    const pending = timer !== undefined;
     clearTimeout(timer);
     timer = undefined;
     const owner = writer, token = ++revision;
     show("저장 중…");
     let ok = false;
     try {
+      if (!retrying || pending) owner.edit("keybindings", shortcuts.keymap().overrides);
       if (retrying) await owner.retry();
-      else owner.edit("keybindings", shortcuts.keymap().overrides);
       ok = await owner.flush();
     } catch {
       // The active keymap stays in memory for a retry.
@@ -36,10 +37,14 @@ function saveFeedback() {
     dirty = !ok;
     show(ok ? "저장됨" : "저장하지 못했습니다.", !ok);
   }
-  retry.onclick = () => send(true);
+  // The footer and this tab retry the same F03 queue. Only claim a
+  // shortcut save when the pending changes actually include shortcuts.
+  const retryWrites = () => dirty ? send(true) : writer?.retry();
+  retry.onclick = retryWrites;
   attach(null);
   return {
     attach,
+    retry: retryWrites,
     dirty: () => dirty,
     change() {
       if (!writer) return;
@@ -304,9 +309,16 @@ export function installShortcutSettings(closeMenu) {
       if (changed) {
         save.flush();
         save.attach(writer);
-      } else if (save.dirty() || !Object.hasOwn(data, "keybindings") || received === incoming) return;
-      // On builds without F03, retain edits made on the welcome screen
-      // when opening the first folder. Never transfer them to another folder.
+      } else {
+        if (save.dirty() || !Object.hasOwn(data, "keybindings") || received === incoming) return;
+        // A document refresh can echo a completed write with JSON fields
+        // reordered. Keep the focused control and any ongoing key capture.
+        if (JSON.stringify(readKeybindings(data.keybindings)) === JSON.stringify(shortcuts.keymap().overrides)) {
+          received = incoming;
+          return;
+        }
+      }
+      // Never carry a previous folder's edits into a different project.
       if (project !== undefined || Object.hasOwn(data, "keybindings"))
         shortcuts.applyKeybindings(data.keybindings);
       project = data.project;
@@ -314,5 +326,6 @@ export function installShortcutSettings(closeMenu) {
       if (sheet.open) { stopInput(); refresh(); }
     },
     flush: save.flush,
+    retry: save.retry,
   };
 }

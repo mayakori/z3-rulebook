@@ -61,11 +61,12 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
   function context(event) {
     const active = document.activeElement;
     const target = event?.target?.closest ? event.target : active;
+    const view = viewContext(target);
     return {
-      ...viewContext(target),
+      ...view,
       inputFocused: editing(target) || editing(active),
       controlFocused: !!target?.closest?.("button, a, input, select, textarea, [role=button], [tabindex]"),
-      dialogOpen: [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true]")]
+      dialogOpen: !!view.dialogOpen || [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true]")]
         .some((el) => !el.closest("[hidden], [aria-hidden=true]")),
     };
   }

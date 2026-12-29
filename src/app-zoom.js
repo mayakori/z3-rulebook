@@ -2,6 +2,16 @@
 const storageKey = "rulegraph.preview.appZoom.v1";
 const min = 50, max = 200, step = 10;
 
+// Installed windows share only a live project's zoom. The main view owns
+// the settings write, including edits initiated in a bound reader.
+let bind, wait;
+export function bindFolderZoom(project, zoom, save) {
+  if (zoom != null) bind?.(project, zoom, save);
+}
+export function waitForZoom() {
+  return wait?.();
+}
+
 function savedPercent(value) {
   const n = Number(value);
   return n >= min && n <= max && n % step === 0 ? n : 100;
@@ -9,6 +19,8 @@ function savedPercent(value) {
 
 export function installAppZoom(root, commands) {
   const dev = Boolean(window.__RULEGRAPH_DEV_SUFFIX__);
+  const installed = !dev && root.matches(".workspace, .article");
+  let channel, current, saveZoom;
   const badge = document.createElement("span");
   badge.className = "rg-app-zoom";
   badge.setAttribute("role", "status");
@@ -39,6 +51,11 @@ export function installAppZoom(root, commands) {
     }
     if (local && !disposed) {
       show(`앱 배율 ${percent}%`);
+      if (installed) {
+        saveZoom?.(percent);
+        channel?.postMessage(percent);
+        return;
+      }
       try {
         localStorage.setItem(storageKey, String(percent));
       } catch {
@@ -50,6 +67,7 @@ export function installAppZoom(root, commands) {
   // Sequence rapid key presses using the last successfully applied value.
   let receivedZoom = false;
   async function restore() {
+    if (installed) return;
     // Browser storage is scoped to the port. The worktree survives a port change.
     let previous;
     try {
@@ -72,8 +90,24 @@ export function installAppZoom(root, commands) {
     await apply(savedPercent(saved ?? previous), false);
   }
   let pending = restore();
+  wait = () => pending;
+  bind = (project, zoom, save) => {
+    if (!installed || disposed || current === project) return;
+    current = project;
+    saveZoom = save;
+    channel?.close();
+    if (window.BroadcastChannel) {
+      channel = new BroadcastChannel("rulegraph.zoom." + project);
+      channel.onmessage = ({ data }) => {
+        if (disposed || current !== project || data !== savedPercent(data)) return;
+        pending = pending.then(() => apply(data, false));
+        save?.(data);
+      };
+    }
+    pending = pending.then(() => apply(savedPercent(zoom), false));
+  };
   function receive(event) {
-    if (event.key !== storageKey) return;
+    if (installed || event.key !== storageKey) return;
     receivedZoom = true;
     pending = pending.then(() => apply(savedPercent(event.newValue), false));
   }
@@ -95,6 +129,7 @@ export function installAppZoom(root, commands) {
   }));
   return () => {
     disposed = true;
+    channel?.close();
     for (const remove of unregister) remove?.();
     window.removeEventListener("storage", receive);
     clearTimeout(timer);

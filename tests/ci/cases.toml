@@ -2,6 +2,7 @@
 schema = 1
 [targets]
 F01 = "Rulegraph barebone 0.1.0"
+F03 = "Rulegraph F03 / 단일 시트와 개인 설정"
 F05 = "Rulegraph commands and shortcuts 0.1.0"
 F13 = "Rulegraph shortcut settings tab 0.1.0"
 D02 = "Rulegraph dev 0.1.0 / worktree isolation"
@@ -72,6 +73,89 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "F03_PICKER"
+scope = "F03"
+decisions = ["B00-006","Q04-024","Q28-015"]
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/personal.rs"]
+given = "임시 폴더 두 개와 독립적인 작업 화면"
+keep = "폴더 열기와 변경의 시작 위치만 정한다. 사용자가 확정하기 전에 경로나 원본을 쓰지 않는다."
+cases = [
+  { key = "LAST", test = "workspace::personal_tests::change_picker_starts_at_the_last_successfully_opened_folder", input = "최초 열기, A 열기, 유실 경로 열기 실패, B 전환", expected = "현재 작업의 마지막 성공 위치만 사용하고 다른 창에는 전달하지 않음" },
+  { key = "SCOPE", test = "workspace::personal_tests::change_picker_never_suggests_an_outside_or_replaced_folder", input = "검사용 범위 밖 경로, 유실 및 같은 경로의 다른 폴더", expected = "초기 위치 후보에서 제외, 유실 폴더를 재생성하지 않음" },
+  { key = "REMEMBER", test = "workspace::personal_tests::picker_restart_records_only_the_last_success_outside_the_data_folder", input = "A와 B 열기, 유실 경로 선택 실패 후 종료", expected = "해당 워크트리 로컬 설정에 B만 기록, 다른 워크트리와 원본은 무변경" },
+  { key = "RESTART", test = "workspace::personal_tests::picker_restart_suggests_the_saved_folder_without_opening_it", input = "A·B를 열고 새 작업 화면에서 반복 조회, 격리 범위 밖·이동·교체", expected = "유효한 B만 제안, 확정 전 폴더 열기·ID 등록·기록 변경 없음" },
+  { key = "DAMAGE", test = "workspace::personal_tests::picker_restart_ignores_corruption_and_keeps_the_live_folder_on_write_failure", input = "손상된 위치 파일·상대 경로와 쓰기 실패", expected = "손상본에 자동 쓰기 없음, 위치 저장이 실패해도 현재 폴더 정상 사용" },
+  { key = "APP_LOCAL", test = "workspace::personal_tests::picker_restart_first_use_of_a_native_app_local_directory", input = "앱 로컬 설정 경로가 없는 첫 실행과 일반 절대 경로로 재시작", expected = "성공한 열기 뒤에만 위치 파일 생성, 새 창의 첫 선택 위치 복구" },
+]
+
+[[behavior]]
+id = "F03_DEV"
+scope = "F03"
+decisions = ["B00-006","Q19-004"]
+runner = "rust"
+source = "src-tauri/src/dev.rs"
+dependencies = ["src-tauri/src/personal.rs","src-tauri/dev.mjs"]
+given = "개발 실행기의 일반 절대 경로"
+keep = "실행기 검증을 통과한 appdata만 개인 파일의 기준으로 삼는다."
+cases = [
+  { key = "ROOT", test = "dev::tests::f03_launcher_appdata_keeps_the_verified_root", input = "워크트리의 실제 절대 경로 전달", expected = "검증을 마친 정규화된 경로 유지" },
+]
+
+[[behavior]]
+id = "F03_VIEW"
+scope = "F03"
+decisions = ["Q02-022","Q04-005","Q01-020","Q19-004","Q20-006"]
+runner = "vitest"
+source = "tests/frontend/personal.test.js"
+dependencies = ["src/workspace.js","src/board.js","src/personal.js","src/app-zoom.js","src/shortcut-settings.js","src/shortcut-map.js"]
+given = "발전 설비의 단일 시트와 응답 순서를 제어하는 모의 IPC"
+keep = "경로와 원본을 저장하지 않고 그래프 배율과 앱 배율을 분리한다."
+cases = [
+  { key = "REOPEN", test = "F03 reopens a moved turbine and hidden oil generator by ID with independent zoom", input = "증기터빈 이동, 석유 발전기 숨김, 출력 상한 선택, 확대·이동 후 B 경유 A 재열기", expected = "이름이 바뀐 t만 선택, 배치·숨김·카메라·명제 복원, 앱 확대만 별도 저장" },
+  { key = "CONFLICT", test = "F03 rejects ambiguous IDs and keeps the camera on refresh", input = "중복 t로 복원 후 충돌 해소", expected = "중복 선택 보류, 고유 ID 재연결과 카메라 유지, 자동 덮어쓰기 없음" },
+  { key = "RETRY", test = "F03 serializes edits and retries the newest failed snapshot before switching", input = "첫 저장 응답 지연 중 선택과 확대, 다음 쓰기 실패 후 재시도", expected = "한 번에 한 요청, 최신 상태와 안내 유지, 재시도 성공 후 폴더 분리" },
+  { key = "UNBOUND", test = "F03 an unregistered picker stays usable without issuing writes", input = "미등록 설치판에서 선택 후 등록된 다른 폴더로 전환", expected = "경로 미확정 안내 유지, 저장 요청 없음, 폴더 전환 가능" },
+  { key = "FLUSH", test = "F03 close hook waits for the last accepted board edit", input = "종료 연결부 호출 시 첫 저장 지연과 대기 중인 선택 변경", expected = "마지막 저장 응답 확인 후에만 성공 반환" },
+]
+
+[[behavior]]
+id = "F03_STORE"
+scope = "F03"
+decisions = ["Q19-001","Q19-002","Q19-003","Q19-004","Q20-006","Q02-022","B00-006"]
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs"]
+given = "임시 데이터 폴더·로컬 프로필·워크트리와 첫 커밋 전의 임시 Git 저장소"
+keep = "실제 사용자 폴더와 저장소를 건드리지 않는다. 기록과 개인 파일을 원본에 넣지 않는다."
+cases = [
+  { key = "SOURCE", test = "workspace::personal_tests::private_files_are_never_sources_or_article_images", input = "개인 폴더에 원본 후보와 참조된 이미지, 개인 폴더 직접 열기", expected = "ID 등록·이미지 읽기·직접 열기 차단" },
+  { key = "DEV", test = "workspace::personal_tests::development_is_per_folder_and_worktree_and_stale_projects_cannot_write", input = "동일 폴더 두 개발 프로필, 폴더 전환과 같은 경로 재생성", expected = "이전 요청 거부, 기존 워크트리에서만 복원, 데이터 폴더 무변경" },
+  { key = "EXCLUDE", test = "workspace::personal_tests::nested_repository_excludes_once_and_rechecks_before_saving", input = "상위 저장소·기존 CRLF와 주석, 반복 열기와 제외 삭제", expected = "선택 경로 규칙만 보완, 인덱스·원본 보존, 설정·키맵·시트 재열기" },
+  { key = "TRACK", test = "workspace::personal_tests::tracked_before_first_commit_switches_all_values_to_pc_permanently", input = "첫 커밋 전 쓰기 사이 강제 추적 후 해제", expected = "추적 경로 안내, PC에서만 최신 값과 기존 설정 유지" },
+  { key = "FALLBACK", test = "workspace::personal_tests::explicit_reinclude_or_unwritable_location_never_receives_personal_bytes", input = "재포함·제외 실패·이미 추적 중인 즐겨찾기·양쪽 저장 실패", expected = "제외 충돌 보존, 개인 파일은 PC에서만 쓰고 재시도 가능" },
+  { key = "CORRUPT", test = "workspace::personal_tests::damaged_unknown_or_externally_changed_state_is_preserved", input = "손상·미지원 버전·배율 초과·외부 편집·실행 ID 삽입", expected = "덮어쓰기 없음, 별도 정상 설정 유지" },
+  { key = "RECOVER", test = "workspace::personal_tests::restart_obeys_commit_marker_in_both_locations_even_for_first_save", input = "두 위치의 신규·기존 파일 교체 오류 및 완료 전후 중단", expected = "실패 즉시 복구, 완료 전 이전 상태, 완료 후 새 값, 재복구 가능" },
+  { key = "STOP", test = "workspace::personal_tests::interrupted_write_never_overwrites_a_conflict_or_spills_to_pc", input = "중단 후 외부 파일 변경, 완료 모순, 추적 전환, 기록 손상", expected = "설정 복구 필요, 파일·기록 보존, 우회 저장 금지" },
+  { key = "OWNER", test = "workspace::personal_tests::missing_root_and_foreign_profile_are_never_claimed", input = "Git 없는 폴더, 기존 개인 파일을 다른 프로필로 열기, 유실된 루트", expected = "제외 규칙만 준비, 임의 승계·재생성 없음" },
+  { key = "KEYS", test = "workspace::personal_tests::main_and_bound_reader_receive_only_their_profile_keybindings", input = "등록된 폴더의 키 변경 목록을 연 뒤 해당 노드 상세 열기", expected = "F05의 keybindings에 같은 배열 전달, 상세에 개인 작업 공간 노출 없음" },
+  { key = "UNOWNED", test = "workspace::personal_tests::unavailable_private_destination_and_tracked_unowned_file_use_pc_without_adoption", input = "개인 디렉터리 생성 불가 또는 소유권 불명 파일의 기존 추적", expected = "임의 승계·훼손 금지, PC에서만 수정과 복원" },
+  { key = "REPAIR", test = "workspace::personal_tests::retry_after_repair_rechecks_the_journal_first", input = "중단 후 충돌을 해소하고 재시도", expected = "준비 기록으로 복구 후 최신 변경만 저장" },
+  { key = "REPLACE", test = "workspace::personal_tests::read_only_rules_and_personal_file_and_new_directory_at_same_path", input = "기존 제외 읽기 전용, 개인 파일 읽기 전용 전환, 같은 경로에 폴더 교체", expected = "제외 규칙 유지, PC 전환, 새 폴더에 이전 저장본 승계·덮어쓰기 금지" },
+  { key = "LEASE", test = "workspace::personal_tests::registered_entry_checks_scope_and_profile_before_writing", input = "F04 확정 폴더와 프로필 문자열, 허용 범위 밖 경로와 잘못된 ID", expected = "검사 사본 범위·프로필 디렉터리 확인 후에만 저장 시작" },
+  { key = "NESTED", test = "workspace::personal_tests::nested_git_never_exposes_personal_state", input = "데이터 루트 아래 .gamerules 또는 personal 자체가 별도 Git 저장소", expected = "내부 저장소에 파일을 쓰지 않고 PC에만 저장" },
+  { key = "INVALID_RETRY", test = "workspace::personal_tests::retry_after_removing_a_damaged_file_preserves_siblings", input = "손상 시트 저장 실패 후 사용자가 해당 파일을 별도로 옮기고 재시도", expected = "정상 설정과 손상본 백업 유지, 최신 시트 저장과 경고 해제" },
+  { key = "LIVE_RETRY", test = "workspace::personal_tests::retry_same_store_recovers_before_next_write", input = "실행 중 기존 값 교체 당시 중단된 기록이 남은 상태에서 재시도", expected = "준비 기록을 먼저 복구하고 이후 변경만 확정" },
+  { key = "LIVE_SWAP", test = "workspace::personal_tests::refresh_never_indexes_a_replacement_folder", input = "실행 중 같은 경로에 다른 데이터 폴더와 ID 없는 원본 생성", expected = "원본을 읽거나 ID를 쓰기 전에 갱신 거부, 상세 창 차단" },
+  { key = "PC_PRIVATE", test = "workspace::personal_tests::machine_profile_is_never_a_source_folder", input = "설치판 PC 프로필 개인 폴더 직접 열기와 상위 문서에서 참조", expected = "개인 폴더 탐색·이미지 공개·ID 등록 없음" },
+  { key = "PUBLISH", test = "workspace::personal_tests::a_last_moment_external_publication_survives", input = "교체 직전 재검사 직후 다른 파일을 게시", expected = "외부 바이트를 보존하고 저장 성공으로 판정하지 않음" },
+  { key = "SWAP_RECOVERY", test = "workspace::personal_tests::interruption_after_staging_the_original_restores_it", input = "기존 작업 공간 이동 직후 종료", expected = "작업 전 값 복원, 이전 파일·준비 기록 잔존 0개" },
+  { key = "IGNORE_RESTART", test = "workspace::personal_tests::an_interrupted_ignore_edit_keeps_all_prior_rules_in_place", input = "기존 제외 규칙 갱신 도중 중단하고 다시 열기", expected = "중단 직후에도 기존 규칙·주석·CRLF 원래 경로에 유지, 재시작 시 한 줄 보완" },
+  { key = "IGNORE_LINK", test = "workspace::personal_tests::a_hardlinked_ignore_file_cannot_edit_the_source", input = "기존 제외 파일과 원본이 하드 링크", expected = "두 파일 유지, PC 대체 저장" },
+]
 
 [[behavior]]
 id = "DEMO"
@@ -331,7 +415,7 @@ scope = "D02"
 decisions = ["B00-006","Q28-012"]
 runner = "vitest"
 source = "tests/frontend/dev-session.test.js"
-dependencies = ["src/app-zoom.js","src/workspace.js","src/shortcut-map.js","src/shortcut-settings.js"]
+dependencies = ["src/app-zoom.js","src/workspace.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
 given = "기존 포트 저장값 80%, 해당 워크트리 배율 130%"
 keep = "다른 포트의 과거 저장값을 우선하지 않는다."
 cases = [
@@ -450,7 +534,7 @@ scope = "F01"
 decisions = ["B00-002","B00-003","Q28-009"]
 runner = "vitest"
 source = "tests/frontend/verification.test.js"
-dependencies = ["src/verification.js","src/issue-dropdown.js","src/shortcut-map.js","src/shortcut-settings.js","src/workspace.js"]
+dependencies = ["src/verification.js","src/issue-dropdown.js","src/shortcut-map.js","src/shortcut-settings.js","src/workspace.js","src/personal.js"]
 given = "실제·모의 검증 결과와 설명 패널"
 keep = "잘못된 근거를 새로 만들거나 실행하지 않는다."
 cases = [
@@ -469,7 +553,7 @@ scope = "F01"
 decisions = ["Q01-021","Q10-035","Q10-036","Q10-037","B01-003","B00-002"]
 runner = "vitest"
 source = "tests/frontend/workspace.test.js"
-dependencies = ["src/workspace.js","src/board.js","src/project.js","src/shortcut-map.js","src/shortcut-settings.js"]
+dependencies = ["src/workspace.js","src/board.js","src/project.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
 given = "모의 폴더 선택과 문서 목록, 베어본 메인 화면"
 keep = "원본을 삭제하거나 충돌 ID를 추측하지 않는다."
 cases = [
@@ -607,12 +691,12 @@ id = "WIN"
 scope = "F01"
 runner = "windows"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/native/open.cjs","tests/ci/native/detail.cjs","tests/ci/native/dpi.cjs","tests/ci/native/report.cjs","tests/ci/native/heap.cjs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src/board.js","src/app-zoom.js","src/workspace.js","src/article.js","src/verification.js","src/common.js","src/keymap.js","src/shortcuts.js","src/project.js","src/issue-dropdown.js","src/panes.js","docs/examples/verify_z3.py","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/workspace.html","src/styles.css"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/native/open.cjs","tests/ci/native/picker.cjs","tests/ci/native/detail.cjs","tests/ci/native/dpi.cjs","tests/ci/native/report.cjs","tests/ci/native/heap.cjs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src/board.js","src/app-zoom.js","src/workspace.js","src/article.js","src/verification.js","src/common.js","src/keymap.js","src/shortcuts.js","src/project.js","src/issue-dropdown.js","src/panes.js","docs/examples/verify_z3.py","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/workspace.html","src/styles.css","src/personal.js","src-tauri/src/personal.rs"]
 decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-005","Q28-006","Q28-007","Q28-008","Q28-009","Q28-010","Q28-012","Q28-013","Q28-015","Q28-018","Q28-023","Q28-024","Q28-029","Q28-040","Q28-049"]
 given = "비활성 Win32 데스크톱, 독립된 앱과 WebView2 프로필, 예제 복사본"
 keep = "사용자 데스크톱과 실제 작업 자료를 사용하지 않는다."
 cases = [
-  { key = "OPEN", test = "WIN-OPEN", input = "폴더 선택·취소·전환 후 보고서 교체와 문서 추가", expected = "선택 취소 시 유지, 전달받은 결과와 실제 원본 ID 일치", repeats = 1 },
+  { key = "OPEN", test = "WIN-OPEN", input = "폴더 선택·취소·전환 후 보고서 교체와 문서 추가, 변경 창에서 경로 입력 없이 확인", expected = "선택 취소 시 유지, 전달받은 결과와 실제 원본 ID 일치, 마지막으로 연 폴더 재선택", repeats = 1 },
   { key = "DETAIL", test = "WIN-DETAIL", input = "같은 명제를 반복해 열고 메인 창까지 닫기", expected = "각각 별도 창, 10초 내 열기와 종료 시 소유 자원 잔존 0건", repeats = 3 },
   { key = "DPI", test = "WIN-DPI", input = "앱·그래프 경계와 혼합, WebView2 150%·200% 실측, 4px 클릭·5px 이동·취소", expected = "좌표 오차 축별 1 CSS px 이하, 판정 오차 0, 포인터 캡처 해제", repeats = 1 },
   { key = "REPORT", test = "WIN-REPORT", input = "실제 정상·반례·미판정 보고서로 상세 창 확인", expected = "보고된 수치·명제 ID와 원인 일치, HTML 실행 없음", repeats = 1 },
@@ -651,14 +735,14 @@ id = "WIN_DEV"
 scope = "D02"
 runner = "win_dev"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/native/shared.cjs","tests/ci/native/rebuild.cjs","tests/ci/native/kill.cjs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","src-tauri/src/workspace.rs","src/workspace.js","src/app-zoom.js","src/common.js","src/keymap.js","src/shortcuts.js","src/board.js","src/project.js","src/issue-dropdown.js","src/panes.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/workspace.html","src/styles.css"]
-decisions = ["B00-006","B00-007","Q28-010","Q28-015","Q28-025","Q28-029"]
+dependencies = ["tests/ci/native/shared.cjs","tests/ci/native/rebuild.cjs","tests/ci/native/picker.cjs","tests/ci/native/kill.cjs","tests/ci/native/f03.cjs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","src-tauri/src/workspace.rs","src/workspace.js","src/app-zoom.js","src/board.js","src/personal.js","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src/common.js","src/keymap.js","src/shortcuts.js","src/project.js","src/issue-dropdown.js","src/panes.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/workspace.html","src/styles.css"]
+decisions = ["B00-006","B00-007","Q28-010","Q28-015","Q28-025","Q28-029","Q02-022","Q19-004","Q20-006"]
 given = "별도 Windows의 실제 개발 앱 두 개, 동일 데이터 폴더 복사본"
 keep = "한쪽 설정·프로세스·빌드 상태가 다른 쪽에 섞이지 않는다."
 cases = [
-  { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지", repeats = 3 },
-  { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경", expected = "A만 갱신·재빌드, B 앱과 개발 서버 유지", repeats = 3 },
-  { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리", repeats = 3 },
+  { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경, F03 증기터빈 이동·석유 발전기 숨김 후 재열기", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지, A의 선택·카메라·배치·숨김 복원, 원본에 개인 파일 없음", repeats = 3 },
+  { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경, 재시작 후 첫 폴더 선택창에서 경로 입력 없이 확인", expected = "A만 갱신·재빌드, 빈 화면에서 마지막 폴더와 선택 복원, B 앱과 개발 서버 유지", repeats = 3 },
+  { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료, 1·2회는 F03 시트 저장 완료 기록 전·후에도 별도 강제 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리, F03 완료 전 t·완료 후 o 복원", repeats = 3 },
 ]
 
 [[behavior]]
@@ -708,7 +792,7 @@ id = "F05_WORKSPACE"
 scope = "F05"
 runner = "vitest"
 source = "tests/frontend/f05-workspace.test.js"
-dependencies = ["src/keymap.js","src/shortcuts.js","src/workspace.js","src/board.js","src/issue-dropdown.js","src/panes.js","src/verification.js","src/shortcut-map.js","src/shortcut-settings.js"]
+dependencies = ["src/keymap.js","src/shortcuts.js","src/workspace.js","src/board.js","src/issue-dropdown.js","src/panes.js","src/verification.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
 decisions = ["B00-002","B00-003","B00-009","Q01-021","Q09-012","Q10-037","Q20-002","Q28-024"]
 given = "선택한 증기터빈, 연결된 출력 상한과 검증 메뉴가 있는 메인 윈도우"
 keep = "외부 AI 결과를 읽기만 하고 원본 문서를 변경하지 않는다."
@@ -766,7 +850,7 @@ id = "WIN.F05"
 scope = "F05"
 runner = "windows"
 source = "tests/ci/native/f05.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/keymap.js","src/shortcuts.js","src/board.js","src/workspace.js","src/article.js","src/issue-dropdown.js","src/project.js","src/panes.js","src/verification.js","src/workspace.html","src/article.html","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/styles.css"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/keymap.js","src/shortcuts.js","src/board.js","src/workspace.js","src/article.js","src/issue-dropdown.js","src/project.js","src/panes.js","src/verification.js","src/workspace.html","src/article.html","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/styles.css","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs"]
 decisions = ["B00-007","B00-009","Q20-002","Q28-012","Q28-015","Q28-024"]
 given = "비활성 데스크톱에 복제한 발전 설비와 독립된 메인·상세 WebView2"
 keep = "사용자 데스크톱·전역 입력·클립보드 변경 금지. 조합 상태는 WebView의 합성 이벤트로만 확인한다."
@@ -787,6 +871,8 @@ cases = [
   { key = "FLUSH", test = "F13 flushes a pending binding to F03 before leaving the issuing project", input = "A에서 F8 재배정 직후 종료 전 저장, B 선택 뒤 A 복원", expected = "A에 키맵 한 번, B에서 F8 미동작, 복원 후 115% 카메라 저장 한 번" },
   { key = "RETRY", test = "F13 keeps failed shortcut edits in the original project until retry succeeds", input = "키맵 저장 실패 후 폴더 전환, 다시 시도 및 전환", expected = "진행 중인 화면과 실패한 키를 유지하고 성공 후에만 다른 폴더로 전환" },
   { key = "FOOTER", test = "F13 reflects a successful workspace retry in the settings tab", input = "키맵 저장 실패 후 메인 하단에서 재시도하고 설정 열기", expected = "동일 키맵을 한 번 재시도하고 설정에도 성공 상태 반영" },
+  { key = "PICKER", test = "F13 blocks commands throughout folder selection and resumes on cancel or error", input = "자료 갱신 뒤로 예약한 선택과 즉시 선택 중 설정 버튼·F4와 앱·그래프 확대, 취소와 실패", expected = "예약부터 선택 종료까지 설정 편집·저장 0회, 취소와 실패 후 A에서 설정 키와 버튼 복구" },
+  { key = "ECHO", test = "F13 keeps capture active when a folder refresh returns the just saved bindings", input = "F8 저장 성공 뒤 두 번째 키를 입력하는 동안 같은 목록을 다른 필드 순서로 수신", expected = "문서 갱신은 반영하고 캡처는 유지, 추가 저장 0회" },
 ]
 
 [[behavior]]
@@ -794,7 +880,7 @@ id = "F13_SETTINGS"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-settings.test.js"
-dependencies = ["src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css"]
+dependencies = ["src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js"]
 decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009"]
 given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연계와 전역 가능 명령은 대역으로 검증한다."
 keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
@@ -831,7 +917,7 @@ id = "WIN.F13"
 scope = "F13"
 runner = "windows"
 source = "tests/ci/native/f13.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs","src/app-zoom.js"]
 decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046"]
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
