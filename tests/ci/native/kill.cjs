@@ -29,6 +29,7 @@ const fs = require("node:fs"),
   path = require("node:path"),
   assert = require("node:assert/strict");
 const n = 128;
+const { insertBarriers, interruptPersonal } = require("./f03.cjs");
 const filename = (i) => "test-" + String(i).padStart(4, "0") + ".md";
 const contents = (i) =>
   "---\n종류: 노드\n이름: 등록시험" + i + "\n분류: 등록\n---\n\n테스트 본문 " + i + "\n";
@@ -81,6 +82,8 @@ function validate(dir) {
 scenario("KILL", async () => {
   const source = path.join(base, "A/src-tauri/src/storage.rs");
   const original = fs.readFileSync(source, "utf8");
+  const transaction = path.join(base, "A/src-tauri/src/personal/transaction.rs");
+  const saving = fs.readFileSync(transaction, "utf8");
   const sync = "pending.as_file().sync_all()?;";
   assert.equal(original.split(sync).length, 2);
   const barrier = `
@@ -96,10 +99,12 @@ scenario("KILL", async () => {
     }`;
   try {
     fs.writeFileSync(source, original.replace(sync, sync + barrier));
+    fs.writeFileSync(transaction, insertBarriers(saving));
     await testInterruptedWrites();
   } finally {
     await require("./native.cjs").cleanup();
     fs.writeFileSync(source, original);
+    fs.writeFileSync(transaction, saving);
   }
 });
 
@@ -202,6 +207,10 @@ async function testInterruptedWrites() {
       if (retry.counts.backupDirs > 0) assert.equal(v.warn, true);
       row.peerAfter = await assertPeer(b, prior);
       row.restartExit = await end(c);
+      if (i <= 2) {
+        row.personal = await interruptPersonal(dir, i === 1 ? "before" : "after");
+        await assertPeer(b, prior);
+      }
       row.siblingExit = await end(b);
       note("interrupt", i, row.forced.elapsed + "ms", row.afterKill, "reopened", row.afterRestart);
     });

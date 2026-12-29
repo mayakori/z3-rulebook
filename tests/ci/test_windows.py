@@ -39,6 +39,8 @@ def validate(name, row):
 
 def test_native_folder_transactions():
     row = {
+        "window": {"label": "F13 단축키 설정", "title": "F13 단축키 설정"},
+        "titleAfterSwitch": "F13 단축키 설정",
         "cancelPreserved": True,
         "knownId": "t",
         "addedId": "external",
@@ -47,6 +49,13 @@ def test_native_folder_transactions():
         "reportTarget": "c",
     }
     assert validate("OPEN", row) == "PASS"
+    assert (
+        validate(
+            "OPEN", dict(row, titleAfterSwitch="Rulegraph [F13 단축키 설정 · 1421]")
+        )
+        == "FAIL"
+    )
+    assert validate("OPEN", dict(row, window={"label": "F13 단축키 설정"})) == "BLOCKED"
     assert validate("OPEN", dict(row, addedId="wrong")) == "FAIL"
     assert validate("OPEN", dict(row, cancelPreserved=False)) == "FAIL"
     assert validate("OPEN", {}) == "BLOCKED"

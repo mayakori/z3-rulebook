@@ -56,6 +56,9 @@ fn image(root: &Path, doc: &Document, dest: &str, budget: &mut u64) -> Option<St
             _ => return None,
         }
     }
+    if storage::personal_path(&root.join(&rel)) {
+        return None;
+    }
     let ext = rel.extension()?.to_str()?.to_ascii_lowercase();
     let mime = match ext.as_str() {
         "jpeg" | "jpg" => "jpeg",

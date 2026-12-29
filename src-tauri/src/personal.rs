@@ -1,0 +1,545 @@
+//! Personal state is bound by native code to an already chosen folder.
+//! The webview supplies only the current project token and a typed change.
+mod exclusion;
+pub(crate) mod transaction;
+
+use crate::{catalog::digest, storage};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs, io,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+const MAX_FILE: u64 = 4 * 1024 * 1024;
+const RECOVERY: &str = "설정 복구 필요";
+const WRITE_ERROR: &str = "개인 설정을 저장할 수 없습니다.";
+const PC: &str = "이 PC에만 저장";
+const OWNERSHIP: &str = "설정 복구 필요 · 기존 개인 설정의 프로필을 확인해 주세요.";
+type Files = BTreeMap<Slot, String>;
+
+fn optional(dir: &Path, name: &str, limit: u64) -> io::Result<Option<String>> {
+    match storage::read(dir, Path::new(name), limit) {
+        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(io::Error::other),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Sheet {
+    version: u8,
+    placed: Vec<String>,
+    hidden: Vec<String>,
+    selected: Option<String>,
+    mark: Option<String>,
+    folded: Vec<String>,
+    board: Board,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Board {
+    positions: Vec<(String, Point)>,
+    camera: Camera,
+    #[serde(rename = "fitted")]
+    _fitted: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Camera {
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+impl Sheet {
+    fn valid(&self) -> bool {
+        let placed: HashSet<_> = self.placed.iter().collect();
+        let all: HashSet<_> = self.placed.iter().chain(&self.hidden).collect();
+        let positions: HashSet<_> = self.board.positions.iter().map(|(id, _)| id).collect();
+        let camera = &self.board.camera;
+        let valid_point = |x: f64, y: f64| x.abs() <= 1e8 && y.abs() <= 1e8;
+        self.version == 1
+            && all.len() == self.placed.len() + self.hidden.len()
+            && all.iter().all(|s| !s.is_empty())
+            && positions.len() == self.board.positions.len()
+            && placed.is_subset(&positions)
+            && positions.is_subset(&all)
+            && self.selected.as_ref().is_none_or(|s| placed.contains(s))
+            && self
+                .mark
+                .as_ref()
+                .is_none_or(|s| !s.is_empty() && self.selected.is_some())
+            && self.folded.iter().all(|s| !s.is_empty())
+            && self
+                .board
+                .positions
+                .iter()
+                .all(|(_, p)| valid_point(p.x, p.y))
+            && valid_point(camera.x, camera.y)
+            && (0.04..=3.).contains(&camera.z)
+    }
+}
+fn zoom(n: u64) -> bool {
+    (50..=200).contains(&n) && n % 10 == 0
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+enum Slot {
+    Profile,
+    Settings,
+    Keybindings,
+    Workspace,
+}
+use Slot::*;
+const SLOTS: [Slot; 4] = [Profile, Settings, Keybindings, Workspace];
+impl Slot {
+    fn name(self) -> &'static str {
+        match self {
+            Profile => ".profile.json",
+            Settings => "settings.json",
+            Keybindings => "keybindings.json",
+            Workspace => "workspace.json",
+        }
+    }
+    fn valid(self, text: &str, owner: &str) -> bool {
+        if text.len() as u64 > MAX_FILE {
+            return false;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(text) else {
+            return false;
+        };
+        match self {
+            Profile => text == owner,
+            Settings => {
+                v.is_object()
+                    && v["version"] == 1
+                    && v.get("appZoom")
+                        .is_none_or(|p| p.as_u64().is_some_and(zoom))
+            }
+            Keybindings => v.is_array(), // F05 owns key syntax, defaults and conflict resolution.
+            Workspace => serde_json::from_str::<Sheet>(text).is_ok_and(|s| s.valid()),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Change {
+    Workspace(Value),
+    AppZoom(u16),
+    Keybindings(Vec<Value>),
+}
+
+// The component path is native and fixed. Never recursively create a missing
+// data root, or allow a junction on the way to the personal directory.
+#[derive(Clone)]
+struct Location {
+    base: PathBuf,
+    relative: PathBuf,
+}
+impl Location {
+    fn dir(&self, create: bool) -> io::Result<Option<PathBuf>> {
+        if self.base.canonicalize()? != self.base
+            || storage::is_link(&fs::symlink_metadata(&self.base)?)
+        {
+            return Err(io::Error::other(RECOVERY));
+        }
+        let mut path = self.base.clone();
+        for part in self.relative.iter() {
+            path.push(part);
+            if !path.try_exists()? {
+                if !create {
+                    return Ok(None);
+                }
+                fs::create_dir(&path)?;
+            }
+            let meta = fs::symlink_metadata(&path)?;
+            if !meta.is_dir() || storage::is_link(&meta) || path.canonicalize()? != path {
+                return Err(io::Error::other(RECOVERY));
+            }
+        }
+        Ok(Some(path))
+    }
+}
+
+pub(crate) fn identity(root: &Path) -> io::Result<String> {
+    if root.canonicalize()? != root || !root.is_dir() {
+        return Err(io::Error::other(RECOVERY));
+    }
+    #[cfg(windows)]
+    let key = {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows::Win32::{
+            Foundation::HANDLE,
+            Storage::FileSystem::{
+                GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+            },
+        };
+        let file = fs::OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+            .open(root)?;
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: file owns the directory handle and info is valid for the call.
+        unsafe {
+            GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info)?;
+        }
+        format!(
+            "{}:{}:{}",
+            info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow
+        )
+    };
+    #[cfg(unix)]
+    let key = {
+        use std::os::unix::fs::MetadataExt;
+        let m = root.metadata()?;
+        format!("{}:{}", m.dev(), m.ino())
+    };
+    Ok(digest(&format!("{root:?}/{key}")))
+}
+
+pub struct Store {
+    root: PathBuf,
+    identity: String,
+    owner: String,
+    portable: Option<Location>,
+    local: Location,
+    on_pc: bool,
+    files: Files,
+    invalid: Vec<Slot>,
+    notice: String,
+    blocked: bool,
+}
+impl Store {
+    pub fn development(root: &Path, data: &Path) -> Self {
+        Self::open(root, None, data)
+    }
+    // F04 obtains the installed profile lock and supplies its existing machine directory.
+    pub fn installed(root: &Path, id: Uuid, profile_dir: &Path) -> Self {
+        Self::open(root, Some(id), profile_dir)
+    }
+    fn open(root: &Path, id: Option<Uuid>, base: &Path) -> Self {
+        let key = identity(root).unwrap_or_default();
+        // Bind a portable copy and its PC fallback to the same confirmed folder.
+        // Q18 has no migration decision. Never claim a copy by path alone.
+        let owner = id
+            .map(|id| {
+                json!({
+                    "version":1, "profileId":id.to_string(), "directory":key
+                })
+                .to_string()
+            })
+            .unwrap_or_else(|| key.clone());
+        let mut relative = PathBuf::from("personal");
+        if id.is_none() {
+            relative.push(&key);
+        }
+        let mut s = Self {
+            root: root.into(),
+            identity: key,
+            owner,
+            portable: id.map(|_| Location {
+                base: root.into(),
+                relative: ".gamerules/personal".into(),
+            }),
+            local: Location {
+                base: base.into(),
+                relative,
+            },
+            on_pc: id.is_none(),
+            files: Files::new(),
+            invalid: vec![],
+            notice: String::new(),
+            blocked: false,
+        };
+        if let Err(reason) = s.load() {
+            s.blocked = true;
+            s.files.clear();
+            s.notice = reason;
+        }
+        s
+    }
+    pub(crate) fn current(&self) -> Result<(), String> {
+        if self.identity.is_empty() || identity(&self.root).map_err(|_| RECOVERY)? != self.identity
+        {
+            Err("데이터 폴더를 다시 확인해 주세요.".into())
+        } else {
+            Ok(())
+        }
+    }
+    fn verify(&self, loc: &Location, portable: bool) -> Result<(), String> {
+        self.current()?;
+        if portable {
+            exclusion::ensure(&self.root).map_err(|_| RECOVERY)?;
+        }
+        loc.dir(false).map_err(|_| RECOVERY)?.ok_or(RECOVERY)?;
+        Ok(())
+    }
+    fn resume(&mut self, loc: &Location, portable: bool) -> Result<bool, String> {
+        let Some(dir) = loc.dir(false).map_err(|_| RECOVERY)? else {
+            return Ok(false);
+        };
+        if let Some(status) =
+            transaction::recover(&dir, &self.owner, &|| self.verify(loc, portable))?
+        {
+            self.notice = if status {
+                "저장됨"
+            } else {
+                "중단된 저장 복구됨"
+            }
+            .into();
+        }
+        let owner = optional(&dir, Profile.name(), MAX_FILE).map_err(|_| RECOVERY)?;
+        if owner
+            .as_ref()
+            .is_some_and(|s| !Profile.valid(s, &self.owner))
+        {
+            return Err(OWNERSHIP.into());
+        }
+        let mut any = false;
+        for key in [Workspace, Settings, Keybindings] {
+            if dir.join(key.name()).try_exists().map_err(|_| RECOVERY)? {
+                any = true;
+                break;
+            }
+        }
+        if any && self.portable.is_some() && owner.is_none() {
+            return Err(OWNERSHIP.into());
+        }
+        Ok(any)
+    }
+    fn read_files(&mut self, loc: &Location) -> Result<(), String> {
+        let Some(dir) = loc.dir(false).map_err(|_| RECOVERY)? else {
+            return Ok(());
+        };
+        for key in SLOTS {
+            match optional(&dir, key.name(), MAX_FILE) {
+                Ok(Some(text)) if key.valid(&text, &self.owner) => {
+                    self.files.insert(key, text);
+                }
+                Ok(None) => (),
+                _ if key == Profile => return Err(OWNERSHIP.into()),
+                _ => self.invalid.push(key),
+            }
+        }
+        Ok(())
+    }
+    fn fallback(&mut self, why: &str) {
+        self.on_pc = true;
+        let reason = if why == exclusion::UNWRITABLE {
+            why.into()
+        } else {
+            format!("{why} · {PC}")
+        };
+        self.notice = format!("{} {reason}", self.notice).trim().into();
+    }
+    fn load(&mut self) -> Result<(), String> {
+        self.current()?;
+        let pc = self.local.clone();
+        let Some(data) = self.portable.clone() else {
+            self.resume(&pc, false)?;
+            return self.read_files(&pc);
+        };
+        let has_pc = match pc.dir(false) {
+            Ok(Some(_)) => self.resume(&pc, false)?,
+            Ok(None) => false,
+            Err(_) if pc.base.join(&pc.relative).is_file() => false,
+            Err(_) => return Err(RECOVERY.into()),
+        };
+        let mut policy = exclusion::ensure(&self.root);
+        let path = data.base.join(&data.relative);
+        let has_data = if data.dir(false).is_err() {
+            policy = Err(exclusion::UNWRITABLE.into());
+            false
+        } else if policy.is_err()
+            && !path
+                .join(Profile.name())
+                .try_exists()
+                .map_err(|_| RECOVERY)?
+            && !path
+                .join(".pending.json")
+                .try_exists()
+                .map_err(|_| RECOVERY)?
+        {
+            // An unowned, already tracked file isn't a migration source.
+            false
+        } else {
+            self.resume(&data, true)?
+        };
+        if has_pc {
+            self.on_pc = true;
+            self.notice = match policy {
+                Err(reason) => format!("{} {reason} · {PC}", self.notice),
+                Ok(()) => format!("{} {PC}", self.notice),
+            };
+            return self.read_files(&pc);
+        }
+        if has_data {
+            self.read_files(&data)?;
+        }
+        if let Err(reason) = policy {
+            self.fallback(&reason);
+        } else if writable(&data).is_err() {
+            self.fallback(exclusion::UNWRITABLE);
+        }
+        Ok(())
+    }
+    fn value(&self, key: Slot) -> Value {
+        self.files
+            .get(&key)
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_default()
+    }
+    fn notice(&self) -> String {
+        if self.invalid.is_empty() {
+            return self.notice.trim().into();
+        }
+        let names = self
+            .invalid
+            .iter()
+            .map(|k| k.name())
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("{RECOVERY} · {names} {}", self.notice)
+    }
+    pub fn view(&self) -> Value {
+        let mut value = json!({
+            "workspace":self.value(Workspace),
+            "keybindings":self.value(Keybindings),
+            "notice":self.notice(),
+        });
+        if self.portable.is_some() {
+            value["appZoom"] = json!(self.value(Settings)["appZoom"].as_u64().unwrap_or(100));
+        }
+        value
+    }
+    pub fn save(&mut self, change: Change) -> Result<Value, String> {
+        self.current()?;
+        let active = if self.on_pc {
+            &self.local
+        } else {
+            self.portable.as_ref().unwrap()
+        };
+        let interrupted = match active.dir(false) {
+            Ok(Some(dir)) => transaction::pending(&dir).map_err(|_| RECOVERY)?,
+            _ => false,
+        };
+        if self.blocked || interrupted {
+            self.files.clear();
+            self.invalid.clear();
+            self.notice.clear();
+            self.on_pc = self.portable.is_none();
+            if let Err(reason) = self.load() {
+                self.blocked = true;
+                self.files.clear();
+                self.notice = reason.clone();
+                return Err(reason);
+            }
+            self.blocked = false;
+        }
+        let (key, value) = match change {
+            Change::Workspace(v) => (Workspace, v),
+            Change::AppZoom(n) => {
+                if self.portable.is_none() || !zoom(n.into()) {
+                    return Err(WRITE_ERROR.into());
+                }
+                let mut v = self.value(Settings);
+                if v.is_null() {
+                    v = json!({"version":1});
+                }
+                v["appZoom"] = json!(n);
+                (Settings, v)
+            }
+            Change::Keybindings(keys) => (Keybindings, json!(keys)),
+        };
+        let next = value.to_string();
+        if self.invalid.contains(&key) {
+            // Once the user has moved a damaged file aside, there is no
+            // previous value to overwrite. A new external file stays protected.
+            let loc = if self.on_pc {
+                &self.local
+            } else {
+                self.portable.as_ref().unwrap()
+            };
+            let dir = loc.dir(false).map_err(|_| RECOVERY)?.ok_or(RECOVERY)?;
+            if !dir.join(key.name()).try_exists().map_err(|_| RECOVERY)? {
+                self.invalid.retain(|slot| *slot != key);
+            }
+        }
+        if self.invalid.contains(&key) || !key.valid(&next, &self.owner) {
+            return Err(RECOVERY.into());
+        }
+        if let Some(data) = self.portable.clone().filter(|_| !self.on_pc) {
+            if let Err(reason) = exclusion::ensure(&self.root) {
+                self.fallback(&reason);
+            } else if writable(&data).is_err() {
+                self.fallback(exclusion::UNWRITABLE);
+            }
+        }
+        let portable = !self.on_pc;
+        let loc = if portable {
+            self.portable.as_ref().unwrap()
+        } else {
+            &self.local
+        };
+        let dir = loc.dir(true).map_err(|_| WRITE_ERROR)?.ok_or(WRITE_ERROR)?;
+        let mut changes = Files::from([(key, next)]);
+        let mut old = &self.files;
+        let empty = Files::new();
+        if self.on_pc
+            && self.portable.is_some()
+            && !dir
+                .join(Profile.name())
+                .try_exists()
+                .map_err(|_| RECOVERY)?
+        {
+            // Publish the previously read valid values and the edit together.
+            if !self.invalid.is_empty() {
+                return Err(RECOVERY.into());
+            }
+            for (&slot, text) in &self.files {
+                changes.entry(slot).or_insert_with(|| text.clone());
+            }
+            old = &empty;
+        }
+        if !old.contains_key(&Profile) && self.portable.is_some() {
+            changes.insert(Profile, self.owner.clone());
+        }
+        if old.contains_key(&Profile)
+            && optional(&dir, Profile.name(), MAX_FILE)
+                .map_err(|_| RECOVERY)?
+                .as_ref()
+                != old.get(&Profile)
+        {
+            return Err(OWNERSHIP.into());
+        }
+        transaction::commit(&dir, &self.owner, old, &changes, || {
+            self.verify(loc, portable)
+        })?;
+        self.files.extend(changes);
+        Ok(json!({"notice":self.notice()}))
+    }
+}
+
+fn writable(loc: &Location) -> io::Result<()> {
+    let dir = loc
+        .dir(true)?
+        .ok_or_else(|| io::Error::other(WRITE_ERROR))?;
+    for key in SLOTS {
+        let path = dir.join(key.name());
+        if path.try_exists()? && fs::symlink_metadata(path)?.permissions().readonly() {
+            return Err(io::Error::other(WRITE_ERROR));
+        }
+    }
+    tempfile::tempfile_in(dir).map(drop)
+}

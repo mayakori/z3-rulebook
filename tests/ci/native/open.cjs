@@ -5,41 +5,15 @@ const fs = require("node:fs"),
 const { randomUUID } = require("node:crypto");
 const { single, example } = require("./windows.cjs");
 const { replaceFile, meta } = require("./checks.cjs");
+const { finishPicker } = require("./picker.cjs");
 const {
-  state,
-  post,
-  getPid,
-  openThread,
-  watchPicker,
-  fmt,
-  wait,
   children,
-  checkedDialog,
+  fmt,
+  state,
   selectFolder,
   fixture,
 } = require("./native.cjs");
 
-async function cancel(s) {
-  await s.page.locator("#choose").click();
-  const dlg = await wait("cancel dialog", () => checkedDialog(s));
-  const button = await wait("cancel button", () =>
-    children(s.pid, dlg.h, true).find((w) => w.cls === "Button" && w.visible && w.id === 2),
-  );
-  global.checkDesktop("cancel folder", dlg.h, s.pid, { hwnd: fmt(dlg.h) });
-  global.checkDesktop("cancel button", button.h, s.pid);
-  const owner = [0];
-  const thread = openThread(0x00100000, 0, getPid(dlg.h, owner));
-  assert.ok(thread && owner[0] === s.pid);
-  const start = Date.now(),
-    released = watchPicker(thread, start);
-  assert.ok(post(button.h, 0xf5, 0, 0));
-  await wait("cancel dismissed", () => !checkedDialog(s));
-  await s.page.locator("#choose:enabled").waitFor();
-  const elapsed = Date.now() - start;
-  const releaseMs = await released;
-  assert.ok(elapsed <= 3000 && releaseMs !== null && releaseMs <= 10000);
-  return { elapsed, releaseMs };
-}
 async function view(s) {
   return s.page.evaluate(() =>
     window.__TAURI__.core.invoke("refresh_folder", { project: "", revision: 0, force: false }),
@@ -57,7 +31,7 @@ single("OPEN", async (s, row) => {
   assert.equal(row.knownId, "t");
   await s.page.locator("#find").fill("증기");
   const before = await state(s);
-  row.cancel = await cancel(s);
+  row.cancel = await finishPicker(s);
   assert.deepEqual(await state(s), before);
   assert.equal((await view(s)).project, first.project);
   row.cancelPreserved = true;
@@ -93,5 +67,15 @@ single("OPEN", async (s, row) => {
   assert.equal(after.nodes.length, 0);
   assert.equal(await s.page.locator("[data-list=external]").count(), 0);
   assert.ok(second.docs.some((d) => d.id === "shaft") && after.summary.includes("모순"));
+  row.titleAfterSwitch = children(s.pid).find((w) => fmt(w.h) === fmt(s.handle))?.title;
+  assert.equal(row.titleAfterSwitch, s.tag);
+  assert.equal(await s.page.title(), s.tag);
   row.switched = true;
+  // Do not enter a path. The shell must already be showing the last opened folder.
+  row.confirmCurrent = await finishPicker(s, true);
+  const reopened = await view(s);
+  assert.notEqual(reopened.project, second.project, "the picker did not reopen the current folder");
+  assert.equal(reopened.folder, path.basename(other));
+  assert.ok(reopened.docs.some((d) => d.id === "shaft"));
+  row.pickerStartedInLastFolder = true;
 });
