@@ -129,3 +129,19 @@ test("F03 serializes edits and retries the newest failed snapshot before switchi
   expect(active()).toBeUndefined();
   expect(find("footer").hidden).toBe(true);
 });
+
+test("F03 an unregistered picker stays usable without issuing writes", async () => {
+  let data = { ...folder("unbound"), personal: { available: false, notice: "프로필 확인 필요" } };
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "choose_folder") return data;
+    if (cmd === "save_personal") throw new Error("no profile");
+    return null;
+  });
+  await choose();
+  find("[data-list=t]").click();
+  expect(find("#status").textContent).toContain("프로필 확인 필요");
+  data = folder("registered");
+  await choose();
+  expect(active()).toBeUndefined();
+  expect(saves()).toHaveLength(0);
+});

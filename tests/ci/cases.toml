@@ -98,6 +98,7 @@ cases = [
   { key = "REOPEN", test = "F03 reopens a moved turbine and hidden oil generator by ID with independent zoom", input = "증기터빈 이동, 석유 발전기 숨김, 출력 상한 선택, 확대·이동 후 B 경유 A 재열기", expected = "이름이 바뀐 t만 선택, 배치·숨김·카메라·명제 복원, 앱 확대만 별도 저장" },
   { key = "CONFLICT", test = "F03 rejects ambiguous IDs and keeps the camera on refresh", input = "중복 t로 복원 후 충돌 해소", expected = "중복 선택 보류, 고유 ID 재연결과 카메라 유지, 자동 덮어쓰기 없음" },
   { key = "RETRY", test = "F03 serializes edits and retries the newest failed snapshot before switching", input = "첫 저장 응답 지연 중 선택과 확대, 다음 쓰기 실패 후 재시도", expected = "한 번에 한 요청, 최신 상태와 안내 유지, 재시도 성공 후 폴더 분리" },
+  { key = "UNBOUND", test = "F03 an unregistered picker stays usable without issuing writes", input = "미등록 설치판에서 선택 후 등록된 다른 폴더로 전환", expected = "경로 미확정 안내 유지, 저장 요청 없음, 폴더 전환 가능" },
 ]
 
 [[behavior]]
@@ -120,6 +121,9 @@ cases = [
   { key = "STOP", test = "workspace::personal_tests::interrupted_write_never_overwrites_a_conflict_or_spills_to_pc", input = "중단 후 외부 파일 변경, 완료 모순, 추적 전환, 기록 손상", expected = "설정 복구 필요, 파일·기록 보존, 우회 저장 금지" },
   { key = "OWNER", test = "workspace::personal_tests::missing_root_and_foreign_profile_are_never_claimed", input = "Git 없는 폴더, 기존 개인 파일을 다른 프로필로 열기, 유실된 루트", expected = "제외 규칙만 준비, 임의 승계·재생성 없음" },
   { key = "KEYS", test = "workspace::personal_tests::main_and_bound_reader_receive_only_their_profile_keybindings", input = "등록된 폴더의 키 변경 목록을 연 뒤 해당 노드 상세 열기", expected = "F05의 keybindings에 같은 배열 전달, 상세에 개인 작업 공간 노출 없음" },
+  { key = "UNOWNED", test = "workspace::personal_tests::unavailable_private_destination_and_tracked_unowned_file_use_pc_without_adoption", input = "개인 디렉터리 생성 불가 또는 소유권 불명 파일의 기존 추적", expected = "임의 승계·훼손 금지, PC에서만 수정과 복원" },
+  { key = "REPAIR", test = "workspace::personal_tests::retry_after_repair_rechecks_the_journal_first", input = "중단 후 충돌을 해소하고 재시도", expected = "준비 기록으로 복구 후 최신 변경만 저장" },
+  { key = "REPLACE", test = "workspace::personal_tests::read_only_rules_and_personal_file_and_new_directory_at_same_path", input = "기존 제외 읽기 전용, 개인 파일 읽기 전용 전환, 같은 경로에 폴더 교체", expected = "제외 규칙 유지, PC 전환, 새 폴더에 이전 저장본 승계·덮어쓰기 금지" },
 ]
 
 [[behavior]]

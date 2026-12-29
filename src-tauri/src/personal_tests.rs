@@ -433,3 +433,88 @@ fn main_and_bound_reader_receive_only_their_profile_keybindings() {
     assert!(detail.get("workspace").is_none());
     assert!(detail.get("personal").is_none());
 }
+
+#[test]
+fn unavailable_private_destination_and_tracked_unowned_file_use_pc_without_adoption() {
+    for tracked in [true, false] {
+        let f = Fixture::new();
+        let original = if tracked {
+            git(&f.root, &["init", "-q"]);
+            let path = folder(&f.root, ".gamerules/personal").join("workspace.json");
+            fs::write(&path, sheet(47).to_string()).unwrap();
+            git(&f.root, &["add", ".gamerules/personal"]);
+            path
+        } else {
+            fs::create_dir(f.root.join(".gamerules")).unwrap();
+            fs::write(f.data(), "occupied").unwrap();
+            f.data()
+        };
+        let bytes = fs::read(&original).unwrap();
+        let app = Workspace::default();
+        let v = f.open(&app);
+        assert!(personal(&v)["notice"].as_str().unwrap().contains("PC"));
+        assert!(personal(&v)["workspace"].is_null());
+        save(&app, &v, json!({"workspace":sheet(48)})).unwrap();
+        assert_eq!(personal(&f.open(&app))["workspace"], sheet(48));
+        assert_eq!(fs::read(original).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn retry_after_repair_rechecks_the_journal_first() {
+    use crate::personal::transaction::interrupt;
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"workspace":sheet(10)})).unwrap();
+    interrupt("replaced");
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| save(
+            &app,
+            &v,
+            json!({"workspace":sheet(20)})
+        )))
+        .is_err()
+    );
+    drop(app);
+    let target = f.data().join("workspace.json");
+    let prepared = fs::read(&target).unwrap();
+    fs::write(&target, "conflict").unwrap();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    assert!(save(&app, &v, json!({"workspace":sheet(30)})).is_err());
+    assert_eq!(fs::read(&target).unwrap(), b"conflict");
+    fs::write(&target, prepared).unwrap();
+    save(&app, &v, json!({"workspace":sheet(40)})).unwrap();
+    assert_eq!(read(&target), sheet(40));
+    assert!(!f.data().join(".pending.json").exists());
+}
+
+#[test]
+fn read_only_rules_and_personal_file_and_new_directory_at_same_path() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    let ignore = f.root.join(".gitignore");
+    fn protect(path: &Path) {
+        let mut perms = fs::metadata(path).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(path, perms).unwrap();
+    }
+    protect(&ignore);
+    save(&app, &v, json!({"workspace":sheet(3)})).unwrap();
+    let path = f.data().join("workspace.json");
+    protect(&path);
+    save(&app, &v, json!({"workspace":sheet(4)})).unwrap();
+    assert_eq!(read(&path), sheet(3));
+    assert_eq!(read(&f.local().join("workspace.json")), sheet(4));
+    drop(app);
+    fs::rename(&f.root, f.root.with_file_name("old")).unwrap();
+    fs::create_dir(&f.root).unwrap();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    assert!(personal(&v)["workspace"].is_null());
+    assert!(save(&app, &v, json!({"workspace":sheet(5)})).is_err());
+    assert_eq!(read(&f.local().join("workspace.json")), sheet(4));
+    assert!(!f.data().exists());
+}
