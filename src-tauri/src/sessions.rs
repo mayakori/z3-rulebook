@@ -198,6 +198,9 @@ pub struct Startup {
 
 impl Session {
     pub fn start(base: &Path, ticket: Option<&str>) -> Result<Startup> {
+        Self::start_mode(base, ticket, true)
+    }
+    pub(crate) fn start_mode(base: &Path, ticket: Option<&str>, restore: bool) -> Result<Startup> {
         if !base.is_absolute() {
             return Err("로컬 저장 위치를 확인하세요.".into());
         }
@@ -222,7 +225,7 @@ impl Session {
                 .position(|e| e.key == ticket && Uuid::parse_str(ticket).is_ok())
                 .ok_or("만료된 복원 요청입니다.")?;
             Some(snapshot.pending.remove(index).folder)
-        } else if first {
+        } else if first && restore {
             // Do not deduplicate. Two former processes may share one source.
             let mut prior = std::mem::take(&mut snapshot.open)
                 .into_iter()
@@ -303,7 +306,7 @@ impl Session {
 }
 
 #[cfg(all(windows, feature = "desktop", not(test)))]
-pub struct StartupScript(pub String);
+pub struct StartupScript(pub String, pub Uuid);
 
 #[cfg(all(windows, feature = "desktop", not(test)))]
 pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScript) {
@@ -313,7 +316,14 @@ pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScrip
     env::remove_var(TICKET);
     let start = env::var_os("LOCALAPPDATA")
         .ok_or_else(|| "로컬 저장 위치를 찾을 수 없습니다.".to_string())
-        .and_then(|root| Session::start(&Path::new(&root).join("GameRules"), ticket.as_deref()));
+        .and_then(|root| {
+            let base = Path::new(&root).join("GameRules");
+            if env::var_os("RULEGRAPH_CLI_LAUNCH").is_some() {
+                Session::start_mode(&base, None, false)
+            } else {
+                Session::start(&base, ticket.as_deref())
+            }
+        });
     let mut opened = false;
     let mut errors = Vec::new();
     let session = match start {
@@ -362,6 +372,6 @@ pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScrip
         session,
         StartupScript(format!(
             "window.__RULEGRAPH_SESSION_ID__ = '{id}'; window.__RULEGRAPH_RESTORE__ = {result};"
-        )),
+        ), id),
     )
 }

@@ -10,6 +10,7 @@ import {
 } from "./project.js";
 import { solverReport } from "./verification.js";
 import { bindFolderZoom } from "./app-zoom.js";
+import { installControl } from "./control.js";
 
 let project = "",
   revision = 0,
@@ -147,7 +148,9 @@ function claimFacts({ doc, nodes, report, related }) {
   );
 }
 
+let current;
 function display(data) {
+  current = data;
   bindFolderZoom(data.project, data.appZoom);
   const { doc, extras } = data;
   const node = doc.kind === "node";
@@ -163,9 +166,9 @@ function display(data) {
   // Only HTML produced by the restricted Rust Markdown renderer is trusted.
   body.innerHTML =
     '<aside class="facts">' +
-    (node ? nodeFacts(data) : claimFacts(data)) +
+    (node ? nodeFacts(data) : doc.kind === "note" ? "<h2>추가 세부 문서</h2>" : claimFacts(data)) +
     '<section class="line source">' +
-    (node ? "노드" : "명제") +
+    (node ? "노드" : doc.kind === "note" ? "세부 문서" : "명제") +
     " ID · " +
     e(doc.id) +
     "</section></aside>" +
@@ -225,7 +228,32 @@ root.addEventListener("click", (ev) => {
   if (!btn) return;
   void shortcuts.commands.run("document.open", articleTarget(btn));
 });
-reload();
+export async function readerControl({ command, args, project: target }) {
+  if (!current || target !== project ||
+      current.doc.id !== args.documentId || revision !== args.revision)
+    throw Error("TARGET_CHANGED");
+  if (command === "selection") {
+    const selection = document.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount !== 1 ||
+        !body.querySelector(".markdown").contains(selection.getRangeAt(0).commonAncestorContainer))
+      throw Error("TARGET_CHANGED");
+    return { documentId: current.doc.id, content: selection.toString() };
+  }
+  if (command !== "locate") throw Error("UNSUPPORTED_COMMAND");
+  if (args.line) {
+    const index = current.sourceBlocks.findIndex(([a,b]) => a <= args.bodyLine && args.bodyLine <= b);
+    const blocks = body.querySelector(".markdown").querySelectorAll("p:not(.node-description), h1,h2,h3,h4,h5,h6,tr,pre");
+    const block = blocks[index];
+    if (!block || blocks.length !== current.sourceBlocks.length) throw Error("APPLY_UNCONFIRMED:source block mismatch");
+    block.classList.add("cli-location");
+    block.scrollIntoView({block:"center"});
+    body.addEventListener("click", () => block.classList.remove("cli-location"), {once:true});
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    if (!block.isConnected || !block.classList.contains("cli-location")) throw Error("APPLY_UNCONFIRMED:highlight lost");
+  }
+  return { documentId: current.doc.id, line: args.line ?? null, highlighted: !!args.line };
+}
+reload().then(() => installControl(readerControl));
 const interval = setInterval(reload, 1250);
 window.addEventListener("focus", reload);
 window.addEventListener("pagehide", () => clearInterval(interval), {

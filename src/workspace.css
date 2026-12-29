@@ -903,3 +903,9 @@
     overflow: visible;
   }
 }
+
+#rg-workbench.article .markdown .cli-location {
+  background: var(--wash);
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}

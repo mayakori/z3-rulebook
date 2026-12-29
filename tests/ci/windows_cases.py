@@ -212,6 +212,15 @@ def compatibility(row):
 
 
 def validate(name, row):
+    if name == "WIN.F14.CLI":
+        expected = {
+            "sessions": 2, "readers": 1, "line": 15, "batch": 1,
+            "documents": 1, "unchanged": True, "restored": True, "remaining": 0,
+            "edited": 2, "violation": "c",
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F13.SETTINGS":
         expected = {
             "search": ["app.zoomReset"],

@@ -17,6 +17,15 @@ def sample(tmp_path, name):
     return shutil.copytree(SAMPLES / name, tmp_path / name)
 
 
+def original_plant(tmp_path):
+    """The interactive example may already contain the revised per-unit cap."""
+    root = sample(tmp_path, "발전 설비 예시")
+    baseline = Path(__file__).parent / "fixtures/power-cap"
+    shutil.copyfile(baseline / "original.md", root / "명제/출력 상한.md")
+    shutil.copyfile(baseline / "verification.json", root / ".gamerules/verification.json")
+    return root
+
+
 def current(root):
     return json.loads((root / ".gamerules/verification.json").read_bytes())
 
@@ -40,7 +49,7 @@ def validate(root, code):
 
 
 def test_power_uses_doc_values_preserves_v1_and_does_not_need_lean(tmp_path):
-    root = sample(tmp_path, "발전 설비 예시")
+    root = original_plant(tmp_path)
     prior = (root / ".gamerules/verification.v1.json").read_bytes()
     (root / ".gamerules/verification.json").write_bytes(prior)
     p = validate(root, 1)
@@ -178,3 +187,46 @@ def test_discard_if_superseded(tmp_path, monkeypatch, change):
     assert current(root)["state"] == "pending"
     if change == "new_run":
         assert current(root)["runId"] == new_id
+
+
+def test_f14_exported_headers_recheck_the_edited_cap(tmp_path):
+    root = original_plant(tmp_path)
+    assert current(root)["sources"] == writer.read(root)[1]
+    edit(root, "명제/출력 상한.md", "출력 ≤", "대당 +5 kW 이내")
+    edit(
+        root,
+        "명제/출력 상한.md",
+        "석유 발전기의 총출력을 넘을 수 없다.",
+        "석유 발전기의 총출력보다 대당 최대 5 kW까지 높을 수 있다.",
+    )
+    docs, sources = writer.read(root)
+    report = writer.verify(writer.prepare_export(docs, sources), str(uuid.uuid4()))
+    assert writer.outcome(report) == 1
+    issue, = report["issues"]
+    assert issue["targets"] == ["c"]
+    assert "5 kW 초과" in issue["message"]
+    assert "125 kW" in issue["evidence"]
+    assert report["queries"]["all/counterexample/c"]["result"] == "sat"
+    assert report["sources"] == sources
+    assert current(root)["sources"]["c"] != sources["c"]
+    with pytest.raises(ValueError):
+        writer.prepare_export(docs, dict(list(sources.items())[1:]))
+
+
+def test_f14_external_stdin_has_no_source_folder_dependency(tmp_path):
+    import subprocess
+    import sys
+
+    docs, sources = writer.read(SAMPLES / "발전 설비 예시")
+    run = str(uuid.uuid4())
+    request = {"headers": docs, "sources": sources, "runId": run}
+    cmd = [sys.executable, str(SAMPLES / "verify_z3.py"), "--stdin"]
+    result = subprocess.run(
+        cmd, check=False, input=json.dumps(request).encode(), cwd=tmp_path, capture_output=True
+    )
+    assert result.returncode == 1, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["runId"] == run
+    assert payload["issues"][0]["targets"] == ["c"]
+    assert payload["queries"]["all/counterexample/c"]["result"] == "sat"
+    assert not list(tmp_path.iterdir())

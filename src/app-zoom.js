@@ -5,6 +5,13 @@ const min = 50, max = 200, step = 10;
 // Installed windows share only a live project's zoom. The main view owns
 // the settings write, including edits initiated in a bound reader.
 let bind, wait;
+let setPercent, readPercent;
+export function currentZoom() { return readPercent?.() ?? 100; }
+export async function changeZoom(percent) {
+  if (savedPercent(percent) !== percent || !setPercent) throw Error("INVALID_REQUEST");
+  await setPercent(percent);
+  if (currentZoom() !== percent) throw Error("APPLY_UNCONFIRMED");
+}
 export function bindFolderZoom(project, zoom, save) {
   if (zoom != null) bind?.(project, zoom, save);
 }
@@ -36,6 +43,11 @@ export function installAppZoom(root, commands) {
   }
 
   let percent = 100;
+  readPercent = () => percent;
+  setPercent = (value) => {
+    pending = pending.then(() => apply(value, true));
+    return pending;
+  };
   async function apply(next, local) {
     if (disposed) return;
     if (next !== percent) {

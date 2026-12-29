@@ -23,6 +23,7 @@ SUITES = {
     "WIN-HEAP": "heap",
     "F05.KEYS": "f05",
     "F13.SETTINGS": "f13",
+    "F14.CLI": "f14",
     "WIN_DEV-SHARED": "shared",
     "WIN_DEV-REBUILD": "rebuild",
     "WIN_DEV-KILL": "kill",
@@ -93,7 +94,10 @@ def validate(case, state, events, attempts):
         or not state.get("after")
     ):
         return "BLOCKED"
-    if not {"automation", "Tauri", "WebView2 child", "folder picker"} <= {
+    # F14 must open the requested folder directly, without a native picker.
+    required = {"automation", "Tauri", "WebView2 child"}
+    required.add("reader" if case["case"] == "WIN.F14.CLI" else "folder picker")
+    if not required <= {
         e["role"] for e in events
     }:
         return "BLOCKED"
@@ -235,6 +239,8 @@ def prepare_installed(root):
     shutil.copyfile(
         tree / target / "debug/rulegraph-preview.exe", root / "installed.exe"
     )
+    for binary in ("gamerules.exe", "rulegraph-preview.exe"):
+        shutil.copyfile(tree / target / "debug" / binary, root / binary)
 
 
 @contextmanager
@@ -354,7 +360,7 @@ def run_cases(cases, out, commit, samples=None):
                 dest = out / (name if iteration == 1 else f"heap-{iteration}")
                 if iteration > 1 and (not samples or samples[-1]["status"] != "PASS"):
                     continue
-                if name == "installed":
+                if name == "installed" or (name == "f14" and not (root / "gamerules.exe").is_file()):
                     prepare_installed(root)
                 if name == "report":
                     try:

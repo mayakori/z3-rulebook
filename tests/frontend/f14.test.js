@@ -1,0 +1,83 @@
+import { expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+const ipc = mount("workspace.html","main");
+const workspace = await import("../../src/workspace.js");
+async function start() {
+  const data = {project:crypto.randomUUID(),revision:4,watching:true,folder:"발전 설비",warnings:[],
+    report:{state:"none",message:"결과 없음",issues:[],checks:{}},
+    docs:["t","o"].map((id,i)=>({id,name:i?"석유 발전기":"증기터빈",nodes:[],notes:[],kind:"node",value:"",category:"설비",file:id+".md"}))};
+  ipc.mockImplementation(async cmd => cmd==="choose_folder"?data:null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  expect(workspace.control).toBeTypeOf("function");
+  return (command,args={},project=data.project)=>workspace.control({command,args,project});
+}
+test("F14 explicit UI actions preserve unrelated nodes and report the final state",async()=>{
+  const call=await start();
+  await call("node.show",{ids:["t","o"]});
+  await call("selection.set",{id:"o"});
+  await call("node.hide",{id:"t"});
+  const s=await call("state");
+  expect(s.selected).toEqual(["o"]);
+  expect(s.hidden).toContain("t");
+  expect(s.placed).toEqual(["o"]);
+  expect(find('[data-el="t"]')).toBeNull();
+  expect(find('[data-el="o"].rg-active')).toBeTruthy();
+});
+test("F14 stale projects and unknown nodes never affect the open sheet",async()=>{
+  const call=await start();
+  const before=await call("state");
+  await expect(call("node.show",{ids:["o"]},"pb")).rejects.toThrow("TARGET_CHANGED");
+  await expect(call("node.show",{ids:["t","absent"]})).rejects.toThrow();
+  expect((await call("state")).placed).toEqual(before.placed);
+});
+test("F14 opening a document requires a concrete reader receipt",async()=>{
+  const call=await start();
+  await expect(call("document.open",{documentId:"t"})).rejects.toThrow("APPLY_UNCONFIRMED");
+  ipc.mockImplementation(async cmd=>cmd==="open_article"?"reader-123":null);
+  const receipt=await call("document.open",{documentId:"t"});
+  expect(receipt.windowId).toBe("reader-123");
+  expect((await call("state")).placed).toEqual([]);
+});
+
+test("F14 list filtering and graph position use public state without changing the selected ID",async()=>{
+  const call=await start();
+  await call("node.show",{ids:["t","o"]});
+  await call("selection.set",{id:"t"});
+  await call("node.move",{id:"o",x:370,y:120});
+  await call("graph.zoomSet",{percent:135});
+  await call("search.set",{query:"석유"});
+  await call("category.set",{category:"설비",folded:true});
+  const data=await call("state");
+  expect(data.folded).toContain("설비");
+  expect(data.selected).toEqual(["t"]);
+  expect(data.board.positions).toContainEqual(["o",{x:370,y:120}]);
+  expect(data.board.camera.z).toBeCloseTo(1.35);
+  expect(find("#find").value).toBe("석유");
+});
+test("F14 settings use the normal command and modal exclusion",async()=>{
+  const call=await start(), dialog=find("#settings-sheet");
+  dialog.showModal=()=>{dialog.open=true};
+  dialog.close=()=>{dialog.open=false};
+  await call("settings.open");
+  expect(dialog.open).toBe(true);
+  await expect(call("selection.set",{id:"o"})).rejects.toThrow("BUSY");
+  await call("dialog.close",{dialog:"settings"});
+  expect(dialog.open).toBe(false);
+});
+
+test("F14 refresh after commit waits for background poll without replaying the edit",async()=>{
+  const call=await start();
+  const {project}=await call("state");
+  let release;
+  const polling=new Promise(resolve=>{release=resolve});
+  ipc.mockImplementationOnce(()=>polling).mockImplementation(async cmd=>cmd==="refresh_folder"?{
+    project,folder:"갱신 후",revision:5,watching:true,warnings:[],docs:[],
+    report:{message:"갱신 중",issues:[],checks:{},state:"pending"}
+  }:null);
+  window.dispatchEvent(new Event("focus"));
+  const after=call("sync");
+  release(null);
+  await expect(after).resolves.toMatchObject({project});
+  expect(find("#folder").textContent).toEqual("갱신 후");
+});

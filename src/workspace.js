@@ -12,7 +12,8 @@ import {
 } from "./project.js";
 import { createBoard } from "./board.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
-import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
+import { bindFolderZoom, waitForZoom, currentZoom, changeZoom } from "./app-zoom.js";
+import { installControl } from "./control.js";
 import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
@@ -460,6 +461,14 @@ export async function flushPersonal() {
   await waitForZoom();
   return writer ? writer.flush() : true;
 }
+let polling;
+function finishLoad() {
+  busy = false;
+  if (queuedChoose) {
+    queuedChoose = false;
+    void load("choose");
+  }
+}
 async function load(action) {
   const choosing = action === "choose";
   if (choosing) {
@@ -472,6 +481,8 @@ async function load(action) {
     return;
   }
   busy = true;
+  let finishPoll;
+  if (!choosing) polling = new Promise(resolve => { finishPoll = resolve; });
   try {
     if (choosing && writer) {
       $("#work").inert = true;
@@ -503,11 +514,11 @@ async function load(action) {
   } finally {
     if (choosing) $("#work").inert = false;
     if (choosing) $("#start").disabled = $("#choose").disabled = $("#settings").disabled = false;
-    busy = false;
-    if (queuedChoose) {
-      queuedChoose = false;
-      load("choose");
+    if (finishPoll) {
+      polling = undefined;
+      finishPoll();
     }
+    finishLoad();
   }
 }
 
@@ -628,3 +639,139 @@ if (restore?.opened) {
     }
   });
 }
+
+// This adapter targets stable IDs, never the most recent keyboard focus.
+export async function control({command, args, project}) {
+  // A read already in progress may have captured the pre-commit catalog.
+  // Wait for it to settle, then verify the new state. Never replay the write.
+  if (polling) await polling;
+  if (command === "sync") {
+    if (busy || queuedChoose) throw Error("BUSY");
+    busy = true;
+    try {
+      const next = await invoke("refresh_folder", {project, revision:0, force:false});
+      if (!next || next.project !== project) throw Error("TARGET_CHANGED");
+      if (args.personal) catalog = undefined;
+      apply(next);
+      return {project};
+    } finally { finishLoad(); }
+  }
+  if (project !== (catalog?.project ?? null) || stale) throw Error("TARGET_CHANGED");
+  const snapshot = () => ({
+    sheetId: "main", project, selected: state.selected ? [state.selected] : [],
+    placed: [...state.placed], hidden: [...state.hidden], mark: state.mark,
+    folded: [...state.folded], query: filter.value, board: graph.snapshot(),
+    appZoom: currentZoom(), dragging:graph.dragging(), verificationVisible:!panel.hidden,
+    dialogOpen: !!document.querySelector("dialog[open]"),
+  });
+  if (command === "state") return snapshot();
+  if (command === "dialog.close") {
+    const name = {settings:"#settings-sheet",help:"#help-sheet"}[args.dialog];
+    if (typeof name !== "string" || !$(name).open) throw Error("TARGET_CHANGED");
+    $(name).close();
+    return snapshot();
+  }
+  if (busy || graph.dragging() || queuedChoose || $("#choose").disabled ||
+      document.querySelector("dialog[open]")) throw Error("BUSY");
+  if (command === "flush") {
+    if (!(await flushPersonal())) throw Error("EXECUTION_ERROR");
+    return {flushed:true};
+  }
+  if (command === "settings.open" || command === "help.open") {
+    if (command === "settings.open") await commands.run("settings.open");
+    else $("#help").click();
+    if (!snapshot().dialogOpen) throw Error("APPLY_UNCONFIRMED");
+    return snapshot();
+  }
+  if (!catalog) throw Error("TARGET_CHANGED");
+  const node = id => {
+    if (index.byId.get(id)?.kind !== "node") throw Error("TARGET_CHANGED");
+  };
+  switch (command) {
+    case "node.show":
+      if (!args.ids?.length) throw Error("INVALID_REQUEST");
+      args.ids.forEach(node);
+      for (const id of args.ids) {
+        state.hidden.delete(id);
+        state.placed.add(id);
+      }
+      draw();
+      break;
+    case "selection.set":
+      node(args.id);
+      state.hidden.delete(args.id);
+      state.placed.add(args.id);
+      state.selected = args.id;
+      state.mark = null;
+      draw();
+      break;
+    case "node.hide":
+      node(args.id);
+      if (!state.placed.has(args.id)) throw Error("TARGET_CHANGED");
+      if (state.selected === args.id) remove();
+      else {
+        state.placed.delete(args.id);
+        state.hidden.add(args.id);
+        draw();
+      }
+      break;
+    case "node.move":
+      node(args.id);
+      graph.moveNode(args.id, args.x, args.y);
+      draw();
+      break;
+    case "claim.highlight":
+      if (!["definition","relation"].includes(index.byId.get(args.id)?.kind))
+        throw Error("TARGET_CHANGED");
+      highlight(args.id, false);
+      break;
+    case "search.set":
+      filter.value = args.query;
+      library();
+      break;
+    case "category.set":
+      if (!index.nodes.some(n => (n.category || "미분류") === args.category))
+        throw Error("TARGET_CHANGED");
+      if (args.folded) state.folded.add(args.category);
+      else state.folded.delete(args.category);
+      library();
+      remember();
+      break;
+    case "graph.zoomSet":
+      if (args.percent < 4 || args.percent > 300) throw Error("INVALID_REQUEST");
+      graph.zoom(args.percent / 100);
+      remember();
+      break;
+    case "app.zoomSet":
+      await changeZoom(args.percent);
+      break;
+    case "graph.fit":
+      if (!(await commands.run("graph.fit"))) throw Error("BUSY");
+      break;
+    case "verification.show":
+      if (panel.hidden && !(await commands.run("verification.toggle",false))) throw Error("BUSY");
+      break;
+    case "document.open": {
+      const doc = index.byId.get(args.documentId);
+      if (!doc || (args.revision && catalog.revision !== args.revision)) throw Error("TARGET_CHANGED");
+      let windowId;
+      const ran = await commands.run("document.open", {
+        id: doc.id, node: doc.kind === "node", receipt: id => {windowId = id;},
+      });
+      if (!ran || !windowId?.startsWith("reader-")) throw Error("APPLY_UNCONFIRMED");
+      return {documentId: doc.id, windowId};
+    }
+    default: throw Error("UNSUPPORTED_COMMAND");
+  }
+  if (catalog?.project !== project) throw Error("TARGET_CHANGED");
+  return {applied:true, ...snapshot()};
+}
+if (window.__RULEGRAPH_CONTROL__ === 2 && window.__RULEGRAPH_SESSION_ID__) {
+  const dl = $("#help-sheet dl");
+  const dt = document.createElement("dt"), dd = document.createElement("dd");
+  dt.textContent = "실행 ID";
+  dd.textContent = window.__RULEGRAPH_SESSION_ID__;
+  dd.style.userSelect = "all";
+  dl.append(dt, dd);
+}
+installControl(control);

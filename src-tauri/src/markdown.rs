@@ -39,7 +39,7 @@ pub fn excerpt(body: &str) -> String {
 
 // Image requests are local to the Markdown document and never become generic
 // file-reader IPC. Only inert raster formats are embedded in a data URL.
-fn image(root: &Path, doc: &Document, dest: &str, budget: &mut u64) -> Option<String> {
+pub(crate) fn image_path(doc: &Document, dest: &str) -> Option<std::path::PathBuf> {
     let raw = percent_decode_str(dest)
         .decode_utf8()
         .ok()?
@@ -56,6 +56,12 @@ fn image(root: &Path, doc: &Document, dest: &str, budget: &mut u64) -> Option<St
             _ => return None,
         }
     }
+    let ext = rel.extension()?.to_str()?.to_ascii_lowercase();
+    matches!(ext.as_str(), "jpeg" | "jpg" | "png" | "gif" | "webp").then_some(rel)
+}
+
+fn image(root: &Path, doc: &Document, dest: &str, budget: &mut u64) -> Option<String> {
+    let rel = image_path(doc, dest)?;
     if storage::personal_path(&root.join(&rel)) {
         return None;
     }
@@ -108,4 +114,19 @@ pub fn render(root: &Path, doc: &Document, budget: &mut u64) -> String {
     });
     html::push_html(&mut result, filtered);
     result
+}
+
+// Match the rendered reader's block order without interpreting HTML supplied
+// in Markdown. Positions use normalized, one-based body lines.
+pub fn blocks(body: &str) -> Vec<(usize, usize)> {
+    let breaks: Vec<_> = body.match_indices('\n').map(|(i,_)|i).collect();
+    let line = |offset| breaks.partition_point(|&i|i<offset) + 1;
+    Parser::new_ext(body, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH)
+        .into_offset_iter()
+        .filter_map(|(ev,range)| match ev {
+            Event::Start(Tag::Paragraph | Tag::Heading {..} | Tag::TableRow |
+                         Tag::TableHead | Tag::CodeBlock(_)) =>
+                Some((line(range.start),line(range.end.saturating_sub(1)))),
+            _=>None
+        }).collect()
 }

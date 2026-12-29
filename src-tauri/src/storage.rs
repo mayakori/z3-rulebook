@@ -186,7 +186,7 @@ pub fn register(root: &Path, relative: &Path, before: &[u8], after: &[u8]) -> io
     pending.write_all(after)?;
     pending.as_file().sync_all()?;
     let original = open(root, relative, true)?;
-    if contents(&original, MAX_MD)? != before {
+    if contents(&original, before.len() as u64)? != before {
         return Err(io::Error::other(
             "원본이 변경되었습니다. 새로고침해 주세요.",
         ));
@@ -335,7 +335,7 @@ fn install(
     let result = (|| {
         after_move();
         let guarded = open(root, staged, true)?;
-        if contents(&guarded, MAX_MD)? != before {
+        if contents(&guarded, before.len() as u64)? != before {
             return Err(io::Error::other("ID 저장 중 원본이 변경되었습니다."));
         }
         let published = pending.persist_noclobber(&target).map_err(|e| e.error)?;

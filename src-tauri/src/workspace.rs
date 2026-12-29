@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[path = "personal_tests.rs"]
 mod personal_tests;
+pub(crate) mod control;
 
 use crate::{
     catalog::{Catalog, Document, Kind},
@@ -105,6 +106,8 @@ pub struct Article {
 
 #[derive(Serialize)]
 pub struct Detail {
+    #[serde(rename = "sourceBlocks")]
+    source_blocks: Vec<(usize, usize)>,
     revision: u64,
     project: String,
     doc: Document,
@@ -283,7 +286,6 @@ impl Folder {
         let doc = self
             .catalog
             .find(id)
-            .filter(|d| d.claim() || d.kind == Kind::Node)
             .ok_or("문서가 삭제됐거나 ID가 겹칩니다.")?;
         let mut budget = 24 * 1024 * 1024;
         let html = markdown::render(&self.root, doc, &mut budget);
@@ -339,6 +341,7 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
+            source_blocks: markdown::blocks(&doc.body),
             keybindings: personal["keybindings"].clone(),
             app_zoom: personal["appZoom"].clone(),
             revision: self.revision,
@@ -1027,7 +1030,7 @@ pub async fn open_article(
     project: String,
     id: String,
     node: Option<bool>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let app: &AppHandle = window.app_handle();
     let state = app.state::<Workspace>();
     if window.label() != "main" && state.binding(window.label())?.project != project {
@@ -1047,10 +1050,10 @@ pub async fn open_article(
                 if node == Some(true) {
                     d.kind == Kind::Node
                 } else {
-                    d.claim()
+                    d.claim() || d.kind == Kind::Note
                 }
             })
-            .ok_or("등록되지 않은 노드 또는 명제입니다.")?;
+            .ok_or("등록되지 않은 문서입니다.")?;
         (item.name.clone(), item.kind)
     };
     let key = format!("reader-{}", Uuid::new_v4());
@@ -1074,7 +1077,7 @@ pub async fn open_article(
     match created {
         Ok(w) => {
             let _ = w.set_focus();
-            Ok(())
+            Ok(key)
         }
         Err(e) => {
             state.forget(&key);

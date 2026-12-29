@@ -102,7 +102,7 @@ pub fn digest(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))
 }
 
-fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> {
+pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> {
     let normalized = raw
         .trim_start_matches('\u{feff}')
         .replace("\r\n", "\n")
@@ -266,7 +266,7 @@ fn load(root: &Path, path: &Path) -> Result<Option<Document>, String> {
     Ok(Some(after))
 }
 
-fn report_bytes(root: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn report_bytes(root: &Path) -> Result<Option<Vec<u8>>, String> {
     match storage::read(root, Path::new(".gamerules/verification.json"), MAX_REPORT) {
         Ok(v) => Ok(Some(v)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -353,6 +353,15 @@ impl Catalog {
         // temporary rename. Never keep this guard in a Folder or a window.
         let _guard = storage::scan_guard(root).map_err(|e| format!("문서 등록 대기 실패 · {e}"))?;
         let _pin = pin()?;
+        #[cfg(all(windows,feature="desktop",not(test)))]
+        if let Ok(local)=crate::pipe::directory(){
+            crate::workspace::control::data::recover_before_scan(root,&local)?;
+        }
+        Self::read_locked(root)
+    }
+
+    // Called only inside the same scan guard by the data transaction.
+    pub(crate) fn read_locked(root: &Path) -> Result<Self, String> {
         Self::read_stable(root, report_bytes)
     }
 

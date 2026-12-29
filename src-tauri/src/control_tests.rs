@@ -1,0 +1,639 @@
+use crate::{
+    api,
+    workspace::{
+        control::{Service, Ui},
+        Workspace,
+    },
+};
+use serde_json::{json, Value};
+use std::{cell::Cell, fs, path::PathBuf};
+use uuid::Uuid;
+
+#[derive(Default)]
+struct Surface(Cell<usize>);
+impl Ui for Surface {
+    fn call(&self, command: &str, args: &Value, _project: Option<&str>) -> Result<Value, String> {
+        match command {
+            "state" => Ok(json!({"sheetId":"main","selected":[],"windows":["main"]})),
+            "document.open" => {
+                self.0.set(self.0.get() + 1);
+                Ok(
+                    json!({"applied":true,"windowId":"reader-1","documentId":args["documentId"],"line":args["line"],"focused":true}),
+                )
+            }
+            "sync" | "flush" => Ok(json!({})),
+            _ => Err("UNSUPPORTED_COMMAND".into()),
+        }
+    }
+}
+struct Fixture {
+    _tmp: tempfile::TempDir,
+    root: PathBuf,
+    svc: Service,
+    ws: Workspace,
+    ui: Surface,
+    project: String,
+}
+impl Fixture {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        fs::create_dir(&root).unwrap();
+        let data =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/examples/발전 설비 예시");
+        for entry in walkdir::WalkDir::new(&data) {
+            let f = entry.unwrap();
+            if f.file_type().is_file() {
+                let p = root.join(f.path().strip_prefix(&data).unwrap());
+                fs::create_dir_all(p.parent().unwrap()).unwrap();
+                fs::copy(f.path(), p).unwrap();
+            }
+        }
+        let ws = Workspace::default();
+        let project = serde_json::to_value(ws.select(root.clone()).unwrap()).unwrap()["project"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let svc = Service::new(
+            Uuid::new_v4(),
+            tmp.path().join("local"),
+            json!({"mode":"prod"}),
+        );
+        Self {
+            _tmp: tmp,
+            root,
+            svc,
+            ws,
+            ui: Surface::default(),
+            project,
+        }
+    }
+    fn raw(&self, cmd: &str, args: Value) -> Value {
+        let mut r = json!({"v":2,"sessionId":self.svc.id.to_string(),"project":self.project,"requestId":Uuid::new_v4().to_string(),"command":cmd,"args":args});
+        if api::mutates(cmd) {
+            r["ifRevision"] = self.send(self.raw("app.state", json!({})))["revision"].clone();
+        }
+        r
+    }
+    fn send(&self, q: Value) -> Value {
+        self.svc.handle(&self.ws, &self.ui, q)
+    }
+    fn run(&self, cmd: &str, args: Value) -> Value {
+        let a = self.send(self.raw(cmd, args));
+        assert_eq!(a["exitCode"], 0, "{cmd}: {a}");
+        a["result"].clone()
+    }
+    fn version(&self, id: &str) -> Value {
+        self.run("data.get", json!({"id":id}))["documentVersion"].clone()
+    }
+}
+#[test]
+fn cli_rejects_partial_ids_and_explains_commands() {
+    let sid = Uuid::new_v4().to_string();
+    let q = api::arguments(&[
+        "document.open",
+        "--session",
+        &sid,
+        "--id",
+        "open-1",
+        "--if-revision",
+        "2",
+        "--project",
+        "abc",
+        "--document",
+        "c",
+        "--line",
+        "15",
+    ])
+    .unwrap();
+    assert_eq!(q["args"]["line"], 15);
+    assert_eq!(q["sessionId"], sid);
+    assert!(api::arguments(&["app.state", "--session", &sid[..8]]).is_err());
+    assert!(api::arguments(&["app.state", "--session", &sid, "--session", &sid]).is_err());
+    assert!(api::arguments(&["document.open", "--session", &sid, "--document", "c"]).is_err());
+    assert_eq!(api::help("document.open").unwrap()["execution"], "direct");
+    assert!(api::help("shell.run").is_none());
+    assert!(api::decode(br#"{"v":2,"v":2}"#).is_err());
+    assert!(api::decode(&vec![32; 65537]).is_err());
+}
+#[test]
+fn control_targets_and_replays_only_one_run() {
+    let f = Fixture::new();
+    let mut q = f.raw("document.open", json!({"documentId":"c","line":15}));
+    let id = q["requestId"].clone();
+    let mut other = q.clone();
+    other["sessionId"] = json!(Uuid::new_v4().to_string());
+    assert_eq!(f.send(other)["exitCode"], 4);
+    let mut bad = q.clone();
+    bad["project"] = json!("another");
+    assert_eq!(f.send(bad)["exitCode"], 6);
+    let r = f.send(q.clone());
+    assert_eq!(r["result"]["windowId"], "reader-1", "{r}");
+    assert_eq!(r, f.send(q.clone()));
+    q["args"]["line"] = json!(16);
+    assert_eq!(f.send(q)["error"]["code"], "ID_REUSED");
+    assert_eq!(
+        f.run("request.get", json!({"targetRequestId":id}))["response"],
+        r
+    );
+    assert_eq!(f.ui.0.get(), 1);
+}
+#[test]
+fn read_and_edit_linked_note_then_restore() {
+    let f = Fixture::new();
+    let docs = f.run(
+        "document.read",
+        json!({"documentId":"c","range":"full","includeLinked":true}),
+    );
+    assert_eq!(docs["documents"].as_array().unwrap().len(), 3);
+    let req = json!({"operations":[{"op":"update","id":"supply","documentVersion":f.version("supply"),"appendParagraph":"외부 운송 비용."}]});
+    let save = f.run("change.apply", req);
+    assert_eq!(save["documentCount"], 1);
+    assert_eq!(f.run("verification.get", json!({}))["state"], "complete");
+    assert!(
+        f.run("document.read", json!({"documentId":"supply"}))["documents"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("외부 운송 비용.")
+    );
+    f.run("change.restore", json!({"changeId":save["changeId"]}));
+    assert_eq!(
+        docs,
+        f.run(
+            "document.read",
+            json!({"documentId":"c","range":"full","includeLinked":true})
+        )
+    );
+}
+#[test]
+fn edits_detect_competing_writers_and_invalid_links() {
+    let f = Fixture::new();
+    let v = f.version("supply");
+    let del = f.raw(
+        "change.apply",
+        json!({"operations":[{"op":"delete","id":"supply","documentVersion":v}]}),
+    );
+    assert_eq!(f.send(del)["error"]["code"], "BROKEN_REFERENCE");
+    let stage=f.run("change.stage",json!({"operations":[{"op":"update","id":"supply","documentVersion":v,"appendParagraph":"AI"}]}));
+    let prev = f.run("change.preview", json!({"stageId":stage["stageId"]}));
+    let p = f.root.join("자료/석유 공급망 설계.md");
+    let mut bytes = fs::read(&p).unwrap();
+    bytes.extend_from_slice(b"\nuser");
+    fs::write(&p, &bytes).unwrap();
+    let r = f.send(f.raw("change.commit", json!({"previewId":prev["previewId"]})));
+    assert_eq!(r["exitCode"], 6, "{r}");
+    assert_eq!(fs::read(p).unwrap(), bytes);
+}
+#[test]
+fn create_move_delete_and_confine_paths() {
+    let f = Fixture::new();
+    let id = Uuid::new_v4().to_string();
+    let base = json!({"op":"create","id":id,"path":"new.md","fields":{"종류":"세부문서","이름":"설명"},"body":"메모"});
+    for invalid in [
+        "../out.md",
+        ".gamerules/personal/private.md",
+        "x.exe",
+        "C:/out.md",
+        "foo:stream.md",
+        "CON.md",
+        "x/.git/z.md",
+    ] {
+        let mut op = base.clone();
+        op["path"] = json!(invalid);
+        assert_ne!(
+            f.send(f.raw("change.apply", json!({"operations":[op]})))["exitCode"],
+            0
+        );
+    }
+    f.run("change.apply", json!({"operations":[base]}));
+    assert!(f.root.join("new.md").exists());
+    f.run("change.apply",json!({"operations":[{"op":"move","id":id,"path":"moved.md","documentVersion":f.version(&id)}]}));
+    assert!(!f.root.join("new.md").exists());
+    let save = f.run(
+        "change.apply",
+        json!({"operations":[{"op":"delete","id":id,"documentVersion":f.version(&id)}]}),
+    );
+    assert!(!f.root.join("moved.md").exists());
+    fs::write(f.root.join("moved.md"), "new user file").unwrap();
+    assert_eq!(
+        f.send(f.raw("change.restore", json!({"changeId":save["changeId"]})))["exitCode"],
+        6
+    );
+}
+#[test]
+fn changed_claim_requires_pending_and_current_evidence() {
+    let f = Fixture::new();
+    let path = f.root.join(".gamerules/verification.json");
+    let mut report: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let doc = f.root.join("명제/출력 상한.md");
+    let original = fs::read(&doc).unwrap();
+    let run = Uuid::new_v4().to_string();
+    let saved=f.run("change.apply",json!({"runId":run,"operations":[
+   {"op":"update","id":"c","documentVersion":f.version("c"),"set":{"명제":"새로운 상한은 125 kW다."}},
+   {"op":"update","id":"supply","documentVersion":f.version("supply"),"appendParagraph":"설명"}
+ ]}));
+    assert_eq!(saved["documentCount"], 2);
+    assert_eq!(f.run("verification.get", json!({}))["state"], "pending");
+    assert!(fs::read_to_string(&doc).unwrap().contains("새로운 상한"));
+    report["runId"] = json!(run);
+    assert_ne!(
+        f.send(f.raw("verification.publish", json!({"runId":run,"report":report})))["exitCode"],
+        0
+    );
+    assert_eq!(f.run("verification.get", json!({}))["state"], "pending");
+    let next = Uuid::new_v4().to_string();
+    f.run(
+        "change.restore",
+        json!({"changeId":saved["changeId"],"runId":next}),
+    );
+    assert_eq!(fs::read(doc).unwrap(), original);
+    report["runId"] = json!(next);
+    assert_eq!(
+        f.run(
+            "verification.publish",
+            json!({"runId":next,"report":report})
+        )["state"],
+        "complete"
+    );
+    let get = f.run("verification.get", json!({}));
+    assert_eq!(get["issues"][0]["targets"][0], "c");
+    assert_eq!(get["runId"], next);
+}
+#[test]
+fn plan_resumes_and_blocks_wrong_steps() {
+    let f = Fixture::new();
+    let plan = f.raw(
+        "plan.apply",
+        json!({"resolve":{"claim":{"kind":"관계명제","name":"출력 상한","count":1}},"actions":[
+ {"command":"document.read","args":{"documentId":{"ref":"claim"}}},
+ {"command":"document.open","by":"agent","limit":{"documentId":"c"}}]}),
+    );
+    let id = plan["requestId"].clone();
+    let a = f.send(plan);
+    assert_eq!(a["result"]["nextStep"], 2, "{a}");
+    let step = json!({"planId":id,"step":2,"action":{"command":"document.open","args":{"documentId":"c"}}});
+    let mut wrong = step.clone();
+    wrong["step"] = json!(1);
+    assert_eq!(f.send(f.raw("plan.step", wrong))["exitCode"], 6);
+    assert_eq!(f.run("plan.step", step)["status"], "completed");
+    assert_eq!(f.ui.0.get(), 1);
+}
+#[test]
+fn pipe_round_trip_stays_bound_to_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let id = Uuid::new_v4();
+    let server = crate::pipe::Server::bind(tmp.path(), id, json!({"mode":"prod"})).unwrap();
+    let root = tmp.path().to_owned();
+    let task = std::thread::spawn(move || {
+        crate::pipe::exchange(
+            &root,
+            id,
+            &json!({"sessionId":id.to_string(),"command":"app.state"}),
+        )
+    });
+    server
+        .once(|q| json!({"sessionId":q["sessionId"],"echo":q["command"]}))
+        .unwrap();
+    assert_eq!(task.join().unwrap().unwrap()["echo"], "app.state");
+}
+
+#[test]
+fn guided_plan_checks_exact_edits_and_recovers_result() {
+    let f = Fixture::new();
+    let mut actions = json!([
+     {"command":"document.read","args":{"documentId":{"ref":"claim"},"includeLinked":true}},
+     {"command":"model.export","args":{"scope":"all"}},
+     {"command":"change.stage","by":"agent","limit":{"updates":[{"ref":"claim","exact":{"명제":"상한 수정"}},{"ref":"note","body":"append","maxBytes":1024}]}},
+     {"command":"change.preview","args":{}},
+     {"command":"verification.begin","by":"agent","limit":{"v":2}},
+     {"command":"change.commit","by":"agent","limit":{"requirePreviewMatch":true}},
+     {"command":"model.export","args":{}}
+    ]);
+    let req=f.raw("plan.apply",json!({"resolve":{"claim":{"name":"출력 상한"},"note":{"linkedFrom":"claim","name":"석유 공급망 설계"}},"actions":actions.take()}));
+    let id = req["requestId"].clone();
+    let r = f.send(req.clone());
+    assert_eq!(r["result"]["nextStep"], 3, "{r}");
+    let send = |step: usize, cmd: &str, args: Value| {
+        f.raw(
+            "plan.step",
+            json!({"planId":id,"step":step,"action":{"command":cmd,"args":args}}),
+        )
+    };
+    let mut update = json!({"operations":[{"op":"update","id":"c","set":{"명제":"다른 값"},"documentVersion":f.version("c")},{"op":"update","id":"supply","appendParagraph":"설명","documentVersion":f.version("supply")}]});
+    assert_eq!(
+        f.send(send(3, "change.stage", update.clone()))["exitCode"],
+        6
+    );
+    update["operations"][0]["set"]["명제"] = json!("상한 수정");
+    let preview = f.send(send(3, "change.stage", update));
+    assert_eq!(preview["result"]["nextStep"], 5, "{preview}");
+    let key = &preview["result"]["steps"][3]["result"]["previewId"];
+    let run = Uuid::new_v4().to_string();
+    let begin = f.send(send(5, "verification.begin", json!({"v":2,"runId":run})));
+    assert_eq!(begin["result"]["nextStep"], 6, "{begin}");
+    let saved = f.send(send(
+        6,
+        "change.commit",
+        json!({"previewId":key,"runId":run}),
+    ));
+    assert_eq!(
+        saved["result"]["steps"][5]["result"]["documentCount"], 2,
+        "{saved}"
+    );
+    assert_eq!(f.send(req)["result"], saved["result"]);
+}
+#[test]
+fn cannot_reuse_a_preview_on_another_project_or_with_replaced_input() {
+    let f = Fixture::new();
+    let draft=f.run("change.stage",json!({"operations":[{"op":"update","id":"supply","documentVersion":f.version("supply"),"body":"changed"}]}));
+    let q = f.raw("change.commit", json!({"previewId":draft["stageId"]}));
+    assert_eq!(f.send(q)["exitCode"], 6);
+}
+#[test]
+fn long_documents_replay_pages_and_expire_on_project_switch() {
+    let f = Fixture::new();
+    let s = "한글".repeat(20000);
+    let orig = f.root.join("자료/석유 공급망 설계.md");
+    let text = format!("{}\n{s}", fs::read_to_string(&orig).unwrap());
+    fs::write(&orig, &text).unwrap();
+    f.ws.select(f.root.clone()).unwrap();
+    let get = |cmd: &str, args: Value| {
+        f.send(json!({"v":2,"sessionId":f.svc.id.to_string(),"requestId":Uuid::new_v4().to_string(),"command":cmd,"args":args}))
+    };
+    let first = get("document.read", json!({"documentId":"supply"}));
+    let cursor = first["result"]["nextCursor"].clone();
+    assert!(cursor.is_string());
+    let page = get("page.get", json!({"cursor":cursor}));
+    assert_eq!(page["exitCode"], 0);
+    assert_eq!(
+        page["result"],
+        get("page.get", json!({"cursor":cursor}))["result"]
+    );
+    f.ws.select(f.root.clone()).unwrap();
+    assert_eq!(get("page.get", json!({"cursor":cursor}))["exitCode"], 6);
+}
+#[test]
+fn cli_start_skips_ordinary_restore_and_keeps_blank_id() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().join("local");
+    let prior = crate::sessions::Session::start(&base, None).unwrap();
+    let folder = crate::sessions::FolderRef::capture(tmp.path()).unwrap();
+    prior.session.selected(&folder).unwrap();
+    prior.session.finish().unwrap();
+    let explicit = crate::sessions::Session::start_mode(&base, None, false).unwrap();
+    assert!(explicit.previous.is_none());
+    assert_ne!(prior.session.id, explicit.session.id);
+    explicit.session.finish().unwrap();
+    assert!(crate::sessions::Session::start(&base, None)
+        .unwrap()
+        .previous
+        .is_some());
+}
+
+#[test]
+fn linked_images_move_in_the_same_reversible_batch() {
+    let f = Fixture::new();
+    let id = Uuid::new_v4().to_string();
+    let picture = "자료/F14.png";
+    let data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let r=f.run("change.apply",json!({"operations":[
+   {"op":"create","id":id,"path":"F14.md","fields":{"종류":"세부문서","이름":"그림"},"body":"![설비](자료/F14.png)"},
+   {"op":"asset.create","path":picture,"data":data}
+ ]}));
+    assert_eq!(r["assetCount"], 1);
+    let asset = f.run("asset.read", json!({"documentId":id,"path":picture}));
+    assert_eq!(asset["data"], data);
+    let op =
+        json!({"op":"asset.move","path":picture,"to":"자료/after.png","sha256":asset["sha256"]});
+    let invalid = f.send(f.raw("change.apply", json!({"operations":[op]})));
+    assert_eq!(invalid["error"]["code"], "BROKEN_REFERENCE");
+    let saved=f.run("change.apply",json!({"operations":[op,{"op":"update","id":id,"documentVersion":f.version(&id),"body":"![새 그림](자료/after.png)"}]}));
+    assert!(!f.root.join(picture).exists());
+    f.run("change.restore", json!({"changeId":saved["changeId"]}));
+    assert_eq!(
+        f.run("asset.read", json!({"documentId":id,"path":picture}))["data"],
+        data
+    );
+}
+#[test]
+fn a_failed_follow_up_remains_visible_on_the_original_plan() {
+    let f = Fixture::new();
+    let q=f.raw("plan.apply",json!({"actions":[{"command":"document.open","by":"agent","limit":{"documentId":"absent"}}]}));
+    let id = q["requestId"].clone();
+    assert_eq!(f.send(q)["result"]["status"], "waitingForAgent");
+    let step=f.raw("plan.step",json!({"planId":id,"step":1,"action":{"command":"document.open","args":{"documentId":"absent"}}}));
+    assert_eq!(f.send(step)["exitCode"], 6);
+    let record = f.run("request.get", json!({"targetRequestId":id}));
+    assert_eq!(record["status"], "completed");
+    assert_eq!(record["exitCode"], 6);
+}
+#[test]
+fn plan_rejects_foreign_window_and_unknown_step_fields_without_side_effects() {
+    let f = Fixture::new();
+    let mut q = f.raw(
+        "plan.apply",
+        json!({"actions":[{"command":"document.open","args":{"documentId":"c"}}]}),
+    );
+    q["windowId"] = json!("reader-foreign");
+    assert_eq!(f.send(q)["exitCode"], 6);
+    let q=f.raw("plan.apply",json!({"actions":[{"command":"document.open","sessionId":"unrelated","args":{"documentId":"c"}}]}));
+    assert_eq!(f.send(q)["exitCode"], 3);
+    assert_eq!(f.ui.0.get(), 0);
+}
+#[test]
+fn large_reports_and_linked_assets_use_checked_uploads() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use sha2::{Digest, Sha256};
+    let f = Fixture::new();
+    let key = Uuid::new_v4().to_string();
+    let run = Uuid::new_v4().to_string();
+    let mut r = f.run("verification.get", json!({}))["report"].clone();
+    r["runId"] = json!(run);
+    let bytes = r.to_string();
+    let hash = format!("{:x}", Sha256::digest(&bytes));
+    let args = json!({"uploadId":key,"index":0,"data":STANDARD.encode(&bytes)});
+    assert_eq!(f.run("upload.part", args.clone())["nextIndex"], 1);
+    assert_eq!(f.run("upload.part", args)["nextIndex"], 1);
+    let invalid = f.raw(
+        "upload.finish",
+        json!({"uploadId":key,"length":bytes.len(),"sha256":"bad"}),
+    );
+    assert_ne!(f.send(invalid)["exitCode"], 0);
+    f.run(
+        "upload.finish",
+        json!({"uploadId":key,"length":bytes.len(),"sha256":hash}),
+    );
+    f.run("verification.begin", json!({"runId":run}));
+    assert_eq!(
+        f.run("verification.publish", json!({"runId":run,"uploadId":key}))["state"],
+        "complete"
+    );
+}
+
+#[test]
+fn explicit_folder_intent_and_sessions_are_not_interchangeable() {
+    let v = api::arguments(&["folder.open", "--folder", r"C:\test"]).unwrap();
+    assert!(api::starting(&v));
+    assert!(v["requestId"].is_string());
+    assert!(api::arguments(&["folder.open", "--folder", r"C:\test", "--session", "bad"]).is_err());
+    assert!(api::arguments(&[
+        "session.open",
+        "--folder",
+        r"C:\test",
+        "--mode",
+        "prod",
+        "--session",
+        &Uuid::new_v4().to_string()
+    ])
+    .is_err());
+    let f = Fixture::new();
+    let mut q = f.raw("window.get", json!({}));
+    q["windowId"] = json!("reader-never-opened");
+    assert_eq!(f.send(q)["exitCode"], 6);
+}
+#[test]
+fn contact_is_not_resumed_after_a_folder_switch() {
+    let f = Fixture::new();
+    let ask = f.raw(
+        "plan.apply",
+        json!({"actions":[{"command":"document.read","args":{"documentId":"c"}}]}),
+    );
+    let reply = f.send(ask.clone());
+    assert_eq!(reply["exitCode"], 0);
+    f.ws.select(f.root.clone()).unwrap();
+    let q = json!({"v":2,"command":"request.get","requestId":"lookup","sessionId":f.svc.id.to_string(),"args":{"targetRequestId":ask["requestId"]}});
+    assert_eq!(f.send(q)["exitCode"], 6);
+    assert_eq!(f.send(ask)["exitCode"], 6);
+}
+#[test]
+fn interrupted_replacement_is_recovered_before_reading() {
+    let f = Fixture::new();
+    let path = f.root.join("자료/석유 공급망 설계.md");
+    let original = fs::read(&path).unwrap();
+    let r=f.run("change.apply",json!({"operations":[{"op":"update","id":"supply","documentVersion":f.version("supply"),"body":"interrupted"}]}));
+    let dir = f
+        ._tmp
+        .path()
+        .join("local/history")
+        .join(crate::personal::identity(&f.root.canonicalize().unwrap()).unwrap());
+    fs::rename(
+        dir.join(format!("{}.json", r["changeId"].as_str().unwrap())),
+        dir.join("pending.json"),
+    )
+    .unwrap();
+    let v = f.run("document.read", json!({"documentId":"supply"}));
+    assert!(!v["documents"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("interrupted"));
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn control_can_open_a_note_and_identifies_source_lines() {
+    let f = Fixture::new();
+    let r = f.run("document.open", json!({"documentId":"supply"}));
+    assert_eq!(r["documentId"], "supply");
+    let mock = tauri::test::mock_builder()
+        .manage(Workspace::default())
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    use tauri::Manager;
+    let main = tauri::WebviewWindowBuilder::new(&mock, "main", Default::default())
+        .build()
+        .unwrap();
+    let view = mock.state::<Workspace>().select(f.root.clone()).unwrap();
+    let p = serde_json::to_value(view).unwrap()["project"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let key = tauri::async_runtime::block_on(crate::workspace::open_article(
+        main,
+        p,
+        "supply".into(),
+        None,
+    ))
+    .unwrap();
+    let w = mock.get_webview_window(&key).unwrap();
+    let detail = tauri::async_runtime::block_on(crate::workspace::read_article(w, 0))
+        .unwrap()
+        .unwrap();
+    let value = serde_json::to_value(detail).unwrap();
+    assert_eq!(value["doc"]["kind"], "note");
+    assert!(value["html"].as_str().unwrap().contains("운송"));
+    assert!(value["sourceBlocks"].as_array().unwrap().len() > 0);
+}
+
+#[test]
+fn failed_screen_refresh_does_not_hide_or_repeat_a_commit() {
+    struct NoSync;
+    impl Ui for NoSync {
+        fn call(&self, cmd: &str, _a: &Value, _p: Option<&str>) -> Result<Value, String> {
+            if cmd == "sync" {
+                return Err("APPLY_UNCONFIRMED".into());
+            }
+            Ok(json!({"sheetId":"main","selected":[],"windows":["main"]}))
+        }
+    }
+    let f = Fixture::new();
+    let q=f.raw("change.apply",json!({"operations":[{"op":"update","id":"supply","documentVersion":f.version("supply"),"appendParagraph":"single delivery"}]}));
+    let answer = f.svc.handle(&f.ws, &NoSync, q.clone());
+    assert_eq!(answer["exitCode"], 7);
+    assert_eq!(answer["result"]["documentCount"], 1);
+    assert_eq!(answer["result"]["outcome"], "partial");
+    assert!(answer["result"]["changeId"].is_string());
+    assert_eq!(answer, f.send(q));
+    let text = f.run("document.read", json!({"documentId":"supply"}));
+    assert_eq!(
+        text["documents"][0]["content"]
+            .as_str()
+            .unwrap()
+            .matches("single delivery")
+            .count(),
+        1
+    );
+}
+#[test]
+fn invalid_followup_does_not_open_the_requested_folder_first() {
+    let request = json!({"v":2,"command":"plan.apply","requestId":Uuid::new_v4().to_string(),
+    "args":{"actions":[{"command":"session.open","args":{"mode":"prod","folder":"work"}},
+                       {"command":"system.run","args":{}}]}});
+    assert!(api::validate(&request).is_err());
+    let mut second = request;
+    second["args"]["actions"][1] =
+        json!({"command":"node.show","args":{"ids":["t"]},"sessionId":"other"});
+    assert!(api::validate(&second).is_err());
+}
+
+#[test]
+fn offline_help_examples_match_the_wire_parser() {
+    let all = api::index();
+    for cmd in all["commands"].as_array().unwrap() {
+        let key = cmd.as_str().unwrap();
+        let help = api::help(key).unwrap();
+        let sample = help
+            .get("example")
+            .unwrap_or_else(|| panic!("no example for {key}"));
+        assert_eq!(sample["command"], key);
+        api::validate(sample).unwrap_or_else(|error| panic!("{key}: {error}"));
+        assert!(help["completion"].is_string());
+        assert!(help["effects"].is_object());
+    }
+}
+
+#[test]
+fn snapshot_sees_sibling_edits_before_poll_and_ignores_identical_rescans() {
+    let f = Fixture::new();
+    let original = f.send(f.raw("app.state", json!({})));
+    let p = f.root.join("자료/석유 공급망 설계.md");
+    let source = fs::read_to_string(&p).unwrap();
+    fs::write(&p, format!("{source}\nSibling edit")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(180));
+    let next = f.send(f.raw("app.state", json!({})));
+    assert_ne!(next["revision"], original["revision"]);
+    let repeated = f.send(f.raw("app.state", json!({})));
+    assert_eq!(next["revision"], repeated["revision"]);
+    let mut stale = f.raw("document.open", json!({"documentId":"c"}));
+    stale["ifRevision"] = original["revision"].clone();
+    assert_eq!(f.send(stale)["error"]["code"], "STALE_STATE");
+}

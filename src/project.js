@@ -19,12 +19,13 @@ export function registerArticleCommand({ project, selection, beforeOpen, onError
     accepts: (args) => args === undefined ||
       (typeof args?.id === "string" && !!args.id && (args.node === undefined || typeof args.node === "boolean")),
     enabled: (ctx, args) => !!project() && !!(args || target()),
-    async run({ id, node } = target()) {
+    async run({ id, node, receipt } = target()) {
       const request = { project: project(), id };
       if (node) request.node = true;
       beforeOpen?.();
       try {
-        await invoke("open_article", request);
+        const windowId = await invoke("open_article", request);
+        receipt?.(windowId);
       } catch (err) {
         onError(String(err));
       }

@@ -329,12 +329,18 @@ def plant(docs):
         ["f", "o"],
         r"석유 발전기를 가동하려면 석유가 초당 ([0-9]+) L 이상 공급되어야 한다\.",
     )
-    relation(
-        docs,
-        "c",
-        ["t", "o"],
-        r"같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다\.",
-    )
+    if docs["c"]["라벨"] == "출력 ≤":
+        relation(
+            docs, "c", ["t", "o"],
+            r"같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다\.",
+        )
+        allowance = 0
+    else:
+        (allowance,) = relation(
+            docs, "c", ["t", "o"],
+            r"같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력보다 대당 최대 ([0-9]+) kW까지 높을 수 있다\.",
+        )
+        require(allowance > 0, "추가 허용량은 양수여야 합니다.")
     for key, text in DEFINITIONS.items():
         doc = docs["def-" + key]
         require(
@@ -345,7 +351,7 @@ def plant(docs):
         ("b", f"강화 +{pct}%"),
         ("m", f"{req_s} kg/s 이상"),
         ("d", f"{req_f} L/s 이상"),
-        ("c", "출력 ≤"),
+        ("c", f"대당 +{allowance} kW 이내" if allowance else "출력 ≤"),
     ):
         require(docs[key]["라벨"] == label, f"라벨과 원문을 확인하세요. {key}")
 
@@ -397,7 +403,7 @@ def plant(docs):
             count > 0
             and left == (shown if active else BASE_KW) * count
             and right == oil * count
-            and left > right,
+            and left > right + allowance * count,
             "발전량 재현 실패",
         )
         values = {
@@ -408,10 +414,14 @@ def plant(docs):
             "oil": value("석유 발전기 총출력", model.eval(oil_kw), "kW", "o"),
         }
         how = f"기본 {BASE_KW} kW에 {pct}% 강화" if active else "기본 출력"
+        cap = right + allowance * count
+        limit = f"석유 발전기 {right} kW"
+        if allowance:
+            limit = f"허용 상한 {cap} kW ({limit} + {allowance} kW × {count}대)"
         return (
             values,
-            f"증기터빈이 출력 상한을 {left - right} kW 초과합니다.",
-            f"각 {count}대, {how}. 증기터빈 {left} kW > 석유 발전기 {right} kW.",
+            f"증기터빈이 출력 상한을 {left - cap} kW 초과합니다.",
+            f"각 {count}대, {how}. 증기터빈 {left} kW > {limit}.",
             ["b"] if active else [],
         )
 
@@ -420,7 +430,7 @@ def plant(docs):
         f"동일한 양의 정수 대수. 대당 증기 {steam} kg/s, 석유 {fuel} L/s. 기본 {BASE_KW} kW. 정의는 공급·강화 연결을 확인합니다.",
         [n >= 1],
         constraints,
-        {"c": Goal("CAP", steam_kw <= oil_kw, witness)},
+        {"c": Goal("CAP", steam_kw <= oil_kw + allowance * n, witness)},
     )
 
 
@@ -627,7 +637,13 @@ def energy(docs):
 
 
 def prepare(root):
-    docs, sources = read(root)
+    return prepare_export(*read(root))
+
+
+def prepare_export(docs, sources):
+    """Validate a model.export snapshot without opening the source directory."""
+    require(set(docs) == set(sources), "검증 입력과 헤더 ID가 다릅니다.")
+    require(all(d.get("ID") == k for k, d in docs.items()), "헤더 ID 불일치")
     if set(docs) == {
         "s",
         "t",
@@ -767,13 +783,25 @@ def publish(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("folder", type=Path, nargs="?")
+    inputs.add_argument("--stdin", action="store_true", help="CLI의 model.export와 runId를 읽고 JSON만 출력")
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help="출력만 확인하고 결과 파일을 변경하지 않습니다.",
     )
     args = parser.parse_args()
+    if args.stdin:
+        data = json.loads(sys.stdin.buffer.read(32 * 1024 * 1024 + 1))
+        run = data["runId"]
+        parsed = uuid.UUID(run)
+        require(parsed.version == 4 and str(parsed) == run, "회차 ID를 확인하세요.")
+        report = verify(prepare_export(data["headers"], data["sources"]), run)
+        sys.stdout.buffer.write(
+            (json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        )
+        return outcome(report)
     root = regular(args.folder.absolute())
     report = verify(prepare(root), str(uuid.uuid4())) if args.dry_run else publish(root)
     print("Z3", report["engine"]["version"], "·", root.name)

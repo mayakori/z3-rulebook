@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file: 'unsafe-inline'; font-src 'self' file:; script-src 'unsafe-inline'; img-src 'self' file: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>F14 · AI 앱 제어 CLI와 사용 안내</title>
+<link rel="stylesheet" href="../../src/styles.css">
+<link rel="stylesheet" href="../../src/workspace.css">
+<style>
+:root{color-scheme:dark} :root.light{color-scheme:light}
+#rg-workbench{--hair:1px solid var(--stroke);--mono:Consolas,monospace;--step:4px;--bar:41px;min-height:100vh;background:var(--paper);font-size:13px;word-break:keep-all}
+#rg-workbench .row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#rg-workbench .top{padding:5px 12px;min-height:41px;border-bottom:var(--hair)}
+#rg-workbench .top h1{font-size:15px;font-weight:700}
+#rg-workbench .space{flex:1}
+#rg-workbench .tag{background:var(--wash);color:var(--main);font-weight:600;padding:2px 7px;border-radius:3px;font-size:12px}
+#rg-workbench :is(.tool,.tab,select){display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:3px;padding:5px 10px;min-height:30px;background:var(--paper);cursor:pointer;font-size:12.5px;color:var(--ink);font-family:inherit}
+#rg-workbench .tab{border-color:transparent;background:transparent;color:var(--soft)}
+#rg-workbench :is(.tool,.tab,select):hover{background:var(--subtle);color:var(--ink)}
+#rg-workbench :is(.tool,.tab)[aria-pressed=true]{background:var(--wash);border-color:var(--main);color:var(--main);font-weight:640}
+#rg-workbench .primary{background:var(--brand);color:#fff;border-color:var(--brand);font-weight:640}
+#rg-workbench .primary:hover{background:color-mix(in srgb,var(--brand) 88%,black);color:white}
+#rg-workbench :is(a,button,select):focus-visible{outline:2px solid var(--main);outline-offset:2px}
+#rg-workbench .soft{color:var(--soft);font-size:12px}
+#rg-workbench .danger{color:var(--hot)} #rg-workbench .ok{color:var(--teal)}
+#rg-workbench .question{padding:12px 16px 14px;border-bottom:var(--hair);background:var(--surface)}
+#rg-workbench #question{font-size:17px;font-weight:670;line-height:1.45;margin:10px 0}
+#rg-workbench .columns{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(380px,1fr);min-height:max(460px,calc(100dvh - 195px))}
+#rg-workbench .panel{min-width:0;display:flex;flex-direction:column;border-right:var(--hair)}
+#rg-workbench .panel:last-child{border:0}
+#rg-workbench .bar{min-height:42px;border-bottom:var(--hair);padding:5px 12px}
+#rg-workbench .title{font-weight:660}
+#rg-workbench .bar .title{font-size:13.5px}
+#rg-workbench .monitor{position:relative;display:grid;grid-template-columns:clamp(138px,14vw,174px) minmax(0,1fr);min-height:290px;flex:1}
+#rg-workbench .library{border-right:var(--hair)}
+#rg-workbench .library>div{display:flex;align-items:center;gap:6px;min-height:33px;border-bottom:var(--hair);padding:4px 9px}
+#rg-workbench .library .rg-art{width:22px;height:22px}
+#rg-workbench .library .subhead{font-size:12px;color:var(--soft);background:var(--surface);min-height:26px}
+#rg-workbench .library .active{background:var(--wash);color:var(--main);box-shadow:inset 3px 0 var(--main)}
+#rg-workbench .rg-board{--minimum:290px;display:flex;align-items:center;justify-content:center}
+#rg-workbench .drawing{width:min(100%,460px);height:270px;position:relative}
+#rg-workbench .curves{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#rg-workbench .rg-vertex{width:146px;height:55px}
+#rg-workbench .rg-node{display:flex;align-items:center;gap:8px;padding:6px;cursor:default;min-height:0}
+#rg-workbench .rg-mark{top:50%;left:50%;display:flex;align-items:center}
+#rg-workbench .empty{grid-column:1/-1;padding:24px;text-align:center;display:grid;place-content:center;gap:10px;background:var(--surface)}
+#rg-workbench .empty strong{font-size:17px}
+#rg-workbench .paper-demo p{padding:12px 14px}
+#rg-workbench .paper-demo .hit{background:var(--wash);border-left:3px solid var(--main);margin:0 12px 14px;padding:9px}
+#rg-workbench .measure{display:flex;border-block:var(--hair);background:var(--subtle);font-weight:550}
+#rg-workbench .measure span{padding:8px 12px;border-right:var(--hair)}
+#rg-workbench .measure b{font:700 14px var(--mono);color:var(--main);margin-left:5px}
+#rg-workbench #effect{padding:14px;font-size:13px;min-height:86px;line-height:1.7}
+#rg-workbench .context{padding:12px 14px;border-bottom:var(--hair);color:var(--soft);display:grid;gap:4px}
+#rg-workbench pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:12.5px/1.65 var(--mono),"Noto Sans KR";margin:0;letter-spacing:0}
+#rg-workbench .terminal{display:grid;align-content:start;gap:14px;padding:14px 16px;flex:1;background:var(--surface)}
+#rg-workbench #cli{color:var(--main);font-weight:600}
+#rg-workbench #bottom{padding:9px 14px;border-top:var(--hair)}
+#rg-workbench a{color:var(--main);text-underline-offset:3px}
+@media(max-width:940px){#rg-workbench .columns{grid-template-columns:1fr}#rg-workbench .panel{border-right:none;border-bottom:var(--hair)}}
+@media(max-width:560px){#rg-workbench .monitor{grid-template-columns:1fr}#rg-workbench .library{display:none}#rg-workbench .question{padding:9px}#rg-workbench #question{font-size:15px}#rg-workbench .measure span{padding:7px}#rg-workbench .bar{padding:5px 8px}}
+#rg-workbench .monitor:has(.paper-demo){grid-template-rows:minmax(290px,1fr) auto}
+#rg-workbench .paper-demo{position:static;grid-column:1/-1;width:auto;border:0;border-top:var(--hair);background:var(--paper)}
+#rg-workbench #steps{display:flex;flex-wrap:wrap;gap:6px 19px;padding:0;margin:12px 0 0;list-style-position:inside;color:var(--soft)}
+#rg-workbench #steps li::marker{color:var(--main);font-weight:700}
+#rg-workbench #returned {padding:10px 14px;border-top:var(--hair)}
+#rg-workbench #body {margin-top:8px;max-height:150px;overflow:auto;color:var(--ink);font-size:12px}
+#rg-workbench .terminal{flex:0 1 auto;min-height:175px;gap:9px;max-height:445px;overflow:auto}
+#rg-workbench #bottom{margin-top:auto}
+#rg-workbench select{appearance:auto;max-width:100%}
+#rg-workbench #effect {min-height:68px}
+#rg-workbench .columns{min-height:max(445px,calc(100dvh - 222px))}
+#rg-workbench #targets{background:var(--surface);border-bottom:var(--hair);font-size:12px}
+#rg-workbench .instance{padding:7px 12px;display:flex;flex-wrap:wrap;gap:5px 10px;align-items:center;border-left:3px solid transparent}
+#rg-workbench .instance+.instance{border-top:var(--hair)}
+#rg-workbench .instance.selected{border-left-color:var(--main);background:var(--wash)}
+#rg-workbench .instance code{font:12px var(--mono);color:var(--main)}
+#rg-workbench .instance span:last-child{margin-left:auto}
+
+/* F14 시연 도구와 베어본 미리보기는 별개의 조작 영역이다. */
+#rg-workbench #topics .tag{margin-right:6px}
+#rg-workbench #topics .tab{font-size:13px}
+#rg-workbench #terms{color:var(--soft);font-size:12px;padding:7px 13px;line-height:1.65;border-top:var(--hair)}
+#rg-workbench #terms strong{color:var(--main);font-weight:600}
+#rg-workbench #flow{background:var(--surface)}
+#rg-workbench #flow .columns{grid-template-columns:minmax(0,1.7fr) minmax(380px,1fr);min-height:calc(100dvh - 260px)}
+#rg-workbench #flow .panel{background:var(--paper)}
+#rg-workbench #steps li.current{font-weight:680;color:var(--main);box-shadow:0 2px var(--main)}
+#rg-workbench #flow #stage{padding:12px;gap:9px;display:flex;flex-direction:column;background:var(--surface);min-width:0}
+#rg-workbench .stepbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#rg-workbench .pills{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px}
+#rg-workbench .pills .preview{display:grid;gap:4px;justify-content:stretch;align-items:center;background:var(--paper);border:1px solid var(--line);padding:8px 11px;min-height:64px;border-radius:4px;white-space:normal;line-height:1.45;text-align:left}
+#rg-workbench .preview[aria-pressed=true]{border-color:var(--main);background:var(--wash);box-shadow:inset 3px 0 var(--main)}
+#rg-workbench .preview:hover{border-color:var(--main)}
+#rg-workbench .preview b{font-weight:680;color:var(--ink)}
+#rg-workbench .preview code{color:var(--main);font:12px var(--mono)}
+#rg-workbench #canvas{flex:1;display:grid;container:rg / inline-size;position:relative;isolation:isolate;min-height:415px}
+#rg-workbench.workspace #canvas .rg-window{height:100%;min-height:415px;align-self:stretch;font-size:14px}
+#rg-workbench #canvas .rg-window *{cursor:default;pointer-events:none}
+#rg-workbench #canvas #issues:not(.bad){color:var(--soft)}
+#rg-workbench #flow .preview:focus-visible{outline:2px solid var(--main);outline-offset:1px}
+#rg-workbench #stepTools{flex-wrap:wrap}
+#rg-workbench #stepTools .tool{white-space:normal}
+#rg-workbench #stage #instances .preview:active{background:var(--wash)}
+#rg-workbench #canvas #rg-board{display:flex;min-height:0}
+#rg-workbench #canvas .drawing{position:absolute;inset:8px 0 40px;margin:auto;width:min(100%,490px);height:min(92%,275px)}
+#rg-workbench #canvas .rg-vertex{left:clamp(82px,30%,50%);top:21%;width:154px;height:58px}
+#rg-workbench #canvas .rg-vertex.lower{left:max(50%,min(70%,100% - 82px));top:79%}
+#rg-workbench #canvas .rg-node{height:100%;padding:4px 7px;gap:6px}
+#rg-workbench #canvas .rg-mark{top:50%;left:50%}
+#rg-workbench #canvas .rg-library{display:flex}
+#rg-workbench #canvas .rg-window .rg-board{--minimum:0}
+#rg-workbench #canvas .notice{background:var(--paper);border:var(--hair);display:grid;gap:9px;align-content:center;justify-items:center;padding:20px;text-align:center}
+#rg-workbench #canvas .notice b{font-size:17px}
+#rg-workbench #canvas .notice>.rg-i{width:36px;height:36px;color:var(--main)}
+#rg-workbench .shade{position:absolute;inset:0;z-index:11;display:grid;place-items:center;padding:12px;background:color-mix(in srgb,var(--surface) 55%,transparent);overflow:auto}
+#rg-workbench .dialog{width:min(100%,430px);background:var(--paper);border:1px solid var(--line);box-shadow:0 5px 26px var(--shadow);border-radius:4px;min-width:0}
+#rg-workbench .dialog .hit{background:var(--wash);padding:11px 13px;border-left:3px solid var(--main)}
+#rg-workbench .detailbody{padding:14px;display:grid;gap:9px;line-height:1.65}
+#rg-workbench .evidence{display:grid;align-content:start;gap:12px;padding:13px 15px;line-height:1.62;min-width:0;overflow-wrap:anywhere}
+#rg-workbench #flow .evidence h3{font-weight:680;font-size:14px}
+#rg-workbench .evidence code,#rg-workbench .dialog code{color:var(--main);font:12px/1.55 var(--mono),"Noto Sans KR";overflow-wrap:anywhere}
+#rg-workbench .evidence pre{max-height:475px;overflow:auto}
+#rg-workbench .summary{font-size:13px;background:var(--wash);padding:10px 12px;color:var(--main);border-radius:3px;line-height:1.6}
+#rg-workbench .summary.fail{background:var(--hotbg);color:var(--hot)}
+#rg-workbench .diff{display:grid;gap:7px}
+#rg-workbench .diff .delta{padding:8px 10px;background:var(--surface);line-height:1.6;border-left:2px solid var(--line)}
+#rg-workbench .diff .delta.next{border-color:var(--teal);background:var(--tealbg)}
+#rg-workbench .diff .delta b{display:block;font-size:11.5px;color:var(--soft);font-weight:650}
+#rg-workbench .diff .delta.next b{color:var(--teal)}
+#rg-workbench .log{border-top:var(--hair);padding-top:8px;display:grid;gap:5px}
+#rg-workbench .log .row{font-size:12px;align-items:baseline}
+#rg-workbench #progress{display:flex;flex-wrap:wrap;gap:10px 20px;border-bottom:var(--hair);padding:9px 14px;background:var(--surface);font-size:12px;color:var(--soft)}
+#rg-workbench #progress b{font:650 14px var(--mono);color:var(--main);margin-left:4px}
+#rg-workbench #footnote{font-size:12.5px;line-height:1.65;min-height:40px}
+#rg-workbench #flow .bar{gap:6px}
+#rg-workbench #flow .bar .tab{padding-inline:8px}
+#rg-workbench #flow .terminal{border-top:var(--hair)}
+#rg-workbench #flow .tool{white-space:normal}
+#rg-workbench .modeflag{color:var(--soft);font-size:12px;font-weight:500}
+#rg-workbench #stepInfo{color:var(--main);font-size:12.5px;font-weight:600}
+#rg-workbench #steps:empty{display:none}
+@container rg (max-width:645px){#rg-workbench.workspace #canvas .rg-window{min-height:565px}}
+@media(max-width:1040px){
+  #rg-workbench #flow .columns{grid-template-columns:1fr}
+  #rg-workbench #flow .panel{border:0;border-bottom:var(--hair)}
+  #rg-workbench #flow #stage{padding:10px}
+  #rg-workbench #flow .evidence{padding:12px}
+  #rg-workbench #flow .diff{grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr))}
+  #rg-workbench #flow .diff .row{grid-column:1/-1}
+}
+@media(max-width:570px){
+  #rg-workbench #flow #stage{padding:6px}
+  #rg-workbench #topics{gap:3px}
+  #rg-workbench #topics .tab{font-size:12px;padding-inline:6px}
+  #rg-workbench .measure{flex-wrap:wrap}
+  #rg-workbench .pills{gap:4px}
+  #rg-workbench .pills .preview{min-height:0;padding:6px 8px;gap:1px}
+}
+</style>
+</head>
+<body><main id="rg-workbench" class="workspace">
+<!-- 베어본 src/common.js와 동일한 로컬 노드 그림 -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="rg-casing" x1=".4" y1=".05" x2=".82" y2=".92">
+  <stop stop-color="#93dfff"/><stop offset=".17" stop-color="#62aaff"/><stop offset=".44" stop-color="#336eeb"/><stop offset=".7" stop-color="#2853c0"/><stop offset="1" stop-color="#173078"/>
+</linearGradient>
+<linearGradient id="rg-steel" x1=".2" y1="0" x2=".72" y2="1">
+  <stop stop-color="#f1fbff"/><stop offset=".32" stop-color="#bedcf7"/><stop offset=".55" stop-color="#85a5d5"/><stop offset="1" stop-color="#45608d"/>
+</linearGradient>
+<linearGradient id="rg-iron" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#4c6896"/><stop offset=".2" stop-color="#758fba"/><stop offset=".64" stop-color="#374b74"/><stop offset="1" stop-color="#263650"/>
+</linearGradient>
+<linearGradient id="rg-gold" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#f5ad42"/><stop offset=".27" stop-color="#ffd277"/><stop offset=".68" stop-color="#f9a237"/><stop offset="1" stop-color="#d37018"/>
+</linearGradient>
+<linearGradient id="rg-cream" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#d5dcec"/><stop offset=".26" stop-color="#fcfeff"/><stop offset=".65" stop-color="#c9d3e6"/><stop offset="1" stop-color="#94a3c1"/>
+</linearGradient>
+<linearGradient id="rg-fan" x1=".1" y1="0" x2=".76" y2="1">
+  <stop stop-color="#dcf3fe"/><stop offset=".5" stop-color="#97c6fd"/><stop offset="1" stop-color="#4776be"/>
+</linearGradient>
+<linearGradient id="rg-cloud" x1="0" y1="0" x2=".27" y2="1">
+  <stop stop-color="#ebfbff"/><stop offset=".55" stop-color="#b4ebff"/><stop offset="1" stop-color="#77c6f7"/>
+</linearGradient>
+<linearGradient id="rg-pur" x1=".4" y1="0" x2=".58" y2="1">
+  <stop stop-color="#c4abff"/><stop offset="1" stop-color="#8661f4"/>
+</linearGradient>
+<path id="rg-vane" d="M-2-4Q-8-9-7-18L1-20Q-3-12 3-5Z" fill="url(#rg-fan)" stroke="#123066" stroke-width=".5"/>
+<symbol id="rg-turbine" viewBox="0 0 136 100">
+  <ellipse cx="68" cy="81" rx="54" ry="12" fill="#324c8a" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="m18 67 57-26 48 18v9L66 95 18 76Z" fill="#213660" stroke="#213660" stroke-width="2"/>
+    <path d="m18 67 57-26 48 18-57 26Z" fill="#789bca" stroke="#253e71" stroke-width="1.5"/>
+    <path d="m18 67 48 18v8L18 75Z" fill="#526f9f"/>
+    <path d="M19 69 66 86l56-26" fill="none" stroke="#a5c5ea" stroke-width="1.4"/>
+    <path d="m73 85 40-19v4L73 89" fill="#10244b"/>
+    <path d="m42 58 5 14 16 6 8-15M87 45l7 20 15-7-7-17" stroke="#173678" stroke-width="3" fill="#2358c4"/>
+    <path d="m77 27 25-11q14 0 16 21 1 10-9 15L92 60" fill="url(#rg-steel)" stroke="#304f84" stroke-width="1.8"/>
+    <path d="M82 22 99 15c15-1 21 28 9 35l-18 8" fill="url(#rg-iron)" stroke="#24406a" stroke-width="1.4"/>
+    <path d="M29 23 68 5C84-2 106 16 110 36c2 11-2 22-11 26L62 80Z" fill="url(#rg-casing)" stroke="#1d418c" stroke-width="2"/>
+    <path d="M61 9c17-9 40 12 41 33 1 11-3 18-9 22M49 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#193b8b" stroke-width="4.6" fill="none"/>
+    <path d="M60 9c17-9 40 13 41 33 1 11-3 18-9 22M48 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#94c3fc" stroke-width="2.3" fill="none"/>
+    <path d="m41 22 30-14M50 26 82 12" stroke="#d0f6ff" stroke-width="1.8" opacity=".75"/>
+    <path d="M107 44v22l9-4v-9q0-4 5-6h3" fill="none" stroke="#243e74" stroke-width="6.5"/>
+    <path d="M106 44v21l9-4v-9q0-4 5-6h3" fill="none" stroke="#95b7dc" stroke-width="3.4"/>
+    <path d="M93 66v-9q0-4 4-6l18-8" stroke="#633a19" stroke-width="5.4" fill="none"/>
+    <path d="M93 65V56q0-3 4-5l18-8" stroke="#ffb347" stroke-width="3.4" fill="none"/>
+    <path d="M36 23 44 19c16-5 35 12 38 34 2 14-3 21-14 25l-8 3" fill="url(#rg-steel)" stroke="#2c528e" stroke-width="1.6"/>
+    <g transform="matrix(.89 .22 0 1 46 51)">
+      <circle r="31" fill="#507ad2" stroke="#183677" stroke-width="2.5"/>
+      <circle r="29" fill="url(#rg-steel)" stroke="#d4efff" stroke-width="1.3"/>
+      <circle r="23" fill="#233e72" stroke="#42629c" stroke-width="2"/>
+      <circle r="20.8" fill="#132e5e" stroke="#061e48" stroke-width="1.5"/>
+      <use href="#rg-vane"/><use href="#rg-vane" transform="rotate(30)"/><use href="#rg-vane" transform="rotate(60)"/><use href="#rg-vane" transform="rotate(90)"/><use href="#rg-vane" transform="rotate(120)"/><use href="#rg-vane" transform="rotate(150)"/><use href="#rg-vane" transform="rotate(180)"/><use href="#rg-vane" transform="rotate(210)"/><use href="#rg-vane" transform="rotate(240)"/><use href="#rg-vane" transform="rotate(270)"/><use href="#rg-vane" transform="rotate(300)"/><use href="#rg-vane" transform="rotate(330)"/>
+      <circle r="26" fill="none" stroke="#435c91" stroke-width="2.7" stroke-linecap="round" stroke-dasharray=".1 13.51"/>
+      <circle r="7.7" fill="#38598c" stroke="#123062" stroke-width="1.5"/>
+      <circle cx="-2.2" cy="1.2" r="6.5" fill="url(#rg-steel)" stroke="#234371" stroke-width="1.3"/>
+      <circle cx="-3.2" cy="1.4" r="3.4" fill="#ffc66b" stroke="#bb7031" stroke-width="1.1"/>
+    </g>
+    <path d="m53 11 14-6 9 4v8l-14 6-9-4Z" fill="#386ad9" stroke="#254b9b" stroke-width="1.4"/>
+    <path d="m53 11 14-6 9 4-14 6Z" fill="#a1dbff"/>
+    <path d="m62 16 13-6v7l-13 6Z" fill="#224aa5"/>
+    <path d="m66 16 6-3" stroke="#ffc95a" stroke-width="2"/>
+  </g>
+</symbol>
+<symbol id="rg-refinery" viewBox="0 0 136 100">
+  <ellipse cx="69" cy="82" rx="55" ry="12" fill="#71573c" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M11 65 69 43l56 21v7L67 95 11 73Z" fill="#364462" stroke="#283851" stroke-width="2"/>
+    <path d="M11 65 69 42l56 22-58 24Z" fill="#8b9bb8" stroke="#354568" stroke-width="1.7"/>
+    <path d="m12 66 55 22v6L12 72Z" fill="#677d9d"/>
+    <path d="m12 65 55 22 57-23" fill="none" stroke="#c7d5e9" stroke-width="1.5"/>
+    <g stroke-width="1.45" stroke="#4c5267">
+      <path d="M41 53 46 11h13l3 43q-7 7-21-1Z" fill="url(#rg-cream)"/>
+      <path d="m45 16-.8 7q8 4 15.6 0l-.6-7q-6.5 3-14.2 0m-1.5 14-.9 8q9 4 18.4 0l-.5-8q-8 4-17 0" fill="#ea7a40" stroke="none"/>
+      <ellipse cx="52.5" cy="11.5" rx="6.8" ry="2.6" fill="#273a53" stroke="#7b89a2" stroke-width="2"/>
+      <path d="m65 55 4-46h14l4 46q-11 6-22 0Z" fill="url(#rg-cream)"/>
+      <path d="m68.7 15-1 8q8 4 16.3 0l-.8-8q-7 3.5-14.5 0M67 31l-.8 8q9 4 19 0l-.6-8q-8.5 4-17.6 0" fill="#e77237" stroke="none"/>
+      <ellipse cx="76" cy="9.8" rx="7.1" ry="2.8" fill="#273950" stroke="#7887a2" stroke-width="2"/>
+      <path d="M86 36v25q13 10 28 0V36Z" fill="url(#rg-gold)" stroke="#a96222"/>
+      <ellipse cx="100" cy="36" rx="14" ry="5.5" fill="#ffdb92" stroke="#b8762d"/>
+      <path d="M86 43q13 11 28 0M86 54q13 11 28 0" stroke="#865322" stroke-width="2" fill="none"/>
+      <path d="M93 34v-6q0-4 5-4h5q5 0 5 4v5" fill="none" stroke="#445575" stroke-width="3"/>
+    </g>
+    <path d="m41 48 25-12 25 10v24L66 81 41 71Z" fill="#e48c27" stroke="#8a4d1d" stroke-width="1.7"/>
+    <path d="m42 49 23 9v22l-23-9Z" fill="#ffbb53"/>
+    <path d="m40 46 26-12 27 11v4L66 61 40 51Z" fill="#354769" stroke="#213759" stroke-width="1.8"/>
+    <path d="m40 46 26-12 27 11-27 12Z" fill="#88a0c4"/>
+    <path d="m48 46 18-8 19 7-19 8Z" fill="#526587"/>
+    <path d="m70 64 16-7v7l-16 7Z" fill="#273d5d"/>
+    <path d="m48 57 12 5v6l-12-5Z" fill="#31466b"/>
+    <path d="m74 63 0 5m5-7v5m5-7v5" fill="none" stroke="#ffd792" stroke-width="1.4"/>
+    <path d="M20 49v17q14 11 29 0V49Z" fill="url(#rg-cream)" stroke="#384b68" stroke-width="1.6"/>
+    <path d="M20 55q15 10 29 0v5q-15 9-29 0Z" fill="#f3a031"/>
+    <ellipse cx="34.5" cy="49" rx="14.5" ry="5.8" fill="#e9edf6" stroke="#4c5974" stroke-width="1.5"/>
+    <path d="M30 48v-7q0-4 5-4l5 2" stroke="#364b6d" stroke-width="4" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#674622" stroke-width="6" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#ffc55c" stroke-width="3.5" fill="none"/>
+    <path d="M107 43v20M112 41v20M107 47l5-2m-5 7 5-2m-5 7 5-2" stroke="#725132" stroke-width="1.35"/>
+  </g>
+</symbol>
+<symbol id="rg-vapor" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45" rx="19" ry="3.4" fill="#3997d9" opacity=".13"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 42C3 42 1 27 12 24c1-6 6-10 12-8 8-8 20-2 20 8 10 4 7 18-3 18Z" fill="url(#rg-cloud)" stroke="#429fd7" stroke-width="1.7"/>
+    <path d="M9 33c0-3 3-6 7-6q1-9 10-7M30 17q8-3 10 6" stroke="#fbffff" stroke-width="2.8" fill="none"/>
+    <path d="M14 36q6 5 12-1 5 6 13 1" stroke="#5aafe7" fill="none" stroke-width="2.1"/>
+    <path d="M17 13c-4-4 4-5 1-9m9 7c-4-4 4-5 0-9m10 10c-4-4 4-5 1-8" fill="none" stroke="#49a4e2" stroke-width="2.45"/>
+  </g>
+</symbol>
+<symbol id="rg-barrel" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="46" rx="19" ry="4" fill="#243655" opacity=".13"/>
+  <path d="M11 11h32v32c0 8-32 8-32 0Z" stroke="#243456" fill="url(#rg-iron)" stroke-width="1.6"/>
+  <path d="M12 19q13 7 30 0v16q-15 7-30 0Z" fill="url(#rg-gold)"/>
+  <path d="M10 18q17 7 34 0M10 35q17 7 34 0M11 42q16 7 32 0" stroke="#243655" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M11 17q14 6.8 32 0M11 34q14 6.8 32 0M11 41q14 6.8 32 0" stroke="#96a9ca" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <ellipse cx="27" cy="10" rx="16.6" ry="5.7" fill="url(#rg-steel)" stroke="#334562" stroke-width="1.65"/>
+  <ellipse cx="27" cy="10" rx="13.6" ry="3.8" fill="#516589"/>
+  <ellipse cx="34" cy="9" rx="3" ry="1.4" fill="#25385a" stroke="#c0ccdf" stroke-width="1"/>
+  <path d="M27 24q-8 8.2 0 10 8.5-1.4 0-10" fill="#2c3c5e"/>
+</symbol>
+<symbol id="rg-up" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45.8" rx="18" ry="3" fill="#8054ee" opacity=".16"/>
+  <g stroke="#6240c9" stroke-linejoin="round" stroke-width="1.65">
+    <path d="m8 34 19-11 19 11v6l-19 10L8 40Z" fill="#8563ed"/>
+    <path d="m27 43.5 19-10V40L27 50Z" stroke="none" fill="#5939c1"/>
+    <path d="m8 33.5 19-10.4 19 10.4L27 44Z" fill="url(#rg-pur)"/>
+    <path d="m8 20 19-11 19 11v6L27 36 8 26Z" fill="#8f70ff"/>
+    <path d="m27 30 19-10v6L27 36Z" stroke="none" fill="#6042cb"/>
+    <path d="M8 20 27 9l19 11-19 10Z" fill="url(#rg-pur)"/>
+    <path d="m21 21 6-4 6 4M27 23v-6" fill="none" stroke="#f9f6ff" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <path d="m42 1 1.8 5.1L49 8l-5.2 1.8L42 15l-1.7-5.2L35 8l5.3-1.9Z" fill="#aa85ff"/>
+</symbol>
+<symbol id="rg-box" viewBox="0 0 54 54">
+  <g stroke="#4759c5" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M6 16 27 5l21 11v22L27 49 6 38Z" fill="#8293f4"/>
+    <path d="M6 16 27 5l21 11-21 11Z" fill="#c9d6ff"/>
+    <path d="M27 27 48 16v22L27 49Z" fill="#5d6ee2"/>
+    <path d="M16 11 37 22v10" stroke="#4759c5" fill="none"/>
+  </g>
+</symbol>
+</defs>
+</svg>
+<header class="top row">
+  <h1>F14 · AI 앱 제어 CLI와 사용 안내</h1>
+  <span class="tag">CLI v2 · 동작 시연</span><span class="soft">실제 요청·저장·검증 없음</span><span class="space"></span>
+  <button class="tab" id="theme">밝은 테마</button><button class="tool" id="reset">초기화</button>
+</header>
+<section class="question">
+  <nav class="row" id="topics" aria-label="위임 예시"><span class="tag">통합 시연</span>
+    <button class="tab" data-q="1">① 앱부터 열고 위임</button>
+    <button class="tab" data-q="2">② 화면만 조작</button>
+    <button class="tab" data-q="3">③ AI가 원문 읽기</button>
+    <button class="tab" data-q="4">④ 여러 인스턴스</button>
+    <button class="tab" data-q="5">⑤ 원본 수정과 재검증</button>
+    <button class="tab" data-q="6">⑥ 시작과 대상 선택</button>
+  </nav>
+  <h2 id="question"></h2>
+  <div class="row">
+    <label id="targetBox" class="row" hidden>요청 대상
+      <select id="target" aria-label="요청 대상"><option value="A">A · 29bbd17e</option><option value="B">B · f085daa9</option></select>
+    </label>
+    <span class="soft" id="conditionLabel">시연 조건</span>
+    <select id="case" aria-label="실행 조건"></select>
+    <div class="row" id="stepTools" hidden></div><button class="tool primary" id="play">CLI 바로 실행 시연</button>
+    <span class="space"></span><span class="soft" id="hintLabel">CLI 요청 즉시 실행 · 실제 전송 없음</span>
+  </div>
+  <ol id="steps"></ol>
+</section>
+<div id="original" class="columns">
+  <section class="panel">
+    <div class="row bar"><span class="title" id="sheet">발전 설비</span><span class="space"></span><span id="badge" class="danger"></span></div>
+    <div id="targets" aria-label="인스턴스별 실행 결과" hidden></div>
+    <div id="view" class="monitor"></div>
+    <div class="measure">
+      <span>실행 방식 <b>직접</b></span><span>완료 동작 <b id="applied">0</b></span><span>상세 창 <b id="readers">0</b></span>
+    </div>
+    <div id="effect" aria-live="polite"></div>
+  </section>
+  <section class="panel">
+    <nav class="row bar" aria-label="CLI 표시 형식">
+      <button class="tab" data-mode="run">요청과 결과</button>
+      <button class="tab" data-mode="help">AI용 도움말</button>
+      <button class="tab" data-mode="json">JSON 예시</button>
+    </nav>
+    <div class="context"><b id="example"></b><span id="scope" class="soft"></span></div>
+    <div class="terminal"><pre id="cli"></pre><pre id="out"></pre></div>
+    <div id="returned" hidden><div class="row" id="notes"></div><pre id="body"></pre></div>
+    <div id="bottom" class="row"><span class="soft" id="status"></span><span class="space"></span>
+    <a href="../F14-guide.md" target="_blank" rel="noopener">AI용 안내 원본 ↗</a></div>
+  </section>
+</div>
+<section id="flow" hidden>
+  <div class="columns">
+    <section id="stage" class="panel" aria-label="실행별 화면 미리보기">
+      <div class="row"><b id="sceneTitle"></b><span class="space"></span><span class="soft">창을 눌러 비교하세요. 요청 대상은 유지됩니다.</span></div>
+      <div id="instances" class="pills"></div>
+      <div id="canvas"></div>
+      <div id="footnote" role="status"></div>
+    </section>
+    <section class="panel" aria-label="요청 범위와 모의 결과">
+      <nav class="row bar" aria-label="설계 시연 보기">
+        <button class="tab" data-panel="summary">변경 전후</button>
+        <button class="tab" data-panel="events">실행 기록</button>
+        <button class="tab" data-panel="help">AI용 도움말</button>
+        <button class="tab" data-panel="json">JSON 예시</button>
+      </nav>
+      <div id="progress"></div>
+      <div id="evidence" class="evidence"></div>
+    </section>
+  </div>
+</section>
+<div id="terms"><strong>사용자 결정</strong>　CLI로 바로 실행 · 앱 직접 시작 · 모든 화면 작업과 본문 열람 · 데이터 전반 편집　 <strong>위임받은 설계</strong>　대상 식별 · 저장 충돌과 복구 · 명령 형식　 <span>목업은 실제 앱에 연결하지 않습니다.</span></div>
+</main>
+<template id="welcome-template"><section id="welcome" class="rg-board">
+          <div class="opening">
+            <svg class="opening-art" viewBox="0 0 300 100" aria-hidden="true">
+              <path
+                d="M48 62C120 62 90 26 150 26S180 62 252 62"
+                stroke="var(--edge)"
+                stroke-dasharray="4 3"
+                fill="none"
+              />
+              <circle cx="48" cy="62" r="34" />
+              <circle cx="150" cy="26" r="21" />
+              <circle cx="252" cy="62" r="34" />
+              <use href="#rg-turbine" x="22" y="40" width="52" height="44" />
+              <use href="#rg-vapor" x="135" y="11" width="30" height="30" />
+              <use href="#rg-refinery" x="226" y="39" width="52" height="46" />
+            </svg>
+            <h1>게임 규칙을 살펴보세요</h1>
+            <p>
+              Markdown 문서의 노드와 명제를 연결하고<br />외부 AI가 보고한
+              문제를 함께 표시합니다.
+            </p>
+            <button id="start">
+              데이터 폴더 열기
+            </button>
+            <small
+              >형식을 갖춘 새 문서에 ID가 없으면 자동으로 기록합니다.</small
+            >
+          </div>
+        </section></template>
+<script>
+"use strict";
+// Local, fixed copies of the three example bodies. No client or filesystem access.
+const docs=[{"id":"c","name":"출력 상한","body":"## 석유 발전기로 전환할 이유를 남긴다\n\n발전 부지가 부족할 때도 **석유 공급망에 투자할 이유**가 있어야 한다. 기존 터빈을 강화하는 것만으로 더 큰 출력을 얻으면 전환할 동기가 사라진다.\n\n### 경계 사례\n\n두 설비가 한 대당 120 kW로 같아지면 이 조건을 충족한다. 항상 낮아야 한다는 조건과는 다르다.\n\n![증기터빈의 회전축과 날개](../자료/증기터빈.jpg)\n\n사진 · MAN SE · CC BY 3.0 · https://commons.wikimedia.org/wiki/File:SteamTurbine.jpg · https://creativecommons.org/licenses/by/3.0/"},{"id":"simulation","name":"강화율별 시뮬레이션","body":"| 강화율 | 증기터빈 | 석유 발전기 |\n| --- | --- | --- |\n| 0% | 100 kW | 120 kW |\n| 20% | 120 kW | 120 kW |\n| 30% | 130 kW | 120 kW |\n\n이 폴더의 판정과 수치는 **화면 확인용 모의 자료**다."},{"id":"supply","name":"석유 공급망 설계","body":"석유를 확보하고 발전소까지 운송하는 비용을 감수할 만큼의 이점이 필요하다."}];
+const $=id=>document.getElementById(id);
+const sid="29bbd17e-43a8-4b20-9ecc-bcf328378203";
+const work = {
+  A:{sessionId:sid,project:"folder-a-17",name:"워크트리 1"},
+  B:{sessionId:"f085daa9-abf9-44b1-a5dd-58c8ce4d6bed",project:"folder-b-17",name:"워크트리 2"}
+};
+const excerpt="발전 부지가 부족할 때도 석유 공급망에 투자할 이유가 있어야 한다.";
+const folder="D:\\예시\\발전 설비";
+const reqStart="e5e72cc1-ddf6-4a44-a783-45ca8175127a";
+const actions={
+  start:{title:"발전 설비 폴더 열기",command:"session.open",args:{mode:"prod",folder}},
+  read:{title:"출력 상한과 연결 문서 2개 읽기",command:"document.read",args:{documentId:"c",range:"full",includeLinked:true}},
+  place:{title:"발전기 두 대 표시",command:"node.show",args:{ids:["t","o"]}},
+  show:{title:"출력 상한 15행 열기",command:"document.open",args:{documentId:"c",line:15}}
+};
+const topics={
+  1:{question:"“발전 설비를 열어 출력 상한의 이유를 읽고, 두 설비와 근거 문단도 띄워 줘.”",actions:["start","read","place","show"],id:reqStart},
+  2:{question:"“두 발전기를 표시하고 출력 상한 15행을 열어 줘.”",actions:["place","show"],id:"view-c-01"},
+  3:{question:"“왜 상한을 뒀는지 원문과 연결된 설명을 읽고 알려 줘.”",actions:["read"],id:"read-c-01"},
+  4:{question:"“같은 폴더를 연 두 앱 중 지정한 한 곳에만 출력 상한을 열어 줘.”",actions:["place","show"],id:"compare-01"}
+};
+let topic=1,mode="run",played=false,docId="c";
+function art(symbol) {
+  return '<svg class="rg-art" aria-hidden="true"><use href="#rg-'+symbol+'"/></svg>';
+}
+function node(id,name,value,x,y,active=false) {
+  return '<div class="rg-vertex '+(active?'rg-active':'')+'" style="left:'+x+'%;top:'+y+'%"><div class="rg-node">'+art(id)+'<span class="rg-nodecopy"><span class="rg-node-name">'+name+'</span><span class="rg-node-data">'+value+'</span></span></div></div>';
+}
+function board(visible,opened) {
+  return '<div class="library"><div><b>노드 리스트</b></div><div class="subhead">⌄　설비</div><div class="'+(visible?'active':'')+'">'+art('turbine')+'증기터빈</div><div>'+art('refinery')+'석유 발전기</div></div>'+
+  '<div class="rg-board">'+(visible?'<div class="drawing"><svg class="curves" viewBox="0 0 400 270" preserveAspectRatio="none" aria-hidden="true"><path d="M120 69 C120 150 280 120 280 201" stroke="var(--hotline)" fill="none" stroke-width="2" stroke-dasharray="5 4"/></svg>'+
+    node('turbine','증기터빈','130 kW',30,23,true)+node('refinery','석유 발전기','120 kW',70,77)+
+    '<span class="rg-mark rg-err">출력 ≤</span></div>':'<span class="soft">현재 시트에 배치된 노드가 없습니다.</span>')+'</div>'+
+    (opened?'<section class="paper-demo"><div class="row bar"><b>출력 상한</b><span class="space"></span><span class="soft">상세 창 · c</span></div><p class="danger">증기터빈 130 kW &gt; 석유 발전기 120 kW</p><p class="hit"><strong>설계 의도 · 15행</strong><br>'+excerpt+'</p></section>':'');
+}
+
+const scenarios={ok:"직접 실행",cancel:"시작 직전 작업 중단",stale:"실행 직전 대상 변경",partial:"첫 동작 후 중단",lost:"응답 유실 후 조회",off:"앱 연결 불가"};
+function selectTopic(key) {
+  topic=key; mode="run"; played=false;docId="c";
+  toolset(key>=5);
+  sourcePage=0;
+  $("targetBox").hidden=key!==4;
+  if(key>=5){
+    $("case").replaceChildren(...Object.entries(key===5?choicesEdit:choicesStart).map(([id,title])=>new Option(title,id)));
+    newFlow();return;
+  }
+  $("target").value="A";
+  const choices=key===4?{
+    ok:"개발판 둘 · B가 앞에 있음",prod:"설치판 둘 · B가 앞에 있음",only:"지정한 창에 문서만 열기",missing:"실행 ID 누락",restart:"요청 직후 앱 재시작",
+    folder:"요청 직후 폴더 변경",lost:"응답 유실 · 같은 요청 ID",off:"해당 앱 연결 불가",cancel:"실행 직전 작업 중단"
+  }:key===3?{...scenarios,page:"긴 본문 · 다음 페이지 확인"}:key===2?{...scenarios,unconfirmed:"F05 호출 후 표시 미확인"}:scenarios;
+  $("case").replaceChildren(...Object.entries(choices).filter(([id])=>
+      !(key===3&&id==="partial") && !(key===1&&["lost","off"].includes(id)))
+    .map(([id,title])=>new Option(title,id)));
+  render();
+}
+function actionKeys(){return topic===4&&$("case").value==="only"?["show"]:topics[topic].actions}
+function plan() {
+  const dest=work[$("target").value];
+  const target=topic===1?{}:{sessionId:dest.sessionId,project:dest.project,windowId:"main",ifRevision:17};
+  if(topic===4&&$("case").value==="missing") delete target.sessionId;
+  return {v:2,...target, requestId:topics[topic].id,command:"plan.apply",
+    args:{actions:actionKeys().map(k=>({command:actions[k].command,args:actions[k].args}))}};
+}
+function result(){
+  const keys=actionKeys(), condition=$("case").value;
+  const executed=played&&["ok","partial","lost","prod","only","page","unconfirmed"].includes(condition);
+  const done=executed?keys.slice(0,["partial","unconfirmed"].includes(condition)?1:keys.length):[];
+  const error=played?({unconfirmed:"APPLY_UNCONFIRMED",restart:"SESSION_UNAVAILABLE",folder:"TARGET_CHANGED",missing:"INVALID_REQUEST",stale:"STALE_STATE",cancel:"CANCELLED",partial:"TARGET_CHANGED",off:"SESSION_UNAVAILABLE"}[condition]||""):"";
+
+  return {done,error,remaining:keys.slice(done.length),lost:played&&condition==="lost"};
+}
+function instanceScene(r) {
+  const key=$("target").value, dest=work[key], other=key==="A"?"B":"A";
+  const state=$("case").value, missing=state==="missing", request=topics[4].id;
+  $("sheet").textContent=(state==="ok"?"개발판 두 개":"설치판 두 개")+" · 같은 폴더와 명제 c";
+  $("badge").textContent=missing?"대상 확인 필요":"요청 대상 "+key+" · "+dest.sessionId.slice(0,8);
+  $("targets").replaceChildren(...Object.entries(work).map(([name,item])=>{
+    const row=document.createElement("div"), selected=!missing&&name===key;
+    row.className="instance"+(selected?" selected":"");
+    row.dataset.instance=name;
+    const changed=selected&&r.done.length>0;
+    const restarted=selected&&played&&state==="restart";
+    const folderChanged=selected&&played&&state==="folder";
+    const label=restarted?"새 실행 ID":item.sessionId.slice(0,8);
+    row.innerHTML="<b>"+name+" · "+(folderChanged?"재료":"발전 설비")+"</b><code>"+label+
+      "</code><span>"+(state==="ok"?item.name:"설치판")+(name==="B"?" · 요청 전 앞 창":"")+"</span>"+
+      "<span class='"+(changed?"ok":"soft")+"'>"+(changed?(state==="only"?"배치 유지 · 상세 창 1":"노드 2 · 상세 창 1"):"변경 0 · 상세 창 0")+"</span>";
+    return row;
+  }));
+  $("example").textContent=missing?"ID 없는 요청":"검토 대상 "+key+" · 발전 설비 / 메인 윈도우";
+  $("scope").textContent="두 앱의 상태 번호는 모두 17입니다. 짧은 ID는 화면에서만 구분용으로 씁니다.";
+  const feedback={
+    prod:key+"에만 노드와 상세 창을 표시했습니다. 다른 설치판의 선택과 배치는 그대로입니다.",
+    only:key+"의 상세 창에서만 15행을 열었습니다. 노드 배치와 선택은 바뀌지 않았습니다.",
+    ok:key+"에만 두 노드와 상세 창을 표시했습니다. "+other+"의 선택·배치·창은 그대로입니다.",
+    missing:"제목이나 앞 창으로 대상을 추측하지 않습니다. 실행한 동작은 0건입니다.",
+    restart:"지정한 인스턴스가 종료됐습니다. 같은 폴더를 다시 연 새 실행으로 요청을 넘기지 않습니다.",
+    folder:"같은 앱 안에서 폴더가 바뀌었습니다. 새 폴더에 같은 문서 ID가 있어도 열지 않습니다.",
+    off:"선택한 인스턴스에 연결할 수 없습니다. 다른 앱에 명령을 보내지 않습니다.",
+    cancel:"실행 직전에 작업을 중단했습니다. 두 인스턴스 모두 그대로입니다.",
+    lost:"두 세션에 같은 요청 ID가 있어도 "+key+"의 결과만 조회했습니다. 상세 창은 한 번만 열렸습니다."
+  };
+  $("effect").textContent=played?feedback[state]:"두 작업의 제목과 폴더가 같습니다. 대상과 실행 ID를 확인한 뒤 시연하세요.";
+  if(state==="only")$("view").innerHTML=board(true,r.done.length>0);
+  if(missing||played&&["restart","folder"].includes(state)){
+    $("view").innerHTML='<div class="empty"><strong>'+(missing?"대상 미지정":"기존 대상이 바뀌었습니다")+'</strong><span class="soft">다른 인스턴스에서 실행하지 않습니다.</span></div>';
+  }
+  if(mode==="help"){
+    $("cli").textContent="gamerules sessions\ngamerules help plan.apply --json";
+    $("out").textContent="1. 사용자가 지정한 창에 표시된 ID와 목록을 대조합니다.\n2. 전체 실행 ID로 상태와 창 목록을 확인합니다.\n3. 요청·실행·조회 내내 같은 대상을 사용합니다.\n4. 재시작이나 폴더 변경 시 멈추고 대상을 다시 확인합니다.\n\n"+Object.entries(work).map(([k,w])=>k+" · "+(state==="ok"?w.name:"설치판")+"\n"+w.sessionId).join("\n\n");
+  }
+  if(mode!=="run")return;
+  $("cli").textContent=missing?"gamerules call --stdin\n실행 ID가 없는 입력 예시":
+    "gamerules sessions\n$sid = '"+dest.sessionId+"'\ngamerules app.state --session $sid\n\nplan.apply · "+request+"\n"+dest.project+" · main · revision 17";
+  if(!played){$("out").textContent="전송 전 · 위와 같은 대상에만 적용";return}
+  if(r.error){$("out").textContent=r.error+"\n실행 0회 · 대체 요청 0회";return}
+  const receipt={sessionId:dest.sessionId,requestId:request,applied:r.done.length,documentId:"c",focused:true,highlighted:true,windowId:"reader-01",line:15};
+  $("out").textContent=r.lost?
+    "DISCONNECTED\ngamerules request.get --session $sid --target "+request+"\n"+
+    JSON.stringify({sessionId:dest.sessionId,requestId:"lookup-02",result:{status:"completed",response:receipt,exitCode:0}},null,2)
+    :JSON.stringify(receipt,null,2);
+}
+function render() {
+ if(topic>=5){
+   document.querySelectorAll("[data-q]").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.q)===topic));
+   if(topic===5)displayEdit();else displayStart();
+   return;
+ }
+ const sample={...topics[topic],actions:actionKeys()}, r=result(), contains=k=>r.done.includes(k);
+ const open=topic!==1||contains("start");
+ const reading=contains("read"), shown=contains("show"), placed=contains("place");
+ $("question").textContent=sample.question;
+ $("steps").replaceChildren(...sample.actions.map(k=>{const li=document.createElement("li");li.textContent=actions[k].title;if(contains(k)){li.className="ok";li.textContent+=" ✓"}return li}));
+ document.querySelectorAll("[data-q]").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.q)===topic));
+ document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===mode));
+ $("play").textContent=played?"같은 조건 다시 시연":"CLI 바로 실행 시연";
+ $("sheet").textContent=open?"발전 설비":"앱 실행 전";
+ $("badge").textContent=open?"Z3 · 제약 위반 1건":"작업 세션 0개";
+ $("view").innerHTML=open?board(placed,shown):'<div class="empty"><strong>열린 작업 없음</strong><span class="soft">중단하거나 대상이 바뀌면 폴더를 열지 않습니다.</span></div>';
+
+ $("applied").textContent=r.done.length+" / "+sample.actions.length;
+ $("readers").textContent=Number(shown);
+ $("effect").textContent=!played?"위에 적힌 대상과 순서로만 실행됩니다. 시연 버튼으로 결과를 확인하세요.":
+   r.error==="APPLY_UNCONFIRMED"?"F05 처리기는 완료했지만 상세 창의 위치·포커스가 확인되지 않았습니다. 새 창을 중복 생성하지 않습니다.":
+   r.error==="STALE_STATE"?"대상이 변경되어 실행하지 않았습니다. 기존 계획으로 다른 대상을 조작하지 않습니다.":
+   r.error==="TARGET_CHANGED"?"첫 동작까지만 적용됐습니다. 남은 동작은 멈췄고, 자동으로 다시 실행하지 않습니다.":
+   r.error==="CANCELLED"?"실행 전에 중단했습니다. 적용한 동작과 전달한 문서는 없습니다.":
+   r.error==="SESSION_UNAVAILABLE"?"앱에 연결할 수 없습니다. 다른 창을 대신 사용하지 않습니다.":
+   r.lost?"같은 요청 ID로 결과를 확인했습니다. 동일한 명령을 다시 실행하지 않았습니다.":
+   topic===2?"두 설비와 요청한 위치를 화면에 표시했습니다. AI에게는 원문을 보내지 않았습니다.":
+   "석유 공급망에 투자할 이유를 남기기 위한 상한입니다. 운송 비용과 강화율별 수치는 오른쪽의 연결 문서에서 확인할 수 있습니다."+(topic===3?" 사용자 화면은 그대로입니다.":"");
+ $("example").textContent=topic===1?"새 설치판 N의 시작부터 결과 확인까지":"열린 세션 · 발전 설비";
+ $("scope").textContent=(topic===1?folder:"실행 세션 A · 상태 번호 17")+"  /  "+(sample.actions.includes("read")?"본문 전달 대상 3개 · c, supply, simulation":"본문 전달 없음");
+ $("status").textContent=mode==="run"?(played?"모의 결과 · "+(r.error||"적용 확인"):"실행 전"):"오프라인 안내 예시";
+ const id=sample.id;
+ if(mode==="run"){
+  $("cli").textContent="gamerules call --stdin\n"+sample.actions.map((k,i)=>(i+1)+". "+actions[k].command+"  "+JSON.stringify(actions[k].args)).join("\n");
+  const outputs=[];
+  if(contains("start"))outputs.push("새 실행 N · "+sources.N+" · 발전 설비");
+  if(reading)outputs.push("본문 반환  c · supply · simulation");
+  if(placed)outputs.push("표시한 노드  t · o");
+  if(shown)outputs.push("새 창  reader-01 · 문서 c · 15행 강조");
+  if(r.error==="APPLY_UNCONFIRMED")outputs.push("commands.run → true · 창 표시 미확인 · 재전송 0회");
+  if(r.error)outputs.push("오류  "+r.error+(r.error==="APPLY_UNCONFIRMED"?"\n미확인  ":"\n미실행  ")+r.remaining.map(k=>actions[k].command).join(", "));
+  if(r.lost)outputs.unshift("DISCONNECTED → gamerules request.get --session "+sid+" --target "+id+"\ncompleted · 중복 실행 0건");
+  $("out").textContent=played?outputs.join("\n"):"CLI가 대상과 버전을 대조한 뒤 즉시 실행합니다.";
+ } else if(mode==="json") {
+  $("cli").textContent="gamerules call --stdin  ·  입력 예시";
+  $("out").textContent=JSON.stringify(plan(),null,2);
+ } else {
+  $("cli").textContent="gamerules --help\ngamerules help --json\ngamerules help plan.apply --json";
+  $("out").textContent="1. 앱이 꺼져 있으면 session.open으로 시작합니다.\n2. 실행 중이면 sessions에서 대상 ID를 찾고 commands.list와 app.state로 가능 여부를 확인합니다.\n3. plan.apply에 대상과 순서를 담아 바로 실행합니다.\n4. 실제 적용된 단계와 반환 자료를 확인합니다. 응답을 놓치면 원래 요청 ID로 조회합니다.\n\n"+sample.actions.map(k=>actions[k].command+"   "+actions[k].title).join("\n");
+ }
+ $("returned").hidden=!(reading&&mode==="run");
+ $("notes").replaceChildren(...docs.map(d=>{
+  const b=document.createElement("button");b.type="button";b.className="tool";b.textContent=d.name;b.dataset.doc=d.id;
+  b.setAttribute("aria-pressed",docId===d.id);b.onclick=()=>{docId=d.id;sourcePage=0;render()};return b;
+ }));
+ $("body").textContent=reading?docs.find(d=>d.id===docId).body:"";
+ if(topic===3&&reading&&scenario()==="page"&&docId==="c"){
+    const pages=docs[0].body.split("### 경계 사례");
+    $("body").textContent=(sourcePage?"### 경계 사례":"")+pages[sourcePage];
+    const next=document.createElement("button");next.className="tool";
+    next.textContent=sourcePage?"이전 쪽 · 2 / 2":"다음 쪽 · 1 / 2";
+    next.onclick=()=>{sourcePage=1-sourcePage;render()};$("notes").append(next);
+    $("status").textContent="c · c-7 · nextCursor "+(sourcePage?"null · 전체 확인":"page-02 · 일부 수신");
+    $("effect").textContent=sourcePage?"같은 버전의 마지막 쪽을 받았습니다.":"첫 쪽만 받았습니다. 같은 요청의 커서로 나머지 본문을 읽습니다.";
+  }
+  $("body").scrollTop=0;
+  $("targets").hidden=topic!==4;
+  if(topic===4) instanceScene(r);
+}
+const icons={"settings":"M10 2h4l.6 2.5 2 .9 2.2-1.1 2.8 3.1-1.4 2.1.5 2.1 2.1 1.3-1.1 4-2.5.1-1.4 1.6.2 2.5-3.8 1.3-1.6-1.9h-2.1l-1.6 1.9-3.7-1.7.5-2.5-1.4-1.7-2.4-.3-.7-4 2.3-1.1.6-2.1-1.2-2.2 3-2.7 2.1 1.3 2-.9ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0","folderOpen":"M3 19 1.5 6a2 2 0 0 1 2-2H9l2.5 3H19a2 2 0 0 1 2 2v2M3 19l3-8h16.5l-3 8a1.5 1.5 0 0 1-1.4 1H4.5A1.5 1.5 0 0 1 3 19Z","help":"M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.65c-1 .55-1.4 1-1.4 2.35M12 17.4h.01","layers":"m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5","fit":"M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5","down":"m5 9 7 7 7-7","right":"M9 5l7 7-7 7","warn":"M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 4h.01","page":"M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6","check":"M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12l3 3 5-6","pop":"M14 3h7v7m0-7-10 10M10 5H4v15h15v-6","plus":"M12 5v14M5 12h14","close":"m6 6 12 12M6 18 18 6","terminal":"M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2.5 5 4 4-4 4M13 16h4","graph":"M9.5 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M2 18a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m15 0a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M11 7 6 15.7m7-8.7 5.3 8.7M7 18h10","arrowNext":"M4 12h16m-7-7 7 7-7 7","eye":"M2 12q10-16 20 0-10 16-20 0ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0","lock":"M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0V7a5 5 0 0 1 10 0v3m-5 4v3"};
+let lastPhase=0;
+
+const sources={
+  A:sid,B:work.B.sessionId,N:"1973cac3-7b46-4bc9-9f2f-986d117b626f",E:"50fcd012-b409-48e0-866a-afc2c3723699"
+};
+const firstRun="d685d1d5-a616-4e55-8249-164182d5cade";
+const nextRun="6f385092-5035-43c5-a6ee-ff454f995af2";
+const undoRun="561e8bc7-e852-4a1b-9444-eac60383f5c9";
+const before="같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다.";
+const after="같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력보다 대당 최대 5 kW까지 높을 수 있다.";
+const extra="강화한 터빈의 이점은 대당 5 kW까지로 제한한다.";
+const noteOnly="공급망 투자에는 운송 비용도 포함한다.";
+const choicesEdit={
+  normal:"조건과 설명 수정 · 모의 반례",show:"수정 후 A에만 근거 문단 열기",body:"설명 본문만 수정",
+  stale:"조회 후 사용자가 15행 편집",broken:"참조가 남은 설명 삭제",beyond:"요청 밖 문서까지 편집",
+  stop:"저장 뒤 검증 중단",unknown:"외부 Z3 미판정",late:"다른 회차가 먼저 시작됨",
+  lost:"저장 응답 유실 · 원래 요청 조회",viewUndo:"F08 · A의 배치만 실행 취소",undo:"변경 묶음 복구",collision:"복구 전에 다른 편집 발생",
+  failed:"두 번째 파일 교체 실패",switched:"쓰기 직전 폴더 전환",cancel:"실행 직전 작업 중단"
+};
+const choicesStart={
+  folder:"폴더만 지정 · 작업 2개",one:"폴더만 지정 · 작업 1개",
+  explicit:"같은 폴더로 새 설치판 시작",closed:"앱 꺼짐 · 직전 작업은 재료 조합",
+  empty:"기존 빈 창 E에 바로 열기",fresh:"빈 창 E를 남기고 새로 시작",
+  dev:"개발판 · 지정한 워크트리 3 시작",busy:"개발판 · 워크트리 1 사용 중",
+  launchLost:"기동 중 응답 유실",foreign:"기동 응답의 실행 ID 불일치",
+  missing:"기존 창 지정 · 전체 ID 누락",expired:"완료 10분 뒤 재조회"
+};
+let phase=0,viewKey="A",panel="summary",picked="",sourcePage=0;
+const scenario=()=>$("case").value;
+const icon=k=>`<svg class="rg-i" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
+const action=(label,key,primary=false)=>`<button class="tool${primary?' primary':''}" data-action="${key}">${label}</button>`;
+const showCode=(v)=>`<code>${v}</code>`;
+const short=k=>sources[k].slice(0,8);
+const info=(label,content)=>`<div class="log"><b>${label}</b>${content}</div>`;
+const count=(label,n)=>`<span>${label}<b>${n}</b></span>`;
+const delta=(name,oldText,newText)=>`<div class="diff"><div class="row"><b>${name}</b></div><div class="delta"><b>변경 전</b>${oldText}</div><div class="delta next"><b>변경 후</b>${newText}</div></div>`;
+function toolset(active){
+  $("original").hidden=active;$("flow").hidden=!active;
+  $("play").hidden=active;$("stepTools").hidden=!active;
+  $("hintLabel").textContent=active?"CLI 요청 즉시 실행 · 단계별 보기는 목업 전용":"CLI 요청 즉시 실행 · 실제 전송 없음";
+  $("conditionLabel").textContent=active?"장면":"시연 조건";
+}
+function newFlow(){
+  phase=0;panel="summary";viewKey="A";picked="";
+  if(topic===6){
+    if(["closed","launchLost","foreign"].includes(scenario()))viewKey="";
+    if(["empty","fresh"].includes(scenario()))viewKey="E";
+    if(scenario()==="empty")picked="E";
+    if(!["folder","one","busy","missing","empty"].includes(scenario()))picked="N";
+  }
+  render();
+}
+function setFlow(title,steps,completed,active,buttons){
+  $("question").textContent=title;
+  $("steps").innerHTML=steps.map((s,i)=>`<li class="${i<completed?'ok':i===active?'current':''}">${s}${i<completed?' ✓':''}</li>`).join("");
+  $("stepTools").innerHTML=buttons+action("처음 상태","reset");
+  document.querySelectorAll("[data-panel]").forEach(el=>el.setAttribute("aria-pressed",el.dataset.panel===panel));
+  document.querySelector('[data-panel="summary"]').textContent=topic===5?"변경 전후":"작업 대상";
+}
+function previews(list){
+  if(!list.some(w=>w.key===viewKey))viewKey=list[0]?.key||"";
+  $("instances").innerHTML=list.map(w=>`<button class="preview" aria-pressed="${w.key===viewKey}" data-view="${w.key}">
+    <span class="row"><b>${w.key} · ${w.title}</b><code>${short(w.key)}</code><span class="space"></span><span class="modeflag">${w.label}</span></span>
+    <span class="row soft">${w.detail}<span class="space"></span><span class="${w.open?'ok':''}">상세 창 ${Number(!!w.open)}</span></span>
+  </button>`).join("");
+  const w=list.find(w=>w.key===viewKey);
+  $("canvas").innerHTML=w?appSurface(w):`<div class="notice">${icon("graph")}<b>실행 중인 앱 없음</b><span class="soft">실행 중인 작업 0개 · 직전 폴더를 미리 열지 않습니다.</span></div>`;
+}
+const nodes={
+  t:["turbine","증기터빈","130 kW"],o:["refinery","석유 발전기","120 kW"],
+  u:["up","출력 강화","+30%"],f:["barrel","석유","8 L/s"],s:["vapor","증기","12 kg/s"]
+};
+function library(selection,warning){
+  const groups=[["강화","u"],["설비","o","t"],["자원","f","s"]];
+  return `<nav class="rg-library" aria-label="노드 리스트"><h2>${icon("layers")}요소 <span class="rg-tally">5</span></h2>
+    <div class="filter"><input id="find" placeholder="노드 이름 검색" readonly></div><div id="rg-lib">`+
+    groups.map(([name,...keys])=>`<section class="rg-group"><h3><button class="rg-folder" aria-expanded="true">${icon("right")}<span>${name}</span><span class="rg-qty">${keys.length}</span></button></h3>`+
+      keys.map(key=>`<div class="rg-lib-row ${key===selection?"is-active":""}"><button class="rg-lib-item">${art(nodes[key][0])}<span class="entry-name">${nodes[key][1]}</span>${warning&&["o","t"].includes(key)?`<span class="flag bad">${icon("warn")}</span>`:""}</button></div>`).join("")+"</section>").join("")+"</div></nav>";
+}
+function graph(w,warning){
+  const card=(key,lower)=>`<div class="rg-vertex ${w.selection===key?'rg-active':''} ${lower?'lower':''}"><button class="rg-node">${art(nodes[key][0])}<span class="rg-nodecopy"><span class="rg-node-name">${nodes[key][1]}</span><span class="rg-node-data">${nodes[key][2]}</span></span></button></div>`;
+  const upper=w.key==="B"||w.moved?"o":"t";
+  return `<section class="rg-scene" aria-label="노드 뷰"><div class="rg-board" id="rg-board">${w.selection?
+    `<div class="drawing"><svg class="curves" viewBox="0 0 400 270" preserveAspectRatio="none" aria-hidden="true"><path d="M120 57 L280 213" stroke="var(--${warning?"hotline":"edge"})" fill="none" stroke-width="${warning?2.5:1.6}" ${warning?'stroke-dasharray="6 4"':''}/></svg>
+    ${card(upper,false)}${card(upper==="o"?"t":"o",true)}
+    <button class="rg-mark ${warning?"rg-err":""}">${warning?icon("warn"):""}<span>${w.changed?"대당 +5 kW 이내":"출력 ≤"}</span></button></div>`:
+    '<div id="empty-graph">왼쪽 노드 리스트에서 항목을 선택하세요.</div>'}
+    <div class="rg-zoom"><button class="rg-tool">−</button><button class="rg-tool rg-ratio">100%</button><button class="rg-tool">+</button><button class="rg-tool">${icon("fit")}</button></div></div></section>`;
+}
+function inspector(w,warning){
+  const n=nodes[w.selection],oil=w.selection==="o";
+  const rule=(name,body,bad=false)=>`<div class="rg-rule-pair"><button class="rg-rule ${bad?'rg-bad':''}" style="--rg-state:var(--${bad?"hot":"soft"})"><span class="rg-rule-line">${icon(bad?"warn":"page")}${name}${bad?'<span class="badge bad">위반</span>':''}</span><span class="rg-rule-caption">${body}</span>${bad?`<span class="rg-rule-readout bad">130 kW &gt; ${w.changed?125:120} kW · ${w.changed?5:10} kW 초과</span>`:""}</button><button class="rg-open-doc">${icon("pop")}</button></div>`;
+  return `<aside class="rg-side" id="rg-inspect" aria-label="설명 패널">${n?
+    `<section class="rg-section rg-identity"><div class="rg-aside-heading">${art(n[0])}<div class="rg-grow"><h2>${n[1]}</h2><div class="rg-kicker">설비 · ${n[2]}</div></div><button class="rg-open-doc node-open">설명 ${icon("pop")}</button></div>
+      ${rule(n[1]+" 정의",oil?"석유를 태워 전력을 생산하는 설비다.":"팽창하는 증기로 회전축을 돌려 발전기를 구동하는 설비다.")}</section>
+    <section class="rg-rule-section"><div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">${oil?2:3}</span></h3><small>↗ 상세 창</small></div><div class="rg-rules">${rule("출력 상한",w.changed?after:before,warning)}
+    ${oil?rule("석유 공급 조건","석유가 초당 5 L 이상 공급되어야 한다."):rule("강화 효과","터빈의 기본 출력이 30% 증가한다.")+rule("증기 공급 조건","증기가 초당 10 kg 이상 공급되어야 한다.")}</div></section>`:
+    '<div class="rg-aside-heading"><h2>설명 패널</h2></div><p class="hint">노드를 선택하면 정의와 관련 명제가 표시됩니다.</p>'}</aside>`;
+}
+function appSurface(w){
+  const warning=w.status?.includes("위반");
+  const header=`<header class="rg-header"><div class="rg-worktop"><strong id="folder" ${w.empty?"hidden":""}>발전 설비</strong><button id="choose" class="rg-tool">${icon("folderOpen")}<span>${w.empty?"폴더 열기":"폴더 변경"}</span></button></div><div class="rg-actions">
+  <button id="issues" class="rg-viol ${warning?"bad":""}" ${w.empty?"disabled":""}>${icon(warning?"warn":w.empty?"check":"page")}<span id="summary">${w.empty?"검증 결과":w.status}</span>${icon("down")}</button>
+  <button class="rg-tool" id="settings">${icon("settings")}<span>설정</span></button></div></header>`;
+  return `<div class="rg-window" inert>${header}${w.empty?$("welcome-template").innerHTML:
+    `<section class="rg-main">${library(w.selection,warning)}${graph(w,warning)}${inspector(w,warning)}</section>`}
+    <button class="corner-help" id="help">${icon("help")}</button>
+    <footer><span id="statusText">${w.empty?"열린 작업 없음":"노드 5 · 명제 9"}</span><span>${w.empty?"project 없음":w.status}</span></footer></div>`+
+    (w.open?`<div class="shade"><section class="dialog"><div class="bar row"><b>출력 상한</b><span class="space"></span><span class="soft">${w.key} · 상세 창 · reader-01</span></div><div class="detailbody"><div>${w.changed?after:before}</div><div class="hit"><b>설계 의도 · 15행</b><br>${excerpt}</div><span class="soft">문서 c · 위치와 포커스 확인</span></div></section></div>`:"");
+}
+function evidence(summary,events,help,json){
+  $("evidence").innerHTML=panel==="summary"?summary:panel==="events"?events:'<pre></pre>';
+  if(panel==="json"||panel==="help")$("evidence").querySelector("pre").textContent=panel==="json"?JSON.stringify(json,null,2):help;
+}
+
+function displayEdit(){
+  const test=scenario(),body=test==="body",broken=test==="broken",restore=["undo","collision"].includes(test);
+  const issue=({stale:"STALE_STATE · 사용자가 c의 15행을 먼저 바꿨습니다. 본문 버전 불일치로 중단했습니다.",broken:"참조 오류 · c가 supply를 가리킵니다. 연결 해제 없이 삭제할 수 없습니다.",beyond:"SCOPE_MISMATCH · simulation은 조회 대상입니다. 지정하지 않은 수정은 실행하지 않았습니다.",switched:"TARGET_CHANGED · 조회한 뒤 폴더가 바뀌어 원본을 저장하지 않았습니다.",cancel:"CANCELLED · 실행 전에 작업을 중단했습니다. 본문 전달과 저장은 0건입니다.",failed:"저장 실패 · 두 번째 파일을 바꾸지 못했습니다. 첫 파일은 이전 버전으로 복구했고 보고서는 대기 상태입니다."})[test];
+  const end=({cancel:1,stale:2,broken:2,beyond:2,switched:2,failed:4,body:4,viewUndo:6,undo:7,collision:7,lost:6,stop:5})[test]||5;
+  lastPhase=end;
+  const done=phase===end,failed=done&&!!issue,skipped=phase===1&&test==="cancel";
+  const read=phase>=1&&!skipped;
+  const waiting=phase>=3&&!body,committed=phase>=4&&!failed;
+  const reverted=phase===7&&test==="undo",blocked=phase===7&&test==="collision",reverse=phase>=6&&restore;
+  const changed=committed&&!body&&!reverted;
+  const published=changed&&phase>=(test==="lost"?6:5)&&!["late","stop"].includes(test);
+  const newReader=test==="show"&&published;
+  const move=test==="viewUndo",moved=move&&phase===5;
+  const status=reverted?"복구 후 갱신 대기":published?(test==="unknown"?"Z3 · 미판정":"Z3 · 제약 위반 1건"):waiting?"결과 갱신 대기":"Z3 · 제약 위반 1건";
+  const run=reverted?undoRun:test==="late"&&done?"af8d03bb-4cce-45c1-a977-39ab90ea2695":waiting?nextRun:firstRun;
+  const messages=[
+    "A의 실행 ID로 CLI가 바로 실행됩니다. 아래는 모의 요청의 변경 전후입니다.",
+    body?"supply의 원문과 버전을 조회했습니다.":broken?"supply를 참조하는 문서를 조회했습니다.":"본문 3개와 전체 입력 헤더를 조회했습니다. AI가 변경안을 작성합니다.",
+    "참조 검사 완료 · 새로 끊기는 연결 0개. 원본은 아직 그대로입니다.",
+    body?"설명 본문만 바뀝니다. 검증 입력과 기존 회차를 유지합니다.":"새 회차의 대기를 먼저 게시했습니다. 두 창에서 이전 판정을 내렸습니다.",
+    body?"supply 본문 저장 완료 · 검증 입력 동일. 기존 10 kW 초과 근거를 유지합니다.":"원본 두 건 저장 완료 · 검증 결과 갱신 대기. A와 B가 같은 새 명제를 읽었습니다.",
+    "모의 보고서 수신 · 130 kW가 새 기준 125 kW를 5 kW 초과합니다.",
+    "복구는 별도 변경입니다. 저장 직후의 버전과 지금의 파일을 대조합니다.",
+    "원본 2건을 이전 내용으로 복구했습니다. 새 검증이 필요합니다."
+  ];
+  const note=failed?issue:move&&phase===6?"A의 두 카드가 원래 위치로 돌아왔습니다. 수정한 c와 supply, 5 kW 초과 판정은 그대로입니다.":moved?"A에서만 두 카드를 맞바꿨습니다. B의 배치와 공유 원본을 비교한 뒤 실행 취소해 보세요.":blocked?"복구 보류 · supply가 추가로 수정됐습니다. 두 원본 모두 덮어쓰지 않았습니다.":
+    test==="lost"&&phase===4?"저장 응답 유실 · AI는 완료 여부를 아직 모릅니다. 다시 저장하지 않습니다.":
+    test==="lost"&&phase===5?"원래 단계 조회로 저장을 확인했습니다. 추가 저장 0회 · 재검증 대기.":
+    test==="lost"&&phase===6?messages[5]:
+    done&&test==="unknown"?"모의 보고서 수신 · Z3 미판정. 제한 시간 안에 결론을 얻지 못했습니다.":
+    done&&test==="stop"?"저장은 유지했습니다. 외부 검증이 중단돼 새 판정은 없습니다.":
+    done&&test==="late"?"다른 대기 회차가 시작돼 늦게 도착한 결과를 폐기했습니다.":
+    messages[phase];
+  const cmd=["원문 조회","변경안 검사","대기 게시","원본 저장","모의 보고서 수신","복구할 차이 대조","복구 적용"];
+  if(body)cmd[2]="지문 비교";
+  if(broken)cmd[1]="삭제 영향 확인";
+  if(test==="cancel")cmd[0]="중단 결과";
+  if(test==="lost"){cmd[4]="원래 저장 요청 조회";cmd[5]="모의 보고서 받기"}
+  if(test==="late")cmd[4]="늦은 게시 시연";
+  if(test==="stop")cmd[4]="남은 검증 중단";
+  if(move){cmd[4]="모의 결과와 A 배치 변경";cmd[5]="F08 · 배치 취소"}
+  if(test==="show")cmd[4]="모의 결과와 문단 열기";
+  const stages=["대상 지정","원문 읽기","변경안 검사",body?"지문 확인":"대기 게시","원본 저장",...body?[]:["외부 Z3 결과"],...restore?["복구 검토","복구 적용"]:move?["배치 취소"]:[]];
+  const n=skipped?0:failed?phase:test==="lost"&&phase===5?4:test==="lost"&&done?5:phase;
+  const title=body?"발전 설비 A에서 ‘석유 공급망 설계’의 설명 본문만 보완해 줘.":broken?"발전 설비 A에서 ‘석유 공급망 설계’를 삭제해 줘.":
+    "발전 설비 A에서 출력 상한의 조건을 바꾸고 연결된 설명을 수정한 뒤 재검증해 줘."+(test==="show"?" A에만 근거 문단도 열어 줘.":move?" A의 두 카드 위치를 맞바꿨다가 배치만 되돌려 줘.":"");
+  const extraButtons=done?"":action(phase?"결과까지 보기":"CLI 바로 실행 시연","finish",true)+action("단계별 보기 · "+cmd[phase],"next");
+  setFlow(title,stages,done?(skipped?0:failed||blocked||["late","stop"].includes(test)?n:n+1):n,done?-1:n,extraButtons);
+  $("sceneTitle").textContent="설치판 두 개 · 동일한 원본";
+  previews(["A","B"].map(k=>({
+    key:k,title:"발전 설비",label:k==="A"?"요청 대상":"공유 폴더",
+    selection:k==="A"?"t":"o",moved:k==="A"&&moved,open:k==="A"&&newReader,changed,status,
+    detail:(k==="A"?"증기터빈":"석유 발전기")+" 선택 · "+(reverted?"이전 내용 복구":committed?body?"설명 갱신":"원본 갱신":failed&&test==="stale"?"사용자 수정":"기존 원본")
+  })));
+  $("footnote").innerHTML=`<strong>${viewKey} · ${status}</strong>　${viewKey==="A"?"명시한 동작만 A에서 수행합니다.":"B가 직접 공유 파일을 다시 읽습니다. B의 화면은 따로 조작하지 않습니다."}<br><span class="soft">같은 경로 · ${folder}　/　${moved&&viewKey==="A"?"배치만 변경 · 선택 유지":"캔버스 배치·선택 유지"} · 실제 명령과 Z3 실행 없음</span>`;
+  const savedIds=committed?(body?["supply"]:["c","supply"]):[];
+  const outcomes={
+    cancel:[5,"cancelled","CANCELLED"],beyond:[6,"blocked","SCOPE_MISMATCH"],switched:[6,"conflict","TARGET_CHANGED"],
+    stale:[6,"conflict","STALE_STATE"],broken:[6,"blocked","BROKEN_REFERENCE"],
+    failed:[7,"rolledBack","EXECUTION_ERROR"],collision:[6,"restoreConflict","STALE_STATE"],
+    stop:[5,"partial","CANCELLED"],late:[6,"partial","TARGET_CHANGED"],undo:[0,"restored",null]
+  };
+  const [exitCode,outcome,error]=done?(outcomes[test]||[0,"applied",null]):[null,"inProgress",null];
+  const lostReceipt=test==="lost"&&phase===4;
+  const saveState=lostReceipt?"unconfirmed":committed?"done":done&&test==="failed"?"failed":done?"skipped":"pending";
+  const reportState=published?"done":done&&test==="late"?"failed":done||body?"skipped":"pending";
+  const resolution=reverted?"복구 완료":blocked?"복구 충돌":skipped?"중단":done&&test==="failed"?"저장 실패 후 원복":
+    outcome==="partial"?"일부 적용":failed?"중단":done?"요청 완료":"진행 중";
+  $("progress").innerHTML=count("원본 저장",Number(committed)+"회")+
+    count("저장 문서",savedIds.length+"개")+count("복구",reverted?"2개":"0개");
+  const first=reverse?after:before,second=reverse?before:after;
+  const nextNote=docs[2].body+" "+(body?noteOnly:extra);
+  const diff=(body||broken?"":delta("출력 상한 · c / 명제",first,second))+
+    delta("석유 공급망 설계 · supply / 본문",reverse?nextNote:docs[2].body,broken?"삭제 예정 · 참조가 남아 적용 불가":reverse?docs[2].body:nextNote);
+  const stamp=info(reverse?"별도 복구 묶음 · change-01":body?"설명 수정 · 기존 회차 유지":broken?"참조 확인 · c → supply":"A · 공유 원본 변경 묶음",`<div class="soft">${reverse?"복구 전후 버전 재검사 · 과거 보고서 재사용 없음":body?"읽기·쓰기 각 1개 · 검증기 호출 없음":broken?"참조 해제를 포함하지 않은 삭제 요청":"본문 3개 · 입력 헤더 14개 · 쓰기 2개 · AI가 한 문단 작성"+(test==="show"?" · A의 15행 열기":move?" · A의 두 카드 이동 후 배치 취소":" · 화면 조작 없음")}</div><div class="soft">실행 방식 · ${reverse?"변경 ID로 즉시 복구":"대상과 버전 대조 후 바로 실행"}</div>`);
+  const summary=`<div class="summary ${failed||blocked?"fail":""}">${note}</div>`+stamp+diff+
+    `<span class="soft">${body||broken?"연결 문서의 ID는 supply입니다.":"라벨도 함께 바뀝니다. 대당 5 kW 허용은 시연용 가정입니다."}</span>`;
+  const results=[
+    ["작업 결과",resolution+(done?" · 종료 코드 "+exitCode:"")],
+    ["본문 전달",read?broken?"대상과 역참조 확인":body?"supply":"c · supply · simulation":"0건"],
+    ["기준 확인",phase<2?"대기":failed&&phase===2?"중단":"기존 ID 유지"],
+    ["검증 대기 게시",body?"불필요":waiting?"게시됨":"미실행"],
+    ["공유 원본",reverted?"복구 1회 · 문서 2개":lostReceipt?"저장 응답 미확인":committed?"저장 1회 · 문서 "+savedIds.length+"개 · 중복 0회":test==="failed"&&done?"부분 교체 후 원복":"저장 0회"],
+    ["외부 보고서",published?status:done&&test==="late"?"회차 불일치로 게시 실패":done&&test==="stop"?"중단 · 결과 없음":body?"기존 회차 유지":waiting?"현재 결과 없음":"변경 없음"],
+    ["배치",move&&phase===6?"A 실행 취소 1회 · B 유지":moved?"A 두 카드 이동 · B 유지":"A·B 유지"],
+    ["상세 창",newReader?"A · c · 15행 · reader-01":"A 0개 · B 0개"]
+  ];
+  const log=`<div class="summary">${note}</div>`+(test==="lost"&&phase>=5?info("저장 단계 재조회",showCode("request.get · edit-01-s6 → completed · 0")):"")+results.map(([k,v])=>`<div class="row">${k}<span class="space"></span><b>${v}</b></div>`).join("")+
+    info("검증 회차",showCode(run))+info("요청 대상 A",showCode(sid))+
+    info("중단과 복구",`<p class="soft">F08 실행 취소는 앱 배치와 이력에 적용합니다. ‘변경 묶음 복구’ 장면에서 공유 원본을 별도로 되돌려 보세요.</p>`);
+  const help="gamerules help plan.apply --json\n"+
+    "gamerules commands.list --session $sid\n"+
+    "gamerules app.state --session $sid\n\n"+
+    "1. resolve로 후보와 연결 범위를 고정합니다.\n2. 지정한 본문과 자료만 읽습니다.\n3. plan.step에 다음 순번과 작성안을 보냅니다.\n4. change.preview로 참조·지문을 확인합니다.\n5. 검증 입력이 바뀌면 verification.begin을 먼저 보냅니다.\n6. change.commit으로 저장 후 다시 읽습니다.\n7. 외부 AI가 전체 입력으로 Z3를 실행합니다.\n8. 대기 회차를 대조한 뒤 verification.publish와 verification.get으로 확인합니다.\n\n실제 검증을 하지 않았다면 대기 상태를 유지합니다.";
+  const receipt={
+    sessionId:sid,project:work.A.project,requestId:reverse?"restore-01":"edit-01",
+    status:done?"completed":phase===0?"ready":read&&phase===1?"waitingForAgent":"running",
+    exitCode,outcome,error,
+    steps:{
+      read:{status:read?"done":done?"skipped":"pending"},
+      save:{status:saveState,batchCount:lostReceipt?null:Number(committed),
+        documentCount:lostReceipt?null:savedIds.length,documentIds:lostReceipt?null:savedIds,
+        changeId:committed&&!lostReceipt?"change-01":null,rolledBackIds:done&&test==="failed"?["c"]:[]},
+      verification:{begin:waiting?"done":body||done?"skipped":"pending",publish:reportState,
+        verdict:published?(test==="unknown"?"unknown":"violation"):null,
+        current:waiting?(published?"complete":"pending"):"unchanged",runId:run},
+      restore:{status:reverted?"done":blocked?"failed":reverse?"running":"skipped",documentCount:reverted?2:0}
+    },
+    detailWindow:newReader?"reader-01":null,summary:note
+  };
+  if(reverse){
+    receipt.original={requestId:"edit-01",status:"completed",exitCode:0,outcome:"applied",
+      steps:{read:receipt.steps.read,save:receipt.steps.save,verification:{begin:"done",publish:"done",runId:nextRun,verdict:"violation"}}};
+    receipt.steps={restore:receipt.steps.restore,verification:{begin:reverted?"done":blocked?"skipped":"pending",
+      publish:"skipped",current:reverted?"pending":"unchanged",runId:run}};
+  }
+  const operations=broken?[{op:"delete",id:"supply"}]:[
+    ...body?[]:[{op:"update",id:"c",documentVersion:"c-7",set:{"명제":after,"라벨":"대당 +5 kW 이내"}}],
+    {op:"update",id:"supply",documentVersion:"supply-3",appendParagraph:body?noteOnly:extra}
+  ];
+  const proposed=reverse?{command:"change.restore",args:{changeId:"change-01"}}:{command:"change.stage",args:{operations}};
+  evidence(summary,log,help,{example:true,observed:receipt,localPreview:proposed});
+}
+function displayStart(){
+  const test=scenario();
+  const full=["folder","explicit","dev","busy","missing","expired"].includes(test);
+  const noChoice=["missing","busy"].includes(test);
+  const keys=full?["A","B"]:test==="one"?["A"]:["empty","fresh"].includes(test)?["E"]:[];
+  const needsLaunch=picked==="N";
+  const lost=test==="launchLost",foreign=test==="foreign",expired=test==="expired";
+  const provisioned=needsLaunch&&phase>0;
+  if(provisioned)keys.push("N");
+  const finished=!!picked&&phase>=(lost?2:1)&&!foreign;
+  const target=picked||"미지정";
+  const countNew=Number(provisioned);
+  const mode=test==="dev"?"개발판 · 워크트리 3":test==="busy"?"개발판 · 워크트리 1":"설치판";
+  const resolved=!!picked&&(!needsLaunch||finished)&&!foreign;
+  const sidNow=resolved?sources[picked]:null;
+  const status=noChoice?test==="busy"?"WORKTREE_IN_USE · 6":"INVALID_REQUEST · 3":
+    foreign&&phase?"다른 실행의 응답 · 중단":!picked?"TARGET_REQUIRED · 3 · 실행할 창이 필요합니다":
+    !phase?"실행 전 · "+target+" 지정":lost&&phase===1?"기동 응답 유실 · 원래 요청만 조회합니다":
+    expired&&phase===2?"REQUEST_NOT_FOUND · 4":target+"에만 상세 창 1개";
+  const detail={
+    folder:"작업명이 같습니다. A나 B의 전체 ID 또는 새 실행을 명시하면 바로 열립니다.",
+    one:"실행 중인 작업이 하나라도 기존 창에는 전체 ID를 지정합니다.",
+    explicit:"A와 B를 유지하고 새 설치판 N에 요청을 연결합니다.",
+    closed:"일반 첫 실행은 직전 작업을 복원합니다. CLI는 새 실행 ID를 대조한 뒤 요청한 폴더로 바로 시작합니다.",
+    empty:"빈 창 E의 전체 ID를 지정합니다. 폴더를 열고 나서도 E의 실행 ID는 같습니다.",
+    fresh:"빈 창 E를 그대로 두고 새 실행 N에서만 폴더를 엽니다.",
+    dev:"설치판과 폴더가 같아도 지정한 워크트리의 실행 ID만 확인합니다.",
+    busy:"워크트리 1의 기존 프로세스에 요청을 넘기지 않습니다. 추가 기동 0회입니다.",
+    missing:"기존 창 지정에 전체 ID가 없습니다. 앞 창 B와 새 창 모두 사용하지 않습니다.",
+    launchLost:"시작 때 사용한 요청 ID를 조회합니다. 실행 연결을 확인한 뒤에만 그 ID로 계속합니다.",
+    foreign:"이번에 시작한 실행과 응답한 실행이 다르면 폴더와 본문을 열지 않습니다.",
+    expired:"완료 시점부터 정확히 10분이 지나면 응답을 다시 받을 수 없습니다. 상세 창을 중복 생성하지 않습니다."
+  }[test];
+  let buttons="";
+  if(!noChoice){
+    if(!picked)buttons=action("A 지정해 실행","A",true)+(test==="one"?"":action("B 지정해 실행","B"))+action("새로 실행","N");
+    else if(!phase)buttons=action("CLI 바로 실행 시연","next",true);
+    else if(lost&&phase===1)buttons=action("기동 요청 조회","next",true);
+    else if(expired&&phase===1)buttons=action("10분 후 조회","next");
+  }
+  setFlow("‘발전 설비’의 ‘출력 상한’을 지정한 실행에서 바로 열기",
+    ["대상 지정","전체 실행 ID 대조","명령 실행","상세 창 확인"],finished?4:resolved?2:picked?1:0,
+    noChoice||finished||foreign&&phase?-1:resolved?2:picked?1:0,buttons);
+  $("sceneTitle").textContent=mode+" · "+(picked?"지정 "+picked:"대상 없음");
+  previews(keys.map(key=>{
+    const open=finished&&key===picked;
+    const empty=["E","N"].includes(key)&&!open;
+
+    return {key,empty,title:empty?"빈 창":"발전 설비",label:key===picked?test==="dev"?"워크트리 3 · 대상":"요청 대상":test==="busy"?"워크트리 "+(key==="A"?1:2):"설치판",selection:key==="A"?"t":key==="B"?"o":null,open,
+      status:"Z3 · 제약 위반 1건",detail:empty?"열린 폴더 없음":open?"출력 상한 · 15행":"변경 없음"};
+  }));
+  $("footnote").innerHTML=`<strong>${status}</strong>　${detail}<br><span class="soft">A·B·E·N은 목업의 구분 표시입니다. CLI에서 기존 앱은 항상 전체 실행 ID로 지정합니다.</span>`;
+  $("progress").innerHTML=count("새 기동",countNew)+count("상세 창",Number(finished));
+  const selection=picked?`<b>${target} · ${needsLaunch?"새 인스턴스":picked==="E"?"기존 빈 창":"기존 작업"}</b><div>${mode}</div>`:"<b>기존 창 선택 또는 새로 시작</b>";
+  const which=needsLaunch?"session.open":picked==="E"?"folder.open":picked?"document.open":"대상 선택 전";
+  const scope=finished?"문서 c · reader-01 · 15행 강조 · 포커스 적용":noChoice||foreign&&phase?"작업 0회 · 대체 요청 0회":"명령 실행 전 · 원본 등록과 본문 반환 0건";
+  const candidates=keys.filter(k=>k!=="N").map(k=>`<span>${k} · ${showCode(sources[k])}</span>`).join("");
+  const summary=`<div class="summary ${noChoice||foreign&&phase?'fail':''}">${status}</div>${selection}
+    <div>${detail}</div>`+info("실행 ID",showCode(sidNow||"미확정"))+
+    info("대상과 순서",`<span>${folder}</span><span>${picked?(needsLaunch||picked==="E"?"폴더 열기 → ":"")+"출력 상한 · 15행 열기":"실행 ID 또는 새 시작을 명시"}</span><span class="soft">${scope}</span>`)+
+    info("처음 실행 중인 앱 · 모의 목록",candidates||'<span class="soft">목록 비어 있음</span>');
+  const timeline=["sessions  ·  "+(candidates?"실행 목록 확인":"실행 목록 없음"),which];
+  if(provisioned)timeline.push("requestId  "+reqStart);
+  if(lost&&phase===1)timeline.push("DISCONNECTED · 기동 1회");
+  if(lost&&phase>=2)timeline.push("startup.get → 연결 확인 · 추가 기동 0회");
+  if(sidNow)timeline.push("sessionId  "+sidNow);
+  if(finished)timeline.push("project  "+(work[picked]?.project||"folder-"+picked.toLowerCase()+"-01"),"document.open  c · reader-01");
+  if(expired&&phase===2)timeline.push("request.get → REQUEST_NOT_FOUND · 추가 실행 0회");
+  const receipt={status,sessionId:sidNow,initialCommand:which,launches:countNew,documentId:finished?"c":null,windowId:finished?"reader-01":null};
+  evidence(summary,`<div class="summary">${scope}</div><pre>${timeline.join("\n\n")}</pre>`,"gamerules sessions\n"+
+    "gamerules help session.open --json\n\n기존 창은 실행 목록의 전체 sessionId를 대조합니다. 빈 창을 명시하면 folder.open을 씁니다.\n\n새 설치판은 기존 창을 재사용하지 않습니다. 개발판은 워크트리를 지정합니다.\n\n기동 응답 유실 시\n"+
+    "gamerules startup.get --target "+reqStart+"\n\n실행 ID가 확인된 뒤 같은 요청 ID를 그 실행에서만 조회합니다.",{example:true,observed:receipt});
+}
+$("stepTools").addEventListener("click",ev=>{
+  const op=ev.target.closest("[data-action]")?.dataset.action;
+  if(!op)return;
+  if(op==="reset"){newFlow();return}
+  if(op==="next"){
+    phase++;
+    if(topic===6&&picked)viewKey=picked;
+  } else if(op==="finish")phase=lastPhase;
+  else {picked=op;viewKey=op;phase=1}
+  render();
+});
+$("instances").addEventListener("click",ev=>{
+  const key=ev.target.closest("[data-view]")?.dataset.view;
+  if(key){viewKey=key;render();$("instances").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true})}
+});
+document.querySelectorAll("[data-panel]").forEach(b=>b.onclick=()=>{panel=b.dataset.panel;render()});
+document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>selectTopic(Number(b.dataset.q)));
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render()});
+$("target").onchange=$("case").onchange=()=>{if(topic>=5){newFlow();return}sourcePage=0;played=false;mode="run";docId="c";render()};
+$("play").onclick=()=>{played=true;mode="run";docId="c";render()};
+$("reset").onclick=()=>selectTopic(5);
+$("theme").onclick=()=>{$("theme").textContent=document.documentElement.classList.toggle("light")?"어두운 테마":"밝은 테마"};
+selectTopic(new Map([["#instances",4],["#start",6],["#read",3],["#open",1],["#view",2]]).get(location.hash)||5); if(topic<=4){played=true;render()}
+</script>
+</main></body></html>

@@ -278,7 +278,12 @@ fn documents_and_report_examples_interoperate() {
     let html = markdown::render(&d.path().canonicalize().unwrap(), c, &mut (1024 * 1024));
     assert!(html.contains("data:image/jpeg;base64,"));
     assert!(html.contains("<strong>석유 공급망에 투자할 이유</strong>"));
-    // Replay the exact v1 file on the same input before changing its issue type.
+    // The live example above can change. Replay v1 only with its original cap.
+    fs::copy(
+        fixture().join("tests/fixtures/power-cap/original.md"),
+        d.path().join("명제/출력 상한.md"),
+    )
+    .unwrap();
     let legacy = fs::read(d.path().join(".gamerules/verification.v1.json")).unwrap();
     fs::write(d.path().join(".gamerules/verification.json"), &legacy).unwrap();
     let r = scan(&d);

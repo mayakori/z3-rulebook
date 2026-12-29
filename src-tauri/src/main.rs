@@ -3,6 +3,9 @@
 #[cfg(any(test, all(windows, feature = "desktop")))]
 mod caption;
 mod catalog;
+pub mod api;
+#[cfg(windows)]
+pub mod pipe;
 mod dev;
 mod markdown;
 mod personal;
@@ -10,6 +13,8 @@ mod report;
 mod sessions;
 mod storage;
 mod workspace;
+#[cfg(all(windows, not(test), feature = "desktop"))]
+use workspace::control::desktop;
 use workspace::Workspace;
 
 use std::sync::Mutex;
@@ -234,7 +239,11 @@ fn main() {
     let builder = builder.on_page_load(|webview, _| caption::sync(&webview.window(), None));
     builder
         .manage(workspace)
+        .manage(desktop::Bridge::default())
         .invoke_handler(tauri::generate_handler![
+            desktop::control_ready,
+            desktop::control_take,
+            desktop::control_reply,
             open_detail,
             set_app_zoom,
             dev_zoom,
@@ -263,6 +272,7 @@ fn main() {
                 _ => {}
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                desktop::forget(w.app_handle(),w.label());
                 if w.label().starts_with("reader-") {
                     w.state::<Workspace>().forget(w.label());
                 } else if !preview && w.label() == "main" {
@@ -321,6 +331,9 @@ fn main() {
 
 #[cfg(test)]
 mod ipc_tests;
+
+#[cfg(test)]
+mod control_tests;
 
 #[cfg(test)]
 mod folder_tests;

@@ -453,5 +453,11 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
   function snapshot() {
     return { positions: [...positions], camera: { ...camera }, fitted };
   }
-  return { render, focusBoard, fit, reveal, snapshot, dragging: () => !!drag };
+  function moveNode(id, x, y) {
+    if (!positions.has(id) || drag || ![x,y].every(n => Number.isFinite(n) && Math.abs(n) <= 1e8))
+      throw Error("TARGET_CHANGED");
+    positions.set(id, {x,y});
+    fitted = false;
+  }
+  return { render, focusBoard, fit, reveal, snapshot, moveNode, zoom, dragging: () => !!drag };
 }

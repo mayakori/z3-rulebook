@@ -123,7 +123,8 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
     title: &str,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let label = label.into();
-    let builder = WebviewWindowBuilder::new(app, &label, url);
+    let builder = WebviewWindowBuilder::new(app, &label, url)
+        .initialization_script("window.__RULEGRAPH_CONTROL__ = 2;");
     #[cfg(all(windows, feature = "desktop", not(test)))]
     if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {
         return builder.title(title).initialization_script(&script.0);

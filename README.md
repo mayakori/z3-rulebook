@@ -160,7 +160,7 @@ Rust만 실행할 때는 `cargo test --locked --no-default-features --manifest-p
 - [설치판](docs/desktop-system.md#설치판에서-여러-세션-열기)은 다시 시작하면 직전 폴더를 복원합니다. 실행 중 한 번 더 열면 새 창에서 **폴더 열기**로 같은 폴더도 선택할 수 있습니다. 외부 원본 변경은 양쪽에 반영되고 노드 뷰 조작은 창마다 독립적입니다.
 - [개인 설정과 기록](docs/desktop-system.md#데이터-폴더에-설정-저장)은 데이터 폴더의 `.gamerules/personal/`에 모아 Git에서 제외합니다. [폴더가 읽기 전용이거나 Git이 개인 파일을 이미 추적하면](docs/history-and-checks.md#저장-위치와-예외-처리) 새 변경을 이 PC에만 저장합니다. [직전 폴더 설정 복사](docs/desktop-system.md#직전-데이터-폴더에서-설정-복사)로 일반·외형·단축키 설정만 선택해 가져올 수 있습니다.
 - [창 가장자리 자석 스냅](docs/desktop-system.md#창-가장자리-자석-스냅)과 [트레이 상주](docs/desktop-system.md#트레이-상주)는 세션별로 설정합니다. [데스크톱 E2E 계획](docs/desktop-system.md#실제-데스크톱-e2e-테스트)은 기존 Windows 창 검사에서 확장할 항목을 다룹니다.
-- [AI 제어 CLI](docs/ai-cli.md)는 실행 중인 창을 지정해 규칙을 조회하고 승인 후 검사하는 제안입니다. [명령 요청 스키마](docs/ai-command.schema.json)와 발전량 반례 예시를 포함합니다.
+- [F14 AI 제어 CLI](docs/F14.md)는 외부 AI가 앱을 시작하고 지정한 창을 조작하며 [원본 데이터도 편집](docs/data-folder.md#f14에서-원본을-편집하는-절차)하는 Windows CLI입니다. [AI용 안내](docs/F14-guide.md)와 [HTML 시연](<docs/mockups/F14 · AI 앱 제어 CLI와 사용 안내.html>)을 제공합니다. `src-tauri\build-barebone.cmd`로 빌드한 뒤 `.\.harness\gamerules.exe --help`를 실행하세요. 같은 Windows 로그온에서 별도 승인 없이 작동합니다. [기존 v1 명령](docs/ai-cli.md)과 [요청 스키마](docs/ai-command.schema.json)는 이전 규격을 설명합니다.
 - [개발 진척도 관리](docs/desktop-system.md#개발-진척도-관리)는 `dc_browser`의 진행·완료·이력 문서 구조와 작업 단계별 기록 방법을 정리한 설계안입니다.
 
 ## Codex 하네스
