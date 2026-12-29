@@ -493,7 +493,7 @@ cases = [
   { key = "INVENTORY", test = "test_skip_missing_and_unregistered", input = "건너뜀·누락과 미등록 결과 주입", expected = "건너뛴 사례와 누락은 미검증, 미등록 검사 검출" },
   { key = "HARNESS", test = "test_empty_or_incomplete_harness", input = "정상 하네스에서 필수 항목 삭제 후 실패 추가", expected = "PASS → BLOCKED → FAIL, 빈 결과는 BLOCKED" },
   { key = "MIXED", test = "test_mixed_builds_never_pass", input = "검사 도중 커밋·입력 변경이나 지문 누락", expected = "시작과 끝이 동일한 작업 사본에서만 통과" },
-  { key = "WIN_DESKTOP", test = "test_native_gate_requires_inactive_desktop_and_complete_attempts", input = "비활성 데스크톱 소속, 3회 중단 시점, 임시 파일, 종료 측정 누락·10초 경계와 포커스 검증", expected = "종료 시각 누락·비정상 수치는 보류, 잘못된 화면·사용자 간섭·누수·10초 초과는 차단" },
+  { key = "WIN_DESKTOP", test = "test_native_gate_requires_inactive_desktop_and_complete_attempts", input = "비활성 데스크톱 소속, 3회 중단 시점, 임시 파일, 폴더 선택창 스레드와 프로세스 정리 측정 누락·10초 경계 및 포커스 검증", expected = "정리 시간 누락·비정상 수치는 보류, 잘못된 화면·사용자 간섭·누수·10초 초과는 차단" },
   { key = "READERS", test = "test_runner_reports_keep_only_safe_fields", input = "미실행·실패와 비공개 문자열이 있는 결과 파싱", expected = "실패와 미실행 구분, 원문 제외, 허용한 숫자만 보존" },
 ]
 
@@ -584,7 +584,7 @@ keep = "한쪽 설정·프로세스·빌드 상태가 다른 쪽에 섞이지 �
 cases = [
   { key = "SHARED", test = "WIN_DEV-SHARED", input = "한 세션에서 같은 폴더의 문서와 보고서 갱신, A만 폴더와 앱 배율 변경", expected = "공통 원본만 양쪽 갱신, B의 창·배율·배치 유지", repeats = 3 },
   { key = "REBUILD", test = "WIN_DEV-REBUILD", input = "한 쌍의 실행기를 유지하며 A의 화면과 Rust 코드 변경", expected = "A만 갱신·재빌드, B 앱과 개발 서버 유지", repeats = 3 },
-  { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업 확인, 임시 파일 잔존 0개", repeats = 3 },
+  { key = "KILL", test = "WIN_DEV-KILL", input = "매회 새 작업 쌍을 열고 문서 128개 등록·저장 도중 A 실행기를 계획적으로 종료", expected = "B 정상, A 하위 자원 해제, 새 실행에서 원본 또는 복구 가능한 백업과 실제 노드 선택 확인, 임시 파일 잔존 0개, 세 종료 동작에서 각각 10초 이내 정리", repeats = 3 },
 ]
 
 [[behavior]]

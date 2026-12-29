@@ -131,8 +131,11 @@ async function testInterruptedWrites() {
         2,
       );
       row.registrationStartMs = Date.now() - requested;
+      const pickerReleasedMs = await a.pickerRelease;
+      assert.ok(pickerReleasedMs !== null && pickerReleasedMs <= 10000, "folder picker still running");
       row.interruption = {
         at: stamp(),
+        pickerReleasedMs,
         phase: "after sync_all, before publication",
         syncedPending: fs
           .readdirSync(testRoot)
@@ -189,7 +192,12 @@ async function testInterruptedWrites() {
       row.preservedIds = afterKill.ids.size;
       row.nodeCount = await c.page.locator("[data-list]").count();
       assert.equal(row.nodeCount, retry.ids.size);
+      const firstId = afterKill.ids.values().next().value;
+      await c.page.locator('[data-list="' + firstId + '"]').click();
+      await c.page.locator('.rg-active[data-el="' + firstId + '"]').waitFor();
       const v = await state(c);
+      row.restoredSelection = v.active === firstId;
+      assert.ok(row.restoredSelection);
       row.recoveryWarning = v.warn;
       if (retry.counts.backupDirs > 0) assert.equal(v.warn, true);
       row.peerAfter = await assertPeer(b, prior);

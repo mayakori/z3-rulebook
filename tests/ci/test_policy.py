@@ -15,9 +15,13 @@ def test_native_gate_requires_inactive_desktop_and_complete_attempts():
             "case": "WIN_DEV.KILL",
             "attempt": i,
             "status": "PASS",
-            "interruption": {"syncedPending": 4},
+            "interruption": {"syncedPending": 4, "pickerReleasedMs": 80},
             "leftoverFiles": [],
             "leftoverAfterOpen": 0,
+            "restoredSelection": True,
+            "forced": {"elapsed": 100, "remaining": 0},
+            "restartExit": {"elapsed": 100, "remaining": 0},
+            "siblingExit": {"elapsed": 100, "remaining": 0},
         }
         for i in range(1, 4)
     ]
@@ -43,6 +47,40 @@ def test_native_gate_requires_inactive_desktop_and_complete_attempts():
         )
     ]
     assert validate(case, isolated, events, observations) == "PASS"
+    assert (
+        validate(
+            case,
+            isolated,
+            events,
+            [dict(a, restoredSelection=False) for a in observations],
+        )
+        == "FAIL"
+    )
+    assert (
+        validate(case, isolated, events, [dict(a, forced=None) for a in observations])
+        == "BLOCKED"
+    )
+    for key in ["forced", "restartExit", "siblingExit"]:
+        for bad in [
+            {"elapsed": 10001, "remaining": 0},
+            {"elapsed": 50, "remaining": 1},
+        ]:
+            assert (
+                validate(
+                    case, isolated, events, [{**a, key: bad} for a in observations]
+                )
+                == "FAIL"
+            )
+
+    def with_release(ms):
+        return [
+            dict(a, interruption={"syncedPending": 4, "pickerReleasedMs": ms})
+            for a in observations
+        ]
+
+    assert validate(case, isolated, events, with_release(None)) == "BLOCKED"
+    assert validate(case, isolated, events, with_release(10000)) == "PASS"
+    assert validate(case, isolated, events, with_release(10001)) == "FAIL"
     incomplete = dict(isolated)
     del incomplete["teardownMs"]
     assert validate(case, incomplete, events, observations) == "BLOCKED"

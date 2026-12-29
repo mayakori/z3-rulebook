@@ -166,13 +166,15 @@ async function end(s, kill = false, tracked) {
   try {
     assert.ok(owned.every((p) => p.handle || !alive(p.pid)));
     await stop(s, kill);
-    while (remaining().length && Date.now() - started < 10000) await delay(40);
+    assert.ok(s.stopAt >= started, "app must still be running when the action starts");
+    while (remaining().length && Date.now() - s.stopAt < 10000) await delay(25);
     await assert.rejects(nonce(s));
-    const elapsed = Date.now() - started;
+    const elapsed = Date.now() - s.stopAt;
     const release = {
       side: s.tag,
       plannedKill: kill,
       elapsed,
+      setupMs: s.stopAt - started,
       pids: list.map((p) => p.pid),
       webviews: list.filter((p) => p.name === "msedgewebview2.exe").length,
       serverClosed: true,

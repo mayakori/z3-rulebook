@@ -63,6 +63,32 @@ def validate(case, state, events, attempts):
     ]:
         return "BLOCKED"
     if case["case"] == "WIN_DEV.KILL":
+        for attempt in attempts:
+            if attempt.get("restoredSelection") is False:
+                return "FAIL"
+            if attempt.get("restoredSelection") is not True:
+                return "BLOCKED"
+            for name in ("forced", "restartExit", "siblingExit"):
+                release = attempt.get(name) or {}
+                ms = release.get("elapsed")
+                if (
+                    type(ms) not in (int, float)
+                    or not math.isfinite(ms)
+                    or ms < 0
+                    or "remaining" not in release
+                ):
+                    return "BLOCKED"
+                if ms > 10000 or release["remaining"] != 0:
+                    return "FAIL"
+            released = attempt.get("interruption", {}).get("pickerReleasedMs")
+            if (
+                type(released) not in (int, float)
+                or not math.isfinite(released)
+                or released < 0
+            ):
+                return "BLOCKED"
+            if released > 10000:
+                return "FAIL"
         if any(a.get("leftoverFiles") or a.get("leftoverAfterOpen") for a in attempts):
             return "FAIL"
         if any(

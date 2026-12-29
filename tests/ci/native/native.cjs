@@ -16,6 +16,10 @@ const kof = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
 const lib = kof.load("user32.dll");
 const find = lib.func("void* __stdcall FindWindowExW(void*,void*,void*,void*)");
 const getPid = lib.func("uint32 __stdcall GetWindowThreadProcessId(void*, _Out_ uint32*)");
+const kernel = kof.load("kernel32.dll");
+const openThread = kernel.func("void* __stdcall OpenThread(uint32, int, uint32)");
+const waitThread = kernel.func("uint32 __stdcall WaitForSingleObject(void*, uint32)");
+const closeThread = kernel.func("int __stdcall CloseHandle(void*)");
 const getClass = lib.func("int __stdcall GetClassNameW(void*, void*, int)");
 const getText = lib.func("int __stdcall GetWindowTextW(void*, void*, int)");
 const ctrlId = lib.func("int __stdcall GetDlgCtrlID(void*)");
@@ -272,6 +276,22 @@ function checkedDialog(s) {
     (w) => w.visible && w.cls === "#32770" && w.title === "Rulegraph 데이터 폴더 열기",
   );
 }
+// Releasing the native picker and displaying the folder are separate clocks.
+// Don't interrupt another shell operation while targeting an ID publication.
+async function watchPicker(handle, submitted) {
+  try {
+    while (Date.now() - submitted <= 10000) {
+      const state = waitThread(handle, 0);
+      if (state === 0) return Date.now() - submitted;
+      if (state !== 258) break;
+      await delay(25);
+    }
+    return null;
+  } finally {
+    closeThread(handle);
+  }
+}
+
 async function selectFolder(s, dir, inspect = false, waitForLoad = true) {
   assert.equal(pidFor(s), s.pid);
   assert.ok(dir.startsWith(path.join(base, "data") + path.sep));
@@ -300,9 +320,15 @@ async function selectFolder(s, dir, inspect = false, waitForLoad = true) {
   const result = Buffer.alloc(8);
   assert.ok(setText(edit.h, 0xc, 0, dir, 2, 1500, result) && result.readUInt32LE(0), "folder text");
   await delay(55);
+  const pid = [0];
+  const threadId = getPid(dialog.h, pid);
+  assert.equal(pid[0], s.pid);
+  const picker = openThread(0x00100000, 0, threadId);
+  assert.ok(picker, "picker thread handle");
+  const submitted = Date.now();
+  s.pickerRelease = watchPicker(picker, submitted);
   assert.ok(post(confirm.h, 0xf5, 0, 0), "select folder");
   if (!waitForLoad) return;
-  const submitted = Date.now();
   await wait("folder accepted", () => !checkedDialog(s), 3000);
   const check = (name) =>
     !document.querySelector("#choose").disabled && document.querySelector("#folder").textContent === name;
@@ -321,15 +347,20 @@ async function selectFolder(s, dir, inspect = false, waitForLoad = true) {
     await s.page.waitForFunction(check, path.basename(dir), { timeout: 12000, polling: 55 });
   }
   const elapsed = Date.now() - submitted;
+  const released = await s.pickerRelease;
+  note(s.tag, "folder display / picker release (ms)", elapsed, released);
   assert.ok(elapsed <= 3000, "folder update exceeded 3 seconds");
+  assert.ok(released !== null && released <= 10000, "picker cleanup exceeded 10 seconds");
   return elapsed;
 }
 async function stop(s, kill = false) {
   if (!s || !live.has(s)) return;
-  const started = Date.now();
+  // Disconnect our CDP transport. The actual app must still be running.
+  if (s.browser?.isConnected()) await s.browser.close();
   if (!s.closed) {
     if (kill) {
-      s.proc.kill("SIGKILL");
+      s.stopAt = Date.now();
+      assert.ok(s.proc.kill("SIGKILL"));
     } else {
       const pid = pidFor(s);
       if (pid) {
@@ -339,7 +370,8 @@ async function stop(s, kill = false) {
         const own = children(pid).find((w) => w.title.includes(s.tag) && w.visible);
         if (own) {
           global.checkDesktop("close", own.h, pid, { tag: s.tag });
-          post(own.h, 0x10, 0, 0);
+          s.stopAt = Date.now();
+          assert.ok(post(own.h, 0x10, 0, 0), "WM_CLOSE");
         }
       }
     }
@@ -348,7 +380,7 @@ async function stop(s, kill = false) {
     await wait("launcher exit", () => s.closed, 10000, 55);
     if (s.pid) await wait("app exit", () => !alive(s.pid), 2000);
     if (!kill) assert.equal(s.code, 0, "exit status " + s.tag);
-    note("stop", s.tag, kill ? "planned interruption" : s.code, Date.now() - started);
+    note("stop", s.tag, kill ? "planned interruption" : s.code, Date.now() - s.stopAt);
     live.delete(s);
   } finally {
     if (!s.closed) s.proc.kill("SIGKILL");
