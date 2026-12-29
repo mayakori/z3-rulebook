@@ -87,3 +87,27 @@ test("F13 keeps failed shortcut edits in the original project until retry succee
   expect(find("#folder").textContent).toBe("new");
   expect(press("F8")).toBe(false);
 });
+
+test("F13 reflects a successful workspace retry in the settings tab", async () => {
+  let fail = true;
+  ipc.mockImplementation(async (name) => {
+    if (name === "choose_folder") return folder("footer-retry");
+    if (name === "save_personal" && fail) throw new Error("저장 실패");
+    return null;
+  });
+  await choose();
+  rebind();
+  dialog.close();
+  await vi.waitFor(() => expect(find("#shortcut-retry").hidden).toBe(false));
+  expect(find("#retry-save").hidden).toBe(false);
+  fail = false;
+  find("#retry-save").click();
+  await vi.waitFor(() => expect(find("#retry-save").hidden).toBe(true));
+  find("#settings").click();
+  try {
+    expect(find("#shortcut-retry").hidden).toBe(true);
+    expect(find("#shortcut-status").textContent).toBe("저장됨");
+    expect(saved()).toHaveLength(2);
+    expect(saved()[1]).toEqual({ project: "footer-retry", change: { keybindings: [binding] } });
+  } finally { dialog.close(); }
+});

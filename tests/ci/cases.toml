@@ -786,6 +786,7 @@ keep = "프로젝트별 변경분만 전달하고 로드만으로 저장하지 �
 cases = [
   { key = "FLUSH", test = "F13 flushes a pending binding to F03 before leaving the issuing project", input = "A에서 F8 재배정 직후 종료 전 저장, B 선택 뒤 A 복원", expected = "A에 키맵 한 번, B에서 F8 미동작, 복원 후 115% 카메라 저장 한 번" },
   { key = "RETRY", test = "F13 keeps failed shortcut edits in the original project until retry succeeds", input = "키맵 저장 실패 후 폴더 전환, 다시 시도 및 전환", expected = "진행 중인 화면과 실패한 키를 유지하고 성공 후에만 다른 폴더로 전환" },
+  { key = "FOOTER", test = "F13 reflects a successful workspace retry in the settings tab", input = "키맵 저장 실패 후 메인 하단에서 재시도하고 설정 열기", expected = "동일 키맵을 한 번 재시도하고 설정에도 성공 상태 반영" },
 ]
 
 [[behavior]]
