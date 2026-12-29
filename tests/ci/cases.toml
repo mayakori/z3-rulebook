@@ -177,6 +177,7 @@ cases = [
   { key = "SHARED", test = "workspace::tests::same_folder_in_two_sessions_shares_files_but_not_views", input = "ID 없는 문서 12개를 동시에 열고 A만 폴더 전환, B에 새 문서 추가", expected = "두 세션 ID가 다르고 문서 ID 12개 일치, 등록 경고·백업 0건, B만 새 문서 인식", repeats = 3 },
   { key = "PICKER", test = "workspace::tests::test_picker_rejects_outside_folders_before_id_registration", input = "실앱 검사 대상 밖 문서 폴더를 선택", expected = "ID 등록 전 거부, 사용자 본문 보존" },
   { key = "PICKER_RETURN", test = "workspace::tests::selection_is_delivered_before_shell_teardown", input = "Windows 대화상자 정리 지연 주입", expected = "경로 선택 결과를 먼저 전달하고 선택 스레드에서 정리" },
+  { key = "PICKER_HISTORY", test = "workspace::tests::isolated_picker_does_not_write_windows_recent_history", input = "검사용 폴더 대화상자와 일반 대화상자의 옵션 대조", expected = "실앱 검사에서 최근 항목 추가와 현재 경로 변경 금지, 실제 파일 시스템 폴더만 허용" },
 ]
 
 [[behavior]]
@@ -492,7 +493,7 @@ cases = [
   { key = "INVENTORY", test = "test_skip_missing_and_unregistered", input = "건너뜀·누락과 미등록 결과 주입", expected = "건너뛴 사례와 누락은 미검증, 미등록 검사 검출" },
   { key = "HARNESS", test = "test_empty_or_incomplete_harness", input = "정상 하네스에서 필수 항목 삭제 후 실패 추가", expected = "PASS → BLOCKED → FAIL, 빈 결과는 BLOCKED" },
   { key = "MIXED", test = "test_mixed_builds_never_pass", input = "검사 도중 커밋·입력 변경이나 지문 누락", expected = "시작과 끝이 동일한 작업 사본에서만 통과" },
-  { key = "WIN_DESKTOP", test = "test_native_gate_requires_inactive_desktop_and_complete_attempts", input = "비활성 데스크톱 소속, 3회 중단 시점, 임시 파일, 종료 후 10초 경계와 포커스 검증", expected = "누락은 보류, 잘못된 화면·사용자 간섭·누수·10초 초과는 차단" },
+  { key = "WIN_DESKTOP", test = "test_native_gate_requires_inactive_desktop_and_complete_attempts", input = "비활성 데스크톱 소속, 3회 중단 시점, 임시 파일, 종료 측정 누락·10초 경계와 포커스 검증", expected = "종료 시각 누락·비정상 수치는 보류, 잘못된 화면·사용자 간섭·누수·10초 초과는 차단" },
   { key = "READERS", test = "test_runner_reports_keep_only_safe_fields", input = "미실행·실패와 비공개 문자열이 있는 결과 파싱", expected = "실패와 미실행 구분, 원문 제외, 허용한 숫자만 보존" },
 ]
 

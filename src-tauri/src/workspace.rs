@@ -233,6 +233,19 @@ mod tests {
     };
 
     #[test]
+    #[cfg(windows)]
+    fn isolated_picker_does_not_write_windows_recent_history() {
+        use windows::Win32::UI::Shell::{
+            FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS,
+        };
+        let flags = folder_flags(true);
+        assert!(flags.contains(
+            FOS_DONTADDTORECENT | FOS_NOCHANGEDIR | FOS_FORCEFILESYSTEM | FOS_PICKFOLDERS
+        ));
+        assert!(!folder_flags(false).contains(FOS_DONTADDTORECENT));
+    }
+
+    #[test]
     fn selection_is_delivered_before_shell_teardown() {
         use std::sync::mpsc::{channel, Receiver, Sender};
         struct Teardown(Receiver<()>, Sender<bool>);
@@ -442,34 +455,80 @@ fn picker_result<T>(
     receive.recv().map_err(|e| e.to_string())?
 }
 
-#[cfg(all(feature = "desktop", not(test)))]
-fn pick_folder() -> Result<Option<PathBuf>, String> {
-    let show = || {
-        rfd::FileDialog::new()
-            .set_title("Rulegraph 데이터 폴더 열기")
-            .pick_folder()
+#[cfg(windows)]
+fn folder_flags(isolated: bool) -> windows::Win32::UI::Shell::FILEOPENDIALOGOPTIONS {
+    use windows::Win32::UI::Shell::{
+        FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS,
     };
-    #[cfg(not(windows))]
-    return Ok(show());
-    #[cfg(windows)]
-    picker_result(move || {
-        use windows::Win32::System::Com::{
-            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
-        };
-        struct Apartment;
-        impl Drop for Apartment {
-            fn drop(&mut self) {
-                // SAFETY: matched successful initialization on this picker thread.
-                unsafe { CoUninitialize() }
-            }
+    let flags = FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+    if isolated {
+        flags | FOS_DONTADDTORECENT
+    } else {
+        flags
+    }
+}
+
+#[cfg(all(feature = "desktop", not(test), not(windows)))]
+fn pick_folder(_: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
+    Ok(rfd::FileDialog::new()
+        .set_title("Rulegraph 데이터 폴더 열기")
+        .pick_folder())
+}
+
+#[cfg(all(feature = "desktop", not(test), windows))]
+fn pick_folder(scope: Option<std::ffi::OsString>) -> Result<Option<PathBuf>, String> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::{
+        core::{w, HRESULT, HSTRING},
+        Win32::{
+            Foundation::ERROR_CANCELLED,
+            System::Com::{
+                CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+                CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+            },
+            UI::Shell::{
+                FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
+                SIGDN_FILESYSPATH,
+            },
+        },
+    };
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            // SAFETY: matched successful initialization on this picker thread.
+            unsafe { CoUninitialize() }
         }
-        // Keep the STA alive through rfd's nested initialization. Final COM
-        // teardown may process shell messages after the dialog has closed.
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
-            .ok()
-            .map_err(|e| e.to_string())?;
-        let apartment = Apartment;
-        Ok((show(), apartment))
+    }
+    picker_result(move || {
+        // SAFETY: the dialog and shell items stay on this one STA thread.
+        // Deliver the copied filesystem path before releasing the dialog and COM.
+        let open = || -> windows::core::Result<_> {
+            unsafe {
+                CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok()?;
+                let apartment = Apartment;
+                let dialog: IFileOpenDialog =
+                    CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+                dialog.SetOptions(dialog.GetOptions()? | folder_flags(scope.is_some()))?;
+                dialog.SetTitle(w!("Rulegraph 데이터 폴더 열기"))?;
+                if let Some(dir) = &scope {
+                    let start: IShellItem =
+                        SHCreateItemFromParsingName(&HSTRING::from(dir.as_os_str()), None)?;
+                    dialog.SetFolder(&start)?;
+                }
+                if let Err(e) = dialog.Show(None) {
+                    if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
+                        return Ok((None, (None, dialog, apartment)));
+                    }
+                    return Err(e);
+                }
+                let item = dialog.GetResult()?;
+                let ptr = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+                let path = std::ffi::OsString::from_wide(ptr.as_wide());
+                CoTaskMemFree(Some(ptr.0.cast()));
+                Ok((Some(PathBuf::from(path)), (Some(item), dialog, apartment)))
+            }
+        };
+        open().map_err(|e| e.to_string())
     })
 }
 
@@ -479,13 +538,13 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
     #[cfg(all(feature = "desktop", not(test)))]
     {
         tauri::async_runtime::spawn_blocking(move || {
-            let Some(root) = pick_folder()? else {
-                return Ok(None);
-            };
             let scope = if cfg!(feature = "custom-protocol") {
                 None
             } else {
                 std::env::var_os("RULEGRAPH_CI_DATA_ROOT")
+            };
+            let Some(root) = pick_folder(scope.clone())? else {
+                return Ok(None);
             };
             window
                 .state::<Workspace>()

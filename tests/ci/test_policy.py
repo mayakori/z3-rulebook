@@ -34,6 +34,7 @@ def test_native_gate_requires_inactive_desktop_and_complete_attempts():
         "desktopHandleClosed": True,
         "activeAfterDriver": 0,
         "exit": 0,
+        "teardownMs": 23.5,
     }
     events = [
         {"role": role, "desktop": "QA", "inputDesktop": "Default", "pid": i}
@@ -42,6 +43,14 @@ def test_native_gate_requires_inactive_desktop_and_complete_attempts():
         )
     ]
     assert validate(case, isolated, events, observations) == "PASS"
+    incomplete = dict(isolated)
+    del incomplete["teardownMs"]
+    assert validate(case, incomplete, events, observations) == "BLOCKED"
+    for bad in [None, -1, float("nan"), False]:
+        assert (
+            validate(case, dict(isolated, teardownMs=bad), events, observations)
+            == "BLOCKED"
+        )
     assert (
         validate(case, dict(isolated, teardownMs=10000), events, observations) == "PASS"
     )

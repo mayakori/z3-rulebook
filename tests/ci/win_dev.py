@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -35,7 +36,12 @@ def validate(case, state, events, attempts):
         return "FAIL"
     if not (state.get("desktopAbsent") and state.get("desktopHandleClosed")):
         return "FAIL"
-    if state.get("exit") != 0 or state.get("teardownMs", 0) > 10000:
+    if state.get("exit") != 0:
+        return "FAIL"
+    elapsed = state.get("teardownMs")
+    if type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0:
+        return "BLOCKED"
+    if elapsed > 10000:
         return "FAIL"
     if (
         not state.get("samples")
