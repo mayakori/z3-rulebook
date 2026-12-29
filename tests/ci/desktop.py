@@ -119,6 +119,7 @@ def run(root, dest, case, executable=None):
         "preview",
         "open",
         "detail",
+        "f05",
         "dpi",
         "report",
         "heap",

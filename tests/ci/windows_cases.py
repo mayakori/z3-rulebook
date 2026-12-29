@@ -212,6 +212,22 @@ def compatibility(row):
 
 
 def validate(name, row):
+    if name == "WIN.F05.KEYS":
+        expected = {
+            "filter": "증",
+            "composing": True,
+            "selected": 1,
+            "focus": "c",
+            "reader": "c",
+            "modalZoom": 100,
+            "readerZoom": 110,
+            "reloadZoom": 120,
+            "hidden": 0,
+            "remaining": 0,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.OPEN":
         wanted = {
             "cancelPreserved": True,

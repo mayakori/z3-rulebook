@@ -20,6 +20,7 @@ SUITES = {
     "WIN-DPI": "dpi",
     "WIN-REPORT": "report",
     "WIN-HEAP": "heap",
+    "F05.KEYS": "f05",
     "WIN_DEV-SHARED": "shared",
     "WIN_DEV-REBUILD": "rebuild",
     "WIN_DEV-KILL": "kill",
@@ -106,7 +107,7 @@ def validate(case, state, events, attempts):
             return "BLOCKED"
     statuses = [a["status"] for a in attempts]
     if case["case"].startswith("WIN."):
-        if case["case"] in {"WIN.DETAIL", "WIN.REPORT", "WIN.HEAP"} and not any(
+        if case["case"] in {"WIN.DETAIL", "WIN.REPORT", "WIN.HEAP", "WIN.F05.KEYS"} and not any(
             e["role"] == "reader" for e in events
         ):
             return "BLOCKED"
