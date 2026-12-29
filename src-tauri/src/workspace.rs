@@ -303,6 +303,24 @@ mod tests {
     }
 
     #[test]
+    fn f04_installed_scans_never_register_private_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let private = tmp.path().join(".gamerules/personal");
+        fs::create_dir_all(&private).unwrap();
+        let doc = private.join("secret.md");
+        let text = "---\n종류: 노드\n이름: 개인 자료\n---\n";
+        fs::write(&doc, text).unwrap();
+        let ws = Workspace::default();
+        for dir in [&private, private.parent().unwrap()] {
+            let target = crate::sessions::FolderRef::capture(dir).unwrap();
+            let opened = ws.select_installed(target, None, None);
+            assert_eq!(fs::read_to_string(&doc).unwrap(), text);
+            assert!(opened.is_err());
+        }
+        assert!(ws.current.lock().unwrap().is_none());
+    }
+
+    #[test]
     fn f04_rechecks_directory_at_the_start_of_each_scan() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("source");
