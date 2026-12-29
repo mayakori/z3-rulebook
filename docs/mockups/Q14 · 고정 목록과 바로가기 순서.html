@@ -1,0 +1,4641 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Q14 · 고정 목록과 바로가기 순서</title>
+    <link rel="stylesheet" href="../../src/styles.css" />
+    <style>
+/* Q14. The review strip and comparisons sit outside the main window. */
+body.dashboard{height:100dvh;overflow:auto}
+#rg-workbench{display:flex;flex-direction:column;height:100%;min-height:615px}
+.dashboard #rg-workbench>.rg-window{min-height:420px;flex:1;width:100%;align-self:stretch}
+#rg-workbench #qbatch button[aria-pressed=true]{background:var(--wash);color:var(--main);border-color:var(--main)}
+#rg-workbench .rg-window>.rg-stage,#rg-workbench .rg-stage>.rg-main{height:100%;min-height:0;grid-template-rows:minmax(0,1fr)}
+#rg-workbench .rg-side{overflow:auto;min-height:0}
+#rg-workbench .rg-main .rg-scene{min-height:0}
+#rg-workbench .rg-main .rg-board{min-height:0}
+#rg-workbench .rg-library{scrollbar-width:thin;scrollbar-color:var(--line) var(--surface)}
+#rg-workbench .rg-library .rg-keys{display:none}
+@container rg (min-width:716px){#rg-workbench .rg-library.show-hints .rg-keys{display:grid}}
+#rg-workbench #paper .rg-exhibit figcaption:has(.qpart){height:auto;white-space:normal;overflow:visible}
+#rg-workbench #qcompare{max-height:108px;overflow:auto}
+#rg-workbench #qdetail .detail-window{align-self:stretch;width:100%}
+#rg-workbench .rg-library{overflow-y:auto;min-height:0}
+#rg-workbench .rg-library>*,#rg-workbench .rg-keys{flex-shrink:0}
+#rg-workbench #q14review,#rg-workbench #qcompare{font-size:12px;color:var(--soft);background:var(--surface);flex:none}
+#rg-workbench #q14review{position:relative;z-index:155;border-bottom:1px solid var(--line);padding:7px 12px}
+#rg-workbench .qbar,#rg-workbench .qline,#rg-workbench #qbatch{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#rg-workbench .qbar h1{font-size:14px;font-weight:690;color:var(--ink);margin-right:10px}
+#rg-workbench .qbar label{display:flex;gap:6px;align-items:center}
+#rg-workbench .qbar button,#rg-workbench #q14review select,#rg-workbench #qbatch button,#rg-workbench #qopts button{background:var(--paper);border:1px solid var(--line);min-height:26px;border-radius:4px;padding:3px 8px;color:var(--ink);font-weight:550;font-size:12px;cursor:pointer}
+#rg-workbench #q14review select{appearance:auto;padding:2px 4px}
+#rg-workbench .qbar .rg-i,#rg-workbench #qbatch .rg-i{width:14px;height:14px}
+#rg-workbench .qbar .qseg{display:inline-flex}
+#rg-workbench .qseg button:first-child{border-radius:4px 0 0 4px}
+#rg-workbench .qseg button:last-child{border-radius:0 4px 4px 0;margin-left:-1px}
+#rg-workbench .qbar button:is([aria-pressed=true],:hover,[aria-expanded=true]),#rg-workbench #qbatch button:hover,#rg-workbench #qbatch button[data-q=add]{color:var(--main);background:var(--wash);border-color:var(--main);position:relative;z-index:1}
+#rg-workbench .qbar [data-q=guide]{margin-left:auto}
+#rg-workbench .qline{margin-top:4px;min-height:26px;gap:8px}
+#rg-workbench #qmsg{color:var(--main);margin-left:auto;font-weight:590}
+#rg-workbench #qcompare{padding:5px 12px;border-top:1px solid var(--line)}
+#rg-workbench #qcompare>div{display:flex;align-items:baseline;gap:12px;line-height:19px}
+#rg-workbench #qcompare strong{min-width:44px;font-weight:620}
+#rg-workbench #qcompare span{word-break:keep-all;overflow-wrap:anywhere}
+#rg-workbench #qcompare>div:last-child{color:var(--ink)}
+#rg-workbench #qcompare b{color:var(--main);font-weight:630}
+#rg-workbench.foldguide :is(#qcompare,.qline,.qbar>label,.qbar>.qseg,.qbar>button:not([data-q=guide])){display:none}
+#rg-workbench.foldguide #q14review{padding:2px 10px}
+#rg-workbench.foldguide .qbar h1{font-size:12px;color:var(--soft)}
+#rg-workbench #qopts{position:absolute;right:8px;top:100%;width:min(600px,calc(100% - 16px));max-height:75vh;overflow:auto;padding:12px;border:1px solid var(--line);background:var(--paper);box-shadow:0 8px 26px var(--shadow);border-radius:6px}
+#rg-workbench #qopts .qbar{padding:0 0 8px;border-bottom:1px solid var(--line);margin-bottom:10px}
+#rg-workbench #qopts .qbar strong{color:var(--ink);font-size:13px}
+#rg-workbench #qopts .qbar button{margin-left:auto}
+#rg-workbench #qfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(236px,1fr));gap:9px 16px}
+#rg-workbench #qfields label{display:flex;justify-content:space-between;align-items:center;gap:4px;color:var(--ink)}
+#rg-workbench #qfields select{width:52%;min-width:0}
+#rg-workbench #qfields label:has(select:disabled){opacity:.5}
+#rg-workbench #qpins{border-bottom:var(--hair)}
+#rg-workbench #qpins>h2{padding:0}
+#rg-workbench .qhead{padding:0 10px;justify-content:flex-start;width:100%;min-height:var(--compact);gap:6px;font-weight:690}
+#rg-workbench .qhead:hover,#rg-workbench .qpin:hover{color:var(--main);background:var(--wash)}
+#rg-workbench .qhead .rg-tally{margin-left:auto}
+#rg-workbench .qhead .rg-i:last-child{width:13px}
+#rg-workbench #qpins .rg-group:last-child{border-bottom:0}
+#rg-workbench .qpin{color:var(--faint);width:24px;min-height:24px;flex:none;border-radius:2px}
+#rg-workbench .qpin .rg-i{height:15px;width:15px}
+#rg-workbench .qpin[aria-pressed=true]{color:var(--main)}
+#rg-workbench .qpin.fav[aria-pressed=true]{color:var(--amber)}
+#rg-workbench .qpin[aria-pressed=true] svg{fill:currentColor}
+#rg-workbench #qpins .qpr .rg-lib-item{white-space:normal}
+#rg-workbench #qpins .qpr:not([data-unit]) .rg-lib-item{cursor:pointer}
+#rg-workbench #qpins .qpr .qitem-icon{width:25px;height:24px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--soft)}
+#rg-workbench #qpins .qpr.is-active .qitem-icon{color:var(--main)}
+#rg-workbench #qpins [data-insert]::after{content:"";position:absolute;left:14px;right:3px;height:2px;background:var(--main);z-index:2;pointer-events:none}
+#rg-workbench #qpins [data-insert=before]::after{top:-1px}
+#rg-workbench #qpins [data-insert=after]::after{bottom:-1px}
+#rg-workbench .qpr.lost .rg-lib-item{color:var(--soft)}
+#rg-workbench .qpr.lost .qsub{color:var(--hot)}
+#rg-workbench :is(#rg-lib,#qpins) .rg-lib-row>.qpin{margin-right:3px}
+#rg-workbench :is(#rg-lib,#qpins) .rg-lib-item{padding-right:1px}
+#rg-workbench .qsub{display:block;font-size:11px;color:var(--soft);font-weight:450;line-height:15px;white-space:normal;overflow-wrap:anywhere}
+#rg-workbench .qname{min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#rg-workbench .qname:has(.qsub){padding:4px 0}
+#rg-workbench .qtree{padding-left:6px;border-left:2px solid var(--line)}
+#rg-workbench .qgrouphead{display:flex;background:var(--surface);align-items:center;height:var(--tiny)}
+#rg-workbench .qgrouphead .rg-folder{flex:1}
+
+#rg-workbench .qgrouphead .rg-folder[aria-disabled=true]{cursor:default}
+#rg-workbench .rg-rule-pair>.qpin{position:absolute;top:4px;right:29px;z-index:2}
+#rg-workbench .rg-rule-pair.rg-identity>.qpin{top:7px;right:64px}
+#rg-workbench .rg-rule-pair .rg-rule-line{padding-right:48px}
+#rg-workbench .rg-identity .rg-aside-heading{padding-right:90px}
+#rg-workbench .rg-rule-pair .qpin:hover{background:var(--subtle)}
+#rg-workbench .rg-rule-pair .qpin[aria-pressed=false]:hover{color:var(--main)}
+#rg-workbench [data-unit]{position:relative}
+
+#rg-workbench #qmenu{position:fixed;background:var(--paper);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 16px var(--shadow);z-index:175;border-radius:4px;padding:4px;font-size:12.5px;max-width:calc(100% - 16px)}
+#rg-workbench #qmenu button{display:flex;justify-content:flex-start;width:100%;min-height:29px;padding:0 8px;gap:8px;text-align:left}
+#rg-workbench #qmenu button:enabled:hover{background:var(--wash);color:var(--main)}
+#rg-workbench #qmenu button:disabled{opacity:.5}
+#rg-workbench #qmenu input{width:170px;min-height:28px;padding:4px 6px;border:var(--hair,1px solid var(--line));background:var(--subtle)}
+
+#rg-workbench #qdetail{color:var(--ink);background:var(--paper);width:min(1100px,95vw);height:min(750px,88vh);border:1px solid var(--line);padding:0;border-radius:5px;box-shadow:0 12px 40px var(--shadow);font:inherit}
+#rg-workbench #qdetail::backdrop{background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.dashboard #rg-workbench #qdetail>.detail-window{height:100%;min-height:0;display:grid;grid-template-rows:41px minmax(0,1fr) 40px}
+#rg-workbench #qdetail #paper{overflow:auto;min-height:0}
+#rg-workbench #qdetail .detail-actions{display:flex;align-items:center}
+#rg-workbench #qdetail .detail-actions button{padding:0 10px;height:38px}
+#rg-workbench #qdetail .detail-actions .qpin{width:36px}
+#rg-workbench #qdetail #detail-foot button{padding:0 9px;font-size:12px;height:34px}
+#rg-workbench #qdstatus{flex:1;font-size:12px;color:var(--main)}
+#rg-workbench .qtext{flex:1;min-width:0}
+#rg-workbench .qlinepin{display:inline-flex;gap:5px;align-items:center;color:var(--soft);font-size:11px;vertical-align:middle;padding-inline:4px}
+#rg-workbench .qactive{background:var(--wash);box-shadow:0 0 0 3px var(--wash);color:var(--main)}
+#rg-workbench .qrelocate{color:var(--main);font-size:12px;padding:4px}
+#rg-workbench .qrelocate:disabled{color:var(--soft)}
+#rg-workbench .qpart{scroll-margin:60px;line-height:1.65}
+#rg-workbench .qpart .qpin{vertical-align:middle}
+#rg-workbench .qlostnote{color:var(--hot);font-weight:600}
+@container rg (max-width:900px){
+ #rg-workbench :is(#rg-lib,#qpins) .rg-lib-item{padding-left:10px;gap:4px}
+}
+@container rg (max-width:715px){
+ #rg-workbench #rg-lib .rg-lib-row>.qpin,#rg-workbench .qpr .qpin,#rg-workbench .qhead .rg-i:last-child{display:none}
+ #rg-workbench :is(#rg-lib,#qpins) .rg-lib-item,#rg-workbench .qhead,#rg-workbench .qpr .rg-lib-item{justify-content:center;padding:0}
+ #rg-workbench .qpr{padding:0}
+ #rg-workbench .qpr .qname{display:none}
+ #rg-workbench .qbar h1{width:100%}
+}
+@container rg (max-width:605px){
+ #rg-workbench .rg-rule-pair.rg-identity>.qpin{right:89px}
+ #rg-workbench .rg-identity .rg-aside-heading{padding-right:116px}
+}
+
+/* Review mode and free exploration use independent, in-memory scenes. */
+#rg-workbench #q14review{padding:7px 12px}
+#rg-workbench #q14review .qbar{gap:6px 8px}
+#rg-workbench #q14review .qbar h1{margin-right:6px}
+#rg-workbench #q14review #qnav,#rg-workbench #q14review #qfreebar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#rg-workbench #q14review.trial #qfreebar,#rg-workbench #q14review:not(.trial) :is(#qnav,#qtrial),#rg-workbench #q14review.trial .qline{display:none}
+#rg-workbench #q14review #qbranch{display:inline-flex;gap:0}
+#rg-workbench #q14review #qbranch button{margin:0;min-width:72px}
+#rg-workbench #q14review #qbranch button[aria-pressed=true]{background:var(--wash);color:var(--main);border-color:var(--main)}
+#rg-workbench .qbar #qnav button{padding:3px 5px}
+#rg-workbench #q14review #qpick{min-width:180px;max-width:68vw}
+#rg-workbench #q14review #qnav .pending{color:var(--main);font-weight:630;margin-right:3px}
+#rg-workbench #qtrial .questionline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:7px 0 5px;line-height:1.45}
+#rg-workbench #qtrial #qquestion{font-size:13px;font-weight:650;color:var(--ink)}
+#rg-workbench #qtrial .trialnote{font-size:11.5px;color:var(--soft);margin-left:auto}
+#rg-workbench #qtrial .qdemobar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#rg-workbench #qtrial .qdemobar button{border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);font-size:12px;min-height:28px;padding:3px 9px;font-weight:550;gap:5px}
+#rg-workbench #qtrial .qdemobar button .rg-i{width:14px;height:14px}
+#rg-workbench #qtrial .qdemobar button:disabled{opacity:.55;cursor:default}
+#rg-workbench #qtrial .qdemobar button:is(:enabled:hover,[aria-pressed=true]){color:var(--main);background:var(--wash);border-color:var(--main)}
+#rg-workbench #qtrial #qanswers{display:inline-flex;flex-wrap:wrap;gap:4px}
+#rg-workbench #qanswers b{font:650 12px var(--mono,monospace);color:var(--main)}
+#rg-workbench #qtrial #qreset{margin-left:3px}
+#rg-workbench #qtrial #qevidence{flex:1 1 280px;font-size:12px;word-break:keep-all;padding-left:3px}
+#rg-workbench #qtrial #qevidence strong{color:var(--main);font-weight:650}
+#rg-workbench #qtrial #qevidence .positive{color:var(--teal)}
+#rg-workbench #qtrial #qevidence .warn{color:var(--amber)}
+#rg-workbench #qtrial #qtryAgain[hidden],#rg-workbench #qtrial #qanswers[hidden]{display:none}
+#rg-workbench #qpins .qpr.qchanged{background:color-mix(in srgb,var(--teal) 10%,var(--paper));box-shadow:inset 3px 0 var(--teal)}
+#rg-workbench #qpins .qpr.qblocked{background:color-mix(in srgb,var(--amber) 11%,var(--paper));box-shadow:inset 3px 0 var(--amber)}
+#rg-workbench #qpins .qgrouphead.qlit .rg-folder{box-shadow:inset 3px 0 var(--main);color:var(--main);background:var(--wash)}
+#rg-workbench #qpins .qgrouphead button[disabled]{color:var(--soft);opacity:1}
+#rg-workbench #qcompare .qproof{color:var(--main);font-weight:570}
+#rg-workbench.foldguide #q14review :is(#qnav,#qfreebar,#qbranch,#qtrial){display:none}
+#rg-workbench #qtrial .qdemobar button .qshort{color:var(--soft)}
+@container rg (max-width:900px){
+ #rg-workbench #q14review .qbar h1{width:auto}
+ #rg-workbench #qtrial .trialnote{margin-left:0}
+ #rg-workbench #qtrial #qevidence{flex-basis:100%;padding:1px 0 0}
+ #rg-workbench #q14review .qbar{gap:5px}
+}
+@container rg (max-width:715px){
+ #rg-workbench #q14review .qbar h1{width:100%}
+ #rg-workbench #q14review #qnav{order:4}
+ #rg-workbench #q14review #qpick{min-width:0;max-width:60vw}
+}
+@media(max-height:670px){#rg-workbench{min-height:640px}}
+#rg-workbench #qcompare #qrestartTrace{align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px}
+#rg-workbench #qcompare #qrestartTrace button{font-size:12px;color:var(--ink);border:1px solid var(--line);border-radius:3px;background:var(--paper);padding:3px 8px}
+#rg-workbench #qcompare #qrestartTrace button[aria-pressed=true]{background:var(--wash);border-color:var(--main);color:var(--main)}
+#rg-workbench .qdemobar .qinline{display:flex;align-items:center;gap:5px}
+#rg-workbench #qtrial .qdemobar #qanswers button:hover{border-color:var(--main)}
+/* Separate panes share the preview's node-list column. */
+#rg-workbench #qlibraryTabs{position:sticky;top:0;z-index:8;display:flex;width:100%;background:var(--surface);border-bottom:var(--hair);min-height:var(--compact)}
+#rg-workbench #qlibraryTabs button{flex:1 1 auto;min-height:31px;padding:0 4px;font-size:12px;font-weight:580;gap:3px;color:var(--soft);border-right:var(--hair)}
+#rg-workbench #qlibraryTabs button:last-child{border-right:0}
+#rg-workbench #qlibraryTabs button:is(:hover,[aria-selected=true]){background:var(--paper);color:var(--main)}
+#rg-workbench #qlibraryTabs button[aria-selected=true]{font-weight:700;box-shadow:inset 0 -2px var(--main);background:var(--wash)}
+#rg-workbench #qlibraryTabs .rg-i{display:none}
+
+#rg-workbench #qobjectList .rg-lib-item{padding:0 4px 0 10px;gap:5px;white-space:normal;cursor:pointer}
+#rg-workbench #qobjectList .rg-lib-item .rg-i{flex-shrink:0}
+#rg-workbench #qobjectList .obj-title{height:var(--tiny);line-height:var(--tiny);padding:0 9px;color:var(--soft);background:var(--surface);border-block:var(--hair);font-size:11.5px;font-weight:600}
+#rg-workbench .rg-library[data-tab=favorites]>.rg-keys,#rg-workbench .rg-library[data-tab=objects]>.rg-keys{display:none}
+#rg-workbench .qbar #qshortcut{gap:7px;color:var(--main);border-color:var(--line);font-weight:630}
+#rg-workbench .qbar #qshortcut kbd{border:0;background:var(--subtle);color:var(--soft);font:560 11px/17px Consolas,monospace;padding:0 4px;border-radius:3px}
+#rg-workbench .qbar #qshortcut:enabled:hover{background:var(--wash);border-color:var(--main)}
+#rg-workbench .qbar #qshortcut[data-pinned=true] .rg-i{fill:var(--amber);color:var(--amber)}
+#rg-workbench #qpins .qempty{padding:12px 10px;color:var(--soft);font-size:12px;line-height:1.65;word-break:keep-all}
+#rg-workbench #qpins .qempty strong{color:var(--ink);font-weight:580}
+#rg-workbench #qpins .qhead .rg-tally{margin-left:auto}
+#rg-workbench #qpinResult{position:absolute;z-index:18;top:12px;left:50%;transform:translateX(-50%);padding:6px 10px;background:var(--paper);color:var(--ink);border-radius:4px;border:1px solid var(--line);box-shadow:0 3px 9px var(--shadow);font-size:12px;display:flex;gap:7px;align-items:center;width:max-content;max-width:calc(100% - 22px);pointer-events:none}
+#rg-workbench #qpinResult .rg-i{color:var(--main)}
+#rg-workbench #qpinResult b{color:var(--main)}
+@container rg (max-width:900px){
+ #rg-workbench #qlibraryTabs button{padding-inline:2px;font-size:11px;gap:2px}
+}
+@container rg (max-width:715px){
+ #rg-workbench #qlibraryTabs{flex-direction:column}
+ #rg-workbench #qlibraryTabs .rg-i{display:inline-block}
+ #rg-workbench #qlibraryTabs .qtabtext,#rg-workbench #qobjectList .qname,#rg-workbench #qobjectList .qpin{display:none}
+ #rg-workbench #qobjectList .obj-title{font-size:10px;padding:0;text-align:center}
+ #rg-workbench #qpins .qempty{padding:2px 4px;font-size:10px}
+ #rg-workbench #qobjectList .rg-lib-item{justify-content:center;padding:0}
+}
+/* The action column stays in the row, so hovering never moves the label. */
+#rg-workbench .qpin[aria-pressed=true]{color:var(--amber)}
+#rg-workbench .qpin[aria-pressed=true] .rg-i{fill:currentColor}
+#rg-workbench .qpin[aria-pressed=false] .rg-i{fill:none}
+#rg-workbench :is(.rg-lib-row,.rg-rule-pair)>.qpin[aria-pressed=false]{
+  opacity:0;pointer-events:none;
+}
+#rg-workbench :is(.rg-lib-row,.rg-rule-pair):is(:hover,:has(:focus-visible))>.qpin[aria-pressed=false],
+#rg-workbench :is(.rg-lib-row,.rg-rule-pair)>.qpin[aria-pressed=false]:focus-visible{
+  opacity:1;pointer-events:auto;color:var(--soft)
+}
+#rg-workbench :is(.rg-lib-row,.rg-rule-pair)>.qpin[aria-pressed=false]:is(:hover,:focus-visible){
+  color:var(--amber);background:var(--subtle)
+}
+#rg-workbench #qfavoritesTab .qcount{font-size:10.5px;line-height:15px;color:var(--main);font-weight:650}
+#rg-workbench #qfavoritesTab[aria-selected=true] .rg-i{color:var(--amber);fill:currentColor}
+#rg-workbench #qfavoritesTab{font-variant-numeric:tabular-nums}
+#rg-workbench #qlibraryTabs button{padding-inline:3px;gap:3px}
+#rg-workbench #qpins .qpr .qpin{color:var(--amber)}
+@media (hover:none){
+ #rg-workbench :is(.rg-lib-row,.rg-rule-pair)>.qpin[aria-pressed=false]{opacity:1;pointer-events:auto}
+}
+@container rg (max-width:900px){
+ #rg-workbench #qlibraryTabs button{padding-inline:1px;font-size:11px;gap:2px}
+ #rg-workbench #qfavoritesTab .qcount{font-size:10px}
+}
+@container rg (max-width:715px){
+ #rg-workbench #qnodeList #rg-lib .rg-lib-row>.qpin,
+ #rg-workbench #qobjectList .rg-lib-row>.qpin,
+ #rg-workbench #qpins .qpr>.qpin{
+  position:absolute;display:inline-flex;right:0;top:0;z-index:2;min-height:18px;width:18px;background:var(--paper);border-radius:3px
+ }
+ #rg-workbench .rg-library .rg-lib-row>.qpin .rg-i{width:12px;height:12px}
+ #rg-workbench #qfavoritesTab .qcount{position:absolute;right:2px;line-height:1;background:var(--paper);padding:1px}
+}
+    </style>
+  </head>
+  <body class="dashboard">
+    <div id="rg-workbench" lang="ko" aria-label="Rulegraph 발전 설비 대시보드">
+      <section id="q14review" aria-labelledby="q14title">
+  <div class="qbar">
+    <h1 id="q14title">Q14 · 고정 목록과 바로가기 순서</h1>
+    <span class="qseg" id="qbranch" role="group" aria-label="검토 모드">
+      <button data-q="guided" aria-pressed="true">질문 시연</button><button data-q="free" aria-pressed="false">자유 조작</button>
+    </span>
+    <div id="qnav">
+      <label class="pending" for="qpick">미결 9건</label>
+      <button data-q="previousQ" aria-label="이전 질문"><i data-rg-icon="left"></i></button>
+      <select id="qpick" aria-label="미결 질문 전체"></select>
+      <button data-q="nextQ" aria-label="다음 질문"><i data-rg-icon="right"></i></button>
+    </div>
+    <div id="qfreebar">
+    <label>장면 <select id="qscene" aria-label="검토 장면">
+      <option value="base">기존 고정 목록</option>
+      <option value="twins">동명 노드</option>
+      <option value="parts">한 명제의 두 문단</option>
+      <option value="batch">일괄 고정</option>
+      <option value="move">순서 변경</option>
+      <option value="lost">위치 유실과 삭제</option>
+    </select></label>
+
+    <button data-q="settings" aria-expanded="false" aria-controls="qopts"><i data-rg-icon="sort"></i>세부 옵션</button>
+    <button data-q="reset" title="현재 장면을 처음 상태로 되돌립니다"><i data-rg-icon="undo"></i>장면 초기화</button>
+    </div>
+    <button id="qshortcut" data-q="quick" aria-keyshortcuts="Control+d">즐겨찾기 추가·해제 · Ctrl+D</button>
+    <button data-q="theme" aria-label="화면 테마 전환">어두운 테마</button>
+    <button data-q="guide" aria-label="검토 안내 접기" title="검토 안내 접기"><i data-rg-icon="shrink"></i></button>
+  </div>
+  <section id="qtrial" aria-labelledby="qquestion">
+    <div class="questionline"><h2 id="qquestion"></h2><span class="trialnote">시험용 · 버튼을 눌러도 결정이 기록되지 않습니다.</span></div>
+    <div class="qdemobar">
+      <div id="qanswers" role="group" aria-label="같은 시작 상태에서 안별 시연"></div>
+      <button id="qreset" data-q="startQ" title="같은 시작 상태로 복원"><i data-rg-icon="undo"></i>처음 상태</button>
+      <button id="qtryAgain" data-q="replayQ" disabled><i data-rg-icon="redo"></i>다시 시연</button>
+      <output id="qevidence" aria-live="polite"></output>
+    </div>
+  </section>
+  <div class="qline"><span id="qhint"></span><span id="qbatch"></span><span id="qmsg" role="status"></span></div>
+  <section id="qopts" hidden aria-label="미결 동작 비교"><div class="qbar"><strong>세부 옵션</strong><span>목업에서만 적용됩니다.</span><button data-q="restart" title="목업에서 재시작 상태를 확인합니다">재시작 모의</button><button data-q="settings" aria-label="옵션 닫기"><i data-rg-icon="close"></i></button></div><div id="qfields"></div></section>
+</section>
+      <div class="rg-window">
+        <header class="rg-header">
+          <div class="rg-logo">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path
+                d="m16 3 11 6.5v13L16 29 5 22.5v-13Z"
+                stroke="currentColor"
+                stroke-linejoin="round"
+                stroke-width="3.2"
+              />
+              <path
+                d="m5.5 9.6 10.6 6.3 10.4-6.3M16.1 16v12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3.1"
+              />
+              <g fill="currentColor">
+                <circle cx="5" cy="9.5" r="4.1" />
+                <circle cx="27" cy="9.5" r="4.1" />
+                <circle cx="16" cy="27.5" r="4.1" />
+                <circle cx="16" cy="16" r="4.6" />
+              </g>
+              <circle cx="16" cy="16" r="1.8" style="fill: var(--paper)" />
+            </svg>
+            Rulegraph
+          </div>
+          <div class="rg-worktop">
+            <nav class="rg-hist rg-journey" aria-label="방문 기록">
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="back"
+                aria-label="뒤로 가기"
+                aria-keyshortcuts="Alt+ArrowLeft"
+                data-tooltip="뒤로 가기 · Alt + ←"
+                disabled
+              >
+                <i data-rg-icon="arrowBack"></i>
+              </button>
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="forward"
+                aria-label="앞으로 가기"
+                aria-keyshortcuts="Alt+ArrowRight"
+                data-tooltip="앞으로 가기 · Alt + →"
+                disabled
+              >
+                <i data-rg-icon="arrowNext"></i>
+              </button>
+            </nav>
+            <div class="rg-centerhead">
+              <div class="rg-project">
+                <span class="rg-dim">공장 자동화</span
+                ><span data-rg-icon="right"></span><span>발전 설비</span
+                ><span class="demo-flag">예시</span>
+              </div>
+              <div class="rg-bar">
+                <div class="rg-tools">
+                  <div
+                    class="rg-cluster rg-hist"
+                    role="group"
+                    aria-label="그래프 변경 기록"
+                  >
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="undo"
+                      aria-label="실행 취소"
+                      aria-keyshortcuts="Control+z"
+                      data-tooltip="실행 취소 · Ctrl + Z"
+                      disabled
+                    >
+                      <i data-rg-icon="undo"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="redo"
+                      aria-label="다시 실행"
+                      aria-keyshortcuts="Control+Shift+z Control+y"
+                      data-tooltip="다시 실행 · Ctrl + Shift + Z / Ctrl + Y"
+                      disabled
+                    >
+                      <i data-rg-icon="redo"></i>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="clear"
+                    data-tooltip="그래프의 모든 요소와 연결선 제거"
+                  >
+                    <i data-rg-icon="trash"></i>전부 제거
+                  </button>
+                  <button
+                    class="rg-tool rg-viewrule"
+                    type="button"
+                    data-act="drawer"
+                    aria-controls="rg-inspect"
+                    aria-expanded="false"
+                  >
+                    명제
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="rg-actions">
+            <button
+              type="button"
+              class="rg-read"
+              data-act="readonly"
+              data-active="true"
+              aria-label="읽기 전용"
+              aria-description="현재 활성화된 모드의 설명 보기"
+              aria-expanded="false"
+              aria-controls="rg-reading-info"
+            >
+              <i data-rg-icon="lock"></i><span>읽기 전용</span>
+            </button>
+            <section
+              id="rg-reading-info"
+              class="rg-reading-info"
+              aria-label="읽기 전용 모드"
+              hidden
+            >
+              <h2><i data-rg-icon="lock"></i>읽기 전용 모드 사용 중</h2>
+              <p>
+                섹션 순서와 노드 배치는 자유롭게 바꿀 수 있습니다. 노드를 숨겨도
+                원본 요소와 명제는 유지됩니다.
+              </p>
+              <p>요소의 값이나 명제는 Codex에 변경을 요청하세요.</p>
+              <button type="button" data-act="focusCodex">
+                Codex 입력창으로 이동<i data-rg-icon="arrowNext"></i>
+              </button>
+            </section>
+            <button
+              type="button"
+              class="rg-help-toggle"
+              data-act="help"
+              aria-controls="rg-help"
+              aria-haspopup="dialog"
+              aria-label="도움말"
+              aria-keyshortcuts="?"
+              aria-expanded="false"
+              data-tooltip="도움말 (?)"
+            >
+              <i data-rg-icon="help"></i><span>도움말</span>
+            </button>
+            <button
+              type="button"
+              class="rg-viol"
+              data-act="violation"
+              aria-controls="rg-issues"
+              aria-expanded="false"
+            >
+              <i data-rg-icon="warn"></i><span id="rg-issue-count"></span
+              ><i data-rg-icon="down"></i>
+            </button>
+            <section
+              class="rg-issues"
+              id="rg-issues"
+              aria-label="위반 명제 목록"
+              hidden
+            ></section>
+          </div>
+        </header>
+        <div class="rg-stage">
+          <div class="rg-main">
+            <nav class="rg-library" aria-label="정의된 요소">
+              <div id="qlibraryTabs" role="tablist" aria-label="노드 리스트">
+                <button type="button" role="tab" data-q="tab" data-k="nodes" id="qnodesTab" aria-controls="qnodeList" aria-selected="true" aria-label="요소" title="요소 · 전체 노드"><i data-rg-icon="layers"></i><span class="qtabtext">요소</span></button>
+                <button type="button" role="tab" data-q="tab" data-k="objects" id="qobjectsTab" aria-controls="qobjectList" aria-selected="false" aria-label="오브젝트" title="오브젝트 · 현재 시트"><i data-rg-icon="graph"></i><span class="qtabtext">오브젝트</span></button>
+                <button type="button" role="tab" data-q="tab" data-k="favorites" id="qfavoritesTab" aria-controls="qfavoriteList" aria-selected="false" aria-label="즐겨찾기" title="즐겨찾기 · 노드, 명제, 문단"><svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z"/></svg><span class="qtabtext">즐겨찾기</span><span id="qfavCount" class="qcount"></span></button>
+              </div>
+              <section id="qnodeList" role="tabpanel" aria-labelledby="qnodesTab">
+
+              <h2>
+                <i data-rg-icon="layers"></i
+                ><span class="rg-railword">요소</span
+                ><span class="rg-tally">5</span>
+              </h2>
+              <div id="rg-lib"></div>
+              </section>
+              <section role="tabpanel" id="qobjectList" aria-labelledby="qobjectsTab" hidden></section>
+              <section role="tabpanel" id="qfavoriteList" aria-labelledby="qfavoritesTab" hidden>
+                <section id="qpins" aria-label="즐겨찾기 목록"></section>
+              </section>
+              <div class="rg-keys">
+                <span><i data-rg-icon="mouse"></i>노드 클릭</span
+                ><span>선택</span>
+                <span><i data-rg-icon="graph"></i>Alt+클릭</span
+                ><span>한 개 열기</span>
+                <span><i data-rg-icon="sort"></i>드래그</span
+                ><span>순서·배치</span>
+                <span class="rg-push-hint"
+                  ><i data-rg-icon="push"></i>Ctrl+드래그</span
+                ><span class="rg-push-hint">밀기</span>
+                <span><i data-rg-icon="focus"></i>Ctrl + 휠</span
+                ><span>확대·축소</span>
+                <span data-tooltip="Backspace 또는 Delete"
+                  ><i data-rg-icon="hideNode"></i>Del / ⌫</span
+                ><span>노드 숨김</span>
+              </div>
+            </nav>
+            <section class="rg-scene" aria-label="관계 그래프">
+              <div class="rg-board" id="rg-board" aria-label="요소 배치 영역">
+                <div id="qpinResult" role="status" aria-live="polite" hidden></div>
+                <div class="rg-world" id="rg-world">
+                  <svg
+                    id="rg-wires"
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                  ></svg>
+                  <div id="rg-marks"></div>
+                  <div id="rg-vertices"></div>
+                  <div id="rg-empty" class="rg-empty" hidden>
+                    <i data-rg-icon="place"></i
+                    ><strong>요소를 클릭하거나 끌어 놓으세요</strong
+                    ><span>관련 요소가 함께 나타납니다.</span>
+                  </div>
+                </div>
+                <div class="rg-zoom">
+                  <div class="rg-cluster">
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="축소"
+                      data-act="out"
+                    >
+                      <i data-rg-icon="minus"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool rg-ratio"
+                      aria-label="그래프 배율 100%로 복원"
+                      data-tooltip="Ctrl + 휠로 그래프 확대·축소 · 클릭하면 그래프 100%"
+                      data-act="normal"
+                    >
+                      100%
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="확대"
+                      data-act="in"
+                    >
+                      <i data-rg-icon="plus"></i>
+                    </button>
+                    <span class="rg-divider"></span>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="화면에 맞추기"
+                      data-tooltip="화면에 맞추기"
+                      data-act="fit"
+                    >
+                      <i data-rg-icon="fit"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="rg-align rg-cluster">
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="arrange"
+                    aria-label="자동 정렬"
+                    data-tooltip="자동 정렬"
+                  >
+                    <i data-rg-icon="arrange"></i><span>자동 정렬</span>
+                  </button>
+                </div>
+                <div hidden class="rg-dropzone"><span></span></div>
+              </div>
+            </section>
+            <div class="rg-backdrop" data-act="hide"></div>
+            <aside
+              class="rg-side"
+              id="rg-inspect"
+              aria-label="선택한 요소와 관련 명제"
+            ></aside>
+            <section
+              class="rg-reader rg-peek"
+              id="rg-peek"
+              aria-label="설계 의도 미리보기"
+              hidden
+            ></section>
+          </div>
+        </div>
+        <section class="rg-command" aria-label="Codex에 변경 요청">
+          <div class="rg-command-head">
+            <div class="rg-context" id="rg-context"></div>
+            <div class="rg-suggest">
+              <button class="rg-actlink" data-act="ask" type="button">
+                <i data-rg-icon="explain"></i>원인 분석
+              </button>
+              <button class="rg-actlink" data-act="propose" type="button">
+                <i data-rg-icon="suggest"></i>수정 요청
+              </button>
+              <button class="rg-actlink" data-act="check" type="button">
+                <i data-rg-icon="check"></i>규칙 검증
+              </button>
+            </div>
+            <button
+              type="button"
+              class="rg-actlink"
+              data-act="preview"
+              aria-label="요청 내용 미리보기"
+              aria-expanded="false"
+              aria-controls="rg-summary"
+            >
+              <i data-rg-icon="eye"></i
+              ><span class="rg-labelfull">요청 내용</span>
+            </button>
+          </div>
+          <div id="rg-summary" class="rg-summary" hidden></div>
+          <div class="rg-compose">
+            <h2 class="rg-codex"><i data-rg-icon="terminal"></i>Codex</h2>
+            <textarea
+              id="rg-input"
+              aria-label="Codex에 보낼 요청"
+              maxlength="2000"
+              rows="1"
+              placeholder="Codex에 요청할 내용을 입력하세요"
+            ></textarea>
+            <span class="rg-shortcut">Ctrl + Enter</span>
+            <button
+              type="button"
+              class="rg-cta"
+              data-act="send"
+              aria-label="요청 복사"
+            >
+              <span class="rg-sendword">요청 복사</span
+              ><i data-rg-icon="copy"></i>
+            </button>
+          </div>
+          <div
+            id="rg-message"
+            class="rg-message"
+            role="status"
+            aria-live="polite"
+          ></div>
+        </section>
+        <div class="rg-ghost" hidden></div>
+        <div
+          class="rg-sr"
+          role="status"
+          aria-live="polite"
+          id="rg-announcer"
+        ></div>
+      </div>
+      <section id="qcompare" aria-label="고정 순서 비교">
+  <div><strong>변경 전</strong><span id="qbefore"></span></div>
+  <div><strong>현재</strong><span id="qafter"></span></div>
+</section>
+<div id="qmenu" hidden></div>
+
+<dialog id="qdetail" aria-label="상세 창">
+ <div class="detail-window rg-window">
+  <header class="detail-head"><h1 id="document-title"></h1>
+   <div class="detail-actions"><button data-q="docback" id="qback" hidden>본문</button><span id="qtopmark"></span><button data-q="close" aria-label="상세 창 닫기"><i data-rg-icon="close"></i></button></div>
+  </header>
+  <div class="rg-panel" id="paper"></div>
+  <footer id="detail-foot"><span class="rg-read"><i data-rg-icon="lock"></i>읽기 전용</span><span id="qdstatus" role="status"></span><button data-q="undo" aria-label="상세 창에서 실행 취소"><i data-rg-icon="undo"></i>실행 취소</button><button data-q="close">닫기</button></footer>
+ </div>
+</dialog>
+      <div class="rg-help-shade" hidden>
+        <section
+          class="rg-help"
+          id="rg-help"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rg-help-title"
+        >
+          <div class="rg-help-title">
+            <i data-rg-icon="help"></i>
+            <h2 id="rg-help-title">도움말과 단축키</h2>
+            <button
+              type="button"
+              class="rg-help-close"
+              data-act="closeHelp"
+              aria-label="도움말 닫기"
+            >
+              <i data-rg-icon="close"></i>
+            </button>
+          </div>
+          <div class="rg-help-grid">
+            <div class="rg-help-col">
+              <h3><i data-rg-icon="list"></i>요소 목록</h3>
+              <dl>
+                <dt>섹션 접기·펼치기</dt>
+                <dd>제목 클릭</dd>
+                <dt>섹션 순서 변경</dt>
+                <dd>제목 드래그</dd>
+                <dt>요소 순서·섹션 변경</dt>
+                <dd>목록 안에서 드래그</dd>
+                <dt>섹션·요소 한 칸 이동</dt>
+                <dd><kbd>Alt</kbd> + <kbd>↑</kbd><kbd>↓</kbd></dd>
+                <dt>그래프에 추가</dt>
+                <dd>그래프로 드래그</dd>
+              </dl>
+              <h3><i data-rg-icon="graph"></i>관계 그래프</h3>
+              <dl>
+                <dt>노드 선택</dt>
+                <dd>클릭</dd>
+                <dt>해당 노드 중심으로 보기</dt>
+                <dd><kbd>Alt</kbd> + 클릭</dd>
+                <dt>노드 이동·겹치기</dt>
+                <dd>드래그</dd>
+                <dt>다른 노드 밀기</dt>
+                <dd><kbd>Ctrl</kbd> + 드래그</dd>
+                <dt>화면 이동</dt>
+                <dd>빈 곳 드래그</dd>
+                <dt>그래프 확대·축소</dt>
+                <dd><kbd>Ctrl</kbd> + 휠</dd>
+                <dt>선택 노드 숨기기</dt>
+                <dd><kbd>Delete</kbd> 또는 <kbd>Backspace</kbd></dd>
+              </dl>
+            </div>
+            <div class="rg-help-col">
+              <h3><i data-rg-icon="page"></i>명제와 Codex</h3>
+              <dl>
+                <dt>즐겨찾기 추가·해제</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>D</kbd></dd>
+                <dt>명제 강조·해제</dt>
+                <dd>명제 클릭</dd>
+                <dt>설계 의도 미리보기</dt>
+                <dd>명제 위에서 <kbd>Alt</kbd> 유지</dd>
+                <dt>세부 설명 새 창 열기</dt>
+                <dd><kbd>Alt</kbd> + 클릭 또는 ↗</dd>
+                <dt>두 명제 비교</dt>
+                <dd>설명 창에서 비교 선택</dd>
+                <dt>Codex 요청 복사</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dd>
+              </dl>
+              <h3><i data-rg-icon="undo"></i>화면과 기록</h3>
+              <dl>
+                <dt>앱 전체 확대·축소</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>−</kbd></dd>
+                <dt>앱 배율 100%</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>0</kbd></dd>
+                <dt>실행 취소</dt>
+                <dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+                <dt>다시 실행</dt>
+                <dd><kbd>Ctrl + Y</kbd> 또는 <kbd>Ctrl + Shift + Z</kbd></dd>
+                <dt>위반 목록 보기</dt>
+                <dd>전체 위반 클릭</dd>
+                <dt>뒤로·앞으로 가기</dt>
+                <dd><kbd>Alt</kbd> + <kbd>←</kbd><kbd>→</kbd></dd>
+                <dt>방문 기록 이동</dt>
+                <dd>마우스 측면 버튼</dd>
+                <dt>도움말 열기·닫기</dt>
+                <dd><kbd>?</kbd></dd>
+                <dt>취소·닫기</dt>
+                <dd><kbd>Esc</kbd></dd>
+              </dl>
+            </div>
+          </div>
+          <div class="rg-help-foot">
+            <i data-rg-icon="lock"></i>읽기 전용 모드에서는 화면 배치만
+            바뀝니다. 원본 요소와 명제의 수정은 Codex에 요청하세요.
+          </div>
+        </section>
+      </div>
+      <template id="rg-photo-template">
+        <img
+          alt="덮개가 열린 증기터빈의 회전축과 여러 단의 날개"
+          width="438"
+          height="600"
+          src="../../src/steam-turbine.jpg"
+        />
+      </template>
+    </div>
+    <script>
+(()=>{"use strict";
+
+
+const root = document.getElementById("rg-workbench");
+
+const $ = (s) => root.querySelector(s);
+const $$ = (s) => Array.from(root.querySelectorAll(s));
+const paths = {
+  copy: "M9 9h12v12H9ZM15 5V3H3v12h2",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.65c-1 .55-1.4 1-1.4 2.35M12 17.4h.01",
+  hideNode:
+    "M3 3l18 18M9.5 4.8A10 10 0 0 1 12 4.5c6.5 0 10 7.5 10 7.5a21 21 0 0 1-3 4M6 6.3A19 19 0 0 0 2 12s3.5 7.5 10 7.5a10 10 0 0 0 5.5-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  pop: "M14 3h7v7m0-7-10 10M10 5H4v15h15v-6",
+  split: "M3 4h18v16H3ZM12 4v16",
+  minimal: "M4 16h16",
+  maximum: "M4 4h16v16H4Z",
+  stacked: "M8 8h12v12H8ZM4 16V4h12",
+  push: "M2 12h11m-5-5 5 5-5 5M17 4v16m4-16v16",
+  arrowBack: "M20 12H4m7-7-7 7 7 7",
+  arrowNext: "M4 12h16m-7-7 7 7-7 7",
+  undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4",
+  redo: "m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v4",
+  trash: "M3 6h18M9 6V3h6v3M5 6l1.2 15h11.6L19 6M10 10v7m4-7v7",
+  page: "M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6",
+  plan: "M5 3h14a2 2 0 0 1 2 2v16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15a2 2 0 0 1 2-2h16M7 3v13m4-9h6m-6 4h4",
+  pencil: "M4 16 16 4l4 4L8 20l-5 1 1-5ZM13 7l4 4M13 20h8",
+  expand: "M14 3h7v7m0-7-8 8M3 14v7h7m-7 0 8-8",
+  shrink: "M21 3l-7 7m7 0h-7V3M3 21l7-7m-7 0h7v7",
+  right: "M9 5l7 7-7 7",
+  left: "m15 5-7 7 7 7",
+  down: "m5 9 7 7 7-7",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  graph:
+    "M9.5 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M2 18a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m15 0a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M11 7 6 15.7m7-8.7 5.3 8.7M7 18h10",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5",
+  fit: "M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5",
+  cube: "m12 2 9 5v10l-9 5-9-5V7l9-5ZM3.4 7l8.6 5 8.6-5M12 12v10M7.5 4.5l9 5",
+  drop: "M12 2c-2 4-7.5 8.3-7.5 12a7.5 7.5 0 0 0 15 0C19.5 10.3 14 6 12 2Zm-4 12q0 3 3 4",
+  up: "M5 12l7-7 7 7M5 19l7-7 7 7",
+  bolt: "m13.2 2-10 12h7.7L10 22l11-13h-8.9L13.2 2Z",
+  check: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12l3 3 5-6",
+  warn: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 4h.01",
+  link: "M10 13.8a5 5 0 0 0 7 .3l3.2-3.3a5 5 0 1 0-7-7L11.5 5.5M14 10.2a5 5 0 0 0-7-.3l-3.2 3.3a5 5 0 1 0 7 7l1.7-1.7",
+  sort: "M7 20V4M3 8l4-4 4 4m6-4v16m-4-4 4 4 4-4",
+  layers: "m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5",
+  lock: "M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0V7a5 5 0 0 1 10 0v3m-5 4v3",
+  mouse:
+    "M11 2h2a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-2a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6Zm1 4v4",
+  place: "M3 7V3h4m10 0h4v4m0 10v4h-4M7 21H3v-4M8 12h8m-4-4v8",
+  focus:
+    "M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+  terminal:
+    "M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2.5 5 4 4-4 4M13 16h4",
+  eye: "M2 12q10-16 20 0-10 16-20 0ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+  arrange: "M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4Zm10 0h6v6h-6Z",
+  send: "m5 12 7-7 7 7m-7-7v15",
+  explain:
+    "M3 10.5a7.5 7.5 0 1 1 15 0 7.5 7.5 0 1 1-15 0Zm13 5.5 5 5M7 11h2l1-3 2 6 1-3h1",
+  suggest:
+    "m11 3 2.5 6.5L20 12l-6.5 2.4L11 21l-2.5-6.6L2 12l6.5-2.5ZM20 2v5m-2.5-2.5h5",
+  close: "m6 6 12 12M6 18 18 6",
+};
+function ic(n) {
+  return (
+    '<svg aria-hidden="true" class="rg-i" viewBox="0 0 24 24"><path d="' +
+    paths[n] +
+    '"/></svg>'
+  );
+}
+root.insertAdjacentHTML(
+  "afterbegin",
+  `<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="rg-casing" x1=".4" y1=".05" x2=".82" y2=".92">
+  <stop stop-color="#93dfff"/><stop offset=".17" stop-color="#62aaff"/><stop offset=".44" stop-color="#336eeb"/><stop offset=".7" stop-color="#2853c0"/><stop offset="1" stop-color="#173078"/>
+</linearGradient>
+<linearGradient id="rg-steel" x1=".2" y1="0" x2=".72" y2="1">
+  <stop stop-color="#f1fbff"/><stop offset=".32" stop-color="#bedcf7"/><stop offset=".55" stop-color="#85a5d5"/><stop offset="1" stop-color="#45608d"/>
+</linearGradient>
+<linearGradient id="rg-iron" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#4c6896"/><stop offset=".2" stop-color="#758fba"/><stop offset=".64" stop-color="#374b74"/><stop offset="1" stop-color="#263650"/>
+</linearGradient>
+<linearGradient id="rg-gold" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#f5ad42"/><stop offset=".27" stop-color="#ffd277"/><stop offset=".68" stop-color="#f9a237"/><stop offset="1" stop-color="#d37018"/>
+</linearGradient>
+<linearGradient id="rg-cream" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#d5dcec"/><stop offset=".26" stop-color="#fcfeff"/><stop offset=".65" stop-color="#c9d3e6"/><stop offset="1" stop-color="#94a3c1"/>
+</linearGradient>
+<linearGradient id="rg-fan" x1=".1" y1="0" x2=".76" y2="1">
+  <stop stop-color="#dcf3fe"/><stop offset=".5" stop-color="#97c6fd"/><stop offset="1" stop-color="#4776be"/>
+</linearGradient>
+<linearGradient id="rg-cloud" x1="0" y1="0" x2=".27" y2="1">
+  <stop stop-color="#ebfbff"/><stop offset=".55" stop-color="#b4ebff"/><stop offset="1" stop-color="#77c6f7"/>
+</linearGradient>
+<linearGradient id="rg-pur" x1=".4" y1="0" x2=".58" y2="1">
+  <stop stop-color="#c4abff"/><stop offset="1" stop-color="#8661f4"/>
+</linearGradient>
+<path id="rg-vane" d="M-2-4Q-8-9-7-18L1-20Q-3-12 3-5Z" fill="url(#rg-fan)" stroke="#123066" stroke-width=".5"/>
+<symbol id="rg-turbine" viewBox="0 0 136 100">
+  <ellipse cx="68" cy="81" rx="54" ry="12" fill="#324c8a" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="m18 67 57-26 48 18v9L66 95 18 76Z" fill="#213660" stroke="#213660" stroke-width="2"/>
+    <path d="m18 67 57-26 48 18-57 26Z" fill="#789bca" stroke="#253e71" stroke-width="1.5"/>
+    <path d="m18 67 48 18v8L18 75Z" fill="#526f9f"/>
+    <path d="M19 69 66 86l56-26" fill="none" stroke="#a5c5ea" stroke-width="1.4"/>
+    <path d="m73 85 40-19v4L73 89" fill="#10244b"/>
+    <path d="m42 58 5 14 16 6 8-15M87 45l7 20 15-7-7-17" stroke="#173678" stroke-width="3" fill="#2358c4"/>
+    <path d="m77 27 25-11q14 0 16 21 1 10-9 15L92 60" fill="url(#rg-steel)" stroke="#304f84" stroke-width="1.8"/>
+    <path d="M82 22 99 15c15-1 21 28 9 35l-18 8" fill="url(#rg-iron)" stroke="#24406a" stroke-width="1.4"/>
+    <path d="M29 23 68 5C84-2 106 16 110 36c2 11-2 22-11 26L62 80Z" fill="url(#rg-casing)" stroke="#1d418c" stroke-width="2"/>
+    <path d="M61 9c17-9 40 12 41 33 1 11-3 18-9 22M49 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#193b8b" stroke-width="4.6" fill="none"/>
+    <path d="M60 9c17-9 40 13 41 33 1 11-3 18-9 22M48 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#94c3fc" stroke-width="2.3" fill="none"/>
+    <path d="m41 22 30-14M50 26 82 12" stroke="#d0f6ff" stroke-width="1.8" opacity=".75"/>
+    <path d="M107 44v22l9-4v-9q0-4 5-6h3" fill="none" stroke="#243e74" stroke-width="6.5"/>
+    <path d="M106 44v21l9-4v-9q0-4 5-6h3" fill="none" stroke="#95b7dc" stroke-width="3.4"/>
+    <path d="M93 66v-9q0-4 4-6l18-8" stroke="#633a19" stroke-width="5.4" fill="none"/>
+    <path d="M93 65V56q0-3 4-5l18-8" stroke="#ffb347" stroke-width="3.4" fill="none"/>
+    <path d="M36 23 44 19c16-5 35 12 38 34 2 14-3 21-14 25l-8 3" fill="url(#rg-steel)" stroke="#2c528e" stroke-width="1.6"/>
+    <g transform="matrix(.89 .22 0 1 46 51)">
+      <circle r="31" fill="#507ad2" stroke="#183677" stroke-width="2.5"/>
+      <circle r="29" fill="url(#rg-steel)" stroke="#d4efff" stroke-width="1.3"/>
+      <circle r="23" fill="#233e72" stroke="#42629c" stroke-width="2"/>
+      <circle r="20.8" fill="#132e5e" stroke="#061e48" stroke-width="1.5"/>
+      <use href="#rg-vane"/><use href="#rg-vane" transform="rotate(30)"/><use href="#rg-vane" transform="rotate(60)"/><use href="#rg-vane" transform="rotate(90)"/><use href="#rg-vane" transform="rotate(120)"/><use href="#rg-vane" transform="rotate(150)"/><use href="#rg-vane" transform="rotate(180)"/><use href="#rg-vane" transform="rotate(210)"/><use href="#rg-vane" transform="rotate(240)"/><use href="#rg-vane" transform="rotate(270)"/><use href="#rg-vane" transform="rotate(300)"/><use href="#rg-vane" transform="rotate(330)"/>
+      <circle r="26" fill="none" stroke="#435c91" stroke-width="2.7" stroke-linecap="round" stroke-dasharray=".1 13.51"/>
+      <circle r="7.7" fill="#38598c" stroke="#123062" stroke-width="1.5"/>
+      <circle cx="-2.2" cy="1.2" r="6.5" fill="url(#rg-steel)" stroke="#234371" stroke-width="1.3"/>
+      <circle cx="-3.2" cy="1.4" r="3.4" fill="#ffc66b" stroke="#bb7031" stroke-width="1.1"/>
+    </g>
+    <path d="m53 11 14-6 9 4v8l-14 6-9-4Z" fill="#386ad9" stroke="#254b9b" stroke-width="1.4"/>
+    <path d="m53 11 14-6 9 4-14 6Z" fill="#a1dbff"/>
+    <path d="m62 16 13-6v7l-13 6Z" fill="#224aa5"/>
+    <path d="m66 16 6-3" stroke="#ffc95a" stroke-width="2"/>
+  </g>
+</symbol>
+<symbol id="rg-refinery" viewBox="0 0 136 100">
+  <ellipse cx="69" cy="82" rx="55" ry="12" fill="#71573c" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M11 65 69 43l56 21v7L67 95 11 73Z" fill="#364462" stroke="#283851" stroke-width="2"/>
+    <path d="M11 65 69 42l56 22-58 24Z" fill="#8b9bb8" stroke="#354568" stroke-width="1.7"/>
+    <path d="m12 66 55 22v6L12 72Z" fill="#677d9d"/>
+    <path d="m12 65 55 22 57-23" fill="none" stroke="#c7d5e9" stroke-width="1.5"/>
+    <g stroke-width="1.45" stroke="#4c5267">
+      <path d="M41 53 46 11h13l3 43q-7 7-21-1Z" fill="url(#rg-cream)"/>
+      <path d="m45 16-.8 7q8 4 15.6 0l-.6-7q-6.5 3-14.2 0m-1.5 14-.9 8q9 4 18.4 0l-.5-8q-8 4-17 0" fill="#ea7a40" stroke="none"/>
+      <ellipse cx="52.5" cy="11.5" rx="6.8" ry="2.6" fill="#273a53" stroke="#7b89a2" stroke-width="2"/>
+      <path d="m65 55 4-46h14l4 46q-11 6-22 0Z" fill="url(#rg-cream)"/>
+      <path d="m68.7 15-1 8q8 4 16.3 0l-.8-8q-7 3.5-14.5 0M67 31l-.8 8q9 4 19 0l-.6-8q-8.5 4-17.6 0" fill="#e77237" stroke="none"/>
+      <ellipse cx="76" cy="9.8" rx="7.1" ry="2.8" fill="#273950" stroke="#7887a2" stroke-width="2"/>
+      <path d="M86 36v25q13 10 28 0V36Z" fill="url(#rg-gold)" stroke="#a96222"/>
+      <ellipse cx="100" cy="36" rx="14" ry="5.5" fill="#ffdb92" stroke="#b8762d"/>
+      <path d="M86 43q13 11 28 0M86 54q13 11 28 0" stroke="#865322" stroke-width="2" fill="none"/>
+      <path d="M93 34v-6q0-4 5-4h5q5 0 5 4v5" fill="none" stroke="#445575" stroke-width="3"/>
+    </g>
+    <path d="m41 48 25-12 25 10v24L66 81 41 71Z" fill="#e48c27" stroke="#8a4d1d" stroke-width="1.7"/>
+    <path d="m42 49 23 9v22l-23-9Z" fill="#ffbb53"/>
+    <path d="m40 46 26-12 27 11v4L66 61 40 51Z" fill="#354769" stroke="#213759" stroke-width="1.8"/>
+    <path d="m40 46 26-12 27 11-27 12Z" fill="#88a0c4"/>
+    <path d="m48 46 18-8 19 7-19 8Z" fill="#526587"/>
+    <path d="m70 64 16-7v7l-16 7Z" fill="#273d5d"/>
+    <path d="m48 57 12 5v6l-12-5Z" fill="#31466b"/>
+    <path d="m74 63 0 5m5-7v5m5-7v5" fill="none" stroke="#ffd792" stroke-width="1.4"/>
+    <path d="M20 49v17q14 11 29 0V49Z" fill="url(#rg-cream)" stroke="#384b68" stroke-width="1.6"/>
+    <path d="M20 55q15 10 29 0v5q-15 9-29 0Z" fill="#f3a031"/>
+    <ellipse cx="34.5" cy="49" rx="14.5" ry="5.8" fill="#e9edf6" stroke="#4c5974" stroke-width="1.5"/>
+    <path d="M30 48v-7q0-4 5-4l5 2" stroke="#364b6d" stroke-width="4" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#674622" stroke-width="6" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#ffc55c" stroke-width="3.5" fill="none"/>
+    <path d="M107 43v20M112 41v20M107 47l5-2m-5 7 5-2m-5 7 5-2" stroke="#725132" stroke-width="1.35"/>
+  </g>
+</symbol>
+<symbol id="rg-vapor" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45" rx="19" ry="3.4" fill="#3997d9" opacity=".13"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 42C3 42 1 27 12 24c1-6 6-10 12-8 8-8 20-2 20 8 10 4 7 18-3 18Z" fill="url(#rg-cloud)" stroke="#429fd7" stroke-width="1.7"/>
+    <path d="M9 33c0-3 3-6 7-6q1-9 10-7M30 17q8-3 10 6" stroke="#fbffff" stroke-width="2.8" fill="none"/>
+    <path d="M14 36q6 5 12-1 5 6 13 1" stroke="#5aafe7" fill="none" stroke-width="2.1"/>
+    <path d="M17 13c-4-4 4-5 1-9m9 7c-4-4 4-5 0-9m10 10c-4-4 4-5 1-8" fill="none" stroke="#49a4e2" stroke-width="2.45"/>
+  </g>
+</symbol>
+<symbol id="rg-barrel" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="46" rx="19" ry="4" fill="#243655" opacity=".13"/>
+  <path d="M11 11h32v32c0 8-32 8-32 0Z" stroke="#243456" fill="url(#rg-iron)" stroke-width="1.6"/>
+  <path d="M12 19q13 7 30 0v16q-15 7-30 0Z" fill="url(#rg-gold)"/>
+  <path d="M10 18q17 7 34 0M10 35q17 7 34 0M11 42q16 7 32 0" stroke="#243655" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M11 17q14 6.8 32 0M11 34q14 6.8 32 0M11 41q14 6.8 32 0" stroke="#96a9ca" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <ellipse cx="27" cy="10" rx="16.6" ry="5.7" fill="url(#rg-steel)" stroke="#334562" stroke-width="1.65"/>
+  <ellipse cx="27" cy="10" rx="13.6" ry="3.8" fill="#516589"/>
+  <ellipse cx="34" cy="9" rx="3" ry="1.4" fill="#25385a" stroke="#c0ccdf" stroke-width="1"/>
+  <path d="M27 24q-8 8.2 0 10 8.5-1.4 0-10" fill="#2c3c5e"/>
+</symbol>
+<symbol id="rg-up" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45.8" rx="18" ry="3" fill="#8054ee" opacity=".16"/>
+  <g stroke="#6240c9" stroke-linejoin="round" stroke-width="1.65">
+    <path d="m8 34 19-11 19 11v6l-19 10L8 40Z" fill="#8563ed"/>
+    <path d="m27 43.5 19-10V40L27 50Z" stroke="none" fill="#5939c1"/>
+    <path d="m8 33.5 19-10.4 19 10.4L27 44Z" fill="url(#rg-pur)"/>
+    <path d="m8 20 19-11 19 11v6L27 36 8 26Z" fill="#8f70ff"/>
+    <path d="m27 30 19-10v6L27 36Z" stroke="none" fill="#6042cb"/>
+    <path d="M8 20 27 9l19 11-19 10Z" fill="url(#rg-pur)"/>
+    <path d="m21 21 6-4 6 4M27 23v-6" fill="none" stroke="#f9f6ff" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <path d="m42 1 1.8 5.1L49 8l-5.2 1.8L42 15l-1.7-5.2L35 8l5.3-1.9Z" fill="#aa85ff"/>
+</symbol>
+<symbol id="rg-box" viewBox="0 0 54 54">
+  <g stroke="#4759c5" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M6 16 27 5l21 11v22L27 49 6 38Z" fill="#8293f4"/>
+    <path d="M6 16 27 5l21 11-21 11Z" fill="#c9d6ff"/>
+    <path d="M27 27 48 16v22L27 49Z" fill="#5d6ee2"/>
+    <path d="M16 11 37 22v10" stroke="#4759c5" fill="none"/>
+  </g>
+</symbol>
+</defs>
+</svg>`,
+);
+$$("[data-rg-icon]").forEach((el) => (el.outerHTML = ic(el.dataset.rgIcon)));
+const e = (x) =>
+  String(x ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const cap = (x, a, b) => Math.min(b, Math.max(a, x));
+
+const items = {
+  t: {
+    name: "증기터빈",
+    kind: "설비",
+    art: "turbine",
+    glyph: "cube",
+    hue: "main",
+    value: "130",
+    unit: "kW",
+    definition:
+      "증기터빈은 팽창하는 증기로 회전축을 돌려 발전기를 구동하는 설비다.",
+  },
+  o: {
+    name: "석유 발전기",
+    kind: "설비",
+    art: "refinery",
+    glyph: "cube",
+    hue: "amber",
+    value: "120",
+    unit: "kW",
+    definition:
+      "석유 발전기는 석유를 태워 얻은 에너지로 전기를 생산하는 설비다.",
+  },
+  s: {
+    name: "증기",
+    kind: "자원",
+    art: "vapor",
+    glyph: "drop",
+    hue: "sky",
+    value: "12",
+    unit: "kg/s",
+    definition:
+      "증기는 물을 가열해 만든 기체로, 터빈의 날개를 돌리는 데 쓰인다.",
+  },
+  f: {
+    name: "석유",
+    kind: "자원",
+    art: "barrel",
+    glyph: "drop",
+    hue: "amber",
+    value: "8",
+    unit: "L/s",
+    definition: "석유는 탱크에 저장하고 배관으로 운반하는 액체 연료다.",
+  },
+  u: {
+    name: "출력 강화",
+    kind: "강화",
+    art: "up",
+    glyph: "up",
+    hue: "lilac",
+    value: "+30",
+    unit: "%",
+    definition:
+      "출력 강화는 터빈을 더 설치하지 않고 한 대의 발전량을 늘리는 업그레이드다.",
+  },
+};
+const relations = [
+  {
+    id: "c",
+    a: "t",
+    b: "o",
+    name: "출력 상한",
+    hue: "hot",
+    icon: "warn",
+    short: "출력 ≤",
+    body: "같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다.",
+    result: "130 kW > 120 kW",
+    status: "위반",
+    desc: "각 1대 기준 10 kW 초과",
+  },
+  {
+    id: "m",
+    a: "s",
+    b: "t",
+    name: "증기 공급 조건",
+    hue: "teal",
+    icon: "check",
+    short: "10 kg/s 이상",
+    body: "증기터빈을 가동하려면 증기가 초당 10 kg 이상 공급되어야 한다.",
+    result: "12 kg/s ≥ 10 kg/s",
+    status: "충족",
+  },
+  {
+    id: "b",
+    a: "u",
+    b: "t",
+    name: "강화 효과",
+    hue: "lilac",
+    icon: "bolt",
+    short: "강화 +30%",
+    body: "출력 강화를 적용하면 증기터빈의 기본 출력이 30% 증가한다.",
+    result: "100 kW × 1.3 = 130 kW",
+    status: "적용 중",
+  },
+  {
+    id: "d",
+    a: "f",
+    b: "o",
+    name: "석유 공급 조건",
+    hue: "teal",
+    icon: "check",
+    short: "5 L/s 이상",
+    body: "석유 발전기를 가동하려면 석유가 초당 5 L 이상 공급되어야 한다.",
+    result: "8 L/s ≥ 5 L/s",
+    status: "충족",
+  },
+];
+const documents = {
+  "def-t": {
+    meaning:
+      "터빈 안에서 증기가 팽창하면서 날개를 밀면 날개와 연결된 축이 돌아간다. 이 게임에서는 터빈과 축에 연결된 발전기를 한 대로 센다.",
+    title: "증기 생산과 발전을 별도 단계로 둔다",
+    intent:
+      "증기를 만드는 곳과 전기를 쓰는 곳 사이에 터빈을 배치할 수 있게 한다. 전력이 부족하면 플레이어는 증기 생산을 늘릴지, 터빈을 더 지을지 판단하게 된다.",
+    sketch: "증기에서 회전력으로",
+    caption: "배관으로 들어온 증기가 날개를 밀어 축을 회전시킨다.",
+    flow: ["s", "t", "증기 유입", "날개 회전"],
+    photo: true,
+    cases: [
+      ["분류", "발전 설비"],
+      ["입력", "증기"],
+      ["역할", "발전기 구동"],
+    ],
+    note: "터빈을 가동하는 데 필요한 증기량과 다른 발전 설비와의 출력 비교는 각각 별도 명제로 관리한다.",
+  },
+  "def-o": {
+    meaning:
+      "석유를 연료로 받아 전기를 공급하는 발전 설비 한 대를 뜻한다. 연료를 저장하는 탱크와 연료를 운반하는 배관은 별도 설비로 본다.",
+    title: "석유를 확보하면 발전 방식도 선택할 수 있게 한다",
+    intent:
+      "석유를 구할 수 있는 공장에서는 기존 증기 설비를 늘리거나 석유 공급망을 구축해 발전기를 가동할 수 있다. 두 방식의 연료 준비 과정을 다르게 설계해 선택에 의미를 둔다.",
+    sketch: "석유 발전의 흐름",
+    caption: "석유 발전기는 연료를 소비하고 전력을 공급한다.",
+    flow: ["f", "o", "연료 공급", "연소·발전"],
+    photo: false,
+    cases: [
+      ["분류", "발전 설비"],
+      ["입력", "석유"],
+      ["출력", "전력"],
+    ],
+    note: "석유 발전기를 설치하는 것과 연료를 공급해 실제로 가동하는 것은 서로 다른 상태다.",
+  },
+  "def-s": {
+    meaning:
+      "물에 열을 가하면 증기가 된다. 이 게임에서는 증기를 배관으로 이동시키고, 터빈에 도달한 증기로 회전력을 얻는다.",
+    title: "열을 어디에서 사용할지 결정하게 한다",
+    intent:
+      "증기를 독립된 자원으로 두면 열을 만드는 곳과 터빈을 설치하는 곳을 따로 정할 수 있다. 여러 터빈이 한 배관을 공유할 때는 증기를 어떻게 나눌지도 선택할 수 있다.",
+    sketch: "증기의 쓰임",
+    caption: "증기가 열에너지를 터빈까지 운반한다.",
+    flow: ["s", "t", "배관을 따라 이동", "터빈 구동"],
+    photo: true,
+    cases: [
+      ["분류", "자원"],
+      ["상태", "기체"],
+      ["용도", "동력 전달"],
+    ],
+    note: "증기의 성질은 이 정의에 두고, 터빈 한 대가 요구하는 양은 증기 공급 조건에서 정한다.",
+  },
+  "def-f": {
+    meaning:
+      "석유는 연소할 때 열을 내는 연료다. 탱크에 모아 두었다가 발전기가 작동할 때 배관을 통해 보낼 수 있다.",
+    title: "연료를 확보하는 일과 공급하는 일을 구분한다",
+    intent:
+      "플레이어가 석유를 미리 저장해 생산 중단에 대비할 수 있게 한다. 탱크에 연료가 충분해도 배관이 막히면 발전기가 멈추므로 저장 위치와 수송 경로가 모두 중요하다.",
+    sketch: "저장한 연료의 이동 경로",
+    caption: "저장한 석유는 배관을 거쳐 발전기의 연료로 쓰인다.",
+    flow: ["f", "o", "배관으로 운반", "연료로 사용"],
+    photo: false,
+    cases: [
+      ["분류", "연료 자원"],
+      ["상태", "액체"],
+      ["보관 장소", "저장 탱크"],
+    ],
+    note: "탱크가 얼마나 차 있는지는 저장량으로, 발전기까지 연료가 얼마나 빨리 이동하는지는 유량으로 표현한다.",
+  },
+  "def-u": {
+    meaning:
+      "출력 강화는 이미 설치한 증기터빈의 성능을 바꾼다. 강화를 적용한 터빈도 설비 수를 비교할 때는 그대로 한 대다.",
+    title: "부지가 부족할 때도 생산량을 늘릴 수 있게 한다",
+    intent:
+      "새 터빈을 놓을 자리가 없을 때 플레이어가 기존 터빈에 투자할 수 있도록 한다. 터빈 수와 한 대의 성능을 따로 다루면 증설과 강화의 효과를 구분할 수 있다.",
+    sketch: "기존 터빈에 강화 적용",
+    caption: "출력 강화는 터빈의 성능을 바꾸고 설치 대수는 유지한다.",
+    flow: ["u", "t", "강화 적용", "출력 증가"],
+    photo: false,
+    cases: [
+      ["분류", "업그레이드"],
+      ["적용 대상", "증기터빈"],
+      ["유지되는 값", "설비 수"],
+    ],
+    note: "실제 증가율은 강화 효과 명제에서, 석유 발전기와의 관계는 출력 상한 명제에서 정한다.",
+  },
+  c: {
+    meaning:
+      "두 설비의 출력이 같으면 통과한다. 현재는 한 대당 증기터빈의 출력이 10 kW 더 높아서 이 명제를 위반한다.",
+    title: "석유 발전기로 전환할 이유를 남긴다",
+    intent:
+      "플레이어가 발전 부지를 더 확보하기 어려울 때 석유 공급망에 투자할 이유가 있어야 한다. 기존 증기터빈을 강화하는 것만으로 석유 발전기보다 더 큰 출력을 얻으면 그 선택의 매력이 줄어든다.",
+    sketch: "강화율에 따른 설비 1대의 출력",
+    caption: "강화율 20%에서 두 설비의 출력이 120 kW로 같아진다.",
+    photo: true,
+    cases: [
+      ["기본 · 0%", "100 kW", true],
+      ["경계 · 20%", "120 kW", true],
+      ["현재 · 30%", "130 kW", false],
+    ],
+    note: "석유 발전기가 항상 더 강해야 한다면 20% 강화도 허용할 수 없다. 지금 명제는 두 설비의 출력이 같아지는 지점까지 허용한다.",
+  },
+  m: {
+    meaning:
+      "공급량이 초당 10 kg에 도달하면 가동 조건을 만족한다. 현재는 필요한 양보다 초당 2 kg 더 공급된다.",
+    title: "터빈을 가동하기 전에 증기 공급량을 확인하게 한다",
+    intent:
+      "플레이어가 터빈의 개수와 함께 증기를 만드는 설비와 배관의 용량도 고려하게 한다. 가동이 막혔을 때는 어디에서 공급이 부족한지 수치로 짚어 줄 수 있어야 한다.",
+    sketch: "증기 공급 경로",
+    caption: "터빈 입구에서 초당 공급량과 가동 기준을 비교한다.",
+    flow: ["s", "t", "12 kg/s", "10 kg/s 이상 필요"],
+    photo: true,
+    cases: [
+      ["9 kg/s", "공급 부족", false],
+      ["10 kg/s", "기준 충족", true],
+      ["현재 · 12 kg/s", "기준 충족", true],
+    ],
+    note: "이 조건은 한 대의 가동 기준만 정한다. 여러 터빈이 한 배관을 공유할 때 증기를 나누는 방식은 별도 명제로 정할 수 있다.",
+  },
+  b: {
+    meaning:
+      "기본 출력 100 kW의 30%는 30 kW다. 강화를 적용한 뒤 한 대의 출력은 130 kW가 된다.",
+    title: "새 설비를 짓기 전에 기존 터빈을 개선할 수 있게 한다",
+    intent:
+      "설비를 더 설치할 공간이 부족할 때도 기존 터빈을 강화해 발전량을 늘릴 수 있게 한다. 플레이어가 투자 효과를 가늠할 수 있도록 기본 출력과 늘어난 출력은 구분해서 보여 준다.",
+    sketch: "출력 강화 적용 전후",
+    caption: "추가 출력은 기본 출력에 강화율을 곱한 값이다.",
+    flow: ["t", "t", "+30 kW", "기본 출력의 30%"],
+    photo: false,
+    cases: [
+      ["강화 전", "100 kW"],
+      ["추가 출력", "+30 kW"],
+      ["강화 후", "130 kW"],
+    ],
+    note: "강화 계산은 맞지만 결과가 석유 발전기의 120 kW를 넘어선다. 강화율을 바꿀 때는 출력 상한도 함께 검토한다.",
+  },
+  d: {
+    meaning:
+      "석유가 초당 5 L 이상 들어오면 이 조건을 만족한다. 현재 공급량은 기준보다 초당 3 L 많다.",
+    title: "석유 발전의 이점에 연료 공급 조건을 둔다",
+    intent:
+      "석유 발전기를 선택할 때 한 대당 출력뿐 아니라 연료를 꾸준히 운반할 수 있는지도 고려하게 한다. 수송 경로가 바뀌면 발전기 입구에 도달하는 공급량으로 가동 가능 여부를 설명한다.",
+    sketch: "석유 공급 경로",
+    caption: "발전기 입구의 공급량을 초당 리터 단위로 비교한다.",
+    flow: ["f", "o", "8 L/s", "5 L/s 이상 필요"],
+    photo: false,
+    cases: [
+      ["4 L/s", "공급 부족", false],
+      ["5 L/s", "기준 충족", true],
+      ["현재 · 8 L/s", "기준 충족", true],
+    ],
+    note: "저장 탱크에 남아 있는 석유의 총량과 매초 발전기에 도달하는 양은 다르다. 이 명제는 공급 속도만 다룬다.",
+  },
+};
+items.x={...items.t,value:"100",definition:"고급설비 폴더의 동명 노드다. 초기설비의 증기터빈과 구별한다."};
+documents["def-x"]={...documents["def-t"],meaning:"동명 노드의 위치를 비교하는 예시다."};
+const ids = Object.keys(items);
+const has = (id) => ids.includes(id);
+const name = (id) => items[id]?.name || "발전 설비";
+const value = (id) =>
+  items[id].value + (items[id].unit === "%" ? "" : " ") + items[id].unit;
+// An element definition has one subject. Only relations create edges and numerical checks.
+const definitions = ids.map((owner) => ({
+  id: "def-" + owner,
+  owner,
+  name: items[owner].name + " 정의",
+  hue: items[owner].hue,
+  icon: "plan",
+  status: "정의",
+  body: items[owner].definition,
+}));
+const statements = [...relations, ...definitions];
+const rule = (id) => statements.find((r) => r.id === id);
+const subjects = (r) => (r.owner ? [r.owner] : [r.a, r.b]);
+const linked = (id) => relations.filter((r) => r.a === id || r.b === id);
+const other = (r, id) => (r.a === id ? r.b : r.a);
+const art = (id) =>
+  '<svg class="rg-art" aria-hidden="true"><use href="#rg-' +
+  items[id].art +
+  '"/></svg>';
+
+
+
+function outputDrawing() {
+  return (
+    '<span class="rg-sketch-legend"><span><i></i>증기터빈</span><span><i></i>석유 발전기</span></span>' +
+    '<span class="rg-plotbox">' +
+    '<svg viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="증기터빈은 강화율 0%에서 100 kW, 20%에서 120 kW, 30%에서 130 kW다. 석유 발전기는 120 kW로 일정하다.">' +
+    '<path d="M0 3V116H308" stroke="var(--edge)" stroke-width="1.1"/>' +
+    '<path d="M1 104H300M1 8H300M200 40V116M300 8V116" stroke="var(--edge)" opacity=".6" stroke-dasharray="3 4"/>' +
+    '<path d="M200 40 300 8V40Z" fill="var(--hotline)" opacity=".15"/>' +
+    '<path d="M0 40 C87 39 185 41 300 40" stroke="var(--amber)" stroke-width="2.4"/>' +
+    '<path d="M0 104Q100 73 200 40T300 8" stroke="var(--main)" stroke-width="2.5"/>' +
+    '<path d="M213 40C214 25 186 24 186 41S218 55 212 36" stroke="var(--main)" stroke-width="1.5"/>' +
+    '<path d="M198 41l4-2" stroke="var(--main)" stroke-width="6"/>' +
+    '<path d="M300 8h.1" stroke="var(--hot)" stroke-width="7"/>' +
+    '<path d="M0 104h.1" stroke="var(--main)" stroke-width="6"/></svg>' +
+    '<span class="rg-scale-label rg-sy" style="top:6.67%;color:var(--hot)">130</span>' +
+    '<span class="rg-scale-label rg-sy" style="top:33.33%;color:var(--amber)">120</span>' +
+    '<span class="rg-scale-label rg-sy" style="top:86.67%">100</span>' +
+    '<span class="rg-scale-label" style="left:0;top:97%">0%</span>' +
+    '<span class="rg-scale-label" style="left:66.67%;top:97%;color:var(--main)">20%</span>' +
+    '<span class="rg-scale-label" style="left:100%;top:97%">30%</span>' +
+    '<span class="rg-cross">같은 출력</span></span>'
+  );
+}
+function flowDrawing(doc) {
+  const [from, to, flow, caption] = doc.flow;
+  const pair = from === to;
+  return (
+    '<span class="rg-pair-figure"><span class="rg-pair-object">' +
+    art(from) +
+    (pair ? "기본 100 kW" : name(from)) +
+    "</span>" +
+    '<span class="rg-flow"><b>' +
+    flow +
+    '</b><svg viewBox="0 0 130 22" preserveAspectRatio="none" aria-hidden="true"><path d="M2 12Q60 9 126 11M113 3l14 8-14 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
+    caption +
+    "</span>" +
+    '<span class="rg-pair-object">' +
+    art(to) +
+    (pair ? "강화 후 130 kW" : name(to)) +
+    "</span></span>"
+  );
+}
+function figure(kind, id, transient = false, enlarged = false) {
+  const doc = documents[id],
+    photo = kind === "photo";
+
+  const label = photo ? "증기터빈 사진" : doc.sketch;
+  const source =
+    '<a href="https://commons.wikimedia.org/wiki/File:SteamTurbine.jpg" target="_blank" rel="noopener noreferrer">사진 · MAN SE</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>';
+  const drawing = photo
+    ? ""
+    : '<span class="rg-sheet"><span class="rg-sketch-head">' +
+      ic("pencil") +
+      doc.sketch +
+      (id === "c" ? " (kW)" : "") +
+      "</span>" +
+      (id === "c" ? outputDrawing() : flowDrawing(doc)) +
+      "</span>";
+  if (transient)
+    return (
+      '<figure><div class="rg-display' +
+      (photo ? " rg-photo" : "") +
+      '">' +
+      drawing +
+      "</div><figcaption>" +
+      (photo
+        ? '<span class="rg-compact-credit">MAN SE · CC BY 3.0</span>'
+        : doc.caption) +
+      "</figcaption></figure>"
+    );
+  return (
+    '<figure><button class="rg-display' +
+    (photo ? " rg-photo" : "") +
+    '" type="button" data-act="media" data-id="' +
+    kind +
+    '" aria-label="' +
+    label +
+    (enlarged ? " 축소" : " 확대") +
+    '">' +
+    drawing +
+    '<span class="rg-expand-icon">' +
+    ic(enlarged ? "shrink" : "expand") +
+    "</span></button><figcaption>" +
+    (photo ? source : doc.caption) +
+    "</figcaption></figure>"
+  );
+}
+function intentArticle(r, transient = false) {
+  const doc = documents[r.id];
+  const cases = doc.cases
+    .map(
+      ([label, v, ok]) =>
+        "<div><span>" +
+        label +
+        "</span><strong" +
+        (typeof ok === "boolean" ? ' data-ok="' + ok + '"' : "") +
+        ">" +
+        v +
+        "</strong></div>",
+    )
+    .join("");
+  const heading = transient
+    ? '<span class="rg-current">' +
+      ic("right") +
+      r.name +
+      "</span><small><kbd>Alt</kbd> + 클릭으로 새 창 열기</small>"
+    : "<small>예시 문서</small>";
+  return (
+    '<article class="rg-intent"><div class="rg-docbar">' +
+    ic("plan") +
+    "<h2>설계 의도</h2>" +
+    heading +
+    "</div>" +
+    '<div class="rg-essay"><h3>' +
+    doc.title +
+    "</h3><p>" +
+    doc.intent +
+    "</p>" +
+    '<div class="rg-exhibit' +
+    (doc.photo ? " rg-has-photo" : "") +
+    '">' +
+    figure("drawing", r.id, transient) +
+    (doc.photo ? figure("photo", r.id, transient) : "") +
+    "</div>" +
+    '<div class="rg-example" aria-label="조건별 비교">' +
+    cases +
+    '</div><p class="rg-footnote">' +
+    doc.note +
+    "</p></div></article>"
+  );
+}
+function includePhoto(container) {
+  const frame = container.querySelector(".rg-photo");
+  if (frame) frame.prepend($("#rg-photo-template").content.cloneNode(true));
+}
+function panelContent(p) {
+  const r = rule(p.id),
+    doc = documents[p.id];
+  if (p.media)
+    return (
+      '<div class="rg-reader rg-expanded"><div class="rg-large">' +
+      figure(p.media, p.id, false, true) +
+      "</div></div>"
+    );
+  const summary = r.owner
+    ? '<div class="rg-doc-copy rg-definition-copy"><p class="rg-def-body">' +
+      r.body +
+      "</p><p>" +
+      doc.meaning +
+      '</p><div class="rg-def-portrait">' +
+      art(r.owner) +
+      "</div></div>"
+    : '<div class="rg-doc-copy"><p>' +
+      r.body +
+      '</p><div class="rg-doc-math">' +
+      subjects(r)
+        .map(
+          (id) =>
+            "<div>" + art(id) + name(id) + "<b>" + value(id) + "</b></div>",
+        )
+        .join("") +
+      "<strong>" +
+      r.result +
+      "</strong></div><p>" +
+      doc.meaning +
+      "</p></div>";
+  return (
+    '<div class="rg-reader"><section class="rg-explanation" style="--tone:var(--' +
+    r.hue +
+    ')">' +
+    '<div class="rg-docbar">' +
+    ic("focus") +
+    '<h2>명제 설명</h2><span class="rg-pill">' +
+    ic(r.icon) +
+    r.status +
+    "</span></div>" +
+    summary +
+    "</section>" +
+    intentArticle(r) +
+    "</div>"
+  );
+}
+
+
+async function openDocument(id) {
+  if (!rule(id)) return;
+  stopPeek();
+  hideDrawer();
+  try {
+    await openNativeDocument(id);
+    status.textContent = "";
+  } catch (err) {
+    status.textContent = "세부 설명 창을 열지 못했습니다. " + String(err);
+  }
+}
+const board = $("#rg-board"),
+  world = $("#rg-world"),
+  side = $("#rg-inspect");
+const folderLabels = {
+  facilities: "설비",
+  resources: "자원",
+  upgrades: "강화",
+};
+const folderKeys = Object.keys(folderLabels);
+const defaultFolder = (id) =>
+  folderKeys.find((k) => folderLabels[k] === items[id].kind);
+let folders = folderKeys.map((key) => ({
+  key,
+  entries: ids.filter((id) => defaultFolder(id) === key),
+}));
+const libraryOrder = () => folders.flatMap((g) => g.entries);
+const folded = new Set();
+const cfg = { drawings: true, dots: true, curves: true, labels: true };
+const input = $("#rg-input"),
+  status = $("#rg-message"),
+  ghost = $(".rg-ghost");
+const W = () => board.clientWidth,
+  H = () => board.clientHeight;
+let roots = ["t"],
+  hiddenNodes = [],
+  sel = "t",
+  selected = "",
+  inspectOnly = false,
+  positions = {},
+  layers = [],
+  coords = {},
+  z = 1,
+  shift = { x: 0, y: 0 };
+let moved = null,
+  suppress = false,
+  preview = false;
+// Keep the existing example request independent of selecting or pinning a target.
+const focusId = () => "";
+const drafts = new Map();
+const shownRoots = () => roots.filter((id) => !hiddenNodes.includes(id));
+const requestRoots = () => ["o","t"];
+const draftKey = () => "mock";
+// Expand the neighborhood before applying the view filter so removing a center keeps its neighbors.
+const neighborhood = () =>
+  relations.filter(r=>q?.directGraph?roots.includes(r.a)&&roots.includes(r.b):roots.includes(r.a)||roots.includes(r.b));
+const visibleEdges = () =>
+  neighborhood().filter(
+    (r) => !hiddenNodes.includes(r.a) && !hiddenNodes.includes(r.b),
+  );
+const visibleIds = () =>
+  [...new Set([...roots, ...neighborhood().flatMap((r) => [r.a, r.b])])].filter(
+    (id) => !hiddenNodes.includes(id),
+  );
+const canvasNode = (id) => $('[data-el="' + id + '"]');
+const compact = () => root.clientWidth <= 605;
+const notes = () => relations;
+const issueToggle = $("[data-act=violation]"),
+  issueList = $("#rg-issues");
+const historyControls = Object.fromEntries(
+  ["undo", "redo", "back", "forward"].map((k) => [
+    k,
+    $('[data-act="' + k + '"]'),
+  ]),
+);
+const visitsBefore = [],
+  visitsAfter = [];
+let past = [],
+  future = [],
+  baseline = "",
+  wheelTime = -Infinity;
+function snapshot() {
+  return JSON.stringify({
+    ruleSpots:q.ruleSpots||{},directGraph:!!q.directGraph,
+    roots,
+    hiddenNodes,
+    sel,
+    selected,
+    inspectOnly,
+    positions,
+    layers,
+    z,
+    shift,
+    folders,
+  });
+}
+function bookmark() {
+  return { scene: baseline };
+}
+function pushStep(stack, value) {
+  stack.push(value);
+  if (stack.length > 80) stack.shift();
+}
+function updateHistory() {
+  historyControls.back.disabled = !visitsBefore.length;
+  historyControls.forward.disabled = !visitsAfter.length;
+  historyControls.undo.disabled = !past.length;
+  historyControls.redo.disabled = !future.length;
+}
+function resetHistory() {
+  past = [];
+  future = [];
+  visitsBefore.length = 0;
+  visitsAfter.length = 0;
+  wheelTime = -Infinity;
+  baseline = snapshot();
+  updateHistory();
+}
+function remember(mode) {
+  const next = snapshot();
+  if (next === baseline) {
+    updateHistory();
+    return;
+  }
+  const now = performance.now();
+  if (mode === "visit" || mode === "both") {
+    pushStep(visitsBefore, bookmark());
+    visitsAfter.length = 0;
+  }
+  if (mode !== "visit" && mode !== "desktop") {
+    if (mode !== "wheel" || now - wheelTime > 360) pushStep(past, baseline);
+    if (past.at(-1) === next) past.pop();
+    future = [];
+  }
+  wheelTime = mode === "wheel" ? now : -Infinity;
+  baseline = next;
+  updateHistory();
+}
+function stepHistory(act) {
+  $("#qpinResult").hidden=true;
+  if(!moved && travelPin(act))return;
+  if (moved || historyControls[act].disabled) return;
+  const browse = act === "back" || act === "forward",
+    reverse = act === "back" || act === "undo";
+  const fromVisits = reverse ? visitsBefore : visitsAfter,
+    toVisits = reverse ? visitsAfter : visitsBefore;
+  let next;
+  if (browse) {
+    const entry = fromVisits.pop();
+    pushStep(toVisits, bookmark());
+    next = entry.scene;
+
+  } else {
+    const from = reverse ? past : future,
+      to = reverse ? future : past;
+    if (fromVisits.at(-1)?.scene === from.at(-1)) {
+      fromVisits.pop();
+      pushStep(toVisits, bookmark());
+    }
+    next = from.pop();
+    pushStep(to, baseline);
+  }
+  const restored = JSON.parse(next);
+  ({
+    roots,
+    hiddenNodes,
+    sel,
+    selected,
+    inspectOnly,
+    positions,
+    layers,
+    z,
+    shift,
+  } = restored);
+  if (!browse) folders = restored.folders;
+  q.ruleSpots=restored.ruleSpots||{};q.directGraph=!!restored.directGraph;q.marked=selected?[selected]:[];
+  q.sel=sel?[sel]:[];q.current=selected||sel;
+  baseline = snapshot();
+  wheelTime = -Infinity;
+  preview = false;
+  hideDrawer();
+  closeIssues();
+  render();
+  updateHistory();
+  persist();
+  $("#rg-announcer").textContent =
+    historyControls[act].getAttribute("aria-label") +
+    " · " +
+    (sel ? name(sel) : visibleIds().length ? "선택 없음" : "빈 그래프");
+}
+function persist() {}
+function save(mode="edit"){remember(mode)}
+const folderOf = (id) => folders.find((g) => g.entries.includes(id));
+const groupButton = (key) => $('.rg-folder[data-id="' + key + '"]');
+function library() {
+  $("#rg-lib").innerHTML = folders
+    .map(({ key, entries }) => {
+      const label = folderLabels[key],
+        open = !folded.has(key);
+      const rows = entries
+        .map(
+          (id) =>
+            '<div class="rg-lib-row' +
+            (id === sel ? " is-active" : "") +
+            '">' +
+            '<button type="button" data-act="pick" class="rg-lib-item" data-id="' +
+            id +
+            '" aria-pressed="' +
+            (id === sel) +
+            '" aria-label="' +
+            name(id) +
+            ' 중심으로 보기" aria-description="목록 안에서 끌어 순서를 바꾸거나 그래프에 끌어 놓으세요." aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">' +
+            art(id) +
+            '<span class="rg-railword">' +
+            name(id) +
+            "</span>" +
+            (defaultFolder(id) !== key
+              ? '<span class="rg-kind">' + items[id].kind + "</span>"
+              : "") +
+            "</button></div>",
+        )
+        .join("");
+      return (
+        '<section class="rg-group" data-folder="' +
+        key +
+        '">' +
+        '<h3><button type="button" class="rg-folder' +
+        (entries.includes(sel) ? " is-current" : "") +
+        '" data-act="folder" data-id="' +
+        key +
+        '" aria-label="' +
+        label +
+        ' 섹션" aria-controls="rg-entries-' +
+        key +
+        '" aria-expanded="' +
+        open +
+        '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" aria-description="클릭으로 접거나 펼치고, 제목을 끌어 순서를 바꿉니다.">' +
+        ic("right") +
+        label +
+        '<span class="rg-qty">' +
+        entries.length +
+        "</span></button></h3>" +
+        '<div id="rg-entries-' +
+        key +
+        '" class="rg-entries"' +
+        (open ? "" : " hidden") +
+        ">" +
+        (rows || '<span class="rg-folder-empty">비어 있음</span>') +
+        "</div></section>"
+      );
+    })
+    .join("");
+  updateLibraryHints();
+  decorateLib();
+}
+function updateLibraryHints() {
+  const iconOnly = $(".rg-library").clientWidth < 80;
+  for (const button of $$("#rg-lib .rg-lib-item")) {
+    if (iconOnly) button.title = name(button.dataset.id);
+    else button.removeAttribute("title");
+  }
+}
+function foldFolder(key, close = !folded.has(key)) {
+  const btn = groupButton(key);
+  if (!btn || close === folded.has(key)) return;
+  if (close) folded.add(key);
+  else folded.delete(key);
+  btn.setAttribute("aria-expanded", String(!close));
+  $("#rg-entries-" + key).hidden = close;
+  persist();
+}
+function withinLibrary(ev) {
+  const area = $(".rg-library").getBoundingClientRect(),
+    keys = $(".rg-keys").getBoundingClientRect();
+  return (
+    ev.clientX >= area.left &&
+    ev.clientX < area.right &&
+    ev.clientY >= area.top &&
+    ev.clientY < (keys.height ? keys.top : area.bottom)
+  );
+}
+function sectionSlot(key, ev) {
+  if (!withinLibrary(ev)) return null;
+  const groups = $$("#rg-lib .rg-group");
+  const from = folders.findIndex((g) => g.key === key);
+  const hit = groups.findIndex(
+    (g) => ev.clientY < g.getBoundingClientRect().bottom,
+  );
+  const to = hit < 0 ? groups.length - 1 : hit;
+  return {
+    to,
+    marker: groups[to],
+    side: to === from ? "" : to < from ? "before" : "after",
+  };
+}
+function listSlot(id, ev) {
+  if (!withinLibrary(ev)) return null;
+  const groups = $$("#rg-lib .rg-group");
+  const group =
+    groups.find((g) => ev.clientY < g.getBoundingClientRect().bottom) ||
+    groups.at(-1);
+  const key = group.dataset.folder,
+    src = folderOf(id),
+    dst = folders.find((g) => g.key === key);
+  const rows = Array.from(group.querySelectorAll(".rg-lib-row"));
+  const from = src.entries.indexOf(id),
+    same = src === dst;
+  if (folded.has(key) || !rows.length) {
+    return { key, to: dst.entries.length, marker: group, side: "inside" };
+  }
+  const movingDown = folders.indexOf(src) < folders.indexOf(dst);
+  let to = 0;
+  for (const [i, row] of rows.entries()) {
+    if (same && i === from) continue;
+    const b = row.getBoundingClientRect();
+    const threshold =
+      b.top + b.height / 2 + ((same ? i > from : movingDown) ? -3 : 3);
+    if (ev.clientY < threshold) break;
+    to++;
+  }
+  const after = same ? to > from : to === rows.length;
+  const marker = same ? rows[to] : rows[after ? to - 1 : to];
+  return {
+    key,
+    to,
+    marker,
+    side: same && from === to ? "" : after ? "after" : "before",
+  };
+}
+function markSlot(slot) {
+  const active = $(".rg-library [data-insert]");
+  if (active && (!slot?.side || active !== slot.marker))
+    active.removeAttribute("data-insert");
+  if (slot?.side) slot.marker.dataset.insert = slot.side;
+  $(".rg-library").classList.toggle("is-sorting", !!slot);
+}
+function reorderFolder(key, to, keyboard = false) {
+  const from = folders.findIndex((g) => g.key === key);
+  if (from < 0 || from === to || to < 0 || to >= folders.length) return;
+  const next = folders.slice();
+  const [group] = next.splice(from, 1);
+  next.splice(to, 0, group);
+  folders = next;
+  library();
+  save("edit");
+  if (keyboard) groupButton(key).focus({ preventScroll: true });
+  $("#rg-announcer").textContent =
+    folderLabels[key] + " 섹션을 " + (to + 1) + "번째로 이동했습니다.";
+}
+function reorderLibrary(id, key, to, keyboard = false) {
+  const src = folderOf(id),
+    dst = folders.find((g) => g.key === key);
+  if (!src || !dst || to < 0 || to > dst.entries.length) return;
+  const from = src.entries.indexOf(id);
+  if (src === dst && from === to) return;
+  const next = folders.map((g) => ({
+    key: g.key,
+    entries: g.entries.filter((other) => other !== id),
+  }));
+  next.find((g) => g.key === key).entries.splice(to, 0, id);
+  folders = next;
+  folded.delete(key);
+  library();
+  save("edit");
+  if (keyboard)
+    $('.rg-lib-item[data-id="' + id + '"]').focus({ preventScroll: true });
+  $("#rg-announcer").textContent =
+    name(id) +
+    " 항목을 " +
+    folderLabels[key] +
+    " 섹션의 " +
+    (to + 1) +
+    "번째로 이동했습니다.";
+}
+function moveLibraryKey(button, direction) {
+  const id = button.dataset.id;
+  if (button.matches(".rg-folder")) {
+    reorderFolder(id, folders.findIndex((g) => g.key === id) + direction, true);
+    return;
+  }
+  const src = folderOf(id),
+    to = src.entries.indexOf(id) + direction;
+  if (to >= 0 && to < src.entries.length) {
+    reorderLibrary(id, src.key, to, true);
+    return;
+  }
+  const dst = folders[folders.indexOf(src) + direction];
+  if (dst)
+    reorderLibrary(id, dst.key, direction < 0 ? dst.entries.length : 0, true);
+}
+function toolbar() {
+  const count = visibleIds().length;
+  $("[data-act=clear]").disabled = !count;
+  for (const act of ["in", "out", "normal", "fit", "arrange"])
+    $('[data-act="' + act + '"]').disabled = !count;
+  $("[data-act=drawer]").textContent = "명제 " + linked(sel).length;
+  $("#rg-empty").hidden = !!count;
+  $("#rg-announcer").textContent = count
+    ? (sel ? name(sel) + " 선택. " : "") +
+      "그래프에 " +
+      visibleIds().map(name).join(", ") +
+      " 표시."
+    : "그래프에서 모든 요소와 연결선을 제거했습니다.";
+}
+function details() {
+  const x = items[sel],
+    rows = linked(sel);
+  const close =
+    '<button type="button" class="rg-sq rg-viewrule" data-act="hide" aria-label="명제 닫기">' +
+    ic("close") +
+    "</button>";
+  if (!x) {
+    side.innerHTML =
+      '<div class="rg-section"><div class="rg-aside-heading"><h2 class="rg-grow">요소 정보</h2>' +
+      close +
+      '</div><div class="rg-kicker" style="padding:0 12px">선택된 요소가 없습니다.</div></div>';
+    return;
+  }
+  const def = rule("def-" + sel),
+    attached = highlightedRules().includes(def.id);
+  side.innerHTML =
+    '<section class="rg-section rg-rule-pair rg-identity"><div class="rg-aside-heading"><span class="rg-avatar" style="--rg-hue:var(--' +
+    x.hue +
+    ')">' +
+    ic(x.glyph) +
+    "</span>" +
+    '<div class="rg-grow"><div class="rg-kicker">' +
+    x.kind +
+    "</div><h2>" +
+    x.name +
+    "</h2>" +
+    "" +
+    "</div>" +
+    close +
+    "</div>" +
+    '<button type="button" class="rg-rule rg-definition" data-act="rule" data-id="' +
+    def.id +
+    '" aria-pressed="' +
+    attached +
+    '" aria-label="' +
+    def.name +
+    " 명제 · " +
+    (attached ? "강조 해제" : "명제 강조") +
+    '" aria-description="' +
+    def.body +
+    '">' +
+    '<span class="rg-rule-caption">' +
+    def.body +
+    "</span></button>" +
+    '<button type="button" class="rg-open-doc" data-act="document" data-id="' +
+    def.id +
+    '" aria-label="' +
+    def.name +
+    ' 세부 설명 새 창에서 열기" title="정의 명제 세부 설명 · Alt + 클릭">정의' +
+    ic("pop") +
+    "</button></section>" +
+    '<section class="rg-rule-section"><div class="rg-between rg-rule-heading"><h3>관련 명제 <span class="rg-tally">' +
+    rows.length +
+    '</span></h3><span class="rg-rule-note" title="Alt로 미리보기 · Alt + 클릭으로 새 창 열기"><kbd>Alt</kbd> 설계 의도</span></div>' +
+    '<div class="rg-rules">' +
+    rows
+      .map((r) => {
+        const active = highlightedRules().includes(r.id),
+          bad = r.hue === "hot";
+        return (
+          '<div class="rg-rule-pair"><button type="button" class="rg-rule' +
+          (bad ? " rg-bad" : "") +
+          '" data-act="rule" data-id="' +
+          r.id +
+          '" aria-pressed="' +
+          active +
+          '" aria-label="' +
+          r.name +
+          " " +
+          r.status +
+          " · " +
+          (active ? "강조 해제" : "명제 강조") +
+          '" style="--rg-state:var(--' +
+          r.hue +
+          ')">' +
+          '<span class="rg-rule-line">' +
+          ic(r.icon) +
+          r.name +
+          (bad ? '<span class="rg-pill rg-fail">위반</span>' : "") +
+          "" +
+          "</span>" +
+          '<span class="rg-rule-caption">' +
+          r.body.replace(
+            name(other(r, sel)),
+            '<b class="rg-ref">' + name(other(r, sel)) + "</b>",
+          ) +
+          "</span>" +
+          (bad || active
+            ? '<span class="rg-rule-readout" style="color:var(--rg-state)">' +
+              r.result +
+              (bad ? "　·　10 kW 초과" : "") +
+              "</span>"
+            : "") +
+          '</button><button type="button" class="rg-open-doc" data-act="document" data-id="' +
+          r.id +
+          '" aria-label="' +
+          r.name +
+          ' 세부 설명 새 창에서 열기" title="세부 설명 새 창에서 열기 · Alt + 클릭">' +
+          ic("pop") +
+          "</button></div>"
+        );
+      })
+      .join("") +
+    "</div></section>";
+}
+function commandContext(selected = focusId()) {
+  const chips = selected ? [sel] : requestRoots();
+  let markup = chips
+    .map(
+      (id) =>
+        '<span class="rg-ctx">' + ic(items[id].glyph) + name(id) + "</span>",
+    )
+    .join("");
+  if (selected)
+    markup +=
+      '<button type="button" class="rg-ctx" data-act="unrule" aria-label="선택 명제 해제">' +
+      ic("link") +
+      rule(selected).name +
+      ic("close") +
+      "</button>";
+  else if (!chips.length)
+    markup = '<span class="rg-ctx">' + ic("layers") + "발전 설비</span>";
+  if (!selected && notes().length)
+    markup +=
+      '<span class="rg-ctx rg-scope">명제 ' + notes().length + "개</span>";
+  $("#rg-context").innerHTML = markup;
+  const tip = rule(selected)?.owner
+    ? "선택한 요소의 정의를 어떻게 변경할까요?"
+    : selected
+      ? "선택한 명제를 어떻게 변경할까요?"
+      : sel === "t" && chips.length === 1
+        ? "예: 출력 강화를 20%로 낮추고 출력 상한을 다시 검증해 줘."
+        : "Codex에 요청할 내용을 입력하세요.";
+  input.placeholder = root.clientWidth < 520 ? "Codex에 변경 요청…" : tip;
+  const draft = drafts.get(draftKey()) || "";
+  if (input.value !== draft) input.value = draft;
+  status.textContent = "";
+  resizeInput();
+  updatePreview();
+}
+const nl = String.fromCharCode(10);
+function makeRequest(selected = focusId()) {
+  const definition = rule(selected)?.owner;
+  const target = [
+    ...new Set([
+      ...(selected ? [sel] : requestRoots()),
+      ...notes().flatMap(subjects),
+    ]),
+  ];
+  const heading = definition
+    ? rule(selected).name
+    : selected
+      ? name(sel) + " · " + rule(selected).name
+      : requestRoots().map(name).join(", ") || "발전 설비";
+  const context = [
+    "[GameRules_Project / 발전 설비 / 대시보드 예시]",
+    "선택 대상  " + heading,
+  ];
+  for (const id of target) {
+    const x = items[id];
+    context.push(
+      "• " +
+        x.name +
+        " [" +
+        x.kind +
+        "]　" +
+        (definition ? x.definition : value(id)),
+    );
+  }
+  for (const r of notes())
+    if (!r.owner)
+      context.push(
+        "• " +
+          r.name +
+          " [" +
+          r.status +
+          "]  " +
+          r.body +
+          " (" +
+          r.result +
+          ")",
+      );
+  return [...context, "", "[사용자 요청]", input.value.trim()].join(nl);
+}
+function updatePreview() {
+  $("#rg-summary").hidden = !preview;
+  $("[data-act=preview]").setAttribute("aria-expanded", preview);
+  if (preview) $("#rg-summary").textContent = makeRequest();
+}
+function resizeInput() {
+  input.style.height = "auto";
+  const h = Math.max(24, input.scrollHeight);
+  input.style.height = h + "px";
+}
+function suggestion(act, selected = focusId()) {
+  const target = selected
+    ? "‘" + rule(selected).name + "’ 명제"
+    : requestRoots().map(name).join(", ") || "발전 설비";
+  const problem = notes().find((r) => r.status === "위반");
+  const requests = rule(selected)?.owner
+    ? {
+        ask:
+          target +
+          "를 바탕으로 이 요소를 둔 이유와 게임 안에서 맡는 역할을 설명해 줘.",
+        propose:
+          target +
+          "를 처음 읽어도 이 요소가 무엇인지 알 수 있게 다듬어 줘. 관련 명제의 조건은 유지해 줘.",
+        check:
+          target + "와 관련 명제에서 이 요소의 의미가 일관되는지 검토해 줘.",
+      }
+    : {
+        ask: problem
+          ? "증기터빈의 출력이 석유 발전기보다 10 kW 높은 원인을 명제별로 설명해 줘."
+          : target + "에 어떤 조건이 필요한지 예시를 들어 설명해 줘.",
+        propose: problem
+          ? "출력 강화를 30%에서 20%로 낮추고, 같은 수의 설비를 가동할 때 출력 상한을 지키는지 다시 검증해 줘."
+          : target +
+            "의 조건을 더 명확하게 표현해 줘. 기존 수치와 의미가 유지되는지 검증해 줘.",
+        check:
+          target +
+          "에 적용되는 규칙을 검증하고 반례가 있다면 조건과 수치를 알려 줘.",
+      };
+  const original = input.value.trim();
+  input.value = ((original ? original + nl : "") + requests[act]).slice(
+    0,
+    2000,
+  );
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.focus({ preventScroll: true });
+}
+function copyRequest(){status.textContent="검토용 목업에서는 복사하거나 전송하지 않습니다."}
+input.addEventListener("input", () => {
+  drafts.set(draftKey(), input.value);
+  status.textContent = "";
+  resizeInput();
+  updatePreview();
+});
+input.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
+    ev.preventDefault();
+    copyRequest();
+  }
+});
+function renderNodes(animate) {
+  const canvas = $("#rg-vertices");
+  const visible = visibleIds(),
+    r = rule(selected);
+  const big = roots.length === 1 && visible.length <= 4;
+  canvas.innerHTML = visible
+    .map((id) => {
+      const x = items[id],
+        anchor = roots.includes(id),
+        active = sel === id,
+        neighbor = r && (r.a === id || r.b === id);
+      const classes = [
+        "rg-vertex",
+        anchor ? "rg-placed" : "",
+        active ? "rg-active" : "",
+        id === "u" ? "rg-boost" : "",
+        animate && !anchor ? "rg-enter" : "",
+        big && anchor ? "rg-big" : "",
+        neighbor && !active ? "rg-linked" : "",
+      ];
+      return (
+        '<div data-el="' +
+        id +
+        '" class="' +
+        classes.join(" ") +
+        '" style="--rg-hue:var(--' +
+        x.hue +
+        ");--rg-wire:var(--" +
+        (r?.hue || x.hue) +
+        ')">' +
+        '<button class="rg-node" type="button" data-act="pick" data-id="' +
+        id +
+        '" aria-pressed="' +
+        active +
+        '" aria-label="' +
+        x.name +
+        " " +
+        value(id) +
+        ' 선택" aria-description="Alt+클릭하면 이 노드 중심으로 전환합니다. Backspace나 Delete로 선택한 노드를 현재 화면에서만 숨깁니다." aria-keyshortcuts="Alt+Enter Backspace Delete">' +
+        (cfg.drawings
+          ? art(id)
+          : '<span class="rg-avatar">' + ic(x.glyph) + "</span>") +
+        '<span class="rg-nodecopy"><span class="rg-node-name">' +
+        x.name +
+        '</span><span class="rg-node-data">' +
+        x.value +
+        (x.unit === "%" ? "" : " ") +
+        "<small>" +
+        x.unit +
+        "</small></span></span></button></div>"
+      );
+    })
+    .join("");
+  layout();
+  if (animate) {
+    for (const id of visible) {
+      if (roots.includes(id)) continue;
+      const d = coords[id],
+        origin =
+          coords[
+            linked(id)
+              .map((r) => other(r, id))
+              .find((v) => roots.includes(v))
+          ];
+      if (!d || !origin) continue;
+      canvasNode(id).style.setProperty(
+        "--from-x",
+        Math.round(0.42 * (origin.x - d.x)) + "px",
+      );
+      canvasNode(id).style.setProperty(
+        "--from-y",
+        Math.round(0.42 * (origin.y - d.y)) + "px",
+      );
+    }
+  }
+}
+function preferred(w, h) {
+  const x = roots[0],
+    center = { x: w / 2, y: h * 0.469 };
+  const spread = w < 350 ? 0.247 : 0.255;
+  const slots = {};
+  const add = (id, a, b) => (slots[id] = { x: w * a, y: h * b });
+  if (roots.length > 1) {
+    add("x", .2,.25);
+    add("s", 0.248, 0.157);
+    add("f", 0.752, 0.157);
+    add("t", 0.248, 0.462);
+    add("o", 0.752, 0.462);
+    add("u", 0.38, 0.787);
+  } else if (x === "t") {
+    slots.t = center;
+    add("s", spread, 0.145);
+    add("u", 1 - spread, 0.145);
+    add("o", 0.5, 0.794);
+  } else if (x === "o") {
+    slots.o = center;
+    add("f", 0.32, 0.145);
+    add("t", 0.68, 0.794);
+  } else if (x) {
+    if(x==="x"){slots.x=center;return slots}
+    const related = other(linked(x)[0], x);
+    add(x, 0.43, 0.307);
+    add(related, 0.57, 0.708);
+  }
+  return slots;
+}
+function holdPositions() {
+  const held = {};
+  for (const id of visibleIds()) {
+    const point = coords[id];
+    if (point) held[id] = fraction(point.x, point.y);
+  }
+  return held;
+}
+function raiseNode(id) {
+  layers = layers.filter((x) => x !== id && visibleIds().includes(x));
+  layers.push(id);
+}
+function tileWidth(id, w, single, big) {
+  const facility = id === "t" || id === "o" || id==="x";
+  return Math.round(
+    big
+      ? cap(w * 0.36, 112, 132)
+      : facility && single
+        ? cap(w * 0.43, 123, 144)
+        : cap(w * 0.393, 106, facility ? 136 : 122),
+  );
+}
+function limits(size, w, h) {
+  const left = size.w / 2 + 9,
+    top = size.h / 2 + 10;
+  return { left, right: w - left, top, bottom: h - size.h / 2 - 39 };
+}
+function keepInside(point, w, h) {
+  const box = limits(point, w, h);
+  return {
+    ...point,
+    x: cap(point.x, box.left, box.right),
+    y: cap(point.y, box.top, box.bottom),
+  };
+}
+// Work in canvas coordinates. Only a collision reached from the moving tile propagates.
+function slideAway(tile, obstacles, move, w, h) {
+  const edges = obstacles.map((o) => ({
+    x: o.x,
+    y: o.y,
+    rx: (o.w + tile.w) / 2,
+    ry: (o.h + tile.h) / 2,
+  }));
+  const overlaps = (x, y, gap) =>
+    edges.some(
+      (o) =>
+        Math.abs(x - o.x) < o.rx + gap - 0.001 &&
+        Math.abs(y - o.y) < o.ry + gap - 0.001,
+    );
+  if (!overlaps(tile.x, tile.y, 6)) return tile;
+  const bounds = limits(tile, w, h);
+  for (const gap of [6, 0]) {
+    const xs = [tile.x],
+      ys = [tile.y];
+    for (const o of edges) {
+      xs.push(o.x - o.rx - gap, o.x + o.rx + gap);
+      ys.push(o.y - o.ry - gap, o.y + o.ry + gap);
+    }
+    let result = null,
+      best = Infinity;
+    for (const x of xs)
+      for (const y of ys) {
+        if (
+          x < bounds.left ||
+          x > bounds.right ||
+          y < bounds.top ||
+          y > bounds.bottom ||
+          overlaps(x, y, gap)
+        )
+          continue;
+        const dx = x - tile.x,
+          dy = y - tile.y;
+        const cost = dx * dx + dy * dy - 0.01 * (dx * move.x + dy * move.y);
+        if (cost < best) {
+          best = cost;
+          result = { ...tile, x, y };
+        }
+      }
+    if (result) return result;
+  }
+  return null;
+}
+function pushThrough(d, destination) {
+  const w = W(),
+    h = H(),
+    id = d.id;
+  if (!w || !h) return;
+  const size =
+    d.kind === "node"
+      ? { w: coords[id].w / z, h: coords[id].h / z }
+      : {
+          w: tileWidth(id, w, false, false),
+          h:
+            canvasNode("s")?.offsetHeight ||
+            canvasNode("f")?.offsetHeight ||
+            50,
+        };
+  const goal = keepInside(
+    { ...size, x: destination.x * w, y: destination.y * h },
+    w,
+    h,
+  );
+  const pending = visibleIds()
+    .filter((k) => k !== id)
+    .map((k) => {
+      const c = coords[k],
+        p = fraction(c.x, c.y);
+      return { id: k, x: p.x * w, y: p.y * h, w: c.w / z, h: c.h / z };
+    });
+  const start = d.lastPush || goal;
+  const dx = goal.x - start.x,
+    dy = goal.y - start.y;
+  // Small steps keep a fast pointer from skipping a tile between two browser events.
+  const steps = Math.max(
+    1,
+    Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 6),
+  );
+  const move = { x: dx / steps, y: dy / steps };
+  let others = pending,
+    lead = start;
+  for (let i = 1; i <= steps; i++) {
+    const next = { ...goal, x: start.x + move.x * i, y: start.y + move.y * i };
+    const locked = [next],
+      waiting = others.slice();
+    let blocked = false;
+    for (let j = 0; j < locked.length && waiting.length; j++) {
+      const source = locked[j];
+      for (let k = waiting.length - 1; k >= 0; k--) {
+        const t = waiting[k];
+        if (
+          Math.abs(t.x - source.x) >= (t.w + source.w) / 2 + 5.999 ||
+          Math.abs(t.y - source.y) >= (t.h + source.h) / 2 + 5.999
+        )
+          continue;
+        const free = slideAway(t, locked, move, w, h);
+        if (!free) {
+          blocked = true;
+          break;
+        }
+        locked.push(free);
+        waiting.splice(k, 1);
+      }
+      if (blocked) break;
+    }
+    if (blocked) break;
+    lead = next;
+    others = locked.slice(1).concat(waiting);
+  }
+  d.lastPush = lead;
+  if (d.kind === "node") positions[id] = { x: lead.x / w, y: lead.y / h };
+  for (const t of others) {
+    const p = positions[t.id];
+    if (!p || Math.abs(p.x * w - t.x) + Math.abs(p.y * h - t.y) < 0.01)
+      continue;
+    positions[t.id] = { x: t.x / w, y: t.y / h };
+    canvasNode(t.id)?.classList.add("rg-displaced");
+  }
+}
+function plan(w, h, dim) {
+  const slots = preferred(w, h),
+    out = {},
+    order = visibleIds();
+  const priority = (id) => (positions[id] ? 2 : roots.includes(id) ? 1 : 0);
+  order.sort((a, b) => priority(b) - priority(a));
+  for (const id of order) {
+    const size = dim[id],
+      manual = positions[id];
+    const halfX = size.w / 2,
+      halfY = size.h / 2;
+    const { left, right, top, bottom } = limits(size, w, h);
+    if (manual) {
+      out[id] = {
+        x: cap(manual.x * w, left, right),
+        y: cap(manual.y * h, top, bottom),
+        ...size,
+      };
+      continue;
+    }
+    const anchorNeighbor = linked(id)
+      .map((r) => other(r, id))
+      .find((n) => out[n] && roots.includes(n));
+    const target = slots[id]||{x:w*.5,y:h*.5};
+    let dx = 0,
+      dy = 0;
+    if (anchorNeighbor && positions[anchorNeighbor]) {
+      dx = out[anchorNeighbor].x - slots[anchorNeighbor].x;
+      dy = out[anchorNeighbor].y - slots[anchorNeighbor].y;
+    }
+    const desired = {
+      x: cap(target.x + dx, left, right),
+      y: cap(target.y + dy, top, bottom),
+    };
+    const otherNodes = Object.values(out);
+    let best = null,
+      min = Infinity;
+    function test(x, y) {
+      let cost = (x - desired.x) ** 2 + (y - desired.y) ** 2;
+      for (const v of otherNodes) {
+        const gapX = Math.abs(x - v.x) - halfX - v.w / 2,
+          gapY = Math.abs(y - v.y) - halfY - v.h / 2;
+        const clearance = Math.max(gapX, gapY);
+        if (clearance < 8) cost += 1e7 + 10000 * (8 - clearance);
+        else if (clearance < 28) cost += (28 - clearance) ** 2 * 7;
+      }
+      if (anchorNeighbor) {
+        const a = out[anchorNeighbor];
+        cost +=
+          Math.max(
+            0,
+            Math.hypot(x - a.x, y - a.y) - 0.62 * Math.min(h, Math.max(w, 350)),
+          ) ** 2;
+      }
+      if (cost < min) {
+        min = cost;
+        best = { x, y, ...size };
+      }
+    }
+    test(desired.x, desired.y);
+    if (min > 0.01) {
+      for (let i = 0; i <= 20; i++)
+        for (let j = 0; j <= 24; j++)
+          test(
+            left + ((right - left) * i) / 20,
+            top + ((bottom - top) * j) / 24,
+          );
+    }
+    out[id] = best;
+  }
+  return out;
+}
+function layout() {
+  const w = W(),
+    h = H();
+  if (!w || !h) return;
+  const shown = visibleIds(),
+    dims = {};
+  for (const id of shown) {
+    const node = canvasNode(id);
+    if (!node) return;
+    const big = node.classList.contains("rg-big");
+    node.style.width = tileWidth(id, w, roots.length === 1, big) + "px";
+    dims[id] = { w: node.offsetWidth, h: node.offsetHeight };
+    const cut = [...node.querySelectorAll(".rg-node-name,.rg-node-data")].some(
+      (x) => x.scrollWidth > x.clientWidth,
+    );
+    if (cut)
+      node
+        .querySelector("button")
+        .setAttribute("title", name(id) + " · " + value(id));
+  }
+  const normal = plan(w, h, dims);
+  coords = {};
+  for (const id of shown) {
+    const el = canvasNode(id),
+      p = normal[id];
+    const X = (p.x - w / 2) * z + w / 2 + shift.x,
+      Y = (p.y - h / 2) * z + h / 2 + shift.y;
+    coords[id] = { x: X, y: Y, w: p.w * z, h: p.h * z };
+    el.style.left = X + "px";
+    el.style.top = Y + "px";
+    el.style.setProperty("--rg-z", z);
+    const layer = layers.indexOf(id);
+    el.style.zIndex = layer < 0 ? "" : String(3 + layer);
+  }
+  $("[data-act=normal]").textContent = Math.round(z * 100) + "%";
+  $("[data-act=out]").disabled = z <= 0.7 || !shown.length;
+  $("[data-act=in]").disabled = z >= 1.4 || !shown.length;
+  drawWires();
+}
+function anchor(c, side, d = 0) {
+  const v = side === "n" || side === "s";
+  const sign = side === "n" || side === "w" ? -1 : 1;
+  return {
+    x: c.x + (v ? d : (sign * c.w) / 2),
+    y: c.y + (v ? (sign * c.h) / 2 : d),
+    dx: v ? 0 : sign,
+    dy: v ? sign : 0,
+  };
+}
+function detour(p, end, q, from, to, c1, c2) {
+  const obstacles = Object.entries(coords)
+    .filter(([id]) => id !== from && id !== to)
+    .map(([, v]) => v);
+  const area = (o, g) => ({
+    l: o.x - o.w / 2 - g,
+    r: o.x + o.w / 2 + g,
+    t: o.y - o.h / 2 - g,
+    b: o.y + o.h / 2 + g,
+  });
+  const boxes = obstacles.map((o) => area(o, 5 * z));
+  let hit = false;
+  for (let j = 1; j < 24 && !hit; j++) {
+    const t = j / 24,
+      s = 1 - t;
+    const at = (k) =>
+      s * s * s * p[k] +
+      3 * s * s * t * c1[k] +
+      3 * s * t * t * c2[k] +
+      t * t * t * end[k];
+    const x = at("x"),
+      y = at("y");
+    hit = boxes.some((b) => x > b.l && x < b.r && y > b.t && y < b.b);
+  }
+  if (!hit) return null;
+  const a = { x: p.x + 16 * z * p.dx, y: p.y + 16 * z * p.dy },
+    b = { x: q.x + 16 * z * q.dx, y: q.y + 16 * z * q.dy };
+  const testBoxes = [
+    ...boxes,
+    area(coords[from], 3 * z),
+    area(coords[to], 3 * z),
+  ];
+  const lanesX = [W() / 2, (a.x + b.x) / 2],
+    lanesY = [(a.y + b.y) / 2];
+  for (const o of testBoxes) {
+    lanesX.push(o.l - 10 * z, o.r + 10 * z);
+    lanesY.push(o.t - 10 * z, o.b + 10 * z);
+  }
+  let best = null,
+    score = Infinity;
+  function consider(points) {
+    const route = [p, a, ...points, b, end];
+    let cost = 0;
+    for (let k = 1; k < route.length; k++) {
+      const x = route[k - 1],
+        y = route[k];
+      cost += Math.hypot(y.x - x.x, y.y - x.y);
+      if (y.x < 7 || y.x > W() - 7 || y.y < 5 || y.y > H() - 5) cost += 500;
+      if (
+        k > 1 &&
+        k < route.length - 1 &&
+        testBoxes.some(
+          (o) =>
+            Math.max(x.x, y.x) > o.l &&
+            Math.min(x.x, y.x) < o.r &&
+            Math.max(x.y, y.y) > o.t &&
+            Math.min(x.y, y.y) < o.b,
+        )
+      )
+        cost += 2000;
+    }
+    if (cost < score) {
+      score = cost;
+      best = route;
+    }
+  }
+  for (const x of lanesX)
+    consider([
+      { x, y: a.y },
+      { x, y: b.y },
+    ]);
+  for (const y of lanesY)
+    consider([
+      { x: a.x, y },
+      { x: b.x, y },
+    ]);
+  const pts = [];
+  for (const k of best) {
+    let prev = pts.at(-1),
+      first = pts.at(-2);
+    if (prev && prev.x === k.x && prev.y === k.y) continue;
+    if (
+      first &&
+      ((prev.x === k.x && k.x === first.x) ||
+        (prev.y === k.y && k.y === first.y))
+    )
+      pts.pop();
+    pts.push(k);
+  }
+  let d = p.x + " " + p.y,
+    longest = 0,
+    mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1],
+      v = pts[i],
+      b = pts[i + 1];
+    const before = Math.hypot(v.x - a.x, v.y - a.y),
+      after = Math.hypot(v.x - b.x, v.y - b.y);
+    if (!before || !after) continue;
+    if (before > longest) {
+      longest = before;
+      mid = { x: (v.x + a.x) / 2, y: (v.y + a.y) / 2 };
+    }
+    if (after > longest) {
+      longest = after;
+      mid = { x: (v.x + b.x) / 2, y: (v.y + b.y) / 2 };
+    }
+    const r = cfg.curves ? Math.min(14, before / 2, after / 2) : 0;
+    d +=
+      " L " +
+      (v.x + ((a.x - v.x) * r) / before) +
+      " " +
+      (v.y + ((a.y - v.y) * r) / before) +
+      " Q " +
+      v.x +
+      " " +
+      v.y +
+      " " +
+      (v.x + ((b.x - v.x) * r) / after) +
+      " " +
+      (v.y + ((b.y - v.y) * r) / after);
+  }
+  return { d: d + " L " + end.x + " " + end.y, ...mid };
+}
+function loopSide(a, b) {
+  const left = Math.min(a.x - a.w / 2, b.x - b.w / 2),
+    right = Math.max(a.x + a.w / 2, b.x + b.w / 2);
+  const top = Math.min(a.y - a.h / 2, b.y - b.h / 2),
+    bottom = Math.max(a.y + a.h / 2, b.y + b.h / 2);
+  const space = { w: left, e: W() - right, n: top, s: H() - bottom };
+  for (const o of Object.values(coords)) {
+    if (o === a || o === b) continue;
+    const ox = o.x - o.w / 2,
+      oy = o.y - o.h / 2;
+    if (ox < right && ox + o.w > left) {
+      if (oy >= bottom) space.s = Math.min(space.s, oy - bottom);
+      if (oy + o.h <= top) space.n = Math.min(space.n, top - oy - o.h);
+    }
+    if (oy < bottom && oy + o.h > top) {
+      if (ox >= right) space.e = Math.min(space.e, ox - right);
+      if (ox + o.w <= left) space.w = Math.min(space.w, left - ox - o.w);
+    }
+  }
+  return Object.keys(space).sort((a, b) => space[b] - space[a])[0];
+}
+function drawWires() {
+  const entries = [];
+  for (const r of visibleEdges()) {
+    const { a, b } = r,
+      A = coords[a],
+      B = coords[b];
+    if (!A || !B) continue;
+    const fixed=labelPoint(r.id);
+    if(fixed){entries.push({a,b,r,first:sideFacing(A,fixed),last:sideFacing(B,fixed),fixed});continue}
+    if (
+      Math.abs(B.x - A.x) < (A.w + B.w) / 2 + 7 &&
+      Math.abs(B.y - A.y) < (A.h + B.h) / 2 + 7
+    ) {
+      const direction = loopSide(A, B);
+      entries.push({
+        a,
+        b,
+        r,
+        first: direction,
+        last: direction,
+        overlap: true,
+      });
+      continue;
+    }
+    const vertical =
+      Math.abs(B.y - A.y) / (A.h + B.h) > Math.abs(B.x - A.x) / (A.w + B.w);
+    let first = vertical ? (A.y < B.y ? "s" : "n") : A.x < B.x ? "e" : "w";
+    if (
+      Math.abs(B.y - A.y) > (A.h + B.h) / 2 + 38 &&
+      Math.abs(B.x - A.x) < (A.w + B.w) / 2 + 80
+    )
+      first = A.y < B.y ? "s" : "n";
+    const last = { s: "n", n: "s", e: "w", w: "e" }[first];
+    entries.push({ a, b, r, first, last });
+  }
+  const sockets = {};
+  for (const t of entries) {
+    for (const [id, k, peer] of [
+      [t.a, t.first, t.b],
+      [t.b, t.last, t.a],
+    ]) {
+      const key = id + k;
+      if (!sockets[key]) sockets[key] = [];
+      sockets[key].push({
+        rid: t.r.id,
+        at: k === "n" || k === "s" ? coords[peer].x : coords[peer].y,
+      });
+    }
+  }
+  function port(id, k, rid) {
+    const ports = sockets[id + k].sort((u, v) => u.at - v.at);
+    const size = k === "n" || k === "s" ? coords[id].w : coords[id].h;
+    return anchor(
+      coords[id],
+      k,
+      ((ports.findIndex((p) => p.rid === rid) - (ports.length - 1) / 2) *
+        size) /
+        (ports.length + 0.45),
+    );
+  }
+  let svg = "",
+    marks = "";
+  const used = [];
+  $$(".rg-port").forEach((p) => p.remove());
+  function socket(id, p, c) {
+    const node = canvasNode(id),
+      cr = coords[id];
+    const s = document.createElement("span");
+    s.className = "rg-port";
+    s.setAttribute("aria-hidden", "true");
+    s.style.left = ((p.x - cr.x) / cr.w) * 100 + 50 + "%";
+    s.style.top = ((p.y - cr.y) / cr.h) * 100 + 50 + "%";
+    s.style.setProperty("--rg-port", c);
+    node.appendChild(s);
+  }
+  for (const t of entries) {
+    const { a, b, r, first, last } = t;
+    const err = r.id === "c",
+      boost = r.id === "b",
+      hot = highlightedRules().includes(r.id);
+    const color = err
+      ? "var(--hotline)"
+      : boost
+        ? "var(--lilac)"
+        : "var(--edge)";
+    const dash = err || boost ? 'stroke-dasharray="5 4"' : "";
+    let p = port(a, first, r.id),
+      q = port(b, last, r.id);
+    if (t.overlap) {
+      const axis = p.dx ? "y" : "x",
+        size = p.dx ? "h" : "w";
+      const sign = coords[a][axis] <= coords[b][axis] ? -1 : 1;
+      p = anchor(coords[a], first, sign * coords[a][size] * 0.27);
+      q = anchor(coords[b], last, -sign * coords[b][size] * 0.27);
+    }
+    socket(a, p, color);
+    socket(b, q, color);
+    const end = { x: q.x + q.dx * 6 * z, y: q.y + q.dy * 6 * z };
+    const len = Math.hypot(q.x - p.x, q.y - p.y) + (t.overlap ? 115 * z : 0);
+    const along = Math.abs(p.dx ? end.x - p.x : end.y - p.y);
+    const amount = cfg.curves ? Math.min(92, along * 0.57) : 0;
+    const c1 = { x: p.x + p.dx * amount, y: p.y + p.dy * amount };
+    const c2 = { x: end.x + q.dx * amount, y: end.y + q.dy * amount };
+    if (t.overlap) {
+      const axis = p.dx ? "x" : "y",
+        normal = p.dx || p.dy;
+      const reach = Math.max(p[axis] * normal, q[axis] * normal);
+      const limit = normal < 0 ? 0 : p.dx ? W() : H();
+      const turn =
+        normal *
+        Math.max(reach + 18, Math.min(limit - 9, reach + (p.dx ? 78 : 48) * z));
+      c1[axis] = turn;
+      c2[axis] = turn;
+    }
+    const strength = (hot ? 2.6 : err ? 1.95 : 1.7) * Math.max(0.8, z);
+    const alpha = selected && !rule(selected)?.owner && !hot ? 0.47 : 1;
+    const alt = t.fixed ? {...t.fixed,d:throughLabel(p,end,c1,c2,t.fixed)} : t.overlap ? null : detour(p, end, q, a, b, c1, c2);
+    const point =
+      alt?.d ||
+      p.x +
+        " " +
+        p.y +
+        " C " +
+        c1.x +
+        " " +
+        c1.y +
+        " " +
+        c2.x +
+        " " +
+        c2.y +
+        " " +
+        end.x +
+        " " +
+        end.y;
+    svg +=
+      '<g style="color:' +
+      color +
+      '" opacity="' +
+      alpha +
+      '"><path d="M ' +
+      point +
+      '" stroke="currentColor" stroke-linecap="round" fill="none" stroke-width="' +
+      strength +
+      '" ' +
+      dash +
+      "/>";
+    const m = 6 * z,
+      k = 3.9 * z;
+    svg +=
+      '<path d="M' +
+      end.x +
+      " " +
+      end.y +
+      " l" +
+      (q.dx * m + q.dy * k) +
+      " " +
+      (q.dy * m - q.dx * k) +
+      " l" +
+      -2 * q.dy * k +
+      " " +
+      2 * q.dx * k +
+      ' Z" fill="currentColor"/></g>';
+    const flavor = err ? "rg-err" : boost ? "rg-fx" : "";
+    const small = !t.fixed && p.dx && len < 94;
+    let label = err
+      ? (small ? "" : ic("warn") + "출력 ") + "<b>≤</b>"
+      : boost && small
+        ? "+30%"
+        : r.short;
+    let mx = (p.x + q.x + 3 * (c1.x + c2.x)) / 8;
+    let my = (p.y + q.y + 3 * (c1.y + c2.y)) / 8;
+    if (alt) {
+      mx = alt.x;
+      my = alt.y;
+    }
+    const minWidth = err ? (small ? 29 : 78) : boost ? (small ? 42 : 78) : 87;
+    let canFit =
+      label && (cfg.labels || err) && len > (p.dx ? minWidth + 4 : 29);
+    if (canFit) {
+      const blocked = (x, y) =>
+        x < minWidth / 2 ||
+        x > W() - minWidth / 2 ||
+        y < 12 ||
+        y > H() - 12 ||
+        Object.values(coords).some(
+          (o) =>
+            Math.abs(o.x - x) < (o.w + minWidth) / 2 + 1 &&
+            Math.abs(o.y - y) < o.h * 0.5 + 13,
+        ) ||
+        used.some(
+          (t) =>
+            Math.abs(t.x - x) < (t.w + minWidth) / 2 + 1 &&
+            Math.abs(t.y - y) < 25,
+        );
+      if (alt && blocked(mx, my)) canFit = false;
+      if (!alt && blocked(mx, my)) {
+        let found = false;
+        for (const f of [0.32, 0.68, 0.23, 0.77]) {
+          const l = 1 - f;
+          const bx =
+            l * l * l * p.x +
+            3 * l * l * f * c1.x +
+            3 * l * f * f * c2.x +
+            f * f * f * end.x;
+          const by =
+            l * l * l * p.y +
+            3 * l * l * f * c1.y +
+            3 * l * f * f * c2.y +
+            f * f * f * end.y;
+          if (!blocked(bx, by)) {
+            mx = bx;
+            my = by;
+            found = true;
+            break;
+          }
+        }
+        canFit = found;
+      }
+    }
+    if (canFit || t.fixed) {
+      used.push({ x: mx, y: my, w: minWidth });
+      marks +=
+        '<button type="button" class="rg-mark ' +
+        flavor +
+        '" data-act="rule" data-id="' +
+        r.id +
+        '" aria-pressed="' +
+        hot +
+        '" aria-label="' +
+        r.name +
+        ' 선택" style="left:' +
+        mx +
+        "px;top:" +
+        my +
+        'px">' +
+        label +
+        "</button>";
+    }
+  }
+  for (const r of definitions) {
+    const v=coords[r.owner],label=labelPoint(r.id);
+    if(!label||!v)continue;
+    const port=anchor(v,sideFacing(v,label));
+    socket(r.owner,port,'var(--edge)');
+    svg+='<path d="M'+port.x+' '+port.y+' L'+label.x+' '+label.y+'" fill="none" stroke="var(--edge)" stroke-width="1.5"/>';
+    marks+='<button type="button" class="rg-mark" data-act="rule" data-id="'+r.id+'" aria-pressed="'+highlightedRules().includes(r.id)+'" style="left:'+label.x+'px;top:'+label.y+'px">'+e(r.name)+'</button>';
+  }
+  $("#rg-wires").innerHTML = svg;
+  $("#rg-marks").innerHTML = marks;
+}
+const peek = $("#rg-peek");
+let altHeld = false,
+  hoveredRule = null,
+  peekTarget = null;
+function previewTarget(node) {
+  const target = node?.closest?.('[data-act="rule"],.rg-open-doc');
+  return target && root.contains(target) && rule(target.dataset.id)
+    ? target
+    : null;
+}
+function fitPeek() {
+  if (peek.hidden) return;
+  for (const attr of ["dense", "tight", "small"])
+    peek.removeAttribute("data-" + attr);
+  if (peek.clientWidth < 350) peek.setAttribute("data-small", "");
+  for (const attr of ["dense", "tight"]) {
+    if (peek.scrollHeight <= peek.clientHeight + 1) break;
+    peek.setAttribute("data-" + attr, "");
+  }
+}
+function refreshPeek() {
+  const target =
+    altHeld && !moved
+      ? previewTarget(hoveredRule) ||
+        previewTarget(
+          document.activeElement?.matches(":focus-visible")
+            ? document.activeElement
+            : null,
+        )
+      : null;
+  if (target === peekTarget) return;
+  peekTarget?.classList.remove("is-peeking");
+  peekTarget = target;
+  if (!target) {
+    peek.hidden = true;
+    peek.replaceChildren();
+    delete peek.dataset.id;
+    return;
+  }
+  const r = rule(target.dataset.id);
+  target.classList.add("is-peeking");
+  peek.dataset.id = r.id;
+  peek.innerHTML = intentArticle(r, true);
+  includePhoto(peek);
+  peek.hidden = false;
+  fitPeek();
+}
+function stopPeek() {
+  altHeld = false;
+  refreshPeek();
+}
+function pointAtRule(ev) {
+  if (ev.pointerType === "touch" || moved) return;
+  const target = previewTarget(ev.target);
+
+  const held = ev.altKey && !ev.ctrlKey && !ev.metaKey;
+  if (target === hoveredRule && held === altHeld) return;
+  hoveredRule = target;
+  altHeld = held;
+  refreshPeek();
+}
+root.addEventListener("pointerover", pointAtRule);
+root.addEventListener("pointermove", pointAtRule);
+root.addEventListener("pointerout", (ev) => {
+  if (!hoveredRule || !hoveredRule.contains(ev.target)) return;
+  const next = previewTarget(ev.relatedTarget);
+  if (hoveredRule === next) return;
+  hoveredRule = next;
+  refreshPeek();
+});
+root.addEventListener("focusin", refreshPeek);
+root.addEventListener("focusout", () => queueMicrotask(refreshPeek));
+window.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Alt" || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+  altHeld = true;
+  refreshPeek();
+  if (peekTarget) ev.preventDefault();
+});
+window.addEventListener("keyup", (ev) => {
+  if (ev.key === "Alt" || !ev.altKey) stopPeek();
+});
+window.addEventListener("blur", stopPeek);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopPeek();
+});
+function render(animate = false) {
+  if(!sel||!q.sel.includes(sel))q.sel=sel?[sel]:[];
+  stopPeek();
+  hoveredRule = null;
+  library();
+  toolbar();
+  details();
+  commandContext();
+  renderNodes(animate);
+  decorateRules();presentSelection();
+}
+function hideDrawer() {
+  $(".rg-main").classList.remove("rg-show");
+  $("[data-act=drawer]").setAttribute("aria-expanded", "false");
+}
+function showDrawer() {
+  $(".rg-main").classList.add("rg-show");
+  $("[data-act=drawer]").setAttribute("aria-expanded", "true");
+}
+function resetCamera() {
+  z = 1;
+  shift = { x: 0, y: 0 };
+}
+function zoomStep(direction, point) {
+  if (!visibleIds().length) return;
+  const next = cap((Math.round(z * 10) + direction) / 10, 0.7, 1.4);
+  if (next === z) return;
+  if (point) {
+    const rect = board.getBoundingClientRect();
+    const x = ((point.clientX - rect.left - rect.width / 2) * W()) / rect.width;
+    const y =
+      ((point.clientY - rect.top - rect.height / 2) * H()) / rect.height;
+    const ratio = next / z;
+    shift = {
+      x: cap(x - (x - shift.x) * ratio, -W() * 0.55, W() * 0.55),
+      y: cap(y - (y - shift.y) * ratio, -H() * 0.55, H() * 0.55),
+    };
+  }
+  z = next;
+  layout();
+  save(point ? "wheel" : "edit");
+}
+board.addEventListener(
+  "wheel",
+  (ev) => {
+    if (!ev.ctrlKey || !ev.deltaY) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!moved) zoomStep(-Math.sign(ev.deltaY), ev);
+  },
+  { passive: false },
+);
+function focusOne(id, ruleId = "", mode = "both") {
+  sel = id;
+  selected = ruleId;
+  inspectOnly = false;
+  roots = id ? [id] : [];
+  q.ruleSpots={};q.directGraph=false;
+  hiddenNodes = [];
+  positions = {};
+  layers = [];
+  resetCamera();
+  hideDrawer();
+  render(true);
+  save(mode);
+}
+function hideSelectedNode() {
+  const id = sel;
+  if (!id || !visibleIds().includes(id)) return;
+  positions = holdPositions();
+  delete positions[id];
+  layers = layers.filter((k) => k !== id);
+  hiddenNodes.push(id);
+  sel = "";
+  selected = "";
+  inspectOnly = false;
+  preview = false;
+  if (!visibleIds().length) {
+    roots = [];
+    hiddenNodes = [];
+  }
+  hideDrawer();
+  render();
+  save();
+  $("#rg-announcer").textContent =
+    name(id) + " 노드를 현재 화면에서 숨겼습니다. Ctrl+Z로 복원할 수 있습니다.";
+}
+function selectPlaced(id) {
+  if (!coords[id]) return;
+  sel = id;
+  selected = "";
+  inspectOnly = roots.length !== 1 || roots[0] !== id;
+  const box = coords[id];
+  if (
+    Object.entries(coords).some(
+      ([k, b]) =>
+        k !== id &&
+        Math.abs(box.x - b.x) < (box.w + b.w) / 2 &&
+        Math.abs(box.y - b.y) < (box.h + b.h) / 2,
+    )
+  )
+    raiseNode(id);
+  for (const node of $$(".rg-vertex")) {
+    const active = node.dataset.el === id;
+    node.classList.toggle("rg-active", active);
+    node.classList.remove("rg-linked");
+    node.querySelector(".rg-node").setAttribute("aria-pressed", String(active));
+  }
+  library();
+  toolbar();
+  details();
+  commandContext();
+  layout();
+  save("visit");
+}
+function changePlacement(id, location) {
+  inspectOnly = false;
+  const held = location ? holdPositions() : null;
+  const restoring = hiddenNodes.includes(id);
+  hiddenNodes = hiddenNodes.filter((x) => x !== id);
+  const already = roots.includes(id);
+  if (already && !location && !restoring) {
+    roots = roots.filter((x) => x !== id);
+    if (sel === id || !shownRoots().includes(sel)) sel = shownRoots()[0] || "";
+    delete positions[id];
+  } else {
+    if (!already) roots.push(id);
+    sel = id;
+  }
+  selected = "";
+  const shown = visibleIds();
+  for (const key of Object.keys(positions))
+    if (!shown.includes(key)) delete positions[key];
+  layers = layers.filter((id) => shown.includes(id));
+  if (location) {
+    positions = held;
+    positions[id] = location;
+    raiseNode(id);
+  }
+  hideDrawer();
+  render(true);
+  save();
+}
+function focusRule(id, ev={}) {
+  const r = rule(id);
+  if (!r) return;
+  if (r.owner) sel = r.owner;
+  else if (![r.a, r.b].includes(sel)) {
+    sel = roots.includes(r.a) ? r.a : roots.includes(r.b) ? r.b : r.a;
+  }
+  const related=linked(sel).map(r=>r.id),prior=highlightedRules().filter(k=>subjects(rule(k)).includes(sel));
+  if(ev.ctrlKey||ev.metaKey){
+    q.marked=prior.includes(id)?prior.filter(k=>k!==id):[...prior,id]
+  }else if(ev.shiftKey&&related.includes(id)&&related.includes(q.ruleAnchor)){
+    const a=related.indexOf(q.ruleAnchor),b=related.indexOf(id);
+    q.marked=related.slice(Math.min(a,b),Math.max(a,b)+1)
+  }else q.marked=[id];
+  if(!ev.shiftKey)q.ruleAnchor=id;
+  selected=q.marked.at(-1)||'';
+  q.current=selected||sel;
+  hideDrawer();
+  render(false);
+  save("visit");
+}
+function buildIssues() {
+  const issues = relations.filter((r) => r.status === "위반");
+  $("#rg-issue-count").textContent = "전체 위반 " + issues.length + "건";
+  const entries = issues
+    .map((r) => {
+      const comparison =
+        name(r.a) + " " + value(r.a) + " > " + name(r.b) + " " + value(r.b);
+      return (
+        '<li><button type="button" class="rg-issue" data-act="issue" data-id="' +
+        r.id +
+        '">' +
+        ic("warn") +
+        "<strong>" +
+        e(r.name) +
+        '</strong><span class="rg-pill rg-fail">' +
+        e(r.desc || r.status) +
+        "</span>" +
+        '<span class="rg-comparison">' +
+        e(r.id === "c" ? comparison : r.result) +
+        "</span>" +
+        ic("right") +
+        "</button></li>"
+      );
+    })
+    .join("");
+  issueList.innerHTML = entries
+    ? "<ul>" + entries + "</ul>"
+    : '<div class="rg-no-issues">위반된 명제가 없습니다.</div>';
+}
+function closeIssues(focus = false) {
+  issueList.hidden = true;
+  issueToggle.setAttribute("aria-expanded", "false");
+  if (focus) issueToggle.focus({ preventScroll: true });
+}
+function openIssues(focus = false) {
+  stopPeek();
+  hideDrawer();
+  issueList.hidden = false;
+  issueToggle.setAttribute("aria-expanded", "true");
+  if (focus) issueList.querySelector("button")?.focus({ preventScroll: true });
+}
+function visitIssue(id) {
+  const r = rule(id);
+  if (!r) return;
+  closeIssues();
+  preview = false;
+  focusOne(r.a, id);
+  if (compact()) showDrawer();
+  side
+    .querySelector('[data-act=rule][data-id="' + id + '"]')
+    ?.focus({ preventScroll: true });
+}
+function outsideIssues(ev) {
+  if (
+    !issueList.hidden &&
+    !issueList.contains(ev.target) &&
+    !issueToggle.contains(ev.target)
+  )
+    closeIssues();
+}
+document.addEventListener("pointerdown", outsideIssues, true);
+document.addEventListener("focusin", outsideIssues);
+window.addEventListener("blur", () => closeIssues());
+const readButton = $("[data-act=readonly]"),
+  readInfo = $("#rg-reading-info");
+const helpButton = $("[data-act=help]"),
+  helpShade = $(".rg-help-shade"),
+  closeHelpButton = $("[data-act=closeHelp]");
+let returnFocus = null;
+function setReadInfo(open, refocus = false) {
+  readInfo.hidden = !open;
+  readButton.setAttribute("aria-expanded", String(open));
+  if (open) {
+    closeIssues();
+    stopPeek();
+  }
+  if (refocus) readButton.focus({ preventScroll: true });
+}
+function outsideReadInfo(ev) {
+  if (
+    !readInfo.hidden &&
+    !readButton.contains(ev.target) &&
+    !readInfo.contains(ev.target)
+  )
+    setReadInfo(false);
+}
+document.addEventListener("pointerdown", outsideReadInfo, true);
+document.addEventListener("focusin", outsideReadInfo);
+window.addEventListener("blur", () => setReadInfo(false));
+function toggleHelp(open) {
+  if (open === !helpShade.hidden) return;
+  if (open) {
+    if (moved) cancelDrag();
+    returnFocus = document.activeElement;
+    stopPeek();
+    closeIssues();
+    setReadInfo(false);
+  }
+  helpButton.setAttribute("aria-expanded", String(open));
+  $(".rg-window").inert = open;
+  helpShade.hidden = !open;
+  if (open) closeHelpButton.focus({ preventScroll: true });
+  else {
+    const prior = returnFocus;
+    returnFocus = null;
+    const candidate =
+      prior &&
+      root.contains(prior) &&
+      prior.getClientRects().length &&
+      !prior.disabled
+        ? prior
+        : helpButton;
+    candidate.focus({ preventScroll: true });
+  }
+}
+helpShade.addEventListener("click", (ev) => {
+  if (ev.target === helpShade) toggleHelp(false);
+});
+window.addEventListener(
+  "keydown",
+  (ev) => {
+    if (ev.isComposing || ev.defaultPrevented) return;
+    const typing =
+      ev.target.isContentEditable ||
+      ev.target.closest?.("input,textarea,select,[contenteditable]");
+    const question =
+      ev.key === "?" || ev.key === "？" || (ev.shiftKey && ev.code === "Slash");
+    if (question && !typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!ev.repeat) toggleHelp(helpShade.hidden);
+      return;
+    }
+    if (!helpShade.hidden) {
+      ev.stopPropagation();
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        toggleHelp(false);
+      } else if (ev.key === "Tab") {
+        ev.preventDefault();
+        closeHelpButton.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!readInfo.hidden && ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setReadInfo(false, true);
+    }
+  },
+  true,
+);
+function action(act, id, ev) {
+  if(act==="media")return;
+  if (act === "help" || act === "closeHelp") return toggleHelp(act === "help");
+  if (act === "readonly") return setReadInfo(readInfo.hidden);
+  if (act === "focusCodex") {
+    setReadInfo(false);
+    input.focus({ preventScroll: true });
+    return;
+  }
+  if (Object.hasOwn(historyControls, act)) return stepHistory(act);
+  if (act === "folder") return foldFolder(id);
+  if (act === "document") return openDocument(id);
+  if (act === "rule" && (ev.altKey || altHeld)) {
+    ev.preventDefault();
+    return openDocument(id);
+  }
+  if (act === "pick") {pickNode(id,ev);return}
+  if (act === "rule" || act === "unrule") return focusRule(id || selected,ev);
+  if (act === "drawer") {
+    showDrawer();
+    return;
+  }
+  if (act === "hide") {
+    hideDrawer();
+    return;
+  }
+  if (act === "clear") return focusOne("", "", "edit");
+  if (act === "violation")
+    return issueList.hidden ? openIssues(!ev.detail) : closeIssues();
+  if (act === "issue") return visitIssue(id);
+  if (act === "in" || act === "out") return zoomStep(act === "in" ? 1 : -1);
+  if (["normal", "fit", "arrange"].includes(act)) {
+    resetCamera();
+    if (act === "arrange") {
+      q.ruleSpots={};
+      positions = {};
+      layers = [];
+      renderNodes(true);
+    } else layout();
+    save();
+    return;
+  }
+  if (act === "preview") {
+    preview = !preview;
+    updatePreview();
+    return;
+  }
+  if (act === "send") return copyRequest();
+  if (["ask", "propose", "check"].includes(act)) return suggestion(act);
+}
+root.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("[data-act]");
+  if (!btn || btn.disabled) return;
+  const { act, id } = btn.dataset;
+  if (suppress && (act === "pick" || act === "folder") && ev.detail) return;
+  const source = btn.closest("#rg-vertices")
+    ? "#rg-vertices"
+    : btn.closest("#rg-lib")
+      ? "#rg-lib"
+      : btn.closest("#rg-inspect")
+        ? "#rg-inspect"
+        : "";
+  action(act, id, ev);
+  if (
+    !ev.detail &&
+    source &&
+    act !== "document" &&
+    !(ev.altKey && act === "rule")
+  ) {
+    const next = $(source + ' [data-act="' + act + '"][data-id="' + id + '"]');
+    if (next) next.focus({ preventScroll: true });
+  }
+});
+function historyKey(ev) {
+  const key = ev.key.toLowerCase();
+  if (ev.key === "BrowserBack" || ev.key === "BrowserForward")
+    return ev.key === "BrowserBack" ? "back" : "forward";
+  if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+    if (ev.key === "ArrowLeft") return "back";
+    if (ev.key === "ArrowRight") return "forward";
+  }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+    if (key === "z" || ev.code === "KeyZ") return ev.shiftKey ? "redo" : "undo";
+    if (!ev.shiftKey && (key === "y" || ev.code === "KeyY")) return "redo";
+  }
+  return "";
+}
+let lastAux = 0,
+  auxButton = -1;
+function sideButton(ev) {
+  if (ev.button !== 3 && ev.button !== 4) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (!helpShade.hidden) return;
+  const now = performance.now();
+  if (
+    ev.type !== "mousedown" &&
+    auxButton === ev.button &&
+    now - lastAux < 1500
+  )
+    return;
+  auxButton = ev.button;
+  lastAux = now;
+  stepHistory(ev.button === 3 ? "back" : "forward");
+}
+for (const event of ["mousedown", "mouseup", "auxclick"])
+  root.addEventListener(event, sideButton, { capture: true, passive: false });
+window.addEventListener("keydown", (ev) => {
+  if (ev.isComposing || ev.defaultPrevented) return;
+  if (
+    ev.altKey &&
+    !ev.ctrlKey &&
+    !ev.metaKey &&
+    !moved &&
+    ev.target.closest?.("#rg-lib") && ev.target.matches?.(".rg-lib-item,.rg-folder") &&
+    ["ArrowUp", "ArrowDown"].includes(ev.key)
+  ) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    stopPeek();
+    moveLibraryKey(ev.target, ev.key === "ArrowUp" ? -1 : 1);
+    return;
+  }
+  if (
+    !ev.altKey &&
+    !ev.ctrlKey &&
+    !ev.metaKey &&
+    !moved &&
+    ev.target.closest?.("#rg-lib") && ev.target.matches?.(".rg-folder") &&
+    ["ArrowLeft", "ArrowRight"].includes(ev.key)
+  ) {
+    ev.preventDefault();
+    foldFolder(ev.target.dataset.id, ev.key === "ArrowLeft");
+    return;
+  }
+  if (
+    (ev.key === "Backspace" || ev.key === "Delete") &&
+    !ev.ctrlKey &&
+    !ev.altKey &&
+    !ev.metaKey &&
+    !ev.shiftKey
+  ) {
+    if (
+      ev.target.isContentEditable ||
+      ev.target.closest?.("input,textarea,select,[contenteditable],.rg-command")
+    )
+      return;
+    if (moved || peekTarget || !issueList.hidden) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!ev.repeat) hideSelectedNode();
+    return;
+  }
+  if (
+    ev.altKey &&
+    !ev.ctrlKey &&
+    !ev.metaKey &&
+    ev.key === "Enter" &&
+    ev.target.matches?.(".rg-node")
+  ) {
+    ev.preventDefault();
+    if (!ev.repeat && !moved) {
+      const id = ev.target.dataset.id;
+      action("pick", id, ev);
+      canvasNode(id)?.querySelector(".rg-node").focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (!issueList.hidden && ev.key === "Escape") {
+    ev.preventDefault();
+    closeIssues(true);
+    return;
+  }
+  if (ev.target === issueToggle && ev.key === "ArrowDown") {
+    ev.preventDefault();
+    openIssues(true);
+    return;
+  }
+  if (
+    !issueList.hidden &&
+    issueList.contains(ev.target) &&
+    ["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)
+  ) {
+    ev.preventDefault();
+    const rows = [...issueList.querySelectorAll("button")];
+    const offset = rows.indexOf(ev.target) + (ev.key === "ArrowDown" ? 1 : -1);
+    const index =
+      ev.key === "Home"
+        ? 0
+        : ev.key === "End"
+          ? rows.length - 1
+          : cap(offset, 0, rows.length - 1);
+    rows[index]?.focus();
+    return;
+  }
+  const shortcut = historyKey(ev);
+  if (
+    shortcut &&
+    !ev.target.closest?.("input,textarea,select,[contenteditable]")
+  ) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    stepHistory(shortcut);
+    return;
+  }
+  if (ev.key === "Enter" && ev.altKey && peekTarget) {
+    ev.preventDefault();
+    openDocument(peekTarget.dataset.id);
+    return;
+  }
+  if (ev.key === "Escape" && !ev.isComposing) {
+    if (peekTarget) stopPeek();
+    else if (moved) cancelDrag();
+    else if ($(".rg-main").classList.contains("rg-show")) hideDrawer();
+    else if (preview) {
+      preview = false;
+      updatePreview();
+    } else if (selected) {selected="";q.marked=[];q.current=sel;render();save("visit")}
+  }
+});
+// A favorite uses the same gesture and drop target as an ordinary library row.
+function favoriteSource(button) {
+  const row = button.closest('.qpr,.rg-group[data-unit]');
+  if (!row) return null;
+  const key = row.dataset.unit, item = unitMap[key];
+  const target = button.dataset.q === 'open' ? button.dataset.k : item?.ids[0];
+  if (!target) return null;
+  const id = baseKey(target);
+  return {row, key, target, id, item, broken: q.broken[target]};
+}
+function favoriteSlot(source, ev) {
+  if (!withinLibrary(ev) || !source.item) return null;
+  const area = $('.rg-library'), rect = area.getBoundingClientRect();
+  if (ev.clientY < rect.top + 45) area.scrollTop -= 10;
+  if (ev.clientY > rect.bottom - 18) area.scrollTop += 10;
+  const group = sets[source.item.slot], from = group.indexOf(source.key);
+  const rows = group.map(key=>qpanel.querySelector('[data-unit="'+key+'"]'));
+  let to = 0;
+  for (const [index,row] of rows.entries()) {
+    if (from===index) continue;
+    const bounds=row.getBoundingClientRect();
+    if(ev.clientY < bounds.top+bounds.height/2+(index>from?-3:3))break;
+    to++;
+  }
+  return {to,marker:rows[to],side:to===from?'':to<from?'before':'after'};
+}
+function listDragSlot(d, ev){
+  if(d.kind==='folder')return sectionSlot(d.id,ev);
+  return d.favorite?favoriteSlot(d.favorite,ev):listSlot(d.id,ev);
+}
+function beginListDrag(d){
+  $("#qpinResult").hidden=true;
+  const r=rule(d.id);
+  ghost.innerHTML = (r?ic('page'):art(d.id))+'<div>'+e(r?r.name:name(d.id))+'</div>';
+  ghost.hidden = false;
+  d.source.closest('.rg-lib-row,.rg-group').classList.add('is-drag-source');
+  const hint = r ? (r.owner ? name(r.owner)+' · 정의 명제' : subjects(r).map(name).join(' ↔ ')+' · '+r.name) :
+    linked(d.id).map(r=>name(other(r,d.id))).join(' · ');
+  $('.rg-dropzone span').textContent=d.favorite?.broken?'원본을 확인할 수 없습니다.':r?hint:hint?'함께 표시　'+hint:name(d.id);
+}
+function commitListDrop(d, placement){
+  if(d.favorite?.broken){qinfo('원본을 찾을 수 없어 배치하지 않았습니다.');return}
+  const r=rule(d.id);
+  if(r){placeStatement(r,placement);return}
+  q.current=d.id;q.sel=[d.id];q.marked=[];q.multi=false;
+  changePlacement(d.id,placement);
+  qinfo(name(d.id)+' · 노드 뷰에 배치');
+}
+function closestOpenPoint(x,y,width,height,obstacles,w,h){
+  const trial=(px,py)=>({x:cap(px,width/2+7,w-width/2-7),y:cap(py,height/2+7,h-height/2-38)});
+  const clear=p=>obstacles.every(c=>Math.abs(c.x-p.x)>=(width+c.w)/2+6||Math.abs(c.y-p.y)>=(height+c.h)/2+6);
+  const first=trial(x,y);
+  if(clear(first))return first;
+  let best=null,score=Infinity;
+  for(let i=0;i<=28;i++)for(let j=0;j<=26;j++){
+    const candidate=trial(w*i/28,h*j/26),dist=(candidate.x-x)**2+(candidate.y-y)**2;
+    if(dist<score&&clear(candidate)){score=dist;best=candidate}
+  }
+  return best
+}
+function placeStatement(r,point){
+  const w=W(),h=H(),before=visibleIds(),required=subjects(r);
+  const missing=required.filter(id=>!before.includes(id));
+  const held=holdPositions();
+  const occupied=before.map(id=>({x:held[id].x*w,y:held[id].y*h,w:coords[id].w/z,h:coords[id].h/z}));
+  const label=closestOpenPoint(point.x*w,point.y*h,r.owner?110:84,24,occupied,w,h);
+  if(!label)return qinfo('명제 라벨을 놓을 빈자리가 없습니다.');
+  occupied.push({...label,w:94,h:26});
+  for(const id of missing){
+    const width=tileWidth(id,w,false,false);
+    const side=required.indexOf(id)===0?-1:1;
+    const desiredX=label.x+side*Math.min(155,w*.24);
+    const candidate=closestOpenPoint(desiredX,label.y,width,56,occupied,w,h);
+    if(!candidate)return qinfo('명제에 필요한 노드를 놓을 공간이 부족합니다.');
+    occupied.push({...candidate,w:width,h:56});
+    held[id]={x:candidate.x/w,y:candidate.y/h}
+  }
+  if(missing.length||(!r.owner&&!visibleEdges().some(edge=>edge.id===r.id))){
+    const existing=[...roots,...neighborhood().flatMap(rel=>subjects(rel))];
+    roots=[...new Set([...existing,...required])];
+    q.directGraph=true;
+  }
+  hiddenNodes=hiddenNodes.filter(k=>!required.includes(k));
+  positions=held;
+  q.ruleSpots={...q.ruleSpots,[r.id]:{x:label.x/w,y:label.y/h}};
+  sel=required.includes(sel)?sel:required[0];selected=r.id;
+  q.marked=[r.id];q.sel=[sel];q.current=r.id;q.multi=false;inspectOnly=false;
+  hideDrawer();render();save();
+  qinfo(r.name+' 배치 · '+(missing.length?'노드 '+missing.length+'개 추가':'기존 노드 위치 유지'));
+}
+function labelPoint(id){
+  const p=q.ruleSpots?.[id];
+  if(!p)return null;
+  return {x:((p.x-.5)*z+.5)*W()+shift.x,y:((p.y-.5)*z+.5)*H()+shift.y}
+}
+function sideFacing(card,p){
+  const dx=p.x-card.x,dy=p.y-card.y;
+  return Math.abs(dx)/card.w>Math.abs(dy)/card.h?(dx>0?'e':'w'):(dy>0?'s':'n')
+}
+function throughLabel(p,end,c1,c2,spot){
+  const dx=end.x-p.x,dy=end.y-p.y,scale=Math.min(.16,42/Math.max(1,Math.hypot(dx,dy)));
+  const x=spot.x,y=spot.y;
+  return [p.x,p.y,'C',c1.x,c1.y,x-dx*scale,y-dy*scale,x,y,'S',c2.x,c2.y,end.x,end.y].join(' ')
+}
+function fraction(x, y) {
+  return {
+    x: cap(((x - shift.x - W() / 2) / z + W() / 2) / W(), 0, 1),
+    y: cap(((y - shift.y - H() / 2) / z + H() / 2) / H(), 0, 1),
+  };
+}
+function inside(ev) {
+  const r = board.getBoundingClientRect();
+  return (
+    ev.clientX >= r.left &&
+    ev.clientX <= r.right &&
+    ev.clientY >= r.top &&
+    ev.clientY <= r.bottom
+  );
+}
+function pushMode(d, on) {
+  if (d.kind === "pan" || !!d.push === on) return;
+  d.push = on;
+  $(".rg-main").classList.toggle("is-pushing", on);
+  d.lastPush = null;
+  if (on) {
+    if (d.kind === "node") {
+      const c = coords[d.id],
+        p = fraction(c.x, c.y);
+      d.lastPush = { x: p.x * W(), y: p.y * H(), w: c.w / z, h: c.h / z };
+    } else if (positions === d.original) positions = holdPositions();
+  } else $$(".rg-displaced").forEach((n) => n.classList.remove("rg-displaced"));
+}
+function modifyDrag(ev) {
+  const d = moved;
+  if (
+    ev.key !== "Control" ||
+    ev.repeat ||
+    !d?.drag ||
+    d.kind === "pan" ||
+    !d.point
+  )
+    return;
+  pushMode(d, ev.type === "keydown");
+  if (d.push) {
+    pushThrough(d, d.point);
+    layout();
+  }
+}
+window.addEventListener("keydown", modifyDrag);
+window.addEventListener("keyup", modifyDrag);
+root.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0 || !ev.isPrimary) return;
+  const entry = ev.target.closest('#qpins [data-q=open],#qpins .qgrouphead [data-q=fold]');
+  const favorite=entry?favoriteSource(entry):null;
+  if(entry&&!favorite)return;
+  const el=entry||ev.target.closest('[data-act=pick],[data-act=folder]');
+  if (
+    !el &&
+    (!ev.target.closest("#rg-world") ||
+      ev.target.closest("button") ||
+      ev.pointerType === "touch")
+  )
+    return;
+  const kind = favorite ? "library" : el
+    ? el.matches(".rg-folder")
+      ? "folder"
+      : el.matches(".rg-lib-item")
+        ? "library"
+        : "node"
+    : "pan";
+  const id = favorite?.id || el?.dataset.id;
+  suppress = false;
+  moved = {
+    kind,
+    id,
+    x: ev.clientX,
+    y: ev.clientY,
+    pointer: ev.pointerId,
+    source:el, favorite,
+    drag: false,
+    at: coords[id],
+    shift: { ...shift },
+    original: positions,
+    order: layers,
+  };
+});
+root.addEventListener("pointermove", (ev) => {
+  if (!moved || ev.pointerId !== moved.pointer) return;
+  const d = moved,
+    dx = ev.clientX - d.x,
+    dy = ev.clientY - d.y;
+  if (!d.drag && Math.hypot(dx, dy) < 5) return;
+  if (!d.drag) {
+    d.drag = true;
+    root.setPointerCapture(ev.pointerId);
+    if (d.kind === "folder") {
+      ghost.textContent = folderLabels[d.id];
+      ghost.hidden = false;
+      groupButton(d.id).closest(".rg-group").classList.add("is-drag-source");
+    } else if (d.kind === "library") {
+      beginListDrag(d);
+    } else if (d.kind === "node") {
+      positions = holdPositions();
+      raiseNode(d.id);
+      canvasNode(d.id).classList.remove("rg-enter");
+      canvasNode(d.id).classList.add("rg-moving");
+    } else world.classList.add("rg-panning");
+  }
+  if (d.kind === "library" || d.kind === "folder") {
+    const b = root.getBoundingClientRect();
+    const slot =
+        listDragSlot(d,ev),
+      half = ghost.offsetWidth / 2 + 4;
+    markSlot(slot);
+    ghost.style.left =
+      cap(ev.clientX - b.left + (slot ? half + 12 : 0), half, b.width - half) +
+      "px";
+    ghost.style.top = cap(ev.clientY - b.top, 28, b.height - 28) + "px";
+    if (d.kind === "folder") return;
+    const onBoard = inside(ev);
+    $(".rg-dropzone").hidden = !onBoard;
+    const rect = board.getBoundingClientRect();
+    d.point = onBoard && !d.favorite?.broken && isNode(d.id)
+      ? fraction(ev.clientX - rect.left, ev.clientY - rect.top)
+      : null;
+    pushMode(d, !!d.point && ev.ctrlKey);
+    if (d.push) {
+      pushThrough(d, d.point);
+      layout();
+    } else if (!onBoard && positions !== d.original) {
+      positions = d.original;
+      layout();
+    }
+  } else {
+    if (d.kind === "node") {
+      d.point = fraction(d.at.x + dx, d.at.y + dy);
+      pushMode(d, ev.ctrlKey);
+      if (d.push) pushThrough(d, d.point);
+      else positions[d.id] = d.point;
+    } else
+      shift = {
+        x: cap(d.shift.x + dx, -W() * 0.55, W() * 0.55),
+        y: cap(d.shift.y + dy, -H() * 0.55, H() * 0.55),
+      };
+    layout();
+  }
+});
+function cleanDrag() {
+  const d = moved;
+  moved = null;
+  if (!d) return;
+  pushMode(d, false);
+  ghost.hidden = true;
+  $(".rg-dropzone").hidden = true;
+  world.classList.remove("rg-panning");
+  if (d.kind === "library" || d.kind === "folder") {
+    markSlot(null);
+    $(".rg-library .is-drag-source")?.classList.remove("is-drag-source");
+  }
+  if (d.kind === "node") canvasNode(d.id)?.classList.remove("rg-moving");
+  if (root.hasPointerCapture(d.pointer)) root.releasePointerCapture(d.pointer);
+  if (d.drag) {
+    suppress = true;
+    setTimeout(() => {
+      suppress = false;
+    }, 130);
+  }
+}
+function cancelDrag() {
+  const d = moved;
+  if (!d) return;
+  if (d.kind !== "pan") {
+    positions = d.original;
+    layers = d.order;
+  }
+  shift = d.shift;
+  cleanDrag();
+  layout();
+}
+window.addEventListener("pointerup", (ev) => {
+  const d = moved;
+  if (!d || d.pointer !== ev.pointerId) return;
+  if (d.kind === "folder") {
+    const slot = d.drag ? sectionSlot(d.id, ev) : null;
+    cleanDrag();
+    if (slot) reorderFolder(d.id, slot.to);
+    return;
+  }
+  if (d.drag && d.kind === "library" && !inside(ev)) {
+    const slot = listDragSlot(d,ev);
+    cancelDrag();
+    if(slot&&d.favorite)moveUnit(d.favorite.key,slot.to);
+    else if(slot)reorderLibrary(d.id,slot.key,slot.to);
+    return;
+  }
+  const pushed = d.push && d.lastPush;
+  cleanDrag();
+  if (!d.drag) return;
+  if (d.kind === "library") {
+    const b = board.getBoundingClientRect();
+    const placement = pushed
+      ? { x: pushed.x / W(), y: pushed.y / H() }
+      : fraction(ev.clientX - b.left, ev.clientY - b.top);
+    commitListDrop(d, placement);
+  } else {
+    layout();
+    save();
+  }
+});
+window.addEventListener("pointercancel", cancelDrag);
+window.addEventListener("blur", cancelDrag);
+/* Q14 — isolated, in-memory interactions for the design review. */
+Object.assign(paths,{
+ star:'M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z',
+
+
+ pin:'m15 3 6 6m-5-5-6 5-4 .5-1.5 1.5 8.5 8.5 1.5-1.5.5-4 5-6M9 15l-6 6',moveup:'M12 20V4M5 11l7-7 7 7',movedown:'M12 4v16m-7-7 7 7 7-7'
+});
+const qControls=[
+
+ ['insert','4. 새 고정 위치',['맨 아래','맨 위','선택한 항목 아래']],
+ ['batch','5. 묶음 추가 순서',['노드 리스트순','선택순','가나다순']],
+ ['manual','6. 키보드 이동',['드래그와 키보드','드래그만']],
+ ['group','7. 한 문서의 위치',['개별 바로가기','문서별 묶음']],
+ ['unit','8. 문단 안의 위치',['문단별','원본 줄별'],1],
+ ['label','9. 문단 표시',['소제목','소제목과 첫 구절','줄 번호','직접 정한 별칭'],1],
+ ['near','10. 같은 문서 추가',['기본 위치','기존 항목 뒤','원본 순서']],
+ ['again','11. 직접 재고정',['새 항목처럼','이번 세션 이전 자리','재시작해도 이전 자리']],
+ ['lost','12. 유실 항목 위치',['원래 자리','맨 아래','별도 영역']]
+];
+const opts=Object.fromEntries(qControls.map(([k,,,i])=>[k,i||0]));
+$('#qfields').innerHTML=qControls.map(([k,t,choices,i])=>'<label>'+t+'<select data-opt="'+k+'">'+choices.map((c,j)=>'<option value="'+j+'" '+((i||0)===j?'selected':'')+'>'+c+'</option>').join('')+'</select></label>').join('');
+const intro={
+ base:'노드나 명제를 선택하고 Ctrl+D로 즐겨찾기에 추가하세요. 한 번 더 누르면 해제됩니다.',
+ twins:'두 증기터빈을 번갈아 열고 하나를 해제한 뒤 실행 취소해 보세요.',
+ parts:'설계 의도와 경계 사례를 각각 열어 보세요. 상세 창에서 원본 줄별 고정도 가능합니다.',
+ batch:'증기터빈은 이미 고정되어 있습니다. 3개 중 새 노드 2개만 추가해 보세요.',
+ move:'행을 목록 안에서 끌어 순서를 바꾸거나, 노드나 명제를 캔버스에 놓아 배치하세요.',
+ lost:'위치 유실을 눌러 새 문단을 지정하거나 삭제된 바로가기를 해제해 보세요.'
+};
+const sections={18:['의미',documents.c.meaning],30:['설계 의도','플레이어가 발전 부지를 더 확보하기 어려울 때 석유 공급망에 투자할 이유가 있어야 한다.'],33:['설계 의도','기존 증기터빈을 강화하는 것만으로 석유 발전기보다 더 큰 출력을 얻으면 그 선택의 매력이 줄어든다.'],48:['경계 사례',documents.c.caption]};
+const qmenu=$('#qmenu'),qdialog=$('#qdetail'),qpanel=$('#qpins');
+let q,scene='base',scenarioCache={},lastOrder='',unitMap={},sets={},menuTarget=null,menuIDs=[],documentId='',activeLine='',repairKey='',media='',lastFocus=null;
+const copy=x=>JSON.parse(JSON.stringify(x));
+const qbtn=(a,k,inner,cls='',title='',attr='')=>'<button type="button" data-q="'+a+'" data-k="'+k+'" class="'+cls+'" '+(title?'title="'+e(title)+'" aria-label="'+e(title)+'" ':'')+attr+'>'+inner+'</button>';
+const isNode=k=>!!items[k],isPos=k=>k.includes('@'),baseKey=k=>k.split('@')[0],lineOf=k=>Number(k.split('@')[1]);
+const qpath=k=>k==='t'?'초기설비/터빈.md':k==='x'?'고급설비/터빈.md':'';
+const withPath=k=>!!qpath(k)&&(scene==='twins'||k==='x');
+const pData=k=>baseKey(k)==='c'?sections[lineOf(k)]:[lineOf(k)===18?'의미':'설계 의도',lineOf(k)===18?documents[baseKey(k)].meaning:documents[baseKey(k)].intent];
+function qname(k){
+ if(isNode(k))return name(k)+(withPath(k)?' · '+qpath(k):'');
+ const base=rule(baseKey(k));
+ return base.name+(isPos(k)?' · '+pData(k)[0]+' '+lineOf(k)+'행':'')+(base.owner&&withPath(base.owner)?' · '+qpath(base.owner):'');
+}
+const keyFor=k=>opts.unit===0&&k==='c@33'&&!q.broken['c@30']?'c@30':k;
+const resolveKey=k=>q.pins.find(v=>keyFor(v)===keyFor(k)&&!q.broken[v])||k;
+const hasPin=k=>q.pins.includes(resolveKey(k))&&!q.broken[resolveKey(k)];
+
+function qpin(k,source='pin'){
+ const on=source==='remove'||hasPin(k),what='즐겨찾기'+(on?' 해제':' 추가');
+ return qbtn(source,k,ic('star'),'qpin',qname(k)+' · '+what,'aria-pressed="'+on+'"');
+}
+
+function orderOf(ids){
+ const arr=ids.slice();
+
+ if(opts.near===2||opts.group){
+   const result=[];
+   for(const key of new Set(arr.map(baseKey))){
+     const sub=arr.filter(v=>baseKey(v)===key);
+     if(opts.near===2)sub.sort((a,b)=>(lineOf(a)||0)-(lineOf(b)||0));
+     result.push(...sub);
+   }
+   arr.splice(0,arr.length,...result)
+ }
+ if(opts.lost===1)arr.sort((a,b)=>Number(!!q.broken[a])-Number(!!q.broken[b]));
+ return arr
+}
+function entries(slot='fav'){
+ if(slot==='favMissing')return q.pins.filter(k=>q.broken[k]);
+ return orderOf(q.pins.filter(k=>opts.lost!==2||!q.broken[k]))
+}
+function orderText(){
+ const list=entries(),unavailable=opts.lost===2?entries('favMissing'):[];
+ const seq=list.map(k=>qname(k)+(q.broken[k]?' ('+q.broken[k]+')':'')).join(' → ');
+ const extra=unavailable.length?' [유실·삭제 '+unavailable.map(qname).join(', ')+']':'';
+ return q.pins.length?'즐겨찾기 '+q.pins.length+' · '+seq+extra:'즐겨찾기 없음'
+}
+function qinfo(msg){
+ $('#qpinResult').hidden=true;
+ $('#qmsg').textContent=msg;
+ if(trial&&!playing&&msg){
+  noteTrial('','직접 조작',msg);
+  lightTrial([]);
+  if(trial.repin){delete trial.repin;$('#qrestartTrace')?.remove()}
+ }
+ if(qdialog.open)$('#qdstatus').textContent=msg
+}
+function qbar(){
+ $('#qhint').textContent=intro[scene];
+ $('#qscene').value=scene;
+
+ $$('[data-opt]').forEach(el=>{el.value=String(opts[el.dataset.opt])});
+ const n=q.sel.filter(hasPin).length,m=q.sel.length-n;
+ $('#qbatch').innerHTML=qbtn('multi','',ic('layers')+'다중 선택 '+q.sel.length,'','여러 노드를 차례로 선택','aria-pressed="'+q.multi+'"')+(m?qbtn('add','',ic('star')+'추가 '+m,'','선택한 노드 중 '+m+'개 즐겨찾기 추가'):'')+(n?qbtn('removeBatch','',ic('close')+'해제 '+n,'','선택한 노드 중 '+n+'개 즐겨찾기 해제'):'');
+ $('#qbefore').textContent=lastOrder||orderText();
+ $('#qafter').textContent=orderText();
+ $('#qdetail [data-q=undo]').disabled=!past.length;
+}
+function makeUnit(slot,k,ids,description,content,group=false,can=true){
+ const key=slot+'_'+k;
+ if(can){unitMap[key]={slot,k,ids,description};(sets[slot]??=[]).push(key)}
+ const state=group?'rg-group':'rg-lib-row qpr'+(q.broken[k]?' lost':'')+(q.current===k?' is-active':'');
+ return '<div class="'+state+'" '+(can?'data-unit="'+key+'"':'')+'>'+content+'</div>'
+}
+function headerQ(k,label,n){
+ return '<div class="qgrouphead">'+qbtn('fold',k,ic('right')+e(label)+'<span class="rg-qty">'+n+'</span>','rg-folder',label+' '+n+'개','aria-expanded="'+!q.fold[k]+'"')+'</div>'
+}
+function pinrow(k,slot,nested=false){
+ const node=isNode(k),doc=baseKey(k),t=rule(doc);
+ let a=node?name(k):t.name,b=withPath(k)?qpath(k):'';
+ if(isPos(k)){
+  const [head,body]=pData(k),number=lineOf(k)+'행';
+  b=opts.label===0?head:opts.label===1?head+' · '+body.slice(0,15)+'…':opts.label===2?number:q.alias[k]||head+' · '+number;
+  if(opts.label===0&&q.pins.some(v=>v!==k&&isPos(v)&&baseKey(v)===doc&&pData(v)[0]===head))b+=' · '+number;
+  if(nested){a=opts.label===3?b:head;b=opts.label===1?body.slice(0,15)+'…':number}
+ }else if(nested)a='명제 전체';
+ if(t?.owner&&withPath(t.owner))b=qpath(t.owner)+(b?' · '+b:'');
+ if(q.broken[k])b=(isPos(k)?pData(k)[0]+' · ':withPath(k)?qpath(k)+' · ':'')+q.broken[k];
+ const html=(node?art(k):'<span class="qitem-icon">'+ic(isPos(k)?'plan':'page')+'</span>')+'<span class="rg-railword qname">'+e(a)+(b?'<span class="qsub">'+e(b)+'</span>':'')+'</span>';
+ const hint=q.broken[k]||'클릭하여 열기 · 목록에서 끌어 순서 변경 · 캔버스로 끌어 배치';
+ const link=qbtn('open',k,html,'rg-lib-item',qname(k)+' · '+hint,opts.manual===0?'aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"':'');
+ return makeUnit(slot,k,[k],qname(k),link+qpin(k,'remove'),false,!(nested&&opts.near===2))
+}
+function showList(slot){
+ const keys=entries(slot),seen=new Set();
+ if(!keys.length)return '<span class="rg-folder-empty">고정한 항목 없음</span>';
+ return keys.map(k=>{
+   const base=baseKey(k);
+   if(!opts.group||isNode(k)||!keys.some(j=>isPos(j)&&baseKey(j)===base))return pinrow(k,slot);
+   if(seen.has(base))return '';
+   seen.add(base);
+   const children=keys.filter(j=>baseKey(j)===base),id='doc-'+slot+'-'+base,what=rule(base).name;
+   return makeUnit(slot,id,children,what,headerQ(id,what,children.length)+(q.fold[id]?'':'<div class="qtree">'+children.map(child=>pinrow(child,id,true)).join('')+'</div>'),true);
+ }).join('')
+}
+function highlightedRules(){
+ if(!selected||!rule(selected))return [];
+ return q.marked?.at(-1)===selected?q.marked.filter(id=>rule(id)): [selected]
+}
+function shortcutTargets(){
+ if(qdialog.open)return documentId?[documentId]:[];
+ const marked=highlightedRules();
+ return marked.length?marked:q.sel.filter(id=>isNode(id)&&!q.broken[id])
+}
+function pinCommand(){
+ const keys=[...new Set(shortcutTargets())];
+ const missing=keys.filter(k=>!hasPin(k));
+ // A selection receives one action. Only a fully pinned selection is removed.
+ const remove=keys.length>0&&missing.length===0;
+ return {keys,remove,changed:remove?keys:missing}
+}
+function updatePinShortcut(){
+ const {keys,remove,changed}=pinCommand();
+ const shortcut=$('#qshortcut'),action=remove?'즐겨찾기 해제':'즐겨찾기 추가';
+ shortcut.disabled=!keys.length;
+ shortcut.dataset.pinned=String(remove);
+ shortcut.innerHTML=ic('star')+action+'<kbd>Ctrl+D</kbd>';
+ shortcut.title=keys.length?changed.map(qname).join(', ')+' · '+action+' (Ctrl+D)':'노드나 명제를 먼저 선택하세요.';
+ shortcut.setAttribute('aria-label',shortcut.title);
+}
+qdialog.addEventListener('close',updatePinShortcut);
+let pinResultTimer;
+function quickPin(){
+ if(!qmenu.hidden||!$('#qopts').hidden||!helpShade.hidden||moved||repairKey&&qdialog.open)return;
+ const {keys,remove,changed}=pinCommand();
+ const active=document.activeElement;
+ const ref=active?.matches('button[data-act],button[data-q]')?[active.dataset.act,active.dataset.id,active.dataset.q,active.dataset.k,active.closest('#qpins,#qobjectList,#rg-inspect,#rg-lib,#paper')?.id]:null;
+ if(keys.length)modifyPins(keys,!remove);
+ const kept=keys.length-changed.length;
+ const result=!keys.length?'노드나 명제를 먼저 선택하세요.':
+   keys.length===1?qname(keys[0])+(remove?' · 즐겨찾기에서 해제했습니다.':' · 즐겨찾기에 추가했습니다.'):
+   '즐겨찾기 '+changed.length+'개 '+(remove?'해제':'추가')+(kept?' · '+kept+'개 유지':'');
+ qinfo(result);
+ if(!qdialog.open){
+  const toast=$('#qpinResult');toast.innerHTML=ic(!keys.length?'pin':remove?'minus':'check')+e(result);toast.hidden=false;
+  clearTimeout(pinResultTimer);pinResultTimer=setTimeout(()=>{toast.hidden=true},2400)
+ }
+ if(ref&&!active.isConnected){
+  const [act,id,kind,k,zone]=ref;
+  const parent=zone?$('#'+zone):root;
+  Array.from(parent.querySelectorAll('button')).find(b=>b.dataset.act===act&&b.dataset.id===id&&b.dataset.q===kind&&b.dataset.k===k)?.focus({preventScroll:true})
+ }
+}
+function showTab(tab,keyboard=false){
+ if(!['nodes','objects','favorites'].includes(tab))return;
+ if(moved)cancelDrag();
+ closeQMenu();q.tab=tab;drawPins();$('.rg-library').scrollTop=0;
+ if(keyboard)$('#q'+tab+'Tab').focus({preventScroll:true});
+ if(trial)drawTrialEvidence()
+}
+function objectRows(){
+ const sheetIds=[...new Set([...roots,...neighborhood().flatMap(r=>[r.a,r.b])])].filter(id=>isNode(id)&&!q.broken[id]);
+ const rows=(title,ids)=>'<div class="obj-title">'+title+' '+ids.length+'</div>'+ids.map(id=>{
+   const node=isNode(id),isSelected=node?q.sel.includes(id):highlightedRules().includes(id);
+   const label=node?name(id):rule(id).name;
+   const note=[withPath(id)?qpath(id):'',node&&hiddenNodes.includes(id)?'직접 숨김':''].filter(Boolean).join(' · ');
+   return '<div class="rg-lib-row'+(isSelected?' is-active':'')+'">'+qbtn('object',id,(node?art(id):ic(rule(id).icon))+'<span class="qname">'+e(label)+(note?'<span class="qsub">'+e(note)+'</span>':'')+'</span>','rg-lib-item',qname(id),'aria-pressed="'+isSelected+'"')+qpin(id)+'</div>';
+ }).join('');
+ return rows('노드',sheetIds)+rows('명제',neighborhood().map(r=>r.id))
+}
+function drawPins(){
+ unitMap={};sets={};
+ const tab=q.tab||'nodes',count=q.pins.length;
+ $('.rg-library').dataset.tab=tab;
+ $('#qfavCount').textContent=count;
+ $('#qfavoritesTab').title='즐겨찾기 '+count+'개 · 노드, 명제, 문단';
+ for(const b of $$('#qlibraryTabs [role=tab]')){
+  const active=b.dataset.k===tab;
+  b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;
+  $('#'+b.getAttribute('aria-controls')).hidden=!active
+ }
+ if(tab==='objects')$('#qobjectList').innerHTML=objectRows();else $('#qobjectList').replaceChildren();
+ let html='';
+ if(tab==='favorites'){
+   const slot='fav',collapsed=!!q.fold.fav;
+   html='<h2>'+qbtn('fold',slot,ic('star')+'<span class="rg-railword">즐겨찾기</span><span class="rg-tally">'+count+'</span>'+ic(collapsed?'right':'down'),'qhead','즐겨찾기 '+count+'개','aria-expanded="'+!collapsed+'"')+'</h2>';
+   if(!collapsed){
+    if(!count)html+='<div class="qempty"><strong>즐겨찾기가 없습니다.</strong><br>목록 항목에 마우스를 올려 빈 별을 누르거나, 노드 또는 명제를 선택하고 Ctrl+D를 누르세요.</div>';
+   else if(entries(slot).length)html+='<div class="rg-group">'+showList(slot)+'</div>';
+    const lost='favMissing';
+    if(opts.lost===2&&entries(lost).length)html+=headerQ(lost,'유실·삭제',entries(lost).length)+(q.fold[lost]?'':'<div class="rg-group">'+showList(lost)+'</div>')
+   }
+ }
+ qpanel.innerHTML=html;
+ updatePinShortcut();qbar()
+}
+function decorateLib(){
+ $('#qnodeList>h2 .rg-tally').textContent=libraryOrder().length;
+ $$('#rg-lib [data-act=pick]').forEach(b=>{
+  const id=b.dataset.id;
+  if(withPath(id))b.querySelector('.rg-railword').innerHTML=e(name(id))+'<span class="qsub">'+e(qpath(id))+'</span>';
+  b.parentElement.insertAdjacentHTML('beforeend',qpin(id));
+  b.parentElement.classList.toggle('is-active',q.sel.includes(id));
+ });
+ drawPins()
+}
+function resizeRailHints(){
+ const rail=$('.rg-library'),keys=$('.rg-keys');
+ rail.classList.remove('show-hints');
+ const available=rail.clientHeight-Array.from(rail.children).filter(el=>el!==keys).reduce((sum,el)=>sum+el.offsetHeight,0);
+ if(available>=124)rail.classList.add('show-hints')
+}
+function decorateRules(){
+ $$('#rg-inspect .rg-open-doc').forEach(b=>b.parentElement.insertAdjacentHTML('beforeend',qpin(b.dataset.id)));
+ if(sel&&withPath(sel))$('.rg-aside-heading .rg-kicker').textContent=qpath(sel)
+}
+function repaintPins(){
+ drawPins();
+ $$('#rg-lib .qpin,#rg-inspect .qpin,#paper .qpin,#qtopmark .qpin').forEach(b=>{b.outerHTML=qpin(b.dataset.k)});
+ if(qdialog.open&&documentId)$('#qtopmark').innerHTML=qpin(documentId)
+}
+function rememberPin(){
+ q.touched=true;
+ lastOrder=orderText();
+ pushStep(past,{pins:copy(q.pins),reverse:q.reverse,aliases:copy(q.alias),prior:copy(q.prior),broken:copy(q.broken)});
+ future=[];updateHistory()
+}
+function travelPin(act){
+ const prev=act==='undo',from=prev?past:future,to=prev?future:past;
+ if(!['undo','redo'].includes(act)||!from.at(-1)?.pins)return false;
+ lastOrder=orderText();
+ pushStep(to,{pins:copy(q.pins),reverse:q.reverse,aliases:copy(q.alias),prior:copy(q.prior),broken:copy(q.broken)});
+ const p=from.pop();Object.assign(q,{pins:p.pins,reverse:p.reverse,alias:p.aliases,prior:p.prior,broken:p.broken});
+ updateHistory();repaintPins();if(qdialog.open)drawDoc();
+ qinfo(prev?'실행 취소 · 이전 순서 복원':'다시 실행 · 변경한 순서 복원');return true
+}
+function modifyPins(keys,adding,exact=false){
+ const unique=[...new Set(keys)],raw=unique.filter(k=>adding?!hasPin(k)&&!q.broken[k]:exact?q.pins.includes(k):hasPin(k));
+ if(!raw.length){qinfo(adding?'모두 이미 고정되어 있습니다.':'해제할 바로가기가 없습니다.');return}
+ rememberPin();
+ if(adding){
+   if(opts.batch===0)raw.sort((a,b)=>libraryOrder().indexOf(a)-libraryOrder().indexOf(b));
+   if(opts.batch===2)raw.sort((a,b)=>qname(a).localeCompare(qname(b),'ko'));
+   const head=raw[0],same=q.pins;
+   let at=opts.insert===1?0:q.pins.length;
+   if(opts.insert===2&&same.includes(q.anchor))at=q.pins.indexOf(q.anchor)+1;
+   if(opts.near&&!isNode(head)&&q.pins.some(k=>baseKey(k)===baseKey(head)))at=q.pins.findLastIndex(k=>baseKey(k)===baseKey(head))+1;
+   raw.forEach((k,i)=>{
+     const pos=q.prior[k];let to=at+i;
+     if(opts.again&&pos)to=q.pins.includes(pos.left)?q.pins.indexOf(pos.left)+1:q.pins.includes(pos.right)?q.pins.indexOf(pos.right):Math.min(pos.i,q.pins.length);
+     q.pins.splice(to,0,k);delete q.prior[k];
+     q.fold.fav=false;
+     q.fold['doc-fav-'+baseKey(k)]=false;
+   });
+   q.fold.favMissing=false
+ }else{
+   const ids=raw.map(k=>exact?k:resolveKey(k));
+   for(const k of ids){const i=q.pins.indexOf(k);q.prior[k]={i,left:q.pins[i-1],right:q.pins[i+1]}}
+   q.pins=q.pins.filter(k=>!ids.includes(k))
+ }
+ repaintPins();
+ const unchanged=unique.length-raw.length;
+ qinfo((unique.length===1?qname(raw[0]):raw.length+'개')+(adding?' 고정':' 해제')+(unchanged?' · '+unchanged+'개 '+(adding?'이미 고정됨':'제외'):''));
+ if(adding&&q.tab==='favorites')qpanel.querySelector('[data-q="open"][data-k="'+raw[0]+'"]')?.scrollIntoView({block:'nearest'});
+}
+function moveUnit(key,to){
+ const item=unitMap[key];if(!item)return;
+ const slot=item.slot,group=sets[slot],from=group.indexOf(key);
+ if(from===to||to<0||to>=group.length)return;
+ {
+   if(opts.lost===1&&!!q.broken[item.k]!==!!q.broken[unitMap[group[to]].k])return qinfo('유실·삭제 항목은 맨 아래에 표시됩니다.');
+   const arranged=group.slice();arranged.splice(from,1);arranged.splice(to,0,key);
+   const flat=arranged.flatMap(id=>unitMap[id].ids);
+   if(opts.near===2&&orderOf(flat).join()!==flat.join())return qinfo('문서 순서 옵션을 바꾸면 개별 이동할 수 있습니다.');
+   rememberPin();
+   let i=0;q.pins=q.pins.map(k=>flat.includes(k)?flat[i++]:k)
+ }
+ repaintPins();qinfo(item.description+' · '+(to+1)+'번째로 이동');
+ qpanel.querySelector('[data-unit="'+key+'"] :is([data-q=open],[data-q=fold])')?.focus({preventScroll:true})
+}
+
+function markRows(){
+ const id=documentId;
+ const block=(num,body)=>{
+  const key=id+'@'+num;
+  if(q.broken[key])return '<span class="qlostnote">[삭제된 문단]</span>';
+  const control=repairKey?qbtn('replace',key,hasPin(key)?'고정됨':'여기로 지정','qrelocate','원본 '+num+'행으로 연결',hasPin(key)?' disabled':''):qpin(key);
+  return '<span data-pos="'+key+'" class="qpart '+(activeLine&&keyFor(activeLine)===keyFor(key)?'qactive':'')+'">'+e(body)+'<span class="qlinepin">'+num+'행 '+control+'</span></span>'
+ };
+ const d=documents[id];
+ const ps=$$('#paper .rg-doc-copy>p');
+ if(ps.length)ps.at(-1).innerHTML=block(18,d.meaning);
+ const intent=$('#paper .rg-essay>p');
+ if(intent){
+  intent.innerHTML=id==='c'&&(opts.unit||q.broken['c@30'])?block(30,sections[30][1])+' '+block(33,sections[33][1]):block(30,d.intent)
+ }
+ if(id==='c')$('#paper .rg-exhibit figure figcaption').innerHTML=block(48,d.caption);
+}
+function drawDoc(){
+ const id=documentId;
+ $('#document-title').innerHTML=ic('page')+e(rule(id).name);
+ $('#qtopmark').innerHTML=qpin(id);
+ $('#qback').hidden=!media;
+ $('#paper').innerHTML=panelContent({id,media});includePhoto($('#paper'));
+ if(!media)markRows();
+ $('#qdstatus').textContent=repairKey?'위치 유실 · 새 위치를 지정하세요.':activeLine?qname(activeLine):'문단 옆 별을 눌러 즐겨찾기에 추가';
+ $('#qdetail [data-q=undo]').disabled=!past.length;
+}
+function openNativeDocument(id,at='',repair=''){
+ documentId=id;media='';activeLine=at;repairKey=repair;
+ drawDoc();
+ if(!qdialog.open)qdialog.showModal();
+ updatePinShortcut();
+ $('#paper').scrollTop=0;
+ requestAnimationFrame(()=>$('#paper .qactive')?.scrollIntoView({block:'center'}))
+}
+function presentSelection(){
+ $$('.rg-vertex').forEach(v=>{
+  const on=q.sel.includes(v.dataset.el);
+  v.classList.toggle('rg-active',on);
+  v.querySelector('button').setAttribute('aria-pressed',String(on));
+ });
+}
+function pickNode(id,ev={}){
+ const multi=ev.ctrlKey||ev.shiftKey||ev.metaKey||q.multi;
+ if(!multi)q.sel=[id];
+ else if(!q.sel.includes(id))q.sel.push(id);
+ else if(!ev.shiftKey&&q.sel.length>1)q.sel=q.sel.filter(k=>k!==id);
+ sel=q.sel.at(-1);selected='';q.marked=[];q.current=sel;
+ if(!visibleIds().includes(id)){
+   hiddenNodes=hiddenNodes.filter(v=>v!==id);
+   if(!roots.includes(id))roots.push(id)
+ }
+ render();save('visit');qinfo(q.sel.length>1?q.sel.length+'개 선택':qname(sel)+' 선택')
+}
+function openPin(k){
+ if(q.broken[k]==='삭제됨')return qinfo('삭제된 대상입니다. 이름이 같은 다른 노드로 이동하지 않습니다.');
+ if(q.broken[k])return openNativeDocument(baseKey(k),'',k);
+ q.current=k;q.anchor=k;q.multi=false;
+ if(isNode(k)){pickNode(k);return}
+ const id=baseKey(k);
+ if(isPos(k)){drawPins();openNativeDocument(id,k);return}
+ const targets=subjects(rule(id));
+ if(!targets.includes(sel))sel=targets[0];
+ q.sel=[sel];selected=id;q.marked=[id];
+ if(!visibleIds().includes(sel)){hiddenNodes=hiddenNodes.filter(v=>v!==sel);if(!roots.includes(sel))roots.push(sel)}
+ render();save('visit');if(compact())showDrawer();qinfo(qname(k)+' 열림')
+}
+function preset(which){
+ const pins={
+  base:['t','o'],
+  twins:['t','x','o','c'],parts:['t','c@30','c@48'],batch:['t','c'],
+  move:['t','o','c','b'],lost:['t','c@30','x','c@48']
+ }[which];
+ return {pins,tab:['parts','move','lost','twins'].includes(which)?'favorites':'nodes',marked:[],sel:which==='batch'?['u','o','t']:['t'],multi:which==='batch',reverse:false,fold:{},prior:{},alias:{},
+  current:'t',anchor:'',broken:which==='lost'?{'c@30':'위치 유실',x:'삭제됨'}:{}}
+}
+function snapshotScene(){
+ return copy({q,opts,folders,sel,selected,positions,roots,z,shift,hiddenNodes,lastOrder,past,future,visitsBefore,visitsAfter,folded:[...folded]})
+}
+function arrangeScene(which,reset=false){
+ if(q&&!reset&&!trial)scenarioCache[scene]=snapshotScene();
+ if(reset&&!trial)delete scenarioCache[which];
+ const cached=trial?null:scenarioCache[which];scene=which;
+ closeQMenu();$('#qopts').hidden=true;$('[data-q=settings]').setAttribute('aria-expanded','false');
+ if(qdialog.open)qdialog.close();hideDrawer();stopPeek();closeIssues();
+ q=cached?.q||preset(scene);
+ if(q.tab==='bookmarks')q.tab='favorites';
+ q.tab??=['parts','move','lost','twins'].includes(scene)?'favorites':'nodes';q.marked??=[];
+ clearTimeout(pinResultTimer);$('#qpinResult').hidden=true;
+ folders=folderKeys.map(key=>({key,entries:ids.filter(id=>defaultFolder(id)===key&&(id!=='x'||scene==='twins'))}));
+ sel='t';selected='';inspectOnly=false;roots=scene==='twins'?['o','t','x']:['o','t'];
+ hiddenNodes=[];z=1;shift={x:0,y:0};layers=[];folded.clear();
+ positions={t:{x:.735,y:.492},o:{x:.344,y:.648},s:{x:.795,y:.281},u:{x:.84,y:.739},f:{x:.266,y:.845},x:{x:.22,y:.27}};
+ lastOrder='';resetHistory();
+ if(cached){
+  ({sel,selected,positions,roots,z,shift,hiddenNodes,folders,lastOrder,past,future}=cached);
+  Object.assign(opts,cached.opts);if(opts.manual===2)opts.manual=0;cached.folded.forEach(k=>folded.add(k));
+  visitsBefore.push(...cached.visitsBefore);visitsAfter.push(...cached.visitsAfter);
+ }
+ baseline=snapshot();updateHistory();render();qinfo('');
+ $('.rg-library').scrollTop=0;
+}
+function closeQMenu(focus=false){
+ qmenu.hidden=true;qmenu.innerHTML='';
+ if(focus&&menuTarget?.isConnected)menuTarget.focus({preventScroll:true});menuTarget=null
+}
+function showQMenu(el,markup,pt){
+ closeQMenu();menuTarget=el;
+ const b=el.getBoundingClientRect();
+ qmenu.innerHTML=markup;qmenu.hidden=false;
+ qmenu.style.left=cap(pt?.clientX||b.left,4,innerWidth-qmenu.offsetWidth-5)+'px';
+ qmenu.style.top=cap(pt?.clientY||b.bottom,4,innerHeight-qmenu.offsetHeight-5)+'px';
+ qmenu.querySelector('button:enabled,input')?.focus({preventScroll:true})
+}
+function rearrangeMenu(b,key){
+ const u=unitMap[key];if(!u)return;
+ const i=sets[u.slot].indexOf(key);
+ let html=qbtn('upUnit',key,ic('moveup')+'위로 이동','','',i===0?'disabled':'')+
+  qbtn('downUnit',key,ic('movedown')+'아래로 이동','','',i===sets[u.slot].length-1?'disabled':'');
+ if(isPos(u.k)&&opts.label===3)html+=qbtn('alias',u.k,ic('pencil')+'별칭 변경');
+ if(u.ids.length===1)html+=qbtn('remove',u.ids[0],ic('close')+'고정 해제');
+ showQMenu(b,html)
+}
+root.addEventListener('contextmenu',ev=>{
+ const b=ev.target.closest('button');if(!b||qdialog.open)return;
+ const part=b.closest('#qpins [data-unit]');
+ if(part){ev.preventDefault();rearrangeMenu(b,part.dataset.unit);return}
+ if(!b.matches('[data-act=pick],[data-act=rule],[data-q=open]'))return;
+ ev.preventDefault();
+ const k=b.dataset.id||b.dataset.k;
+ if(b.dataset.q==='open'){
+  showQMenu(b,(isPos(k)&&opts.label===3?qbtn('alias',k,ic('pencil')+'별칭 변경'):'')+qbtn('remove',k,ic('close')+'고정 해제'),ev);return
+ }
+ menuIDs=isNode(k)&&q.sel.includes(k)?q.sel.slice():highlightedRules().includes(k)?highlightedRules():[k];
+ const used=menuIDs.filter(hasPin).length,add=menuIDs.length-used,type='즐겨찾기';
+ showQMenu(b,(add?qbtn('menuAdd',k,ic('star')+type+' 추가 '+add):'')+(used?qbtn('menuRemove',k,ic('close')+type+' 해제 '+used):'')+(!isNode(k)?qbtn('menuDoc',k,ic('pop')+'세부 설명 열기'):''),ev)
+});
+document.addEventListener('pointerdown',ev=>{
+ if(!qmenu.hidden&&!qmenu.contains(ev.target)&&!menuTarget?.contains(ev.target))closeQMenu();
+ if(!ev.target.closest('#qopts,[data-q=settings]')){$('#qopts').hidden=true;$('[data-q=settings]').setAttribute('aria-expanded','false')}
+});
+$('#qscene').onchange=ev=>arrangeScene(ev.target.value);
+$('#qfields').onchange=ev=>{
+ const k=ev.target.dataset.opt;if(!k)return;
+ lastOrder=orderText();opts[k]=Number(ev.target.value);repaintPins();
+ qinfo(k==='again'&&opts.again===2?'재시작은 아래 버튼으로 모의합니다.':'비교 옵션 적용 · 실제 설정은 유지됩니다.')
+};
+
+root.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b||b.disabled)return;
+ if(suppress&&ev.detail&&b.closest('#qpins')){ev.preventDefault();ev.stopImmediatePropagation();return}
+ if(qdialog.open&&b.dataset.act==='media'){
+  ev.stopImmediatePropagation();media=media?'':b.dataset.id;drawDoc();return
+ }
+ const a=b.dataset.q,k=b.dataset.k;
+ if(!a)return;
+ ev.stopImmediatePropagation();
+ if(handleTrialButton(a,k))return;
+
+ if(a==='alias'){
+  const origin=menuTarget;showQMenu(origin,'<input aria-label="즐겨찾기 별칭" maxlength="36" value="'+e(q.alias[k]||pData(k)[0])+'">'+qbtn('aliasOK',k,'적용'));return
+ }
+ if(a==='aliasOK'){
+  const text=qmenu.querySelector('input').value.trim();
+  if(text&&text!==q.alias[k]){rememberPin();q.alias[k]=text;repaintPins();qinfo('별칭 변경')}
+  closeQMenu();return
+ }
+ const orig=menuTarget;closeQMenu();
+ switch(a){
+ case 'settings':$('#qopts').hidden=!$('#qopts').hidden;$('[data-q=settings]').setAttribute('aria-expanded',!$('#qopts').hidden);break;
+ case 'guide':root.classList.toggle('foldguide');b.innerHTML=ic(root.classList.contains('foldguide')?'expand':'shrink');b.title=root.classList.contains('foldguide')?'검토 안내 펼치기':'검토 안내 접기';b.setAttribute('aria-label',b.title);break;
+ case 'theme':document.documentElement.style.colorScheme=document.documentElement.style.colorScheme==='light'?'dark':'light';b.textContent=document.documentElement.style.colorScheme==='dark'?'밝은 테마':'어두운 테마';break;
+ case 'reset':arrangeScene(scene,true);break;
+ case 'restart':if(opts.again!==2)q.prior={};resetHistory();drawPins();qinfo('재시작 예시 · 실행 취소 기록을 비웠습니다.');break;
+ case 'tab':showTab(k);break;
+ case 'quick':quickPin();break;
+ case 'object':if(isNode(k))pickNode(k,ev);else focusRule(k,ev);break;
+ case 'multi':q.multi=!q.multi;if(!q.multi)q.sel=sel?[sel]:[];render();qinfo(q.multi?'노드 카드를 눌러 선택을 추가하거나 뺄 수 있습니다.':'다중 선택 해제');break;
+ case 'pin':modifyPins([k],!hasPin(k));break;
+ case 'remove':modifyPins([k],false,true);break;
+ case 'open':openPin(k);break;
+ case 'add':case 'removeBatch':modifyPins(q.sel,a==='add');break;
+ case 'menuAdd':case 'menuRemove':
+  if(isNode(k)&&!q.sel.includes(k)){q.sel=[k];sel=k;selected='';q.current=k;render()}
+  modifyPins(menuIDs,a==='menuAdd');
+  if(orig?.isConnected)orig.focus({preventScroll:true});break;
+ case 'menuDoc':openNativeDocument(k);break;
+ case 'fold':q.fold[k]=!q.fold[k];drawPins();if(trial&&!playing)qinfo('고정 '+q.pins.length+'개 중 '+qpanel.querySelectorAll('.qpr').length+'개 표시');break;
+ case 'upUnit':case 'downUnit':moveUnit(k,sets[unitMap[k].slot].indexOf(k)+(a==='upUnit'?-1:1));break;
+ case 'close':qdialog.close();break;
+ case 'docback':media='';drawDoc();break;
+ case 'undo':stepHistory('undo');break;
+ case 'replace':
+  if(!repairKey||hasPin(k)||!q.pins.includes(repairKey))break;
+  rememberPin();q.pins[q.pins.indexOf(repairKey)]=k;repairKey='';activeLine=k;q.current=k;
+  repaintPins();drawDoc();qinfo('위치 다시 지정 · '+qname(k));break;
+ }
+},true);
+window.addEventListener('keydown',ev=>{
+ if(ev.isComposing)return;
+ const consume=()=>{ev.preventDefault();ev.stopImmediatePropagation()};
+ if(ev.ctrlKey&&!ev.altKey&&!ev.shiftKey&&!ev.metaKey&&(ev.code==='KeyD'||ev.key?.toLowerCase()==='d')){
+  if(ev.target.closest?.('input,textarea,[contenteditable=true]'))return;
+  consume();
+  if(!ev.repeat)quickPin();
+  return
+ }
+ if(ev.target.closest?.('#qlibraryTabs')&&['ArrowLeft','ArrowRight','Home','End'].includes(ev.key)){
+  consume();const list=['nodes','objects','favorites'],start=list.indexOf(q.tab);
+  showTab(list[ev.key==='Home'?0:ev.key==='End'?2:(start+(ev.key==='ArrowRight'?1:2))%3],true);return
+ }
+ if(ev.key==='Escape'){
+  if(moved?.favorite){consume();cancelDrag();qinfo('이동 취소 · 이전 상태 유지');return}
+  if(!qmenu.hidden){consume();closeQMenu(true);return}
+  if(qdialog.open){consume();qdialog.close();return}
+  if(!$('#qopts').hidden){consume();$('[data-q=settings]').click();return}
+ }
+ if(ev.key==='Enter'&&ev.target.closest?.('#qmenu input')){consume();qmenu.querySelector('button')?.click();return}
+ if(ev.target.closest?.('select,input,textarea'))return;
+ const unit=ev.target.closest?.('#qpins [data-unit]');
+ if(ev.altKey&&ev.key.startsWith('Arrow')&&ev.target.closest?.('#qpins')){
+   consume();
+   if(unit&&opts.manual===0&&['ArrowUp','ArrowDown'].includes(ev.key)){
+    const key=unit.dataset.unit;moveUnit(key,sets[unitMap[key].slot].indexOf(key)+(ev.key==='ArrowUp'?-1:1))
+   }return
+ }
+ if(qdialog.open&&historyKey(ev)){consume();const act=historyKey(ev);if(['undo','redo'].includes(act))stepHistory(act);return}
+},true);
+root.addEventListener('lostpointercapture',ev=>{
+ if(moved?.drag&&moved.pointer===ev.pointerId)cancelDrag()
+});
+// The demo controls exercise the same rows, bookmark targets and mutations as free mode.
+const trials=[
+
+ {n:4,name:'새 고정 위치',title:'증기터빈을 선택한 채 ‘출력 강화’를 고정하면 세 항목 중 몇 번째에 놓일까요?',
+  scene:'base',pins:['t','o'],choices:['맨 아래','맨 위','선택 항목 아래'],start:'요소 탭의 출력 강화에 마우스를 올려 빈 별을 누르세요. A·B·C를 누르면 즐겨찾기 탭에서 결과를 봅니다.'},
+ {n:5,name:'일괄 추가 순서',title:'증기터빈은 이미 고정돼 있습니다. 네 노드를 함께 추가하면 새 세 항목은 어떤 순서로 놓일까요?',
+  scene:'batch',pins:['t'],selection:['u','s','f','t'],choices:['노드 리스트순','선택순','가나다순'],start:'선택순은 출력 강화 → 증기 → 석유 → 증기터빈입니다. 고정된 증기터빈은 건너뜁니다.'},
+ {n:6,name:'키보드로 순서 변경',title:'행을 직접 끌어 옮길 수 있습니다. Alt + ↑로도 출력 강화를 한 칸 올릴 수 있게 할까요?',
+  scene:'move',pins:['t','o','u'],choices:['드래그와 키보드','드래그만'],start:'두 안 모두 행을 끌어 순서를 바꾸거나 캔버스에 놓을 수 있습니다.'},
+ {n:7,name:'한 명제의 두 문단',title:'‘출력 상한’의 설계 의도에 이어 경계 사례를 고정하면 두 문단을 따로 둘까요, 묶어 둘까요?',
+  scene:'parts',pins:['t','c@30'],choices:['개별 바로가기','문서별 묶음'],start:'경계 사례 48행을 추가합니다. B에서는 ‘출력 상한’ 헤더를 눌러 두 위치를 접어 보세요.'},
+ {n:8,name:'같은 문단의 다른 줄',title:'설계 의도 30행이 이미 고정돼 있을 때 같은 문단의 33행도 고정하면 몇 개가 남을까요?',
+  scene:'parts',pins:['c@30'],choices:['문단별','원본 줄별'],start:'두 줄은 같은 문단에 있습니다. 고정 후 바로가기를 눌러 상세 창의 강조 위치를 확인하세요.'},
+ {n:9,name:'문단 구별 문구',title:'같은 ‘출력 상한’의 두 문단을 노드 리스트에서 어떤 문구로 구별할까요?',
+  scene:'parts',pins:['c@30','c@48'],choices:['소제목','소제목과 첫 구절','줄 번호','직접 정한 별칭'],start:'같은 30행과 48행을 표시합니다. D에서는 행을 우클릭해 별칭을 바꿀 수 있습니다.'},
+ {n:10,name:'같은 문서 추가 위치',title:'경계 사례와 강화 효과가 고정된 상태에서 ‘출력 상한’의 설계 의도를 추가하면 어디에 놓일까요?',
+  scene:'parts',pins:['c@48','b'],choices:['기본 위치','같은 문서 뒤','원본 문서 순서'],start:'기본 추가 위치는 맨 아래입니다. 원본에서 설계 의도 30행은 경계 사례 48행보다 앞섭니다.'},
+ {n:11,name:'해제 후 직접 재고정',title:'두 번째 줄의 석유 발전기를 해제한 뒤 다시 고정하면 재시작 여부에 따라 위치가 달라질까요?',
+  scene:'base',pins:['t','o','u'],choices:['새 항목처럼','이번 세션만 기억','재시작 후에도 기억'],start:'각 안은 바로 재고정과 재시작 후 재고정을 모두 시험합니다. 실행 취소는 원래 자리를 복원합니다.'},
+ {n:12,name:'삭제와 위치 유실',title:'고급설비의 증기터빈이 삭제되고 설계 의도 문단을 찾지 못하면 두 바로가기는 어디에 남을까요?',
+  scene:'twins',pins:['t','x','o','c@30','c@48'],choices:['원래 자리','목록 맨 아래','별도 영역'],start:'삭제 전 두 증기터빈의 경로를 비교하세요. 위치 유실 항목은 눌러 새 문단을 지정할 수 있습니다.'}
+];
+const baseOptions=copy(opts),letters='ABCD';
+let trial=null,freeScene='base',recentQuestion=trials[0].n,playing=false;
+const qpick=$('#qpick'),demoHost=$('#q14review'),proof=$('#qevidence');
+qpick.innerHTML=trials.map(t=>'<option value="'+t.n+'">'+t.n+'번 · '+e(t.name)+'</option>').join('');
+$('#qnav .pending').textContent=trials.length?'미결 '+trials.length+'건':'미결 없음';
+function showModes(){
+ demoHost.classList.toggle('trial',!!trial);
+ $('[data-q=guided]').setAttribute('aria-pressed',String(!!trial));
+ $('[data-q=free]').setAttribute('aria-pressed',String(!trial));
+ if(!trial)return;
+ const t=trials.find(t=>t.n===trial.n);
+ qpick.value=t.n;
+ $('#qquestion').textContent=t.n+'. '+t.title;
+ $('#qanswers').innerHTML=t.choices.map((c,i)=>qbtn('tryQ',i,'<b>'+letters[i]+'</b> '+e(c),'','같은 조건으로 시연 · '+letters[i]+' '+c,'aria-pressed="'+(i===trial.choice)+'"')).join('');
+ $('#qtryAgain').disabled=trial.choice==null;
+ proof.textContent=t.start;
+}
+function noteTrial(kind,text,extra=''){
+ if(!trial)return;
+ trial.note={kind,text,extra};
+ proof.innerHTML='<strong class="'+e(kind)+'">'+e(text)+'</strong>'+(extra?' · '+e(extra):'')
+}
+function lightTrial(keys=[],blocked=false,heads=[]){
+ if(!trial)return;
+ trial.lights={keys,blocked,heads};
+ for(const row of qpanel.querySelectorAll('.qpr')){
+  const on=keys.includes(row.querySelector('[data-q=open]')?.dataset.k);
+  row.classList.toggle('qchanged',on&&!blocked);row.classList.toggle('qblocked',on&&blocked)
+ }
+ for(const h of qpanel.querySelectorAll('.qgrouphead'))h.classList.toggle('qlit',heads.includes(h.querySelector('[data-q=fold]')?.dataset.k))
+}
+function drawTrialEvidence(){
+ if(!trial)return;
+ const n=trial.note,l=trial.lights;
+ if(n)noteTrial(n.kind,n.text,n.extra);
+ if(l)lightTrial(l.keys,l.blocked,l.heads);
+ const old=$('#qrestartTrace');if(old)old.remove();
+ if(trial.repin){
+  const r=trial.repin;
+  $('#qcompare').insertAdjacentHTML('beforeend','<div id="qrestartTrace" class="qproof"><strong>직접 고정</strong><span>같은 세션 '+e(r.now)+'번째 · 재시작 후 '+e(r.later)+'번째</span>'+qbtn('timingQ','now','바로 재고정','','같은 세션의 순서 보기','aria-pressed="'+(r.view==='now')+'"')+qbtn('timingQ','later','재시작 후','','재시작 후 순서 보기','aria-pressed="'+(r.view==='later')+'"')+'</div>')
+ }
+}
+function prepareTrial(n){
+ const t=trials.find(t=>t.n===n);if(!t)return;
+ if(!trial&&q){scenarioCache[scene]=snapshotScene();freeScene=scene}
+ if(moved)cancelDrag();
+ recentQuestion=n;trial={n,choice:null};
+ Object.assign(opts,baseOptions);
+
+ if(n===8)opts.label=2;
+ if(n===9)opts.label=0;
+ if(n===10)opts.label=2;
+ if(n===12)opts.label=0;
+ playing=true;
+ try{
+  arrangeScene(t.scene,true);
+  q.pins=t.pins.slice();q.sel=t.selection?.slice()||['t'];q.multi=!!t.selection;
+  q.current=n===6?'u':n===11?'o':'t';q.anchor='t';q.touched=true;
+  q.tab=n===4?'nodes':'favorites';
+  if(n===6){q.sel=['u'];sel='u'}
+  if(n===11){q.sel=['o'];sel='o'}
+  if(n===9)q.alias={'c@30':'석유 발전기의 역할','c@48':'120 kW 경계'};
+  if([7,8,9,10].includes(n))selected='c';
+  resetHistory();lastOrder=orderText();showModes();render();qinfo('');
+  $('.rg-library').scrollTop=0;$('#qrestartTrace')?.remove();
+  trial.start=orderText()
+ }finally{playing=false}
+}
+function leaveTrial(){
+ if(!trial)return;
+ trial=null;q=null;Object.assign(opts,baseOptions);
+ $('#qrestartTrace')?.remove();showModes();arrangeScene(freeScene);
+}
+const placeOf=k=>entries().indexOf(k)+1;
+function demoRePin(){
+ const startState=copy(q),begin=trial.start;
+ function repeat(restart){
+  q=copy(startState);resetHistory();drawPins();
+  modifyPins(['o'],false,true);
+  if(restart){if(opts.again!==2)q.prior={};resetHistory()}
+  modifyPins(['o'],true);
+  return placeOf('o')
+ }
+ const now=repeat(false),later=repeat(true);
+ trial.repin={now,later,view:'later',initial:startState};
+ lastOrder=begin;drawPins();
+ noteTrial('','재시작 후 '+later+'번째','하단에서 바로 재고정한 경우와 비교하세요.');
+ lightTrial(['o'])
+}
+function viewRePin(moment){
+ if(!trial?.repin)return;
+ playing=true;
+ try{
+  q=copy(trial.repin.initial);resetHistory();drawPins();modifyPins(['o'],false,true);
+  if(moment==='later'){if(opts.again!==2)q.prior={};resetHistory()}
+  modifyPins(['o'],true);lastOrder=trial.start;trial.repin.view=moment;drawPins();
+  noteTrial('',(moment==='later'?'재시작 후 ':'같은 세션 ')+placeOf('o')+'번째','석유 발전기를 직접 다시 고정했습니다.');
+  lightTrial(['o']);drawTrialEvidence()
+ }finally{playing=false}
+}
+function demonstrate(n,a){
+ const t=trials.find(t=>t.n===n);if(!t||!t.choices[a])return;
+ prepareTrial(n);playing=true;
+ try{
+  trial.choice=a;showModes();showTab('favorites');
+  const change=(k,v)=>{opts[k]=v;drawPins()};
+  switch(n){
+
+   case 4:{
+    change('insert',a);modifyPins(['u'],true);
+    noteTrial('positive','출력 강화 '+placeOf('u')+'번째','노드 3개 고정');lightTrial(['u']);break
+   }
+   case 5:{
+    change('batch',a);modifyPins(q.sel,true);
+    noteTrial('positive',(q.pins.length-1)+'개 추가 · 1개 유지','실행 취소 '+past.length+'단계');
+    lightTrial(['s','u','f']);break
+   }
+   case 6:{
+    change('manual',a);
+    const b=qpanel.querySelector('[data-q=open][data-k=u]');
+    b.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',altKey:true,bubbles:true,cancelable:true}));
+    noteTrial('',a===0?'위로 한 칸 이동':'키 입력 무시 · 직접 드래그','출력 강화 '+placeOf('u')+'번째 / 석유 발전기 '+placeOf('o')+'번째');
+    lightTrial(['u'],a===1);break
+   }
+   case 7:{
+    change('group',a);modifyPins(['c@48'],true);
+    noteTrial('','즐겨찾기 문단 '+entries().filter(isPos).length+'개',a?'문서 헤더로 함께 접기':'두 위치를 따로 이동');
+    lightTrial(['c@30','c@48'],false,a?['doc-fav-c']:[]);break
+   }
+   case 8:{
+    change('unit',a);modifyPins(['c@33'],true);
+    const count=entries().filter(isPos).length;
+    noteTrial(count===1?'warn':'positive',count+'개 고정',count===1?'같은 문단 · 기존 30행 유지':'30행과 33행을 따로 열기');
+    lightTrial(count===1?['c@30']:['c@33'],count===1);break
+   }
+   case 9:{
+    change('label',a);
+    noteTrial('','이동 대상은 30행과 48행',a===3?'행 우클릭 → 별칭 변경':'노드 리스트의 보조 문구 비교');
+    lightTrial(['c@30','c@48']);break
+   }
+   case 10:{
+    change('near',a);modifyPins(['c@30'],true);
+    noteTrial('positive','설계 의도 '+placeOf('c@30')+'번째','세 항목 중 새 문단 위치 확인');
+    lightTrial(['c@30']);break
+   }
+   case 11:change('again',a);demoRePin();break;
+   case 12:{
+    opts.lost=a;
+    q.broken={'c@30':'위치 유실',x:'삭제됨'};
+    folders.forEach(f=>f.entries=f.entries.filter(k=>k!=='x'));roots=roots.filter(k=>k!=='x');render();resetHistory();
+    noteTrial('warn','삭제됨 1개 · 위치 유실 1개','즐겨찾기 5개 유지');
+    lightTrial(['x','c@30'],true,a===2?['missing']:[]);break
+   }
+  }
+  lastOrder=trial.start;qbar();drawTrialEvidence();
+  $('.rg-library').scrollTop=0
+ }finally{playing=false}
+}
+qpick.addEventListener('change',()=>prepareTrial(Number(qpick.value)));
+function nextTrial(direction){
+ const i=trials.findIndex(t=>t.n===trial?.n);
+ prepareTrial(trials[(i+direction+trials.length)%trials.length].n)
+}
+function handleTrialButton(a,k){
+ switch(a){
+  case 'free':leaveTrial();return true;
+  case 'guided':if(!trial)prepareTrial(recentQuestion);return true;
+  case 'nextQ':nextTrial(1);return true;
+  case 'previousQ':nextTrial(-1);return true;
+  case 'startQ':prepareTrial(trial.n);return true;
+  case 'tryQ':demonstrate(trial.n,Number(k));return true;
+  case 'replayQ':if(trial.choice!==null)demonstrate(trial.n,trial.choice);return true;
+  case 'timingQ':viewRePin(k);return true;
+ }
+ return false
+}
+document.documentElement.style.colorScheme='dark';
+$('[data-q=theme]').textContent='밝은 테마';
+buildIssues();
+const railObserver=new ResizeObserver(resizeRailHints);
+for(const el of [$('.rg-library'),qpanel,$('#rg-lib')])railObserver.observe(el);
+const route=location.hash.slice(1),restoredReview=history.state?.q14;
+const sceneName=route==='detail'?'parts':Object.hasOwn(intro,route)?route:'base';
+if(restoredReview&&[1,2,3,4].includes(restoredReview.version)&&Object.hasOwn(intro,restoredReview.scene)){
+ scenarioCache=restoredReview.scenes;
+ if(restoredReview.version<4){
+  for(const old of [...Object.values(scenarioCache),restoredReview.example].filter(Boolean)){
+   if(old.q.tab==='bookmarks')old.q.tab='favorites';
+   old.q.fold.fav=false;old.lastOrder='';
+  }
+ }
+ if(restoredReview.light)$('[data-q=theme]').click();
+ recentQuestion=trials.some(t=>t.n===restoredReview.recentQuestion)?restoredReview.recentQuestion:trials[0].n;
+ freeScene=restoredReview.freeScene||restoredReview.scene;
+ if(restoredReview.trial&&trials.some(t=>t.n===restoredReview.trial.n)&&restoredReview.example){
+  const freeCache=scenarioCache;
+  scenarioCache={[restoredReview.scene]:restoredReview.example};
+  arrangeScene(restoredReview.scene);scenarioCache=freeCache;
+  trial=restoredReview.trial;
+  if(restoredReview.version<4){
+   q.tab=trial.n===4&&trial.choice==null?'nodes':'favorites';
+   trial.note=null;trial.lights=null;trial.start=orderText();drawPins()
+  }
+  if(trial.n===6&&(trial.choice===2||!restoredReview.rowDrag)&&!restoredReview.doc)prepareTrial(6);
+  else {showModes();drawTrialEvidence()}
+ }else{
+  arrangeScene(restoredReview.scene);
+  if((restoredReview.version===1||restoredReview.trial)&&!restoredReview.doc)prepareTrial(trials[0].n);
+  else showModes();
+ }
+ if(restoredReview.hideGuide&&restoredReview.version===4)$('[data-q=guide]').click();
+ if(restoredReview.doc&&rule(restoredReview.doc))openNativeDocument(restoredReview.doc,restoredReview.at,restoredReview.repair)
+}else{
+ showModes();arrangeScene(sceneName);
+ if(route==='detail')openPin('c@30');
+ else if(!Object.hasOwn(intro,route))prepareTrial(trials.find(t=>'q'+t.n===route)?.n||trials[0].n);
+}
+function retainReview(){
+ try{
+  if(!trial){scenarioCache[scene]=snapshotScene();freeScene=scene}
+  history.replaceState({q14:{version:4,rowDrag:true,scene,scenes:scenarioCache,freeScene,trial,example:trial?snapshotScene():null,recentQuestion,light:document.documentElement.style.colorScheme==='light',hideGuide:root.classList.contains('foldguide'),doc:qdialog.open?documentId:'',at:activeLine,repair:repairKey}},'');
+ }catch{}
+}
+let reviewTimer;
+function queueReview(){
+ clearTimeout(reviewTimer);reviewTimer=setTimeout(retainReview,130)
+}
+for(const kind of ['click','change','pointerup','keydown'])document.addEventListener(kind,queueReview,true);
+window.addEventListener('pagehide',retainReview);
+new ResizeObserver(() => {
+  layout();
+  resizeInput();
+  updateLibraryHints();
+  if (!compact()) hideDrawer();
+  fitPeek();
+}).observe(board);
+document.fonts?.ready.then(layout);
+
+})();
+</script>
+  </body>
+</html>

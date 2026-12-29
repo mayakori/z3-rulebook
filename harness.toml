@@ -1,0 +1,56 @@
+[project]
+name = "GameRules_Project"
+profile = "python"
+
+[verification]
+required = ["tests", "lint", "rust", "frontend"]
+artifacts = [
+    "check.cmd",
+    "check_power_balance.py",
+    "check_material_rules.py",
+    "check_energy_rules.py",
+    "tests/test_rules.py",
+    "tests/test_headless.py",
+    "tests/background.ps1",
+    "tests/desktop-windows.ps1",
+    "src-tauri/src/ipc_tests.rs",
+    "tests/frontend/dashboard.test.js",
+    "tests/frontend/detail.test.js",
+    "tests/frontend/package-lock.json",
+]
+
+[checks.tests]
+command = ["python", "-m", "pytest", "-q"]
+
+[checks.lint]
+command = ["ruff", "check", "."]
+
+[checks.rust]
+command = [
+    "cargo", "test", "--locked", "--no-default-features",
+    "--manifest-path", "src-tauri/Cargo.toml",
+    "--target-dir", ".harness/tauri-target", "--jobs", "4",
+]
+
+[checks.frontend]
+command = ["npm", "--prefix", "tests/frontend", "test"]
+
+[permissions]
+allowed_write_paths = [
+    "check.cmd",
+    "check_power_balance.py",
+    "check_material_rules.py",
+    "check_energy_rules.py",
+    "tests/",
+    "README.md",
+    "docs/",
+    "src/",
+    "src-tauri/",
+    "pyproject.toml",
+    "uv.lock",
+]
+protected_paths = [".env", "Tools/Packages/"]
+
+[review]
+mode = "risk_based"
+paths = ["check.cmd", "tests/", "pyproject.toml", "uv.lock", "src-tauri/capabilities/"]

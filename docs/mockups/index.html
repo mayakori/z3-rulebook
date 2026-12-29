@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Rulegraph · 세션별 구체화 목업</title>
+  <link rel="stylesheet" href="../../src/styles.css">
+  <style>
+    #rg-workbench .catalog {
+      --line-rule: 1px solid var(--stroke);
+      background: var(--paper);
+      margin: 0;
+      width: 100%;
+      min-width: 0;
+      min-height: 100vh;
+      word-break: keep-all;
+    }
+    #rg-workbench .catalog header {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      min-height: 41px;
+      border-bottom: var(--line-rule);
+    }
+    #rg-workbench .catalog .rg-logo { min-height: 40px; color: var(--ink); }
+    #rg-workbench .catalog h1 { font-size: 15px; font-weight: 660; padding: 8px 14px; }
+    #rg-workbench .catalog header small { margin-left: auto; padding: 6px 12px; color: var(--soft); }
+    #rg-workbench .page { display: grid; grid-template-columns: 318px minmax(0,1fr); }
+    #rg-workbench .page nav { border-right: var(--line-rule); background: var(--paper); max-height:max(670px,calc(100dvh - 41px)); overflow-y:auto; }
+    #rg-workbench .catalog .live { min-width:0; display:flex; flex-direction:column; }
+    #rg-workbench #demo { display:block; width:100%; height:max(670px, calc(100dvh - 41px)); border:0; background:var(--surface); }
+    #rg-workbench .catalog button:focus-visible { outline: 2px solid var(--main); outline-offset:-2px; }
+    #rg-workbench .catalog .switcher { padding: 0 12px; min-height:40px; font-size:13px; border-left: var(--line-rule); color:var(--soft); }
+    #rg-workbench .catalog button:hover { color:var(--ink); background:var(--subtle); }
+    #rg-workbench .catalog .switcher[aria-pressed="true"] { color:var(--main); background:var(--wash); }
+    #rg-workbench .page .entry { display:grid; grid-template-columns:minmax(0,1fr) 38px; border-bottom:var(--line-rule); }
+    #rg-workbench .page .entry button { min-height:34px; justify-content:flex-start; text-align:left; padding:4px 10px; gap:8px; white-space:normal; font-size:13px; }
+    #rg-workbench .page .entry button[aria-pressed="true"] { color:var(--main); background:var(--wash); box-shadow:inset 2px 0 var(--main); }
+    #rg-workbench .page .entry button[aria-pressed="true"]::after { content:"▶"; margin-left:auto; font-size:10px; }
+    #rg-workbench .page .entry button small { display:block; color:var(--soft); font-size:12px; font-weight:460; line-height:1.4; margin-top:2px; }
+    #rg-workbench .page .entry button small.agreed { color:var(--teal); }
+    #rg-workbench .page .entry button[aria-pressed="true"] small:not(.agreed) { color:var(--ink); }
+    #rg-workbench .page .entry a { padding:0; justify-content:center; border:0; border-left:var(--line-rule); }
+    #rg-workbench .page .entry a::after { margin:0; }
+    #rg-workbench .page .entry a span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+    #rg-workbench .page.collapsed { grid-template-columns:minmax(0,1fr); }
+    #rg-workbench .page.collapsed nav { display:none; }
+    #rg-workbench .catalog .guide { padding:12px; color:var(--soft); font-size:12px; line-height:1.6; }
+    #rg-workbench .catalog .guide strong { color:var(--ink); font-weight:600; }
+    #rg-workbench .page nav summary { cursor:pointer; padding:8px 12px; color:var(--soft); font-size:13px; font-weight:600; border-block:var(--line-rule); }
+    #rg-workbench .page nav summary:hover { color:var(--main); background:var(--wash); }
+    #rg-workbench .catalog h2 {
+      font-weight: 640; font-size: 12px; color: var(--soft);
+      background: var(--surface); border-bottom: var(--line-rule);
+      padding: 0 12px; line-height: 25px;
+    }
+    #rg-workbench .page a { color: var(--ink); text-decoration: none; }
+    #rg-workbench .page nav a {
+      display: flex; align-items: center; gap: 8px; min-height: 34px;
+      border-bottom: var(--line-rule); padding: 5px 12px;
+      font-size: 13px; font-weight: 540;
+    }
+    #rg-workbench .page nav a::after {
+      content: "↗"; color: var(--soft); margin-inline-start: auto; font-size: 15px;
+    }
+    #rg-workbench .page a:hover, #rg-workbench .page a:focus-visible {
+      background: var(--wash); color: var(--main);
+    }
+    #rg-workbench .page a:focus-visible { outline: 2px solid var(--main); outline-offset: -2px; }
+    #rg-workbench .page nav a:hover { box-shadow: inset 2px 0 var(--main); }
+    #rg-workbench .catalog .reference { min-width: 0; }
+    #rg-workbench .catalog .reference h2 { line-height: 33px; font-size: 13px; color: var(--ink); }
+    #rg-workbench .catalog .frame { display: block; position: relative; }
+    #rg-workbench .catalog .frame img { display: block; width: 100%; height: auto; }
+    #rg-workbench .catalog .legend {
+      display: grid; grid-template-columns: 1fr 1fr; font-size: 13px;
+      border-top: var(--line-rule); margin: 0;
+    }
+    #rg-workbench .catalog .legend div {
+      padding: 8px 12px; border-bottom: var(--line-rule);
+    }
+    #rg-workbench .catalog .legend div:nth-child(odd) { border-right: var(--line-rule); }
+    #rg-workbench .catalog dt { font-weight: 640; }
+    #rg-workbench .catalog dd { margin: 2px 0 0; color: var(--soft); font-size: 12px; }
+    #rg-workbench .catalog dt span { color: var(--main); padding-inline-end: 6px; }
+    #rg-workbench .catalog p { padding: 10px 12px; color: var(--soft); font-size: 12px; }
+    #rg-workbench .catalog .detail-link { color: var(--main); }
+    @media (max-width: 1090px) {
+      #rg-workbench .page { grid-template-columns: 1fr; }
+      #rg-workbench .page nav { border-right: none; max-height:none; }
+      #rg-workbench .catalog header small { display:none; }
+      #rg-workbench .catalog .switcher:first-of-type { margin-inline-start:auto; }
+      #rg-workbench .page:not(.collapsed) .live { display:none; }
+      #rg-workbench .page:not(.collapsed) .reference { display:none; }
+    }
+    @media (max-width: 550px) {
+      #rg-workbench .catalog h1 { display:none; }
+      #rg-workbench .catalog .switcher { padding:0 8px; font-size:12px; }
+      #rg-workbench .page .entry button { min-height:43px; }
+      #rg-workbench .catalog .legend { grid-template-columns: 1fr; }
+      #rg-workbench .catalog .legend div:nth-child(odd) { border-right: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="rg-workbench">
+    <main class="catalog">
+      <header>
+        <div class="rg-logo">
+          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="m16 3 11 6.5v13L16 29 5 22.5v-13Z" stroke="currentColor" stroke-linejoin="round" stroke-width="3.2"/>
+            <path d="m5.5 9.6 10.6 6.3 10.6-6.3M16.1 16v12" stroke="currentColor" stroke-linecap="round" stroke-width="3.1"/>
+            <g fill="currentColor"><circle cx="5" cy="9.5" r="4.1"/><circle cx="27" cy="9.5" r="4.1"/><circle cx="16" cy="27.5" r="4.1"/><circle cx="16" cy="16" r="4.6"/></g>
+            <circle cx="16" cy="16" r="1.8" fill="var(--paper)"/>
+          </svg>
+          Rulegraph
+        </div>
+        <h1>세션별 구체화 목업</h1>
+        <small>세션명으로 시연 · ↗ 새 탭에서 열기</small>
+        <button type="button" class="switcher" id="list-toggle" aria-controls="topics" aria-expanded="true" hidden>목록 접기</button>
+        <button type="button" class="switcher" id="ref-toggle" aria-pressed="false" hidden>기준 화면</button>
+      </header>
+      <div class="page">
+        <nav id="topics" aria-label="세션별 HTML 목업">
+          <h2>현재 설계</h2>
+          <a data-key="barebone" data-agreed="Z3 반례·세 명제 모순·미판정의 차이를 상세 창에서 확인합니다." href="Rulegraph 베어본 · 규칙 탐색과 오류 확인.html" target="_blank" rel="noopener">Rulegraph 베어본 · 규칙 탐색과 오류 확인</a>
+          <p class="guide">‘세 명제 모순’에서 상단의 문제를 열어 효율과 발전량 목표를 대조하세요. ‘반례’와 ‘강화 필수’는 같은 규칙에 다른 조건을 적용합니다. ‘규칙 수정 → 갱신 대기 → 새 결과’로 재검증 흐름도 확인할 수 있습니다.</p>
+          <a data-key="wires" data-agreed="B안 한 줄 곡선을 기본으로 적용합니다. 모양 선택은 후속 설정입니다." href="Rulegraph · 노드 연결선 비교.html" target="_blank" rel="noopener">Rulegraph · 노드 연결선 비교</a>
+          <details id="more-topics"><summary>보관한 이전 목업</summary>
+          <p class="guide">Q·B 세션의 과거 시연입니다. 현재 베어본의 검증은 외부 AI가 Z3로 수행하며 앱은 전달된 결과를 읽습니다.</p>
+          <h2>이전 베어본 논의</h2>
+          <a data-key="B01" data-agreed="AI가 정한 분류와 대표 정보를 목록·카드·명제 라벨에 표시합니다." href="B01 · 노드 분류와 표시값.html" target="_blank" rel="noopener">B01 · 노드 분류와 표시값</a>
+          <a data-key="B02" data-question="3번 · 규칙 문서와 Lean 프로젝트가 다른 위치에 있으면 어떻게 연결할까요?" href="B02 · 데이터 폴더와 Lean 프로젝트 연결.html" target="_blank" rel="noopener">B02 · 데이터 폴더와 Lean 프로젝트 연결</a>
+          <a data-key="B03" data-question="4·5번 · 정의도 증명할까요? 같은 파일의 다른 정리가 실패하면요?" href="B03 · Lean 검증 범위와 판정 근거.html" target="_blank" rel="noopener">B03 · Lean 검증 범위와 판정 근거</a>
+          <a data-key="B04" data-question="9·10번 · 오류가 난 명제를 어디에서 열고, 수정한 뒤 어떤 판정을 보여 줄까요?" href="B04 · 검증 결과 확인과 재검증.html" target="_blank" rel="noopener">B04 · 검증 결과 확인과 재검증</a>
+          <a data-key="core" data-question="증기터빈을 찾고 출력 상한의 근거와 검증 범위를 확인합니다." href="핵심 기능 · 노드 리스트, 노드 뷰, 상세보기, Lean 검증기.html" target="_blank" rel="noopener">핵심 기능 · 노드 리스트, 노드 뷰, 상세보기, Lean 검증기</a>
+          <h2>검색과 노드 뷰</h2>
+          <a data-agreed="검색한 위치를 함께 강조하고 설명 패널의 ↗로 매번 새 상세 창 열기" href="Q06 · 검색 결과 한 행의 기준.html" target="_blank" rel="noopener">Q06 · 검색 결과 한 행의 기준</a>
+          <a data-agreed="빈 곳 클릭 시 선택 해제, 영역 선택 전 시점 복원, 드래그 취소 직후 대기 문서 활성화" href="Q07 · 검색 결과를 추가한 뒤의 화면.html" target="_blank" rel="noopener">Q07 · 검색 결과를 추가한 뒤의 화면</a>
+          <a data-question="연관 요소를 고를 때 기존 선택도 남길까?" href="Q10 · 우클릭 메뉴의 대상과 취소.html" target="_blank" rel="noopener">Q10 · 우클릭 메뉴의 대상과 취소</a>
+          <a data-agreed="전체 보기에서도 직접 숨긴 노드는 숨김" href="Q12 · 숨김과 선택만 보기의 중첩.html" target="_blank" rel="noopener">Q12 · 숨김과 선택만 보기의 중첩</a>
+          <h2>Codex 요청과 개인 기록</h2>
+          <a data-agreed="복사 후에도 초안과 첨부 유지" href="Q13 · Codex에 첨부되는 근거.html" target="_blank" rel="noopener">Q13 · Codex에 첨부되는 근거</a>
+          <a data-question="출력 강화를 즐겨찾기에 추가하면 몇 번째에 놓일까?" href="Q14 · 고정 목록과 바로가기 순서.html" target="_blank" rel="noopener">Q14 · 고정 목록과 바로가기 순서</a>
+          <a data-question="방문 기록이 없는 상세 창에서 뒤로 가면?" href="Q15 · 뒤로 가기와 최근 방문.html" target="_blank" rel="noopener">Q15 · 뒤로 가기와 최근 방문</a>
+          <a data-question="복원할 수 없는 작업을 건너뛸까?" href="Q16 · 여러 창에서의 실행 취소.html" target="_blank" rel="noopener">Q16 · 여러 창에서의 실행 취소</a>
+          <a data-question="그룹 일부가 삭제되면 남은 노드만 되돌릴까?" href="Q17 · 외부 수정과 기록 복구.html" target="_blank" rel="noopener">Q17 · 외부 수정과 기록 복구</a>
+          <h2>설정과 창 관리</h2>
+          <a data-question="이전 PC의 기록을 어디까지 가져올까?" href="Q18 · 폴더 이동과 개인 설정 승계.html" target="_blank" rel="noopener">Q18 · 폴더 이동과 개인 설정 승계</a>
+          <a data-question="다시 실행하면 어느 창을 앞으로 가져올까?" href="Q21 · 창·트레이와 세션 복원.html" target="_blank" rel="noopener">Q21 · 창·트레이와 세션 복원</a>
+          <a data-question="다른 앱에서 쓸 수 있는 키는 어디까지일까?" href="Q23 · 단축키 적용 범위와 복구.html" target="_blank" rel="noopener">Q23 · 단축키 적용 범위와 복구</a>
+          <h2>검사와 AI 제어</h2>
+          <a data-question="‘출력 상한’과 발전량 검사를 누가 연결할까?" href="Q24 · 명제와 실행할 검사의 연결.html" target="_blank" rel="noopener">Q24 · 명제와 실행할 검사의 연결</a>
+          <a data-question="검사를 실행하기 전 언제 확인을 받을까?" href="Q25 · 화면 값과 검사 입력의 일치.html" target="_blank" rel="noopener">Q25 · 화면 값과 검사 입력의 일치</a>
+          <a data-question="노드 선택만 바꿔도 승인을 다시 받을까?" href="Q26 · AI 승인 대상과 상태 번호.html" target="_blank" rel="noopener">Q26 · AI 승인 대상과 상태 번호</a>
+          <a data-agreed="단절 후 같은 ID로 결과를 조회하고 검사는 한 번만 실행" href="Q27 · CLI 재연결과 오류 응답.html" target="_blank" rel="noopener">Q27 · CLI 재연결과 오류 응답</a>
+          </details>
+          <p class="guide">예시 데이터만 사용하는 설계 목업입니다. 실제 원본은 변경되지 않습니다. 같은 HTML이 갱신되면 Ctrl+R로 다시 불러오세요.</p>
+        </nav>
+        <section class="live" aria-label="선택한 주제 시연" hidden>
+          <iframe id="demo" title="세션별 구체화 목업"></iframe>
+        </section>
+        <section class="reference" aria-label="실제 프리뷰의 화면 명칭">
+          <h2>메인 윈도우 · 발전 설비</h2>
+          <a class="frame" target="_blank" rel="noopener" href="rulegraph-display.png" aria-label="메인 윈도우 실화면 원본 열기">
+            <img width="2560" height="1369" src="rulegraph-display.png" alt="증기터빈을 선택한 발전 설비 프리뷰. 중앙에는 노드 다섯 개와 연결선 네 개가 있고 오른쪽에는 관련 명제 세 개가 보인다.">
+          </a>
+          <dl class="legend">
+            <div><dt><span>1</span>상단 도구 모음</dt><dd>방문 기록 · 프로젝트 경로 · 그래프 변경 기록</dd></div>
+            <div><dt><span>2</span>노드 리스트</dt><dd>왼쪽 ‘요소 5’ · 섹션 헤더와 목록 항목</dd></div>
+            <div><dt><span>3</span>노드 뷰</dt><dd>중앙 캔버스 · 노드 카드, 연결선, 명제 라벨</dd></div>
+            <div><dt><span>4</span>설명 패널</dt><dd>오른쪽 ‘증기터빈’ · 정의 명제와 관련 명제 행</dd></div>
+            <div><dt><span>5</span>Codex 요청 패널</dt><dd>아래쪽 요청 대상 칩 · 요청 입력란 · 요청 복사</dd></div>
+            <div><dt><a class="detail-link" target="_blank" rel="noopener" href="rulegraph-detail.png">상세 창 예시 ↗</a></dt><dd>‘출력 상한’의 명제 설명과 설계 의도</dd></div>
+          </dl>
+          <p>각 목업은 설계 검토용입니다. 파일 갱신 후 열린 탭에서 Ctrl+R을 누르면 새 내용을 확인할 수 있습니다. 저장되지 않은 조작 상태는 초기화될 수 있습니다.</p>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script>
+    (() => {
+      const page = document.querySelector(".page");
+      const live = page.querySelector(".live");
+      const ref = page.querySelector(".reference");
+      const demo = document.getElementById("demo");
+      const listToggle = document.getElementById("list-toggle");
+      const refToggle = document.getElementById("ref-toggle");
+      const compact = matchMedia("(max-width: 1090px)");
+      const entries = new Map();
+      for (const link of page.querySelectorAll("nav a")) {
+        const name = link.textContent.trim();
+        const key = link.dataset.key || name.slice(0,3);
+        const group = document.createElement("div");
+        const button = document.createElement("button");
+        const label = document.createElement("span");
+        group.className = "entry";
+        button.type = "button";
+        const copy = document.createElement("span");
+        const sample = document.createElement("small");
+        if (link.dataset.agreed) {
+          sample.className = "agreed";
+          sample.textContent = "합의 · " + link.dataset.agreed;
+        } else {
+          sample.textContent = link.dataset.question;
+        }
+        copy.append(name,sample);
+        button.append(copy);
+        button.setAttribute("aria-controls","demo");
+        button.addEventListener("click", () => openTopic(key));
+        label.textContent = name;
+        link.setAttribute("aria-label", name + " 새 탭에서 열기");
+        link.replaceChildren(label);
+        link.before(group);
+        group.append(button,link);
+        entries.set(key,{name,button,link});
+      }
+      function setCollapsed(hidden) {
+        page.classList.toggle("collapsed",hidden);
+        listToggle.textContent = hidden ? "목록 열기" : "목록 접기";
+        listToggle.setAttribute("aria-expanded",String(!hidden));
+      }
+      function showReference(on) {
+        ref.hidden = !on;
+        live.hidden = on;
+        refToggle.textContent = on ? "시연으로" : "기준 화면";
+        refToggle.setAttribute("aria-pressed",String(on));
+      }
+      function openTopic(key) {
+        const entry = entries.get(key);
+        if (!entry) return;
+        document.getElementById("more-topics").open = Boolean(entry.link.closest("details"));
+        for (const [id,obj] of entries) obj.button.setAttribute("aria-pressed",String(id===key));
+        if (compact.matches) setCollapsed(true);
+        showReference(false);
+        if (!page.classList.contains("collapsed")) entry.button.scrollIntoView({block:"nearest"});
+        demo.title = entry.name;
+        document.title = entry.name;
+        if (demo.getAttribute("src")!==entry.link.getAttribute("href")) demo.src = entry.link.getAttribute("href");
+        if (location.hash !== "#" + key) history.replaceState(null,"","#" + key);
+      }
+      listToggle.hidden = refToggle.hidden = false;
+      listToggle.addEventListener("click",()=>setCollapsed(!page.classList.contains("collapsed")));
+      refToggle.addEventListener("click",()=>{
+        if (compact.matches) setCollapsed(true);
+        showReference(ref.hidden);
+      });
+      compact.addEventListener("change",()=>setCollapsed(compact.matches));
+      window.addEventListener("hashchange",()=>openTopic(location.hash.slice(1)));
+      const initial=location.hash.slice(1);
+      openTopic(entries.has(initial) ? initial : "barebone");
+    })();
+  </script>
+</body>
+</html>

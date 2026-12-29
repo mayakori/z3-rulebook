@@ -1,0 +1,229 @@
+import { $, root, ic, e } from "./common.js";
+import {
+  invoke,
+  openArticle,
+  art,
+  badge,
+  evidence,
+  problem,
+} from "./project.js";
+import { solverReport } from "./verification.js";
+
+let project = "",
+  revision = 0,
+  busy = false;
+const body = $("#body"),
+  status = $("#article-state");
+
+function nodeFacts({ doc, related, report }) {
+  const { definition } = doc.intro || {};
+  const linked = (kind, title) => {
+    const rows = related.filter((r) => r.kind === kind);
+    if (!rows.length) return "";
+    return (
+      "<h2>" +
+      ic("page") +
+      title +
+      '<span class="rg-tally">' +
+      rows.length +
+      "</span></h2>" +
+      rows
+        .map(
+          (r) =>
+            '<button class="rg-issue node-claim" data-open="' +
+            e(r.id) +
+            '">' +
+            ic("page") +
+            "<strong>" +
+            e(r.name) +
+            "</strong>" +
+            badge(evidence(report, r.id)) +
+            '<span class="rg-comparison">' +
+            e(r.text) +
+            "</span>" +
+            ic("pop") +
+            "</button>",
+        )
+        .join("")
+    );
+  };
+  return (
+    "<h2>" +
+    ic("layers") +
+    ' 노드 정보</h2><section class="line">' +
+    '<div class="value">' +
+    art(doc) +
+    "<span>" +
+    e(doc.category || "미분류") +
+    "</span><b>" +
+    e(doc.value) +
+    "</b></div>" +
+    (definition ? '<p class="original">' + e(definition) + "</p>" : "") +
+    "</section>" +
+    linked("definition", "정의 명제") +
+    linked("relation", "관련 명제")
+  );
+}
+
+function claimFacts({ doc, nodes, report, related }) {
+  const ev = evidence(report, doc.id);
+  const links = related
+    .map(
+      (r) =>
+        '<button class="jump" data-open="' +
+        e(r.id) +
+        '">' +
+        ic("pop") +
+        e(r.name) +
+        "</button>",
+    )
+    .join("");
+  const jumpList = links
+    ? '<section class="line"><b>함께 볼 명제</b>' + links + "</section>"
+    : "";
+  const problems = ev.target
+    .map((issue) => '<section class="line">' + problem(issue) + "</section>")
+    .join("");
+  const refs = ev.related
+    .map(
+      (issue) =>
+        '<section class="line"><strong>관련 근거로 연결됨</strong><p>' +
+        e(issue.message) +
+        "</p></section>",
+    )
+    .join("");
+  const values = doc.nodes
+    .map((key) => {
+      const n = nodes.find((x) => x.id === key);
+      return n
+        ? '<button class="value node-link" data-node-open="' +
+            e(n.id) +
+            '" title="노드 정의와 설명 열기">' +
+            art(n) +
+            "<span>" +
+            e(n.name) +
+            "</span><b>" +
+            e(n.value) +
+            "</b>" +
+            ic("pop") +
+            "</button>"
+        : '<p class="warn">참조 누락 · ' + e(key) + "</p>";
+    })
+    .join("");
+  const result = report.z3
+    ? solverReport(
+        report,
+        new Map([doc, ...related].map((d) => [d.id, d])),
+        doc.id,
+      )
+    : problems +
+      '<section class="line"><strong class="' +
+      ev.tone +
+      '">' +
+      ev.label +
+      "</strong><p>" +
+      e(
+        ev.check?.detail ||
+          (ev.check ? "연결된 정리의 증명 확인" : report.message),
+      ) +
+      "</p></section>" +
+      refs +
+      jumpList;
+  return (
+    "<h2>" +
+    ic("focus") +
+    " 명제 원문</h2>" +
+    '<section class="line"><p class="original">' +
+    e(doc.text) +
+    "</p>" +
+    values +
+    "</section>" +
+    "<h2>" +
+    ic("check") +
+    " 외부 AI 결과</h2>" +
+    result
+  );
+}
+
+function display(data) {
+  const { doc, extras } = data;
+  const node = doc.kind === "node";
+  const oldScroll = body.querySelector(".reading")?.scrollTop || 0;
+  const leftScroll = body.querySelector(".facts")?.scrollTop || 0;
+  $("#document-title").innerHTML = ic(node ? "layers" : "page") + e(doc.name);
+  document.title = doc.name + " — Rulegraph";
+  status.textContent = doc.file;
+  const description =
+    node && doc.intro?.description
+      ? '<p class="node-description">' + e(doc.intro.description) + "</p>"
+      : "";
+  // Only HTML produced by the restricted Rust Markdown renderer is trusted.
+  body.innerHTML =
+    '<aside class="facts">' +
+    (node ? nodeFacts(data) : claimFacts(data)) +
+    '<section class="line source">' +
+    (node ? "노드" : "명제") +
+    " ID · " +
+    e(doc.id) +
+    "</section></aside>" +
+    '<div class="reading"><h2>' +
+    ic("plan") +
+    (node ? " 노드 설명" : " 세부 설명 · 설계 의도") +
+    "</h2>" +
+    '<article class="markdown">' +
+    description +
+    (data.html ||
+      (description || extras.length
+        ? ""
+        : '<p class="muted">작성된 세부 설명이 없습니다.</p>')) +
+    "</article>" +
+    extras
+      .map(
+        (a) =>
+          '<section class="extra"><h2>' +
+          ic("page") +
+          e(a.title) +
+          '</h2><article class="markdown">' +
+          a.html +
+          "</article></section>",
+      )
+      .join("") +
+    "</div>";
+  body.querySelector(".reading").scrollTop = oldScroll;
+  body.querySelector(".facts").scrollTop = leftScroll;
+  project = data.project;
+  revision = data.revision;
+}
+async function reload() {
+  if (busy) return;
+  busy = true;
+  try {
+    const data = await invoke("read_article", { revision });
+    if (data) display(data);
+  } catch (err) {
+    status.textContent = "원본 확인 불가";
+    body.textContent = String(err);
+    revision = 0;
+  } finally {
+    busy = false;
+  }
+}
+root.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-open],[data-node-open]");
+  if (!btn) return;
+  try {
+    await openArticle(
+      project,
+      btn.dataset.nodeOpen || btn.dataset.open,
+      !!btn.dataset.nodeOpen,
+    );
+  } catch (err) {
+    status.textContent = String(err);
+  }
+});
+reload();
+const interval = setInterval(reload, 1250);
+window.addEventListener("focus", reload);
+window.addEventListener("pagehide", () => clearInterval(interval), {
+  once: true,
+});

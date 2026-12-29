@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rulegraph · 외부 AI 검증 결과 v1",
+  "description": "데이터 폴더의 .gamerules/verification.json 한 파일에 기록하는 현재 상태. ID 대조와 결과 유효성은 verification-results.md를 따른다.",
+  "type": "object",
+  "required": ["v", "runId", "state"],
+  "properties": {
+    "v": { "const": 1 },
+    "runId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "minLength": 36,
+      "maxLength": 36
+    },
+    "state": { "enum": ["pending", "complete"] },
+    "sources": {
+      "type": "object",
+      "description": "모든 노드·명제의 ID별 프론트매터 지문",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "minLength": 64,
+        "maxLength": 64
+      }
+    },
+    "checks": {
+      "type": "object",
+      "description": "현재 폴더의 모든 정의·관계 명제 ID에 각각 한 건",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/check" }
+    },
+    "issues": {
+      "type": "array",
+      "description": "AI가 확인한 제약 위반과 모순만 기록한다.",
+      "items": { "$ref": "#/$defs/issue" },
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false,
+  "if": { "properties": { "state": { "const": "complete" } } },
+  "then": { "required": ["sources", "checks", "issues"] },
+  "else": { "maxProperties": 3 },
+  "$defs": {
+    "id": { "type": "string", "pattern": "\\S" },
+    "text": { "type": "string", "pattern": "\\S" },
+    "check": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["verified", "unlinked", "incomplete", "failed", "error", "unverified"] },
+        "detail": { "$ref": "#/$defs/text" }
+      },
+      "if": { "properties": { "status": { "const": "verified" } } },
+      "else": { "required": ["detail"] },
+      "additionalProperties": false
+    },
+    "ids": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/id" },
+      "uniqueItems": true
+    },
+    "issue": {
+      "type": "object",
+      "required": ["kind", "targets", "related", "message", "evidence"],
+      "properties": {
+        "kind": { "enum": ["violation", "contradiction"] },
+        "targets": { "$ref": "#/$defs/ids" },
+        "related": { "$ref": "#/$defs/ids" },
+        "message": { "$ref": "#/$defs/text" },
+        "evidence": { "$ref": "#/$defs/text" }
+      },
+      "if": { "properties": { "kind": { "const": "violation" } } },
+      "then": { "properties": { "targets": { "minItems": 1, "maxItems": 1 } } },
+      "else": { "properties": { "targets": { "minItems": 2 } } },
+      "additionalProperties": false
+    }
+  }
+}

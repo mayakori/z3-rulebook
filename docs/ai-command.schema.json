@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GameRules 앱 제어 요청 v1",
+  "description": "gamerules call --stdin으로 받는 단일 요청. sessions는 로컬 탐색이므로 제외한다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "sessionId", "requestId", "command", "args"],
+  "properties": {
+    "v": { "const": 1 },
+    "sessionId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "minLength": 36,
+      "maxLength": 36
+    },
+    "requestId": { "$ref": "#/$defs/requestId" },
+    "command": {
+      "enum": ["commands.list", "app.state", "request.get", "rule.select", "rule.check"]
+    },
+    "args": { "type": "object" },
+    "ifRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "command": {
+          "enum": ["commands.list", "app.state"]
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "not": {
+        "required": ["ifRevision"]
+      }
+    },
+    {
+      "properties": {
+        "command": { "const": "request.get" },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["targetRequestId"],
+          "properties": {
+            "targetRequestId": { "$ref": "#/$defs/requestId" }
+          }
+        }
+      },
+      "not": {
+        "required": ["ifRevision"]
+      }
+    },
+    {
+      "properties": {
+        "command": { "const": "rule.select" },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ruleId"],
+          "properties": {
+            "ruleId": { "$ref": "#/$defs/ruleId" }
+          }
+        }
+      },
+      "required": ["ifRevision"]
+    },
+    {
+      "properties": {
+        "command": { "const": "rule.check" },
+        "args": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ruleId"],
+              "properties": {
+                "ruleId": { "const": "power" },
+                "allowSteamUpgrade": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ruleId"],
+              "properties": {
+                "ruleId": {
+                  "enum": ["material", "energy"]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": ["ifRevision"]
+    }
+  ],
+  "$defs": {
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "not": {
+        "pattern": "[\\r\\n]"
+      }
+    },
+    "ruleId": {
+      "type": "string",
+      "enum": ["power", "material", "energy"]
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "runId": "8e17fb5f-291d-4776-a2ff-c34b7ab7ae02",
+  "state": "complete",
+  "sources": {
+    "8f9d3fa4-a984-495b-bef1-ebadddeaea81": "cb62b8a375dc137ffb589b1383194ef10d2fa69feb6563b0c83c5adbeccb828e",
+    "d268b7ad-6aeb-4e26-9430-f19f2bd17676": "406d6e167ef7d7a5a187961b1eb6986f9073a491665a1c108bc67a6e3a4a31c6",
+    "c79f8d54-672b-4cb1-a460-03e4e9b0a39d": "2dca0d47234ed585b83d6d2fd75c08c7ed84a2c5fe14b3d440d26f6ee27a1485",
+    "be0d070e-c3dc-4702-bd27-544d3510db6b": "331b9791bea9c57bde123c9e13d3c9d0fc71f4f962080a65d6903a8e520f95d5",
+    "f7a34a3c-72ae-498f-8be6-ef0de4195467": "7730753ed7edb241250b414b362a95632cb91600300377aea7a03024401c4397",
+    "dca33e16-5525-4bbf-b403-894c7caeced4": "965d50889525e98ee40f6f5e2bb0e437ecdca02530924a03c71490a236981d81"
+  },
+  "checks": {
+    "8f9d3fa4-a984-495b-bef1-ebadddeaea81": {
+      "status": "failed",
+      "detail": "[위반] 최초 6대에서 증기터빈이 30 kW 초과"
+    },
+    "d268b7ad-6aeb-4e26-9430-f19f2bd17676": {
+      "status": "failed",
+      "detail": "[위반] 최소 5회로 광석 1개 증가"
+    }
+  },
+  "issues": [
+    {
+      "kind": "violation",
+      "targets": [
+        "8f9d3fa4-a984-495b-bef1-ebadddeaea81"
+      ],
+      "related": [],
+      "message": "[위반] 최초 6대에서 증기터빈이 30 kW 초과",
+      "evidence": "1대 (0쌍)   100 < 120 kW\n2대 (1쌍)   210 < 240 kW\n3대 (3쌍)   330 < 360 kW\n4대 (6쌍)   460 < 480 kW\n5대 (10쌍)   600 = 600 kW\n6대 (15쌍)   750 > 720 kW"
+    },
+    {
+      "kind": "violation",
+      "targets": [
+        "d268b7ad-6aeb-4e26-9430-f19f2bd17676"
+      ],
+      "related": [],
+      "message": "[위반] 최소 5회로 광석 1개 증가",
+      "evidence": "시작   광석 6개 · 주괴 0개\n제작   광석 3개 · 주괴 2개\n제작   광석 0개 · 주괴 4개\n분해   광석 5개 · 주괴 1개\n제작   광석 2개 · 주괴 3개\n분해   광석 7개 · 주괴 0개"
+    }
+  ]
+}

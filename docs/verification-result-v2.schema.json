@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rulegraph · 외부 Z3 결과 v2",
+  "description": "구조와 필드 형식은 이 스키마를 따른다. ID 참조와 질의 순서, 상태 및 근거의 대응은 verification-results.md를 함께 따른다.",
+  "type": "object",
+  "required": ["v", "runId", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 2 },
+    "runId": {
+      "type": "string", "minLength": 36, "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "state": { "enum": ["pending", "complete"] },
+    "sources": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/text" },
+      "additionalProperties": {
+        "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "engine": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "version", "modelRef"],
+      "properties": {
+        "name": { "const": "z3" },
+        "version": { "$ref": "#/$defs/text" },
+        "modelRef": { "$ref": "#/$defs/text" }
+      }
+    },
+    "scopes": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/text" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "required": ["context", "bounds"],
+        "properties": {
+          "context": { "$ref": "#/$defs/text" },
+          "bounds": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/text" },
+      "additionalProperties": { "$ref": "#/$defs/check" }
+    },
+    "queries": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/text" },
+      "additionalProperties": { "$ref": "#/$defs/query" }
+    },
+    "issues": {
+      "type": "array", "uniqueItems": true,
+      "items": { "$ref": "#/$defs/issue" }
+    }
+  },
+  "if": { "properties": { "state": { "const": "pending" } } },
+  "then": { "maxProperties": 3 },
+  "else": { "required": ["engine", "sources", "scopes", "checks", "queries", "issues"] },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "ids": { "type": "array", "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+    "check": {
+      "type": "object", "additionalProperties": false,
+      "required": ["role", "scopes"],
+      "properties": {
+        "role": { "enum": ["constraint", "property", "unlinked"] },
+        "scopes": { "$ref": "#/$defs/ids", "minItems": 1 },
+        "when": { "$ref": "#/$defs/text" },
+        "reason": { "$ref": "#/$defs/text" }
+      },
+      "oneOf": [
+        { "properties": { "role": { "const": "constraint" }, "when": false, "reason": false } },
+        { "properties": { "role": { "const": "property" }, "reason": false }, "required": ["when"] },
+        { "properties": { "role": { "const": "unlinked" }, "when": false }, "required": ["reason"] }
+      ]
+    },
+    "query": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scope", "kind", "result"],
+      "properties": {
+        "scope": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["domain", "consistency", "feasibility", "counterexample"] },
+        "target": { "$ref": "#/$defs/text" },
+        "result": { "enum": ["sat", "unsat", "unknown", "error", "blocked"] },
+        "reason": { "$ref": "#/$defs/text" },
+        "model": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/text" },
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        },
+        "core": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/tracker" } }
+      },
+      "allOf": [
+        {
+          "not": { "properties": { "kind": { "const": "domain" }, "result": { "const": "blocked" } } }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["feasibility", "counterexample"] } } },
+          "then": { "required": ["target"] },
+          "else": { "properties": { "target": false } }
+        },
+        {
+          "if": { "properties": { "result": { "enum": ["unknown", "error", "blocked"] } } },
+          "then": { "required": ["reason"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "counterexample" }, "result": { "const": "sat" } } },
+          "then": { "oneOf": [{ "required": ["model"] }, { "required": ["reason"] }] },
+          "else": { "properties": { "model": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "consistency" }, "result": { "const": "unsat" } } },
+          "then": { "oneOf": [{ "required": ["core"] }, { "required": ["reason"] }] },
+          "else": { "properties": { "core": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["domain", "feasibility"] }, "result": { "const": "unsat" } } },
+          "then": { "required": ["reason"] }
+        },
+        {
+          "if": {
+            "anyOf": [
+              { "properties": { "result": { "const": "sat" }, "kind": { "enum": ["domain", "consistency", "feasibility"] } } },
+              { "properties": { "result": { "const": "unsat" }, "kind": { "const": "counterexample" } } }
+            ]
+          },
+          "then": { "properties": { "reason": false } }
+        }
+      ]
+    },
+    "value": {
+      "type": "object", "additionalProperties": false,
+      "required": ["label", "sort", "value"],
+      "properties": {
+        "label": { "$ref": "#/$defs/text" },
+        "sort": { "$ref": "#/$defs/text" },
+        "value": { "$ref": "#/$defs/text" },
+        "unit": { "$ref": "#/$defs/text" },
+        "nodeId": { "$ref": "#/$defs/text" },
+        "step": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tracker": {
+      "type": "object", "additionalProperties": false,
+      "required": ["label", "claimId"],
+      "properties": {
+        "label": { "$ref": "#/$defs/text" },
+        "claimId": { "$ref": "#/$defs/text" }
+      }
+    },
+    "issue": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "queryId", "targets", "related", "message", "evidence"],
+      "properties": {
+        "kind": { "enum": ["violation", "contradiction", "self_conflict"] },
+        "queryId": { "$ref": "#/$defs/text" },
+        "targets": { "$ref": "#/$defs/ids", "minItems": 1 },
+        "related": { "$ref": "#/$defs/ids" },
+        "message": { "$ref": "#/$defs/text" },
+        "evidence": { "$ref": "#/$defs/text" }
+      },
+      "if": { "properties": { "kind": { "const": "contradiction" } } },
+      "then": { "properties": { "targets": { "minItems": 2 } } },
+      "else": { "properties": { "targets": { "maxItems": 1 } } }
+    }
+  }
+}

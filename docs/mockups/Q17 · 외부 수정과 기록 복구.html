@@ -1,0 +1,2548 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Q17 · 외부 수정과 기록 복구</title>
+    <link rel="stylesheet" href="../../src/styles.css" />
+  <style>
+
+:root {color-scheme:dark}
+#rg-workbench {grid-template-rows:auto minmax(496px,1fr); height:100dvh}
+.dashboard #rg-workbench > .rg-window {grid-area:2/1; height:100%; min-height:0; align-self:stretch}
+#rg-workbench .rg-stage, #rg-workbench .rg-main, #rg-workbench .rg-scene,
+#rg-workbench .rg-library, #rg-workbench #rg-board, #rg-workbench .rg-side {min-height:0}
+#rg-workbench .rg-stage {grid-template-rows:minmax(0,1fr)}
+#rg-workbench .rg-side,#rg-workbench #rg-lib {overflow:auto;scrollbar-width:thin}
+#rg-workbench #review {grid-area:1/1; z-index:9; background:var(--paper); border-bottom:1px solid var(--line);font-size:12.5px}
+#review .review-row,#review #picker,#review #phases,#review #variants,#review #result {display:flex;align-items:center;gap:4px}
+#review .review-row {padding:6px 12px; gap:8px;flex-wrap:wrap}
+#review .compare {justify-content:space-between;border-top:1px solid var(--stroke)}
+#review .q-space {flex:1}
+#rg-workbench #review h1 {font-size:15px;letter-spacing:-.035em;font-weight:690}
+#rg-workbench #review button, #rg-workbench #review select, #rg-workbench .q-actions button, #rg-workbench .q-doc button.q-close {
+ height:28px; padding:0 9px; border-radius:3px; font-size:12.5px; color:var(--soft); gap:4px}
+#rg-workbench #picker {gap:0;background:var(--surface);border:1px solid var(--line);border-radius:3px}
+#rg-workbench #picker button {padding:0 5px}
+#rg-workbench #picker select {appearance:auto; cursor:pointer; color:var(--ink);font-weight:550;border-inline:1px solid var(--stroke); border-radius:0;max-width:60vw}
+#rg-workbench #picker option,#rg-workbench #picker optgroup {background:var(--paper);color:var(--ink)}
+#rg-workbench #review button .rg-i {width:14px;height:14px}
+#rg-workbench #review button:hover:enabled,#rg-workbench .q-actions button:hover {color:var(--ink);background:var(--subtle)}
+#review #phases,#review #variants {flex-wrap:wrap}
+#review #phases > .rg-i {width:13px;height:13px;color:var(--faint)}
+#rg-workbench #phases button[aria-pressed=true],#rg-workbench #variants button[aria-pressed=true]{background:var(--wash);color:var(--main);font-weight:650}
+#rg-workbench #phases button.advance {color:white;background:var(--brand)}
+#rg-workbench #variants button {border:1px solid var(--stroke)}
+#rg-workbench #variants button[aria-pressed=true] {border-color:color-mix(in srgb,var(--main) 46%,var(--stroke))}
+#review #variants small {margin-right:4px;color:var(--soft);font-size:11.5px}
+#review #result {min-height:32px; padding:5px 12px; background:var(--surface); gap:8px; color:var(--ink); border-top:1px solid var(--stroke)}
+#review #result .rg-i {color:var(--main)}
+#review #result b {font-size:12px;color:var(--main);white-space:nowrap}
+#review #result .safe {color:var(--soft);font-size:11.5px;margin-left:auto;white-space:nowrap}
+#rg-workbench .rg-node, #rg-workbench .rg-folder {cursor:pointer}
+#rg-workbench .rg-vertex.lost {filter:grayscale(1);border-style:dashed;background:var(--subtle)}
+#rg-workbench .lost .rg-art {opacity:.55;filter:grayscale(1)}
+#rg-workbench .lost .rg-node-data, #rg-workbench .lost .rg-railword{color:var(--soft)}
+#rg-workbench .rg-vertex.lost.rg-active {outline:2px solid var(--soft)}
+#rg-workbench .rg-mark[aria-pressed=true] {border-color:var(--main);box-shadow:0 0 0 1px var(--main)}
+#rg-workbench .rg-mark.broken {background:var(--subtle);color:var(--soft);border-style:dashed}
+#rg-workbench .rg-ctx.warning {color:var(--hot);background:var(--hotbg)}
+#rg-workbench .q-tag {margin-left:auto;color:var(--main);font-size:11.5px}
+#rg-workbench .q-title {font-size:12px;font-weight:630}
+#rg-workbench #q-bookmark {display:flex;align-items:center;width:100%;justify-content:flex-start;gap:6px;padding:4px 10px;font-size:12px;border-top:1px solid var(--stroke);min-height:32px}
+#q-bookmark .rg-i {color:var(--main)}
+#rg-workbench #q-bookmark:hover {background:var(--wash)}
+#rg-workbench .rg-keys {grid-template-columns:auto minmax(0,1fr); margin-top:0}
+#rg-workbench .rg-keys span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#q-pins {margin-top:auto}
+#rg-workbench .rg-summary{position:absolute;bottom:100%;left:0;right:0;z-index:12;background:var(--paper);max-height:min(265px,40vh);box-shadow:0 -4px 12px var(--shadow)}
+#rg-workbench .rg-summary .q-actions {position:sticky;top:-8px;background:var(--paper);padding:6px 0 8px}
+#rg-workbench .q-alert {color:var(--hot);background:var(--hotbg);padding:6px 10px;border-bottom:1px solid var(--hotborder);font-size:12px}
+#rg-workbench .q-popup {position:absolute;top:10px;left:10px;width:min(340px,calc(100% - 20px));z-index:8;border-radius:3px; box-shadow:0 6px 18px var(--shadow);background:var(--paper);border:1px solid var(--line);font-size:12.5px;max-height:calc(100% - 20px);overflow:auto}
+#rg-workbench .q-popup .q-top {display:flex;align-items:center;font-weight:650;gap:6px;padding:4px 6px 4px 10px;min-height:32px;border-bottom:1px solid var(--stroke);background:var(--surface)}
+#rg-workbench .q-popup .q-top > button {margin-left:auto;color:var(--soft);width:24px;height:24px}
+#rg-workbench .q-popup p {padding:9px 10px;white-space:pre-line}
+#rg-workbench .q-popup .q-actions {padding:0 10px 10px}
+#rg-workbench .q-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#rg-workbench .q-actions button {border:1px solid var(--line);color:var(--ink)}
+#rg-workbench .q-actions button:first-child {color:var(--main);background:var(--wash);border-color:transparent}
+#rg-workbench .q-vals {width:100%;border-collapse:collapse;font:inherit;text-align:left;background:var(--surface)}
+#rg-workbench .q-vals :is(td,th){padding:4px 10px;border-bottom:1px solid var(--stroke)}
+#rg-workbench .q-vals th {color:var(--soft);font-weight:500}
+#rg-workbench .q-vals td:last-child {color:var(--main)}
+#rg-workbench .q-vals + p {font-size:12px;color:var(--soft)}
+#rg-workbench .q-doc {position:absolute;inset:10px max(8px,4%);z-index:10;background:var(--paper);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;box-shadow:0 5px 19px var(--shadow);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+#rg-workbench .q-doc #paper {min-height:0;overflow:auto;scrollbar-width:thin}
+#rg-workbench .q-doc .detail-head {min-height:40px}
+#rg-workbench .q-doc #document-title {font-size:15px}
+#rg-workbench .q-doc #detail-foot {height:32px;color:var(--soft);font-size:12px}
+#rg-workbench .q-doc .q-empty {padding:24px;color:var(--soft)}
+#rg-workbench .q-doc .q-close {border-left:1px solid var(--stroke);color:var(--main)}
+#rg-workbench .q-doc .q-close:hover {background:var(--wash)}
+#rg-workbench .rg-issues {padding:10px;font-size:12px}
+#rg-workbench .rg-rule-line .q-clip {margin-left:2px;color:var(--main)}
+#rg-workbench .clip-action {position:absolute;right:32px;top:4px;width:25px;height:25px;color:var(--soft);z-index:2}
+#rg-workbench .clip-action:hover,#rg-workbench .clip-action[aria-pressed=true] {color:var(--main);background:var(--wash)}
+#rg-workbench .clip-action .rg-i {width:14px;height:14px}
+#rg-workbench .rg-rule-line {padding-right:30px}
+#rg-workbench .rg-folder:active {cursor:pointer}
+#review #question {display:flex;align-items:center;gap:8px;padding:5px 12px;background:var(--surface);border-block:1px solid var(--stroke);min-height:33px}
+#review #question b {color:var(--main);white-space:nowrap;font-size:12px}
+#review #question strong {font-size:13px;font-weight:590;word-break:keep-all}
+#review #question small {color:var(--soft);margin-left:auto;font-size:11.5px;white-space:nowrap}
+#review .compare {border-top:0}
+#rg-workbench #review [data-review=replay] {background:var(--wash);color:var(--main)}
+#rg-workbench #review [data-review=approved][aria-pressed=true] {color:var(--teal);background:var(--tealbg)}
+#rg-workbench #review .demo-flag {color:var(--main);font-size:12px;background:var(--wash)}
+#review #result {font-size:12px;flex-wrap:wrap;gap:4px 8px}
+#result .q-say {flex:1 1 360px;word-break:keep-all}
+#signals {display:flex;gap:2px 10px;flex-wrap:wrap;color:var(--soft);font-size:11.5px}
+#signals span {white-space:nowrap}
+#signals strong {margin-left:4px;color:var(--ink);font-weight:600}
+#signals span:last-child strong {color:var(--teal)}
+#rg-workbench #variants button small {margin:0 0 0 3px;color:var(--main);font-size:10.5px}
+#rg-workbench #review button:focus-visible {outline:2px solid var(--main);outline-offset:1px}
+#rg-workbench .q-run {width:100%;border-spacing:0;font-size:12px}
+#rg-workbench .q-run td {padding:5px 9px;border-bottom:1px solid var(--stroke)}
+#rg-workbench .q-run td:first-child {font-variant-numeric:tabular-nums;color:var(--soft);width:65px}
+#rg-workbench .q-run .q-done td:last-child {color:var(--teal);font-weight:630}
+#rg-workbench .q-run .q-wait td:last-child {color:var(--amber)}
+#rg-workbench .q-run .q-fail td:last-child {color:var(--hot)}
+#rg-workbench .q-run .q-next td {color:var(--faint)}
+#rg-workbench #notice.log {width:min(312px,calc(100% - 20px))}
+#rg-workbench #notice.log p {font-size:11.5px;color:var(--soft);padding:6px 9px}
+#rg-workbench .q-trace {position:absolute;pointer-events:none;transform:translate(-50%,-50%);border:1px dashed var(--main);border-radius:3px;color:var(--main);display:flex;align-items:center;justify-content:center;font-size:11.5px;background:color-mix(in srgb,var(--wash) 42%,transparent)}
+#rg-workbench .q-trace:empty {display:none}
+#rg-workbench .q-trace-layer {position:absolute;inset:0;pointer-events:none}
+#rg-workbench .rg-vertex.q-return {outline:1px solid var(--teal);outline-offset:3px}
+#rg-workbench .rg-vertex.q-return::after {content:'복원';position:absolute;top:0;right:0;transform:translate(10%,-100%);font-size:11px;line-height:18px;padding:0 5px;background:var(--tealbg);color:var(--teal);font-weight:630}
+#rg-workbench .q-popup button:focus-visible {outline:2px solid var(--main)}
+#rg-workbench .q-multi {display:flex;gap:6px;align-items:center;flex-wrap:wrap;line-height:22px}
+#rg-workbench .q-multi strong {color:var(--main)}
+@container rg (max-width:1080px){#review #question small {display:none} #rg-workbench #review .review-row{gap:4px}}
+@container board (max-width:465px){#rg-workbench #notice.log {width:calc(100% - 20px);font-size:12px}#rg-workbench .q-trace-layer {display:none}}
+@container rg (max-width:980px){
+ #review .safe {display:none}
+ #review .review-row {gap:4px;padding:4px 8px}
+ #rg-workbench #review button {font-size:12px;padding:0 6px}
+ #review #variants small {display:none}
+ #rg-workbench #review h1 {font-size:14px}
+}
+@container rg (max-width:750px){
+ #review #picker {order:3}
+ #review .demo-flag, #q-pins {display:none}
+ #rg-workbench #picker select {max-width:70vw}
+ #review #result{font-size:12px}
+ #rg-workbench #review .compare{gap:6px}
+ #rg-workbench #phases, #rg-workbench #variants {gap:2px}
+ #rg-workbench #phases > .rg-i {width:10px}
+ #rg-workbench .rg-window .rg-stage{min-height:374px}
+ #rg-workbench .rg-window{overflow:auto}
+}
+@media(max-height:650px){#rg-workbench .rg-keys{display:none}}
+
+    </style>
+  </head>
+  <body class="dashboard">
+    <div id="rg-workbench" lang="ko" aria-label="Rulegraph 발전 설비 대시보드">
+      <section id="review" aria-label="검토용 목업 설명과 비교 조작">
+        <div class="review-row">
+          <h1>Q17 · 외부 수정과 기록 복구</h1>
+          <span class="demo-flag" id="remaining"></span>
+          <span class="q-space"></span>
+          <div id="picker">
+            <button data-review="previous" aria-label="이전 장면" title="이전 장면"><i data-rg-icon="left"></i></button>
+            <select id="scenario" aria-label="미결 질문 선택"></select>
+            <button data-review="next" aria-label="다음 장면" title="다음 장면"><i data-rg-icon="right"></i></button>
+          </div>
+          <button data-review="approved" title="Q13에서 합의한 첨부 원본 삭제 동작 확인">17번 합의 보기</button>
+          <button data-review="replay" title="같은 예시와 초안으로 현재 안을 다시 시험합니다"><i data-rg-icon="redo"></i>다시 시연</button>
+          <button data-review="reset" title="입력한 초안은 유지하고 이 장면의 시험 조건을 초기화합니다"><i data-rg-icon="undo"></i>장면 초기화</button>
+          <button data-review="theme" title="밝은 화면과 어두운 화면 전환">밝게</button>
+        </div>
+        <div id="question"><b></b><strong></strong><small>검토용 목업 · 시험해도 결정으로 기록되지 않습니다</small></div>
+        <div class="review-row compare">
+          <div id="phases" role="group" aria-label="조작 순서"></div>
+          <div id="variants" role="group" aria-label="미확정 대안 비교"></div>
+        </div>
+        <div id="result" role="status" aria-live="polite">
+          <i data-rg-icon="focus"></i><b id="trial-type"></b><span class="q-say"></span><span id="signals"></span>
+        </div>
+      </section>
+      <div class="rg-window" aria-label="메인 윈도우">
+        <header class="rg-header">
+          <div class="rg-logo">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path
+                d="m16 3 11 6.5v13L16 29 5 22.5v-13Z"
+                stroke="currentColor"
+                stroke-linejoin="round"
+                stroke-width="3.2"
+              />
+              <path
+                d="m5.5 9.6 10.6 6.3 10.4-6.3M16.1 16v12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3.1"
+              />
+              <g fill="currentColor">
+                <circle cx="5" cy="9.5" r="4.1" />
+                <circle cx="27" cy="9.5" r="4.1" />
+                <circle cx="16" cy="27.5" r="4.1" />
+                <circle cx="16" cy="16" r="4.6" />
+              </g>
+              <circle cx="16" cy="16" r="1.8" style="fill: var(--paper)" />
+            </svg>
+            Rulegraph
+          </div>
+          <div class="rg-worktop">
+            <nav class="rg-hist rg-journey" aria-label="방문 기록">
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="back"
+                aria-label="뒤로 가기"
+                aria-keyshortcuts="Alt+ArrowLeft"
+                data-tooltip="뒤로 가기 · Alt + ←"
+                disabled
+              >
+                <i data-rg-icon="arrowBack"></i>
+              </button>
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="forward"
+                aria-label="앞으로 가기"
+                aria-keyshortcuts="Alt+ArrowRight"
+                data-tooltip="앞으로 가기 · Alt + →"
+                disabled
+              >
+                <i data-rg-icon="arrowNext"></i>
+              </button>
+            </nav>
+            <div class="rg-centerhead">
+              <div class="rg-project">
+                <span class="rg-dim">공장 자동화</span
+                ><span data-rg-icon="right"></span><span>발전 설비</span
+                ><span class="demo-flag">예시</span>
+              </div>
+              <div class="rg-bar">
+                <div class="rg-tools">
+                  <div
+                    class="rg-cluster rg-hist"
+                    role="group"
+                    aria-label="그래프 변경 기록"
+                  >
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="undo"
+                      aria-label="실행 취소"
+                      aria-keyshortcuts="Control+z"
+                      data-tooltip="실행 취소 · Ctrl + Z"
+                      disabled
+                    >
+                      <i data-rg-icon="undo"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="redo"
+                      aria-label="다시 실행"
+                      aria-keyshortcuts="Control+Shift+z Control+y"
+                      data-tooltip="다시 실행 · Ctrl + Shift + Z / Ctrl + Y"
+                      disabled
+                    >
+                      <i data-rg-icon="redo"></i>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="clear"
+                    data-tooltip="그래프의 모든 요소와 연결선 제거"
+                  >
+                    <i data-rg-icon="trash"></i>전부 제거
+                  </button>
+                  <button
+                    class="rg-tool rg-viewrule"
+                    type="button"
+                    data-act="drawer"
+                    aria-controls="rg-inspect"
+                    aria-expanded="false"
+                  >
+                    명제
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="rg-actions">
+            <button
+              type="button"
+              class="rg-read"
+              data-act="readonly"
+              data-active="true"
+              aria-label="읽기 전용"
+              aria-description="현재 활성화된 모드의 설명 보기"
+              aria-expanded="false"
+              aria-controls="rg-reading-info"
+            >
+              <i data-rg-icon="lock"></i><span>읽기 전용</span>
+            </button>
+            <section
+              id="rg-reading-info"
+              class="rg-reading-info"
+              aria-label="읽기 전용 모드"
+              hidden
+            >
+              <h2><i data-rg-icon="lock"></i>읽기 전용 모드 사용 중</h2>
+              <p>
+                섹션 순서와 노드 배치는 자유롭게 바꿀 수 있습니다. 노드를 숨겨도
+                원본 요소와 명제는 유지됩니다.
+              </p>
+              <p>이 목업은 실제 원본이나 설정을 바꾸지 않습니다.</p>
+              <button type="button" data-act="focusCodex">
+                Codex 입력창으로 이동<i data-rg-icon="arrowNext"></i>
+              </button>
+            </section>
+            <button
+              type="button"
+              class="rg-help-toggle"
+              data-act="help"
+              aria-controls="notice"
+              aria-label="도움말"
+              aria-keyshortcuts="?"
+              aria-expanded="false"
+              data-tooltip="도움말 (?)"
+            >
+              <i data-rg-icon="help"></i><span>도움말</span>
+            </button>
+            <button
+              type="button"
+              class="rg-viol"
+              data-act="violation"
+              aria-controls="rg-issues"
+              aria-expanded="false"
+            >
+              <i data-rg-icon="warn"></i><span id="rg-issue-count"></span
+              ><i data-rg-icon="down"></i>
+            </button>
+            <section
+              class="rg-issues"
+              id="rg-issues"
+              aria-label="위반 명제 목록"
+              hidden
+            ></section>
+          </div>
+        </header>
+        <div class="rg-stage">
+          <div class="rg-main">
+            <nav class="rg-library" aria-label="정의된 요소">
+              <h2>
+                <i data-rg-icon="layers"></i
+                ><span class="rg-railword">요소</span
+                ><span class="rg-tally">5</span>
+              </h2>
+              <div id="rg-lib"></div>
+              <div id="q-pins">
+                <button id="q-bookmark" data-act="document" data-id="c"></button>
+                <div class="rg-keys" id="q-history"></div>
+              </div>
+            </nav>
+            <section class="rg-scene" aria-label="관계 그래프">
+              <div class="rg-board" id="rg-board" aria-label="요소 배치 영역">
+                <div class="rg-world" id="rg-world">
+                  <div class="q-trace-layer" aria-hidden="true"></div>
+                  <svg
+                    id="rg-wires"
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                  ></svg>
+                  <div id="rg-marks"></div>
+                  <div id="rg-vertices"></div>
+                  <div id="rg-empty" class="rg-empty" hidden>
+                    <i data-rg-icon="place"></i
+                    ><strong>요소를 클릭하거나 끌어 놓으세요</strong
+                    ><span>관련 요소가 함께 나타납니다.</span>
+                  </div>
+                </div>
+                <div class="rg-zoom">
+                  <div class="rg-cluster">
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="축소"
+                      data-act="out"
+                    >
+                      <i data-rg-icon="minus"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool rg-ratio"
+                      aria-label="그래프 배율 100%로 복원"
+                      data-tooltip="Ctrl + 휠로 그래프 확대·축소 · 클릭하면 그래프 100%"
+                      data-act="normal"
+                    >
+                      100%
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="확대"
+                      data-act="in"
+                    >
+                      <i data-rg-icon="plus"></i>
+                    </button>
+                    <span class="rg-divider"></span>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="화면에 맞추기"
+                      data-tooltip="화면에 맞추기"
+                      data-act="fit"
+                    >
+                      <i data-rg-icon="fit"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="rg-align rg-cluster">
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="arrange"
+                    aria-label="자동 정렬"
+                    data-tooltip="자동 정렬"
+                  >
+                    <i data-rg-icon="arrange"></i><span>자동 정렬</span>
+                  </button>
+                </div>
+                <section id="notice" class="q-popup" aria-label="장면별 비교 결과" hidden></section>
+              </div>
+            </section>
+            <section class="q-doc detail-window" aria-label="상세 창 예시" hidden>
+              <header class="detail-head"><h2 id="document-title"></h2><button class="q-close" data-act="close-doc"><i data-rg-icon="close"></i>상세 창 닫기</button></header>
+              <div id="doc-warning"></div>
+              <div id="paper" class="rg-panel"></div>
+              <footer id="detail-foot"><i data-rg-icon="lock"></i>읽기 전용 · 상세 창 예시</footer>
+            </section>
+            <div class="rg-backdrop" data-act="hide"></div>
+            <aside
+              class="rg-side"
+              id="rg-inspect"
+              aria-label="선택한 요소와 관련 명제"
+            ></aside>
+            <section
+              class="rg-reader rg-peek"
+              id="rg-peek"
+              aria-label="설계 의도 미리보기"
+              hidden
+            ></section>
+          </div>
+        </div>
+        <section class="rg-command" aria-label="Codex에 변경 요청">
+          <div class="rg-command-head">
+            <div class="rg-context" id="rg-context"></div>
+            <div class="rg-suggest">
+              <button class="rg-actlink" data-act="ask" type="button">
+                <i data-rg-icon="explain"></i>원인 분석
+              </button>
+              <button class="rg-actlink" data-act="propose" type="button">
+                <i data-rg-icon="suggest"></i>수정 요청
+              </button>
+              <button class="rg-actlink" data-act="check" type="button">
+                <i data-rg-icon="check"></i>규칙 검증
+              </button>
+            </div>
+            <button
+              type="button"
+              class="rg-actlink"
+              data-act="preview"
+              aria-label="요청 내용 미리보기"
+              aria-expanded="false"
+              aria-controls="rg-summary"
+            >
+              <i data-rg-icon="eye"></i
+              ><span class="rg-labelfull">요청 내용</span>
+            </button>
+          </div>
+          <div id="rg-summary" class="rg-summary" hidden></div>
+          <div class="rg-compose">
+            <h2 class="rg-codex"><i data-rg-icon="terminal"></i>Codex</h2>
+            <textarea
+              id="rg-input"
+              aria-label="Codex에 보낼 요청"
+              maxlength="2000"
+              rows="1"
+              placeholder="Codex에 요청할 내용을 입력하세요"
+            ></textarea>
+            <span class="rg-shortcut">Ctrl + Enter</span>
+            <button
+              type="button"
+              class="rg-cta"
+              data-act="send"
+              aria-label="요청 복사"
+            >
+              <span class="rg-sendword">요청 복사</span
+              ><i data-rg-icon="copy"></i>
+            </button>
+          </div>
+          <div
+            id="rg-message"
+            class="rg-message"
+            role="status"
+            aria-live="polite"
+          ></div>
+        </section>
+        <div class="rg-ghost" hidden></div>
+        <div
+          class="rg-sr"
+          role="status"
+          aria-live="polite"
+          id="rg-announcer"
+        ></div>
+      </div>
+      <template id="rg-photo-template">
+        <img
+          alt="덮개가 열린 증기터빈의 회전축과 여러 단의 날개"
+          width="438"
+          height="600"
+          src="../../src/steam-turbine.jpg"
+        />
+      </template>
+    </div>
+    <script>
+(()=>{
+"use strict";
+// Reuse the preview's definitions, symbols, labels and SVG routing without module requests on file://.
+const root = document.getElementById("rg-workbench");
+
+const $ = (s) => root.querySelector(s);
+const $$ = (s) => Array.from(root.querySelectorAll(s));
+const paths = {
+  copy: "M9 9h12v12H9ZM15 5V3H3v12h2",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.65c-1 .55-1.4 1-1.4 2.35M12 17.4h.01",
+  hideNode:
+    "M3 3l18 18M9.5 4.8A10 10 0 0 1 12 4.5c6.5 0 10 7.5 10 7.5a21 21 0 0 1-3 4M6 6.3A19 19 0 0 0 2 12s3.5 7.5 10 7.5a10 10 0 0 0 5.5-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  pop: "M14 3h7v7m0-7-10 10M10 5H4v15h15v-6",
+  split: "M3 4h18v16H3ZM12 4v16",
+  minimal: "M4 16h16",
+  maximum: "M4 4h16v16H4Z",
+  stacked: "M8 8h12v12H8ZM4 16V4h12",
+  push: "M2 12h11m-5-5 5 5-5 5M17 4v16m4-16v16",
+  arrowBack: "M20 12H4m7-7-7 7 7 7",
+  arrowNext: "M4 12h16m-7-7 7 7-7 7",
+  undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4",
+  redo: "m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v4",
+  trash: "M3 6h18M9 6V3h6v3M5 6l1.2 15h11.6L19 6M10 10v7m4-7v7",
+  page: "M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6",
+  plan: "M5 3h14a2 2 0 0 1 2 2v16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15a2 2 0 0 1 2-2h16M7 3v13m4-9h6m-6 4h4",
+  pencil: "M4 16 16 4l4 4L8 20l-5 1 1-5ZM13 7l4 4M13 20h8",
+  expand: "M14 3h7v7m0-7-8 8M3 14v7h7m-7 0 8-8",
+  shrink: "M21 3l-7 7m7 0h-7V3M3 21l7-7m-7 0h7v7",
+  right: "M9 5l7 7-7 7",
+  left: "m15 5-7 7 7 7",
+  down: "m5 9 7 7 7-7",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  graph:
+    "M9.5 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M2 18a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m15 0a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M11 7 6 15.7m7-8.7 5.3 8.7M7 18h10",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5",
+  fit: "M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5",
+  cube: "m12 2 9 5v10l-9 5-9-5V7l9-5ZM3.4 7l8.6 5 8.6-5M12 12v10M7.5 4.5l9 5",
+  drop: "M12 2c-2 4-7.5 8.3-7.5 12a7.5 7.5 0 0 0 15 0C19.5 10.3 14 6 12 2Zm-4 12q0 3 3 4",
+  up: "M5 12l7-7 7 7M5 19l7-7 7 7",
+  bolt: "m13.2 2-10 12h7.7L10 22l11-13h-8.9L13.2 2Z",
+  check: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12l3 3 5-6",
+  warn: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 4h.01",
+  link: "M10 13.8a5 5 0 0 0 7 .3l3.2-3.3a5 5 0 1 0-7-7L11.5 5.5M14 10.2a5 5 0 0 0-7-.3l-3.2 3.3a5 5 0 1 0 7 7l1.7-1.7",
+  sort: "M7 20V4M3 8l4-4 4 4m6-4v16m-4-4 4 4 4-4",
+  layers: "m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5",
+  lock: "M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0V7a5 5 0 0 1 10 0v3m-5 4v3",
+  mouse:
+    "M11 2h2a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-2a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6Zm1 4v4",
+  place: "M3 7V3h4m10 0h4v4m0 10v4h-4M7 21H3v-4M8 12h8m-4-4v8",
+  focus:
+    "M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+  terminal:
+    "M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2.5 5 4 4-4 4M13 16h4",
+  eye: "M2 12q10-16 20 0-10 16-20 0ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+  arrange: "M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4Zm10 0h6v6h-6Z",
+  send: "m5 12 7-7 7 7m-7-7v15",
+  explain:
+    "M3 10.5a7.5 7.5 0 1 1 15 0 7.5 7.5 0 1 1-15 0Zm13 5.5 5 5M7 11h2l1-3 2 6 1-3h1",
+  suggest:
+    "m11 3 2.5 6.5L20 12l-6.5 2.4L11 21l-2.5-6.6L2 12l6.5-2.5ZM20 2v5m-2.5-2.5h5",
+  close: "m6 6 12 12M6 18 18 6",
+};
+function ic(n) {
+  return (
+    '<svg aria-hidden="true" class="rg-i" viewBox="0 0 24 24"><path d="' +
+    paths[n] +
+    '"/></svg>'
+  );
+}
+root.insertAdjacentHTML(
+  "afterbegin",
+  `<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="rg-casing" x1=".4" y1=".05" x2=".82" y2=".92">
+  <stop stop-color="#93dfff"/><stop offset=".17" stop-color="#62aaff"/><stop offset=".44" stop-color="#336eeb"/><stop offset=".7" stop-color="#2853c0"/><stop offset="1" stop-color="#173078"/>
+</linearGradient>
+<linearGradient id="rg-steel" x1=".2" y1="0" x2=".72" y2="1">
+  <stop stop-color="#f1fbff"/><stop offset=".32" stop-color="#bedcf7"/><stop offset=".55" stop-color="#85a5d5"/><stop offset="1" stop-color="#45608d"/>
+</linearGradient>
+<linearGradient id="rg-iron" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#4c6896"/><stop offset=".2" stop-color="#758fba"/><stop offset=".64" stop-color="#374b74"/><stop offset="1" stop-color="#263650"/>
+</linearGradient>
+<linearGradient id="rg-gold" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#f5ad42"/><stop offset=".27" stop-color="#ffd277"/><stop offset=".68" stop-color="#f9a237"/><stop offset="1" stop-color="#d37018"/>
+</linearGradient>
+<linearGradient id="rg-cream" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#d5dcec"/><stop offset=".26" stop-color="#fcfeff"/><stop offset=".65" stop-color="#c9d3e6"/><stop offset="1" stop-color="#94a3c1"/>
+</linearGradient>
+<linearGradient id="rg-fan" x1=".1" y1="0" x2=".76" y2="1">
+  <stop stop-color="#dcf3fe"/><stop offset=".5" stop-color="#97c6fd"/><stop offset="1" stop-color="#4776be"/>
+</linearGradient>
+<linearGradient id="rg-cloud" x1="0" y1="0" x2=".27" y2="1">
+  <stop stop-color="#ebfbff"/><stop offset=".55" stop-color="#b4ebff"/><stop offset="1" stop-color="#77c6f7"/>
+</linearGradient>
+<linearGradient id="rg-pur" x1=".4" y1="0" x2=".58" y2="1">
+  <stop stop-color="#c4abff"/><stop offset="1" stop-color="#8661f4"/>
+</linearGradient>
+<path id="rg-vane" d="M-2-4Q-8-9-7-18L1-20Q-3-12 3-5Z" fill="url(#rg-fan)" stroke="#123066" stroke-width=".5"/>
+<symbol id="rg-turbine" viewBox="0 0 136 100">
+  <ellipse cx="68" cy="81" rx="54" ry="12" fill="#324c8a" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="m18 67 57-26 48 18v9L66 95 18 76Z" fill="#213660" stroke="#213660" stroke-width="2"/>
+    <path d="m18 67 57-26 48 18-57 26Z" fill="#789bca" stroke="#253e71" stroke-width="1.5"/>
+    <path d="m18 67 48 18v8L18 75Z" fill="#526f9f"/>
+    <path d="M19 69 66 86l56-26" fill="none" stroke="#a5c5ea" stroke-width="1.4"/>
+    <path d="m73 85 40-19v4L73 89" fill="#10244b"/>
+    <path d="m42 58 5 14 16 6 8-15M87 45l7 20 15-7-7-17" stroke="#173678" stroke-width="3" fill="#2358c4"/>
+    <path d="m77 27 25-11q14 0 16 21 1 10-9 15L92 60" fill="url(#rg-steel)" stroke="#304f84" stroke-width="1.8"/>
+    <path d="M82 22 99 15c15-1 21 28 9 35l-18 8" fill="url(#rg-iron)" stroke="#24406a" stroke-width="1.4"/>
+    <path d="M29 23 68 5C84-2 106 16 110 36c2 11-2 22-11 26L62 80Z" fill="url(#rg-casing)" stroke="#1d418c" stroke-width="2"/>
+    <path d="M61 9c17-9 40 12 41 33 1 11-3 18-9 22M49 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#193b8b" stroke-width="4.6" fill="none"/>
+    <path d="M60 9c17-9 40 13 41 33 1 11-3 18-9 22M48 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#94c3fc" stroke-width="2.3" fill="none"/>
+    <path d="m41 22 30-14M50 26 82 12" stroke="#d0f6ff" stroke-width="1.8" opacity=".75"/>
+    <path d="M107 44v22l9-4v-9q0-4 5-6h3" fill="none" stroke="#243e74" stroke-width="6.5"/>
+    <path d="M106 44v21l9-4v-9q0-4 5-6h3" fill="none" stroke="#95b7dc" stroke-width="3.4"/>
+    <path d="M93 66v-9q0-4 4-6l18-8" stroke="#633a19" stroke-width="5.4" fill="none"/>
+    <path d="M93 65V56q0-3 4-5l18-8" stroke="#ffb347" stroke-width="3.4" fill="none"/>
+    <path d="M36 23 44 19c16-5 35 12 38 34 2 14-3 21-14 25l-8 3" fill="url(#rg-steel)" stroke="#2c528e" stroke-width="1.6"/>
+    <g transform="matrix(.89 .22 0 1 46 51)">
+      <circle r="31" fill="#507ad2" stroke="#183677" stroke-width="2.5"/>
+      <circle r="29" fill="url(#rg-steel)" stroke="#d4efff" stroke-width="1.3"/>
+      <circle r="23" fill="#233e72" stroke="#42629c" stroke-width="2"/>
+      <circle r="20.8" fill="#132e5e" stroke="#061e48" stroke-width="1.5"/>
+      <use href="#rg-vane"/><use href="#rg-vane" transform="rotate(30)"/><use href="#rg-vane" transform="rotate(60)"/><use href="#rg-vane" transform="rotate(90)"/><use href="#rg-vane" transform="rotate(120)"/><use href="#rg-vane" transform="rotate(150)"/><use href="#rg-vane" transform="rotate(180)"/><use href="#rg-vane" transform="rotate(210)"/><use href="#rg-vane" transform="rotate(240)"/><use href="#rg-vane" transform="rotate(270)"/><use href="#rg-vane" transform="rotate(300)"/><use href="#rg-vane" transform="rotate(330)"/>
+      <circle r="26" fill="none" stroke="#435c91" stroke-width="2.7" stroke-linecap="round" stroke-dasharray=".1 13.51"/>
+      <circle r="7.7" fill="#38598c" stroke="#123062" stroke-width="1.5"/>
+      <circle cx="-2.2" cy="1.2" r="6.5" fill="url(#rg-steel)" stroke="#234371" stroke-width="1.3"/>
+      <circle cx="-3.2" cy="1.4" r="3.4" fill="#ffc66b" stroke="#bb7031" stroke-width="1.1"/>
+    </g>
+    <path d="m53 11 14-6 9 4v8l-14 6-9-4Z" fill="#386ad9" stroke="#254b9b" stroke-width="1.4"/>
+    <path d="m53 11 14-6 9 4-14 6Z" fill="#a1dbff"/>
+    <path d="m62 16 13-6v7l-13 6Z" fill="#224aa5"/>
+    <path d="m66 16 6-3" stroke="#ffc95a" stroke-width="2"/>
+  </g>
+</symbol>
+<symbol id="rg-refinery" viewBox="0 0 136 100">
+  <ellipse cx="69" cy="82" rx="55" ry="12" fill="#71573c" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M11 65 69 43l56 21v7L67 95 11 73Z" fill="#364462" stroke="#283851" stroke-width="2"/>
+    <path d="M11 65 69 42l56 22-58 24Z" fill="#8b9bb8" stroke="#354568" stroke-width="1.7"/>
+    <path d="m12 66 55 22v6L12 72Z" fill="#677d9d"/>
+    <path d="m12 65 55 22 57-23" fill="none" stroke="#c7d5e9" stroke-width="1.5"/>
+    <g stroke-width="1.45" stroke="#4c5267">
+      <path d="M41 53 46 11h13l3 43q-7 7-21-1Z" fill="url(#rg-cream)"/>
+      <path d="m45 16-.8 7q8 4 15.6 0l-.6-7q-6.5 3-14.2 0m-1.5 14-.9 8q9 4 18.4 0l-.5-8q-8 4-17 0" fill="#ea7a40" stroke="none"/>
+      <ellipse cx="52.5" cy="11.5" rx="6.8" ry="2.6" fill="#273a53" stroke="#7b89a2" stroke-width="2"/>
+      <path d="m65 55 4-46h14l4 46q-11 6-22 0Z" fill="url(#rg-cream)"/>
+      <path d="m68.7 15-1 8q8 4 16.3 0l-.8-8q-7 3.5-14.5 0M67 31l-.8 8q9 4 19 0l-.6-8q-8.5 4-17.6 0" fill="#e77237" stroke="none"/>
+      <ellipse cx="76" cy="9.8" rx="7.1" ry="2.8" fill="#273950" stroke="#7887a2" stroke-width="2"/>
+      <path d="M86 36v25q13 10 28 0V36Z" fill="url(#rg-gold)" stroke="#a96222"/>
+      <ellipse cx="100" cy="36" rx="14" ry="5.5" fill="#ffdb92" stroke="#b8762d"/>
+      <path d="M86 43q13 11 28 0M86 54q13 11 28 0" stroke="#865322" stroke-width="2" fill="none"/>
+      <path d="M93 34v-6q0-4 5-4h5q5 0 5 4v5" fill="none" stroke="#445575" stroke-width="3"/>
+    </g>
+    <path d="m41 48 25-12 25 10v24L66 81 41 71Z" fill="#e48c27" stroke="#8a4d1d" stroke-width="1.7"/>
+    <path d="m42 49 23 9v22l-23-9Z" fill="#ffbb53"/>
+    <path d="m40 46 26-12 27 11v4L66 61 40 51Z" fill="#354769" stroke="#213759" stroke-width="1.8"/>
+    <path d="m40 46 26-12 27 11-27 12Z" fill="#88a0c4"/>
+    <path d="m48 46 18-8 19 7-19 8Z" fill="#526587"/>
+    <path d="m70 64 16-7v7l-16 7Z" fill="#273d5d"/>
+    <path d="m48 57 12 5v6l-12-5Z" fill="#31466b"/>
+    <path d="m74 63 0 5m5-7v5m5-7v5" fill="none" stroke="#ffd792" stroke-width="1.4"/>
+    <path d="M20 49v17q14 11 29 0V49Z" fill="url(#rg-cream)" stroke="#384b68" stroke-width="1.6"/>
+    <path d="M20 55q15 10 29 0v5q-15 9-29 0Z" fill="#f3a031"/>
+    <ellipse cx="34.5" cy="49" rx="14.5" ry="5.8" fill="#e9edf6" stroke="#4c5974" stroke-width="1.5"/>
+    <path d="M30 48v-7q0-4 5-4l5 2" stroke="#364b6d" stroke-width="4" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#674622" stroke-width="6" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#ffc55c" stroke-width="3.5" fill="none"/>
+    <path d="M107 43v20M112 41v20M107 47l5-2m-5 7 5-2m-5 7 5-2" stroke="#725132" stroke-width="1.35"/>
+  </g>
+</symbol>
+<symbol id="rg-vapor" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45" rx="19" ry="3.4" fill="#3997d9" opacity=".13"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 42C3 42 1 27 12 24c1-6 6-10 12-8 8-8 20-2 20 8 10 4 7 18-3 18Z" fill="url(#rg-cloud)" stroke="#429fd7" stroke-width="1.7"/>
+    <path d="M9 33c0-3 3-6 7-6q1-9 10-7M30 17q8-3 10 6" stroke="#fbffff" stroke-width="2.8" fill="none"/>
+    <path d="M14 36q6 5 12-1 5 6 13 1" stroke="#5aafe7" fill="none" stroke-width="2.1"/>
+    <path d="M17 13c-4-4 4-5 1-9m9 7c-4-4 4-5 0-9m10 10c-4-4 4-5 1-8" fill="none" stroke="#49a4e2" stroke-width="2.45"/>
+  </g>
+</symbol>
+<symbol id="rg-barrel" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="46" rx="19" ry="4" fill="#243655" opacity=".13"/>
+  <path d="M11 11h32v32c0 8-32 8-32 0Z" stroke="#243456" fill="url(#rg-iron)" stroke-width="1.6"/>
+  <path d="M12 19q13 7 30 0v16q-15 7-30 0Z" fill="url(#rg-gold)"/>
+  <path d="M10 18q17 7 34 0M10 35q17 7 34 0M11 42q16 7 32 0" stroke="#243655" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M11 17q14 6.8 32 0M11 34q14 6.8 32 0M11 41q14 6.8 32 0" stroke="#96a9ca" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <ellipse cx="27" cy="10" rx="16.6" ry="5.7" fill="url(#rg-steel)" stroke="#334562" stroke-width="1.65"/>
+  <ellipse cx="27" cy="10" rx="13.6" ry="3.8" fill="#516589"/>
+  <ellipse cx="34" cy="9" rx="3" ry="1.4" fill="#25385a" stroke="#c0ccdf" stroke-width="1"/>
+  <path d="M27 24q-8 8.2 0 10 8.5-1.4 0-10" fill="#2c3c5e"/>
+</symbol>
+<symbol id="rg-up" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45.8" rx="18" ry="3" fill="#8054ee" opacity=".16"/>
+  <g stroke="#6240c9" stroke-linejoin="round" stroke-width="1.65">
+    <path d="m8 34 19-11 19 11v6l-19 10L8 40Z" fill="#8563ed"/>
+    <path d="m27 43.5 19-10V40L27 50Z" stroke="none" fill="#5939c1"/>
+    <path d="m8 33.5 19-10.4 19 10.4L27 44Z" fill="url(#rg-pur)"/>
+    <path d="m8 20 19-11 19 11v6L27 36 8 26Z" fill="#8f70ff"/>
+    <path d="m27 30 19-10v6L27 36Z" stroke="none" fill="#6042cb"/>
+    <path d="M8 20 27 9l19 11-19 10Z" fill="url(#rg-pur)"/>
+    <path d="m21 21 6-4 6 4M27 23v-6" fill="none" stroke="#f9f6ff" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <path d="m42 1 1.8 5.1L49 8l-5.2 1.8L42 15l-1.7-5.2L35 8l5.3-1.9Z" fill="#aa85ff"/>
+</symbol>
+<symbol id="rg-box" viewBox="0 0 54 54">
+  <g stroke="#4759c5" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M6 16 27 5l21 11v22L27 49 6 38Z" fill="#8293f4"/>
+    <path d="M6 16 27 5l21 11-21 11Z" fill="#c9d6ff"/>
+    <path d="M27 27 48 16v22L27 49Z" fill="#5d6ee2"/>
+    <path d="M16 11 37 22v10" stroke="#4759c5" fill="none"/>
+  </g>
+</symbol>
+</defs>
+</svg>`,
+);
+$$("[data-rg-icon]").forEach((el) => (el.outerHTML = ic(el.dataset.rgIcon)));
+const e = (x) =>
+  String(x ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const cap = (x, a, b) => Math.min(b, Math.max(a, x));
+const items = {
+  t: {
+    name: "증기터빈",
+    kind: "설비",
+    art: "turbine",
+    glyph: "cube",
+    hue: "main",
+    value: "130",
+    unit: "kW",
+    definition:
+      "증기터빈은 팽창하는 증기로 회전축을 돌려 발전기를 구동하는 설비다.",
+  },
+  o: {
+    name: "석유 발전기",
+    kind: "설비",
+    art: "refinery",
+    glyph: "cube",
+    hue: "amber",
+    value: "120",
+    unit: "kW",
+    definition:
+      "석유 발전기는 석유를 태워 얻은 에너지로 전기를 생산하는 설비다.",
+  },
+  s: {
+    name: "증기",
+    kind: "자원",
+    art: "vapor",
+    glyph: "drop",
+    hue: "sky",
+    value: "12",
+    unit: "kg/s",
+    definition:
+      "증기는 물을 가열해 만든 기체로, 터빈의 날개를 돌리는 데 쓰인다.",
+  },
+  f: {
+    name: "석유",
+    kind: "자원",
+    art: "barrel",
+    glyph: "drop",
+    hue: "amber",
+    value: "8",
+    unit: "L/s",
+    definition: "석유는 탱크에 저장하고 배관으로 운반하는 액체 연료다.",
+  },
+  u: {
+    name: "출력 강화",
+    kind: "강화",
+    art: "up",
+    glyph: "up",
+    hue: "lilac",
+    value: "+30",
+    unit: "%",
+    definition:
+      "출력 강화는 터빈을 더 설치하지 않고 한 대의 발전량을 늘리는 업그레이드다.",
+  },
+};
+const relations = [
+  {
+    id: "c",
+    a: "t",
+    b: "o",
+    name: "출력 상한",
+    hue: "hot",
+    icon: "warn",
+    short: "출력 ≤",
+    body: "같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다.",
+    result: "130 kW > 120 kW",
+    status: "위반",
+    desc: "각 1대 기준 10 kW 초과",
+  },
+  {
+    id: "m",
+    a: "s",
+    b: "t",
+    name: "증기 공급 조건",
+    hue: "teal",
+    icon: "check",
+    short: "10 kg/s 이상",
+    body: "증기터빈을 가동하려면 증기가 초당 10 kg 이상 공급되어야 한다.",
+    result: "12 kg/s ≥ 10 kg/s",
+    status: "충족",
+  },
+  {
+    id: "b",
+    a: "u",
+    b: "t",
+    name: "강화 효과",
+    hue: "lilac",
+    icon: "bolt",
+    short: "강화 +30%",
+    body: "출력 강화를 적용하면 증기터빈의 기본 출력이 30% 증가한다.",
+    result: "100 kW × 1.3 = 130 kW",
+    status: "적용 중",
+  },
+  {
+    id: "d",
+    a: "f",
+    b: "o",
+    name: "석유 공급 조건",
+    hue: "teal",
+    icon: "check",
+    short: "5 L/s 이상",
+    body: "석유 발전기를 가동하려면 석유가 초당 5 L 이상 공급되어야 한다.",
+    result: "8 L/s ≥ 5 L/s",
+    status: "충족",
+  },
+];
+const documents = {
+  "def-t": {
+    meaning:
+      "터빈 안에서 증기가 팽창하면서 날개를 밀면 날개와 연결된 축이 돌아간다. 이 게임에서는 터빈과 축에 연결된 발전기를 한 대로 센다.",
+    title: "증기 생산과 발전을 별도 단계로 둔다",
+    intent:
+      "증기를 만드는 곳과 전기를 쓰는 곳 사이에 터빈을 배치할 수 있게 한다. 전력이 부족하면 플레이어는 증기 생산을 늘릴지, 터빈을 더 지을지 판단하게 된다.",
+    sketch: "증기에서 회전력으로",
+    caption: "배관으로 들어온 증기가 날개를 밀어 축을 회전시킨다.",
+    flow: ["s", "t", "증기 유입", "날개 회전"],
+    photo: true,
+    cases: [
+      ["분류", "발전 설비"],
+      ["입력", "증기"],
+      ["역할", "발전기 구동"],
+    ],
+    note: "터빈을 가동하는 데 필요한 증기량과 다른 발전 설비와의 출력 비교는 각각 별도 명제로 관리한다.",
+  },
+  "def-o": {
+    meaning:
+      "석유를 연료로 받아 전기를 공급하는 발전 설비 한 대를 뜻한다. 연료를 저장하는 탱크와 연료를 운반하는 배관은 별도 설비로 본다.",
+    title: "석유를 확보하면 발전 방식도 선택할 수 있게 한다",
+    intent:
+      "석유를 구할 수 있는 공장에서는 기존 증기 설비를 늘리거나 석유 공급망을 구축해 발전기를 가동할 수 있다. 두 방식의 연료 준비 과정을 다르게 설계해 선택에 의미를 둔다.",
+    sketch: "석유 발전의 흐름",
+    caption: "석유 발전기는 연료를 소비하고 전력을 공급한다.",
+    flow: ["f", "o", "연료 공급", "연소·발전"],
+    photo: false,
+    cases: [
+      ["분류", "발전 설비"],
+      ["입력", "석유"],
+      ["출력", "전력"],
+    ],
+    note: "석유 발전기를 설치하는 것과 연료를 공급해 실제로 가동하는 것은 서로 다른 상태다.",
+  },
+  "def-s": {
+    meaning:
+      "물에 열을 가하면 증기가 된다. 이 게임에서는 증기를 배관으로 이동시키고, 터빈에 도달한 증기로 회전력을 얻는다.",
+    title: "열을 어디에서 사용할지 결정하게 한다",
+    intent:
+      "증기를 독립된 자원으로 두면 열을 만드는 곳과 터빈을 설치하는 곳을 따로 정할 수 있다. 여러 터빈이 한 배관을 공유할 때는 증기를 어떻게 나눌지도 선택할 수 있다.",
+    sketch: "증기의 쓰임",
+    caption: "증기가 열에너지를 터빈까지 운반한다.",
+    flow: ["s", "t", "배관을 따라 이동", "터빈 구동"],
+    photo: true,
+    cases: [
+      ["분류", "자원"],
+      ["상태", "기체"],
+      ["용도", "동력 전달"],
+    ],
+    note: "증기의 성질은 이 정의에 두고, 터빈 한 대가 요구하는 양은 증기 공급 조건에서 정한다.",
+  },
+  "def-f": {
+    meaning:
+      "석유는 연소할 때 열을 내는 연료다. 탱크에 모아 두었다가 발전기가 작동할 때 배관을 통해 보낼 수 있다.",
+    title: "연료를 확보하는 일과 공급하는 일을 구분한다",
+    intent:
+      "플레이어가 석유를 미리 저장해 생산 중단에 대비할 수 있게 한다. 탱크에 연료가 충분해도 배관이 막히면 발전기가 멈추므로 저장 위치와 수송 경로가 모두 중요하다.",
+    sketch: "저장한 연료의 이동 경로",
+    caption: "저장한 석유는 배관을 거쳐 발전기의 연료로 쓰인다.",
+    flow: ["f", "o", "배관으로 운반", "연료로 사용"],
+    photo: false,
+    cases: [
+      ["분류", "연료 자원"],
+      ["상태", "액체"],
+      ["보관 장소", "저장 탱크"],
+    ],
+    note: "탱크가 얼마나 차 있는지는 저장량으로, 발전기까지 연료가 얼마나 빨리 이동하는지는 유량으로 표현한다.",
+  },
+  "def-u": {
+    meaning:
+      "출력 강화는 이미 설치한 증기터빈의 성능을 바꾼다. 강화를 적용한 터빈도 설비 수를 비교할 때는 그대로 한 대다.",
+    title: "부지가 부족할 때도 생산량을 늘릴 수 있게 한다",
+    intent:
+      "새 터빈을 놓을 자리가 없을 때 플레이어가 기존 터빈에 투자할 수 있도록 한다. 터빈 수와 한 대의 성능을 따로 다루면 증설과 강화의 효과를 구분할 수 있다.",
+    sketch: "기존 터빈에 강화 적용",
+    caption: "출력 강화는 터빈의 성능을 바꾸고 설치 대수는 유지한다.",
+    flow: ["u", "t", "강화 적용", "출력 증가"],
+    photo: false,
+    cases: [
+      ["분류", "업그레이드"],
+      ["적용 대상", "증기터빈"],
+      ["유지되는 값", "설비 수"],
+    ],
+    note: "실제 증가율은 강화 효과 명제에서, 석유 발전기와의 관계는 출력 상한 명제에서 정한다.",
+  },
+  c: {
+    meaning:
+      "두 설비의 출력이 같으면 통과한다. 현재는 한 대당 증기터빈의 출력이 10 kW 더 높아서 이 명제를 위반한다.",
+    title: "석유 발전기로 전환할 이유를 남긴다",
+    intent:
+      "플레이어가 발전 부지를 더 확보하기 어려울 때 석유 공급망에 투자할 이유가 있어야 한다. 기존 증기터빈을 강화하는 것만으로 석유 발전기보다 더 큰 출력을 얻으면 그 선택의 매력이 줄어든다.",
+    sketch: "강화율에 따른 설비 1대의 출력",
+    caption: "강화율 20%에서 두 설비의 출력이 120 kW로 같아진다.",
+    photo: true,
+    cases: [
+      ["기본 · 0%", "100 kW", true],
+      ["경계 · 20%", "120 kW", true],
+      ["현재 · 30%", "130 kW", false],
+    ],
+    note: "석유 발전기가 항상 더 강해야 한다면 20% 강화도 허용할 수 없다. 지금 명제는 두 설비의 출력이 같아지는 지점까지 허용한다.",
+  },
+  m: {
+    meaning:
+      "공급량이 초당 10 kg에 도달하면 가동 조건을 만족한다. 현재는 필요한 양보다 초당 2 kg 더 공급된다.",
+    title: "터빈을 가동하기 전에 증기 공급량을 확인하게 한다",
+    intent:
+      "플레이어가 터빈의 개수와 함께 증기를 만드는 설비와 배관의 용량도 고려하게 한다. 가동이 막혔을 때는 어디에서 공급이 부족한지 수치로 짚어 줄 수 있어야 한다.",
+    sketch: "증기 공급 경로",
+    caption: "터빈 입구에서 초당 공급량과 가동 기준을 비교한다.",
+    flow: ["s", "t", "12 kg/s", "10 kg/s 이상 필요"],
+    photo: true,
+    cases: [
+      ["9 kg/s", "공급 부족", false],
+      ["10 kg/s", "기준 충족", true],
+      ["현재 · 12 kg/s", "기준 충족", true],
+    ],
+    note: "이 조건은 한 대의 가동 기준만 정한다. 여러 터빈이 한 배관을 공유할 때 증기를 나누는 방식은 별도 명제로 정할 수 있다.",
+  },
+  b: {
+    meaning:
+      "기본 출력 100 kW의 30%는 30 kW다. 강화를 적용한 뒤 한 대의 출력은 130 kW가 된다.",
+    title: "새 설비를 짓기 전에 기존 터빈을 개선할 수 있게 한다",
+    intent:
+      "설비를 더 설치할 공간이 부족할 때도 기존 터빈을 강화해 발전량을 늘릴 수 있게 한다. 플레이어가 투자 효과를 가늠할 수 있도록 기본 출력과 늘어난 출력은 구분해서 보여 준다.",
+    sketch: "출력 강화 적용 전후",
+    caption: "추가 출력은 기본 출력에 강화율을 곱한 값이다.",
+    flow: ["t", "t", "+30 kW", "기본 출력의 30%"],
+    photo: false,
+    cases: [
+      ["강화 전", "100 kW"],
+      ["추가 출력", "+30 kW"],
+      ["강화 후", "130 kW"],
+    ],
+    note: "강화 계산은 맞지만 결과가 석유 발전기의 120 kW를 넘어선다. 강화율을 바꿀 때는 출력 상한도 함께 검토한다.",
+  },
+  d: {
+    meaning:
+      "석유가 초당 5 L 이상 들어오면 이 조건을 만족한다. 현재 공급량은 기준보다 초당 3 L 많다.",
+    title: "석유 발전의 이점에 연료 공급 조건을 둔다",
+    intent:
+      "석유 발전기를 선택할 때 한 대당 출력뿐 아니라 연료를 꾸준히 운반할 수 있는지도 고려하게 한다. 수송 경로가 바뀌면 발전기 입구에 도달하는 공급량으로 가동 가능 여부를 설명한다.",
+    sketch: "석유 공급 경로",
+    caption: "발전기 입구의 공급량을 초당 리터 단위로 비교한다.",
+    flow: ["f", "o", "8 L/s", "5 L/s 이상 필요"],
+    photo: false,
+    cases: [
+      ["4 L/s", "공급 부족", false],
+      ["5 L/s", "기준 충족", true],
+      ["현재 · 8 L/s", "기준 충족", true],
+    ],
+    note: "저장 탱크에 남아 있는 석유의 총량과 매초 발전기에 도달하는 양은 다르다. 이 명제는 공급 속도만 다룬다.",
+  },
+};
+const ids = Object.keys(items);
+const has = (id) => ids.includes(id);
+const name = (id) => items[id]?.name || "발전 설비";
+const value = (id) =>
+  items[id].value + (items[id].unit === "%" ? "" : " ") + items[id].unit;
+// An element definition has one subject. Only relations create edges and numerical checks.
+const definitions = ids.map((owner) => ({
+  id: "def-" + owner,
+  owner,
+  name: items[owner].name + " 정의",
+  hue: items[owner].hue,
+  icon: "plan",
+  status: "정의",
+  body: items[owner].definition,
+}));
+const statements = [...relations, ...definitions];
+const rule = (id) => statements.find((r) => r.id === id);
+const subjects = (r) => (r.owner ? [r.owner] : [r.a, r.b]);
+const linked = (id) => relations.filter((r) => r.a === id || r.b === id);
+const other = (r, id) => (r.a === id ? r.b : r.a);
+const art = (id) =>
+  '<svg class="rg-art" aria-hidden="true"><use href="#rg-' +
+  items[id].art +
+  '"/></svg>';
+function outputDrawing() {
+  return (
+    '<span class="rg-sketch-legend"><span><i></i>증기터빈</span><span><i></i>석유 발전기</span></span>' +
+    '<span class="rg-plotbox">' +
+    '<svg viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="증기터빈은 강화율 0%에서 100 kW, 20%에서 120 kW, 30%에서 130 kW다. 석유 발전기는 120 kW로 일정하다.">' +
+    '<path d="M0 3V116H308" stroke="var(--edge)" stroke-width="1.1"/>' +
+    '<path d="M1 104H300M1 8H300M200 40V116M300 8V116" stroke="var(--edge)" opacity=".6" stroke-dasharray="3 4"/>' +
+    '<path d="M200 40 300 8V40Z" fill="var(--hotline)" opacity=".15"/>' +
+    '<path d="M0 40 C87 39 185 41 300 40" stroke="var(--amber)" stroke-width="2.4"/>' +
+    '<path d="M0 104Q100 73 200 40T300 8" stroke="var(--main)" stroke-width="2.5"/>' +
+    '<path d="M213 40C214 25 186 24 186 41S218 55 212 36" stroke="var(--main)" stroke-width="1.5"/>' +
+    '<path d="M198 41l4-2" stroke="var(--main)" stroke-width="6"/>' +
+    '<path d="M300 8h.1" stroke="var(--hot)" stroke-width="7"/>' +
+    '<path d="M0 104h.1" stroke="var(--main)" stroke-width="6"/></svg>' +
+    '<span class="rg-scale-label rg-sy" style="top:6.67%;color:var(--hot)">130</span>' +
+    '<span class="rg-scale-label rg-sy" style="top:33.33%;color:var(--amber)">120</span>' +
+    '<span class="rg-scale-label rg-sy" style="top:86.67%">100</span>' +
+    '<span class="rg-scale-label" style="left:0;top:97%">0%</span>' +
+    '<span class="rg-scale-label" style="left:66.67%;top:97%;color:var(--main)">20%</span>' +
+    '<span class="rg-scale-label" style="left:100%;top:97%">30%</span>' +
+    '<span class="rg-cross">같은 출력</span></span>'
+  );
+}
+function flowDrawing(doc) {
+  const [from, to, flow, caption] = doc.flow;
+  const pair = from === to;
+  return (
+    '<span class="rg-pair-figure"><span class="rg-pair-object">' +
+    art(from) +
+    (pair ? "기본 100 kW" : name(from)) +
+    "</span>" +
+    '<span class="rg-flow"><b>' +
+    flow +
+    '</b><svg viewBox="0 0 130 22" preserveAspectRatio="none" aria-hidden="true"><path d="M2 12Q60 9 126 11M113 3l14 8-14 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
+    caption +
+    "</span>" +
+    '<span class="rg-pair-object">' +
+    art(to) +
+    (pair ? "강화 후 130 kW" : name(to)) +
+    "</span></span>"
+  );
+}
+function figure(kind, id, transient = false, enlarged = false) {
+  const doc = documents[id],
+    photo = kind === "photo";
+
+  const label = photo ? "증기터빈 사진" : doc.sketch;
+  const source =
+    '사진 · MAN SE · CC BY 3.0';
+  const drawing = photo
+    ? ""
+    : '<span class="rg-sheet"><span class="rg-sketch-head">' +
+      ic("pencil") +
+      doc.sketch +
+      (id === "c" ? " (kW)" : "") +
+      "</span>" +
+      (id === "c" ? outputDrawing() : flowDrawing(doc)) +
+      "</span>";
+  if (transient)
+    return (
+      '<figure><div class="rg-display' +
+      (photo ? " rg-photo" : "") +
+      '">' +
+      drawing +
+      "</div><figcaption>" +
+      (photo
+        ? '<span class="rg-compact-credit">MAN SE · CC BY 3.0</span>'
+        : doc.caption) +
+      "</figcaption></figure>"
+    );
+  return (
+    '<figure><button class="rg-display' +
+    (photo ? " rg-photo" : "") +
+    '" type="button" data-act="media" data-id="' +
+    kind +
+    '" aria-label="' +
+    label +
+    (enlarged ? " 축소" : " 확대") +
+    '">' +
+    drawing +
+    '<span class="rg-expand-icon">' +
+    ic(enlarged ? "shrink" : "expand") +
+    "</span></button><figcaption>" +
+    (photo ? source : doc.caption) +
+    "</figcaption></figure>"
+  );
+}
+function intentArticle(r, transient = false) {
+  const doc = documents[r.id];
+  const cases = doc.cases
+    .map(
+      ([label, v, ok]) =>
+        "<div><span>" +
+        label +
+        "</span><strong" +
+        (typeof ok === "boolean" ? ' data-ok="' + ok + '"' : "") +
+        ">" +
+        v +
+        "</strong></div>",
+    )
+    .join("");
+  const heading = transient
+    ? '<span class="rg-current">' +
+      ic("right") +
+      r.name +
+      "</span><small><kbd>Alt</kbd> + 클릭으로 새 창 열기</small>"
+    : "<small>예시 문서</small>";
+  return (
+    '<article class="rg-intent"><div class="rg-docbar">' +
+    ic("plan") +
+    "<h2>설계 의도</h2>" +
+    heading +
+    "</div>" +
+    '<div class="rg-essay"><h3>' +
+    doc.title +
+    "</h3><p>" +
+    doc.intent +
+    "</p>" +
+    '<div class="rg-exhibit' +
+    (doc.photo ? " rg-has-photo" : "") +
+    '">' +
+    figure("drawing", r.id, transient) +
+    (doc.photo ? figure("photo", r.id, transient) : "") +
+    "</div>" +
+    '<div class="rg-example" aria-label="조건별 비교">' +
+    cases +
+    '</div><p class="rg-footnote">' +
+    doc.note +
+    "</p></div></article>"
+  );
+}
+function includePhoto(container) {
+  const frame = container.querySelector(".rg-photo");
+  if (frame) frame.prepend($("#rg-photo-template").content.cloneNode(true));
+}
+function panelContent(p) {
+  const r = rule(p.id),
+    doc = documents[p.id];
+  if (p.media)
+    return (
+      '<div class="rg-reader rg-expanded"><div class="rg-large">' +
+      figure(p.media, p.id, false, true) +
+      "</div></div>"
+    );
+  const summary = r.owner
+    ? '<div class="rg-doc-copy rg-definition-copy"><p class="rg-def-body">' +
+      r.body +
+      "</p><p>" +
+      doc.meaning +
+      '</p><div class="rg-def-portrait">' +
+      art(r.owner) +
+      "</div></div>"
+    : '<div class="rg-doc-copy"><p>' +
+      r.body +
+      '</p><div class="rg-doc-math">' +
+      subjects(r)
+        .map(
+          (id) =>
+            "<div>" + art(id) + name(id) + "<b>" + value(id) + "</b></div>",
+        )
+        .join("") +
+      "<strong>" +
+      r.result +
+      "</strong></div><p>" +
+      doc.meaning +
+      "</p></div>";
+  return (
+    '<div class="rg-reader"><section class="rg-explanation" style="--tone:var(--' +
+    r.hue +
+    ')">' +
+    '<div class="rg-docbar">' +
+    ic("focus") +
+    '<h2>명제 설명</h2><span class="rg-pill">' +
+    ic(r.icon) +
+    r.status +
+    "</span></div>" +
+    summary +
+    "</section>" +
+    intentArticle(r) +
+    "</div>"
+  );
+}
+const board = $("#rg-board"),
+  world = $("#rg-world"),
+  side = $("#rg-inspect");
+const folderLabels = {
+  facilities: "설비",
+  resources: "자원",
+  upgrades: "강화",
+};
+const folderKeys = Object.keys(folderLabels);
+const defaultFolder = (id) =>
+  folderKeys.find((k) => folderLabels[k] === items[id].kind);
+let folders = folderKeys.map((key) => ({
+  key,
+  entries: ids.filter((id) => defaultFolder(id) === key),
+}));
+const libraryOrder = () => folders.flatMap((g) => g.entries);
+const folded = new Set();
+const cfg = { drawings: true, dots: true, curves: true, labels: true };
+const input = $("#rg-input"),
+  status = $("#rg-message"),
+  ghost = $(".rg-ghost");
+const W = () => board.clientWidth,
+  H = () => board.clientHeight;
+const canvasNode = (id) => $('[data-el="' + id + '"]');
+
+function library() {
+  $("#rg-lib").innerHTML = folders
+    .map(({ key, entries }) => {
+      const label = folderLabels[key],
+        open = !folded.has(key);
+      const rows = entries
+        .map(
+          (id) =>
+            '<div class="rg-lib-row' +
+            (view.pick.includes(id) ? " is-active" : "") +
+            '">' +
+            '<button type="button" data-act="pick" class="rg-lib-item" data-id="' +
+            id +
+            '" aria-pressed="' +
+            (view.pick.includes(id)) +
+            '" aria-label="' +
+            name(id) +
+            ' 선택" aria-description="노드 뷰에서 이 노드를 선택합니다." >' +
+            art(id) +
+            '<span class="rg-railword">' +
+            name(id) +
+            "</span>" +
+            (defaultFolder(id) !== key
+              ? '<span class="rg-kind">' + items[id].kind + "</span>"
+              : "") +
+            "</button></div>",
+        )
+        .join("");
+      return (
+        '<section class="rg-group" data-folder="' +
+        key +
+        '">' +
+        '<h3><button type="button" class="rg-folder' +
+        (entries.includes(sel) ? " is-current" : "") +
+        '" data-act="folder" data-id="' +
+        key +
+        '" aria-label="' +
+        label +
+        ' 섹션" aria-controls="rg-entries-' +
+        key +
+        '" aria-expanded="' +
+        open +
+        '"  aria-description="클릭으로 접거나 펼칩니다.">' +
+        ic("right") +
+        label +
+        '<span class="rg-qty">' +
+        entries.length +
+        "</span></button></h3>" +
+        '<div id="rg-entries-' +
+        key +
+        '" class="rg-entries"' +
+        (open ? "" : " hidden") +
+        ">" +
+        (rows || '<span class="rg-folder-empty">비어 있음</span>') +
+        "</div></section>"
+      );
+    })
+    .join("");
+  updateLibraryHints();
+}
+function updateLibraryHints() {
+  const iconOnly = $(".rg-library").clientWidth < 80;
+  for (const button of $$("#rg-lib .rg-lib-item")) {
+    if (iconOnly) button.title = name(button.dataset.id);
+    else button.removeAttribute("title");
+  }
+}
+function details() {
+  const x = items[sel],
+    rows = linked(sel).filter(r => !(view.noCap && r.id === "c"));
+  const close =
+    '<button type="button" class="rg-sq rg-viewrule" data-act="hide" aria-label="명제 닫기">' +
+    ic("close") +
+    "</button>";
+  if (!x) {
+    side.innerHTML =
+      '<div class="rg-section"><div class="rg-aside-heading"><h2 class="rg-grow">요소 정보</h2>' +
+      close +
+      '</div><div class="rg-kicker" style="padding:0 12px">선택된 요소가 없습니다.</div></div>';
+    return;
+  }
+  const def = rule("def-" + sel),
+    attached = selected === def.id;
+  side.innerHTML =
+    '<section class="rg-section rg-rule-pair rg-identity"><div class="rg-aside-heading"><span class="rg-avatar" style="--rg-hue:var(--' +
+    x.hue +
+    ')">' +
+    ic(x.glyph) +
+    "</span>" +
+    '<div class="rg-grow"><div class="rg-kicker">' +
+    x.kind +
+    "</div><h2>" +
+    x.name +
+    "</h2>" +
+    (attached ? '<span class="rg-def-link">' + ic("link") + "</span>" : "") +
+    "</div>" +
+    close +
+    "</div>" +
+    '<button type="button" class="rg-rule rg-definition" data-act="rule" data-id="' +
+    def.id +
+    '" aria-pressed="' +
+    attached +
+    '" aria-label="' +
+    def.name +
+    " 명제 · " +
+    (attached ? "선택 해제" : "강조") +
+    '" aria-description="' +
+    def.body +
+    '">' +
+    '<span class="rg-rule-caption">' +
+    def.body +
+    "</span></button>" +
+    '<button type="button" class="rg-open-doc" data-act="document" data-id="' +
+    def.id +
+    '" aria-label="' +
+    def.name +
+    ' 세부 설명 상세 창 열기" title="정의 명제 세부 설명 · Alt + 클릭">정의' +
+    ic("pop") +
+    "</button></section>" +
+    '<section class="rg-rule-section"><div class="rg-between rg-rule-heading"><h3>관련 명제 <span class="rg-tally">' +
+    rows.length +
+    '</span></h3><span class="rg-rule-note" title="Alt + 클릭으로 상세 창 열기"><kbd>Alt</kbd> 설계 의도</span></div>' +
+    '<div class="rg-rules">' +
+    rows
+      .map((r) => {
+        const active = selected === r.id,
+          bad = r.hue === "hot";
+        return (
+          '<div class="rg-rule-pair"><button type="button" class="rg-rule' +
+          (bad ? " rg-bad" : "") +
+          '" data-act="rule" data-id="' +
+          r.id +
+          '" aria-pressed="' +
+          active +
+          '" aria-label="' +
+          r.name +
+          " " +
+          r.status +
+          " · " +
+          (active ? "선택 해제" : "강조") +
+          '" style="--rg-state:var(--' +
+          r.hue +
+          ')">' +
+          '<span class="rg-rule-line">' +
+          ic(r.icon) +
+          r.name +
+          (bad ? '<span class="rg-pill rg-fail">'+r.status+'</span>' : "") +
+          "" +
+          "</span>" +
+          '<span class="rg-rule-caption">' +
+          r.body.replace(
+            name(other(r, sel)),
+            '<b class="rg-ref">' + name(other(r, sel)) + "</b>",
+          ) +
+          "</span>" +
+          (bad || active
+            ? '<span class="rg-rule-readout" style="color:var(--rg-state)">' +
+              r.result +
+              (bad && !view.limit && !view.dead ? "　·　10 kW 초과" : "") +
+              "</span>"
+            : "") +
+          '</button><button type="button" class="rg-open-doc" data-act="document" data-id="' +
+          r.id +
+          '" aria-label="' +
+          r.name +
+          ' 세부 설명 상세 창 열기" title="세부 설명 상세 창 열기 · Alt + 클릭">' +
+          ic("pop") +
+          "</button></div>"
+        );
+      })
+      .join("") +
+    "</div></section>";
+}
+function renderNodes(animate) {
+  const canvas = $("#rg-vertices");
+  const visible = visibleIds(),
+    r = rule(selected);
+  const big = roots.length === 1 && visible.length <= 4;
+  canvas.innerHTML = visible
+    .map((id) => {
+      const x = items[id],
+        anchor = roots.includes(id),
+        active = view.pick.includes(id),
+        neighbor = r && (r.a === id || r.b === id);
+      const classes = [
+        "rg-vertex",
+        anchor ? "rg-placed" : "",
+        active ? "rg-active" : "",
+        id === "u" ? "rg-boost" : "",
+        animate && !anchor ? "rg-enter" : "",
+        big && anchor ? "rg-big" : "",
+        neighbor && !active ? "rg-linked" : "",
+      ];
+      return (
+        '<div data-el="' +
+        id +
+        '" class="' +
+        classes.join(" ") +
+        '" style="--rg-hue:var(--' +
+        x.hue +
+        ");--rg-wire:var(--" +
+        (r?.hue || x.hue) +
+        ')">' +
+        '<button class="rg-node" type="button" data-act="pick" data-id="' +
+        id +
+        '" aria-pressed="' +
+        active +
+        '" aria-label="' +
+        x.name +
+        " " +
+        value(id) +
+        ' 선택" aria-description="Shift+클릭으로 선택에 추가합니다." >' +
+        (cfg.drawings
+          ? art(id)
+          : '<span class="rg-avatar">' + ic(x.glyph) + "</span>") +
+        '<span class="rg-nodecopy"><span class="rg-node-name">' +
+        x.name +
+        '</span><span class="rg-node-data">' +
+        x.value +
+        (x.unit === "%" ? "" : " ") +
+        "<small>" +
+        x.unit +
+        "</small></span></span></button></div>"
+      );
+    })
+    .join("");
+  layout();
+}
+function tileWidth(id, w, single, big) {
+  const facility = id === "t" || id === "o";
+  return Math.round(
+    big
+      ? cap(w * 0.36, 112, 132)
+      : facility && single
+        ? cap(w * 0.43, 123, 144)
+        : cap(w * 0.393, 106, facility ? 136 : 122),
+  );
+}
+function limits(size, w, h) {
+  const left = size.w / 2 + 9,
+    top = size.h / 2 + 10;
+  return { left, right: w - left, top, bottom: h - size.h / 2 - 39 };
+}
+function keepInside(point, w, h) {
+  const box = limits(point, w, h);
+  return {
+    ...point,
+    x: cap(point.x, box.left, box.right),
+    y: cap(point.y, box.top, box.bottom),
+  };
+}
+function layout() {
+  const w = W(),
+    h = H();
+  if (!w || !h) return;
+  const shown = visibleIds(),
+    dims = {};
+  for (const id of shown) {
+    const node = canvasNode(id);
+    if (!node) return;
+    const big = node.classList.contains("rg-big");
+    node.style.width = (view.rename && id==="t" ? Math.min(164,w*.51) : tileWidth(id, w, roots.length === 1, big)) + "px";
+    dims[id] = { w: node.offsetWidth, h: node.offsetHeight };
+    const cut = [...node.querySelectorAll(".rg-node-name,.rg-node-data")].some(
+      (x) => x.scrollWidth > x.clientWidth,
+    );
+    if (cut)
+      node
+        .querySelector("button")
+        .setAttribute("title", name(id) + " · " + value(id));
+  }
+  const normal = plan(w, h, dims);
+  coords = {};
+  for (const id of shown) {
+    const el = canvasNode(id),
+      p = normal[id];
+    const X = (p.x - w / 2) * z + w / 2 + shift.x,
+      Y = (p.y - h / 2) * z + h / 2 + shift.y;
+    coords[id] = { x: X, y: Y, w: p.w * z, h: p.h * z };
+    el.style.left = X + "px";
+    el.style.top = Y + "px";
+    el.style.setProperty("--rg-z", z);
+    const layer = layers.indexOf(id);
+    el.style.zIndex = layer < 0 ? "" : String(3 + layer);
+  }
+  $("[data-act=normal]").textContent = Math.round(z * 100) + "%";
+  $("[data-act=out]").disabled = z <= 0.7 || !shown.length;
+  $("[data-act=in]").disabled = z >= 1.4 || !shown.length;
+  drawWires();
+  tracePositions();
+}
+function anchor(c, side, d = 0) {
+  const v = side === "n" || side === "s";
+  const sign = side === "n" || side === "w" ? -1 : 1;
+  return {
+    x: c.x + (v ? d : (sign * c.w) / 2),
+    y: c.y + (v ? (sign * c.h) / 2 : d),
+    dx: v ? 0 : sign,
+    dy: v ? sign : 0,
+  };
+}
+function detour(p, end, q, from, to, c1, c2) {
+  const obstacles = Object.entries(coords)
+    .filter(([id]) => id !== from && id !== to)
+    .map(([, v]) => v);
+  const area = (o, g) => ({
+    l: o.x - o.w / 2 - g,
+    r: o.x + o.w / 2 + g,
+    t: o.y - o.h / 2 - g,
+    b: o.y + o.h / 2 + g,
+  });
+  const boxes = obstacles.map((o) => area(o, 5 * z));
+  let hit = false;
+  for (let j = 1; j < 24 && !hit; j++) {
+    const t = j / 24,
+      s = 1 - t;
+    const at = (k) =>
+      s * s * s * p[k] +
+      3 * s * s * t * c1[k] +
+      3 * s * t * t * c2[k] +
+      t * t * t * end[k];
+    const x = at("x"),
+      y = at("y");
+    hit = boxes.some((b) => x > b.l && x < b.r && y > b.t && y < b.b);
+  }
+  if (!hit) return null;
+  const a = { x: p.x + 16 * z * p.dx, y: p.y + 16 * z * p.dy },
+    b = { x: q.x + 16 * z * q.dx, y: q.y + 16 * z * q.dy };
+  const testBoxes = [
+    ...boxes,
+    area(coords[from], 3 * z),
+    area(coords[to], 3 * z),
+  ];
+  const lanesX = [W() / 2, (a.x + b.x) / 2],
+    lanesY = [(a.y + b.y) / 2];
+  for (const o of testBoxes) {
+    lanesX.push(o.l - 10 * z, o.r + 10 * z);
+    lanesY.push(o.t - 10 * z, o.b + 10 * z);
+  }
+  let best = null,
+    score = Infinity;
+  function consider(points) {
+    const route = [p, a, ...points, b, end];
+    let cost = 0;
+    for (let k = 1; k < route.length; k++) {
+      const x = route[k - 1],
+        y = route[k];
+      cost += Math.hypot(y.x - x.x, y.y - x.y);
+      if (y.x < 7 || y.x > W() - 7 || y.y < 5 || y.y > H() - 5) cost += 500;
+      if (
+        k > 1 &&
+        k < route.length - 1 &&
+        testBoxes.some(
+          (o) =>
+            Math.max(x.x, y.x) > o.l &&
+            Math.min(x.x, y.x) < o.r &&
+            Math.max(x.y, y.y) > o.t &&
+            Math.min(x.y, y.y) < o.b,
+        )
+      )
+        cost += 2000;
+    }
+    if (cost < score) {
+      score = cost;
+      best = route;
+    }
+  }
+  for (const x of lanesX)
+    consider([
+      { x, y: a.y },
+      { x, y: b.y },
+    ]);
+  for (const y of lanesY)
+    consider([
+      { x: a.x, y },
+      { x: b.x, y },
+    ]);
+  const pts = [];
+  for (const k of best) {
+    let prev = pts.at(-1),
+      first = pts.at(-2);
+    if (prev && prev.x === k.x && prev.y === k.y) continue;
+    if (
+      first &&
+      ((prev.x === k.x && k.x === first.x) ||
+        (prev.y === k.y && k.y === first.y))
+    )
+      pts.pop();
+    pts.push(k);
+  }
+  let d = p.x + " " + p.y,
+    longest = 0,
+    mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1],
+      v = pts[i],
+      b = pts[i + 1];
+    const before = Math.hypot(v.x - a.x, v.y - a.y),
+      after = Math.hypot(v.x - b.x, v.y - b.y);
+    if (!before || !after) continue;
+    if (before > longest) {
+      longest = before;
+      mid = { x: (v.x + a.x) / 2, y: (v.y + a.y) / 2 };
+    }
+    if (after > longest) {
+      longest = after;
+      mid = { x: (v.x + b.x) / 2, y: (v.y + b.y) / 2 };
+    }
+    const r = cfg.curves ? Math.min(14, before / 2, after / 2) : 0;
+    d +=
+      " L " +
+      (v.x + ((a.x - v.x) * r) / before) +
+      " " +
+      (v.y + ((a.y - v.y) * r) / before) +
+      " Q " +
+      v.x +
+      " " +
+      v.y +
+      " " +
+      (v.x + ((b.x - v.x) * r) / after) +
+      " " +
+      (v.y + ((b.y - v.y) * r) / after);
+  }
+  return { d: d + " L " + end.x + " " + end.y, ...mid };
+}
+function loopSide(a, b) {
+  const left = Math.min(a.x - a.w / 2, b.x - b.w / 2),
+    right = Math.max(a.x + a.w / 2, b.x + b.w / 2);
+  const top = Math.min(a.y - a.h / 2, b.y - b.h / 2),
+    bottom = Math.max(a.y + a.h / 2, b.y + b.h / 2);
+  const space = { w: left, e: W() - right, n: top, s: H() - bottom };
+  for (const o of Object.values(coords)) {
+    if (o === a || o === b) continue;
+    const ox = o.x - o.w / 2,
+      oy = o.y - o.h / 2;
+    if (ox < right && ox + o.w > left) {
+      if (oy >= bottom) space.s = Math.min(space.s, oy - bottom);
+      if (oy + o.h <= top) space.n = Math.min(space.n, top - oy - o.h);
+    }
+    if (oy < bottom && oy + o.h > top) {
+      if (ox >= right) space.e = Math.min(space.e, ox - right);
+      if (ox + o.w <= left) space.w = Math.min(space.w, left - ox - o.w);
+    }
+  }
+  return Object.keys(space).sort((a, b) => space[b] - space[a])[0];
+}
+function drawWires() {
+  const entries = [];
+  for (const r of visibleEdges()) {
+    const { a, b } = r,
+      A = coords[a],
+      B = coords[b];
+    if (!A || !B) continue;
+    if (
+      Math.abs(B.x - A.x) < (A.w + B.w) / 2 + 7 &&
+      Math.abs(B.y - A.y) < (A.h + B.h) / 2 + 7
+    ) {
+      const direction = loopSide(A, B);
+      entries.push({
+        a,
+        b,
+        r,
+        first: direction,
+        last: direction,
+        overlap: true,
+      });
+      continue;
+    }
+    const vertical =
+      Math.abs(B.y - A.y) / (A.h + B.h) > Math.abs(B.x - A.x) / (A.w + B.w);
+    let first = vertical ? (A.y < B.y ? "s" : "n") : A.x < B.x ? "e" : "w";
+    if (
+      Math.abs(B.y - A.y) > (A.h + B.h) / 2 + 38 &&
+      Math.abs(B.x - A.x) < (A.w + B.w) / 2 + 80
+    )
+      first = A.y < B.y ? "s" : "n";
+    const last = { s: "n", n: "s", e: "w", w: "e" }[first];
+    entries.push({ a, b, r, first, last });
+  }
+  const sockets = {};
+  for (const t of entries) {
+    for (const [id, k, peer] of [
+      [t.a, t.first, t.b],
+      [t.b, t.last, t.a],
+    ]) {
+      const key = id + k;
+      if (!sockets[key]) sockets[key] = [];
+      sockets[key].push({
+        rid: t.r.id,
+        at: k === "n" || k === "s" ? coords[peer].x : coords[peer].y,
+      });
+    }
+  }
+  function port(id, k, rid) {
+    const ports = sockets[id + k].sort((u, v) => u.at - v.at);
+    const size = k === "n" || k === "s" ? coords[id].w : coords[id].h;
+    return anchor(
+      coords[id],
+      k,
+      ((ports.findIndex((p) => p.rid === rid) - (ports.length - 1) / 2) *
+        size) /
+        (ports.length + 0.45),
+    );
+  }
+  let svg = "",
+    marks = "";
+  const used = [];
+  $$(".rg-port").forEach((p) => p.remove());
+  function socket(id, p, c) {
+    const node = canvasNode(id),
+      cr = coords[id];
+    const s = document.createElement("span");
+    s.className = "rg-port";
+    s.setAttribute("aria-hidden", "true");
+    s.style.left = ((p.x - cr.x) / cr.w) * 100 + 50 + "%";
+    s.style.top = ((p.y - cr.y) / cr.h) * 100 + 50 + "%";
+    s.style.setProperty("--rg-port", c);
+    node.appendChild(s);
+  }
+  for (const t of entries) {
+    const { a, b, r, first, last } = t;
+    const err = r.id === "c",
+      boost = r.id === "b",
+      hot = selected === r.id;
+    const missing = view.dead && (a==="o" || b==="o");
+    const color = missing ? "var(--soft)" : view.limit && err ? "var(--teal)" : err
+      ? "var(--hotline)"
+      : boost
+        ? "var(--lilac)"
+        : "var(--edge)";
+    const dash = missing ? 'stroke-dasharray="2 5"' : err || boost ? 'stroke-dasharray="5 4"' : "";
+    let p = port(a, first, r.id),
+      q = port(b, last, r.id);
+    if (t.overlap) {
+      const axis = p.dx ? "y" : "x",
+        size = p.dx ? "h" : "w";
+      const sign = coords[a][axis] <= coords[b][axis] ? -1 : 1;
+      p = anchor(coords[a], first, sign * coords[a][size] * 0.27);
+      q = anchor(coords[b], last, -sign * coords[b][size] * 0.27);
+    }
+    socket(a, p, color);
+    socket(b, q, color);
+    const end = { x: q.x + q.dx * 6 * z, y: q.y + q.dy * 6 * z };
+    const len = Math.hypot(q.x - p.x, q.y - p.y) + (t.overlap ? 115 * z : 0);
+    const along = Math.abs(p.dx ? end.x - p.x : end.y - p.y);
+    const amount = cfg.curves ? Math.min(92, along * 0.57) : 0;
+    const c1 = { x: p.x + p.dx * amount, y: p.y + p.dy * amount };
+    const c2 = { x: end.x + q.dx * amount, y: end.y + q.dy * amount };
+    if (t.overlap) {
+      const axis = p.dx ? "x" : "y",
+        normal = p.dx || p.dy;
+      const reach = Math.max(p[axis] * normal, q[axis] * normal);
+      const limit = normal < 0 ? 0 : p.dx ? W() : H();
+      const turn =
+        normal *
+        Math.max(reach + 18, Math.min(limit - 9, reach + (p.dx ? 78 : 48) * z));
+      c1[axis] = turn;
+      c2[axis] = turn;
+    }
+    const strength = (hot ? 2.6 : err ? 1.95 : 1.7) * Math.max(0.8, z);
+    const alpha = selected && !rule(selected)?.owner && !hot ? 0.47 : 1;
+    const alt = t.overlap ? null : detour(p, end, q, a, b, c1, c2);
+    const point =
+      alt?.d ||
+      p.x +
+        " " +
+        p.y +
+        " C " +
+        c1.x +
+        " " +
+        c1.y +
+        " " +
+        c2.x +
+        " " +
+        c2.y +
+        " " +
+        end.x +
+        " " +
+        end.y;
+    svg +=
+      '<g style="color:' +
+      color +
+      '" opacity="' +
+      alpha +
+      '"><path d="M ' +
+      point +
+      '" stroke="currentColor" stroke-linecap="round" fill="none" stroke-width="' +
+      strength +
+      '" ' +
+      dash +
+      "/>";
+    const m = 6 * z,
+      k = 3.9 * z;
+    svg +=
+      '<path d="M' +
+      end.x +
+      " " +
+      end.y +
+      " l" +
+      (q.dx * m + q.dy * k) +
+      " " +
+      (q.dy * m - q.dx * k) +
+      " l" +
+      -2 * q.dy * k +
+      " " +
+      2 * q.dx * k +
+      ' Z" fill="currentColor"/></g>';
+    const flavor = missing ? "broken" : view.limit && err ? "rg-fine" : err ? "rg-err" : boost ? "rg-fx" : "";
+    const small = p.dx && len < 94;
+    let label = err && view.limit ? "출력 ≤ 110%" : err
+      ? (small ? "" : ic("warn") + "출력 ") + "<b>≤</b>"
+      : boost && small
+        ? "+30%"
+        : r.short;
+    let mx = (p.x + q.x + 3 * (c1.x + c2.x)) / 8;
+    let my = (p.y + q.y + 3 * (c1.y + c2.y)) / 8;
+    if (alt) {
+      mx = alt.x;
+      my = alt.y;
+    }
+    const minWidth = err ? (small ? 29 : 78) : boost ? (small ? 42 : 78) : 87;
+    let canFit =
+      label && (cfg.labels || err) && len > (p.dx ? minWidth + 4 : 29);
+    if (canFit) {
+      const blocked = (x, y) =>
+        x < minWidth / 2 ||
+        x > W() - minWidth / 2 ||
+        y < 12 ||
+        y > H() - 12 ||
+        Object.values(coords).some(
+          (o) =>
+            Math.abs(o.x - x) < (o.w + minWidth) / 2 + 1 &&
+            Math.abs(o.y - y) < o.h * 0.5 + 13,
+        ) ||
+        used.some(
+          (t) =>
+            Math.abs(t.x - x) < (t.w + minWidth) / 2 + 1 &&
+            Math.abs(t.y - y) < 25,
+        );
+      if (alt && blocked(mx, my)) canFit = false;
+      if (!alt && blocked(mx, my)) {
+        let found = false;
+        for (const f of [0.32, 0.68, 0.23, 0.77]) {
+          const l = 1 - f;
+          const bx =
+            l * l * l * p.x +
+            3 * l * l * f * c1.x +
+            3 * l * f * f * c2.x +
+            f * f * f * end.x;
+          const by =
+            l * l * l * p.y +
+            3 * l * l * f * c1.y +
+            3 * l * f * f * c2.y +
+            f * f * f * end.y;
+          if (!blocked(bx, by)) {
+            mx = bx;
+            my = by;
+            found = true;
+            break;
+          }
+        }
+        canFit = found;
+      }
+    }
+    if (canFit) {
+      used.push({ x: mx, y: my, w: minWidth });
+      marks +=
+        '<button type="button" class="rg-mark ' +
+        flavor +
+        '" data-act="rule" data-id="' +
+        r.id +
+        '" aria-pressed="' +
+        hot +
+        '" aria-label="' +
+        r.name +
+        ' 선택" style="left:' +
+        mx +
+        "px;top:" +
+        my +
+        'px">' +
+        label +
+        "</button>";
+    }
+  }
+  $("#rg-wires").innerHTML = svg;
+  $("#rg-marks").innerHTML = marks;
+}
+
+
+// Each numbered scene is independent. Switching alternatives replays the same inputs.
+const groups = ['실행 취소와 기록','외부 변경 감지','선택과 파일 오류','Codex 첨부','자동 저장'];
+const scenes = [null,
+ ['그룹 이동 취소','A','전체 유지|남은 노드 복원|직접 선택','이동 전|함께 이동|석유 발전기 삭제|실행 취소','두 설비를 함께 옮긴 뒤 석유 발전기가 삭제되면 Ctrl+Z로 증기터빈을 원위치로 돌릴까요?'],
+ ['밀려난 이웃','B','증기 유지|증기도 복원','이동 전|함께 이동|석유 발전기 삭제|부분 복구','1번에서 부분 복구하는 경우입니다. 함께 밀려난 증기 노드도 되돌릴까요?'],
+ ['취소 불가 기록','A','안내 후 멈춤|자동 건너뛰기|직접 선택','이동 전|함께 이동|석유 발전기 삭제|실행 취소','그룹 이동 전에는 증기터빈을 즐겨찾기에 추가했습니다. 취소 불가 기록 다음에 무엇을 할까요?'],
+ ['같은 ID 재등장','A','기록 재검사|무효 유지','이동 전|함께 이동|외부 삭제|같은 ID 복구|실행 취소','석유 발전기 원본이 같은 ID로 돌아오면 이전 이동을 취소할 수 있을까요?'],
+ ['일괄 즐겨찾기','A','둘 다 해제|증기터빈만|둘 다 유지','고정 전|두 노드 고정|석유 발전기 삭제|실행 취소','노드 리스트에서 별표를 보세요. 삭제된 바로가기도 함께 해제할까요?'],
+ ['연속 저장 감지','B','즉시|0.5초 대기|2초 대기','변경 전|연속 저장 시작|저장 완료 후','증기터빈 이름과 출력 상한이 0.3초 차이로 저장됩니다. 중간 화면을 보여 줄까요?'],
+ ['저장 중 새로고침','A','자동 재시도|직접 재시도|대기 후 읽기','변경 전|저장 중|새로고침|저장 완료','출력 상한 파일을 반쯤 썼을 때 새로고침하면 어떻게 할까요?'],
+ ['드래그 중 갱신','B','놓을 때 반영|관련 이동 취소|모든 이동 취소','이동 전|끌기 시작|외부 변경|놓기','두 노드 카드를 끌 때 외부에서 파일이 바뀌면 어떤 경우에 이동을 취소할까요?'],
+ ['변경 누락 확인','C','수동 확인|복귀할 때|복사 직전에도','변경 전|창 복귀|두 번째 수정|요청 복사','이름과 출력 상한의 변경을 놓쳤다면 창 복귀와 요청 복사 중 언제 원본을 다시 확인할까요?'],
+ ['삭제된 노드 선택','A','남은 선택 유지|삭제도 포함|선택 모두 해제','한 개 선택|두 개 선택|석유 발전기 삭제','선택한 두 노드 중 대표인 석유 발전기가 삭제되면 어떤 노드를 선택에 남길까요?'],
+ ['출력 상한 강조','A','강조 유지|강조 해제','변경 전|석유 발전기 삭제','출력 상한 원문은 남고 석유 발전기만 삭제되면 명제 행과 명제 라벨의 강조를 유지할까요?'],
+ ['상세 창 원본 삭제','A','이전 내용 표시|안내만 표시|창 닫기','열기 전|상세 창 열기|명제 삭제','출력 상한을 읽는 동안 원본 문서가 삭제됩니다. 상세 창을 어떻게 남길까요?'],
+ ['잘못된 파일','A','오류만 보류|전체 보류|오류 내용 숨김','변경 전|이름 변경 + 파일 오류|파일 수정','증기터빈 이름은 정상이고 출력 상한만 읽지 못합니다. 정상 변경은 먼저 반영할까요?'],
+ ['오류 중 작업','A','관련 작업 보류|경고 후 사용|열람도 차단','변경 전|파일 오류|요청 복사|오류 해소','파일을 읽을 수 없을 때 이전 내용을 어디까지 사용할까요?'],
+ ['첨부한 노드 이름','A','새 이름 반영|첨부 당시 이름','변경 전|노드 이름 변경|요청 내용','증기터빈의 이름만 바뀌면 Codex 요청 패널에 새 이름과 첨부 당시 이름 중 무엇을 표시할까요?'],
+ ['첨부한 원문 변경','B','최신 원문 반영|복사할 때 선택|갱신 후 복사','첨부 당시|원문 수정|요청 복사','출력 상한을 첨부한 뒤 기준이 110%로 바뀌었습니다. 어느 근거를 복사할까요?'],
+ ['첨부한 원본 삭제','','','첨부 당시|명제 삭제|요청 복사','Q13에서 정한 동작입니다. 이번 복사에서만 삭제된 첨부를 제외해 보세요.'],
+ ['서로 다른 항목 저장','A','자동 병합|확인 후 병합|한 파일 선택','저장 전|서로 다른 시트 편집|저장 시도','앱은 시트 A, 외부 도구는 시트 B를 바꾸면 두 시트의 위치를 자동으로 합칠까요?'],
+ ['같은 항목 충돌','A','항목별 선택|한 파일 선택|외부 해결 대기','저장 전|같은 노드 편집|충돌 확인','증기터빈의 X 좌표를 앱은 300, 외부 도구는 500으로 바꾸면 어디까지 직접 선택할까요?']
+].map((s,n)=>n && ({title:s[0],rec:s[1],options:s[2]?s[2].split('|'):[],steps:s[3].split('|'),intro:s[4]}));
+const group=n=>n<6?0:n<10?1:n<15?2:n<18?3:4;
+const scenario=$('#scenario');
+const pending=scenes.flatMap((s,n)=>s.options?.length?[n]:[]);
+$('#remaining').textContent=pending.length?'미결 '+pending.length+'건':'미결 없음';
+groups.forEach((g,i)=>{
+  const list=document.createElement('optgroup');
+  list.label='미결 · '+g;
+  for(const n of pending.filter(id=>group(id)===i))list.append(new Option('Q17-'+n+'  ·  '+scenes[n].title,n));
+  if(list.children.length)scenario.append(list);
+});
+const originalName=items.t.name, originalCap={...rule('c')}, originalDoc={...documents.c};
+const newName='고압 증기터빈';
+const newBody='같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기 총출력의 110%를 넘을 수 없다.';
+const bookmarkIcon='<svg viewBox="0 0 24 24" class="rg-i" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+const clip='<svg viewBox="0 0 24 24" class="rg-i" aria-hidden="true"><path d="m8 13 7-7a3 3 0 0 1 4 4L9 20a5 5 0 0 1-7-7L13 2a6 6 0 0 1 9 8L11 21"/></svg>';
+const demoText='출력 상한을 지키도록 강화 수치를 조정해 줘.';
+const restored=history.state?.q17===1 ? history.state : {};
+const initialFragment=location.hash.match(/^#(\d{1,2})([ABC])?(?:-(\d))?$/);
+let number=restored.number||(initialFragment && scenes[+initialFragment[1]] ? +initialFragment[1] : pending[0]||17);
+let lastPending=pending.includes(number)?number:restored.lastPending||pending[0];
+const records=restored.records||{};
+function baseline(n){
+ return {option:scenes[n].rec,step:0,choice:'',extra:0,other:false,undo:[],redo:[],attachments:n===15||n===17?['t','c']:['c'],zoom:1};
+}
+function sceneState(n) {
+  if(!records[n]) records[n]=baseline(n);
+  if(!scenes[n].options.length)records[n].option='';
+  return records[n];
+}
+let state=sceneState(number);
+if(initialFragment && !restored.records){
+  if(initialFragment[2] && scenes[number].options[initialFragment[2].charCodeAt(0)-65])state.option=initialFragment[2];
+  if(initialFragment[3])state.step=Math.min(+initialFragment[3],scenes[number].steps.length-1);
+}
+input.value=restored.text??demoText;
+document.documentElement.style.colorScheme=restored.theme || 'dark';
+let view,sel='t',selected='c',roots=['t','o'],coords={},z=1,layers=[],shift={x:0,y:0},timer;
+let manualSelection=null, manualRule=null, manualDoc=null, preview=false, dismissed=false, media='';
+const visibleIds=()=>ids.filter(k=>!state.hidden);
+const visibleEdges=()=>relations.filter(r=>!state.hidden && !(r.id==='c' && (view.noCap||view.hideBad)));
+const scene=()=>scenes[number];
+const last=()=>scene().steps.length-1;
+const choose=(v)=>state.option===v;
+const htmlButton=(key,title)=>'<button type="button" data-q="'+key+'">'+title+'</button>';
+const message=(text)=>{$('#result .q-say').textContent=text;};
+function keep(){
+  try{history.replaceState({q17:1,number,lastPending,records,text:input.value,theme:document.documentElement.style.colorScheme},'');}catch{}
+}
+function resetTransient(){
+ clearTimeout(timer);manualSelection=manualRule=manualDoc=null;preview=dismissed=false;media='';
+ $('#rg-issues').hidden=$('#rg-reading-info').hidden=true;$('.rg-main').classList.remove('rg-show');
+}
+function stepTo(next){
+ resetTransient();
+ state.step=cap(next,0,last());state.choice='';state.extra=0;state.hidden=false;state.timed=0;state.closedCopy=false;state.redoGroup=false;state.arranged=false;
+ render();
+ continueClock();
+}
+function continueClock(){
+ clearTimeout(timer);
+ if(number===6 && state.step===1){
+   const finish=()=>{if(choose('A'))stepTo(2);else{state.timed=1;render();timer=setTimeout(()=>stepTo(2),choose('B')?500:2000);}};
+   timer=setTimeout(finish,state.timed?0:300);
+ }
+ if(number===7 && state.step===2)timer=setTimeout(()=>stepTo(3),choose('C')?1500:1000);
+}
+function switchTo(n){
+ if(!scenes[n])return;
+ if(pending.includes(n))lastPending=n;
+ resetTransient();number=n;state=sceneState(n);folded.clear();render();continueClock();
+}
+function changeVariant(letter){
+ const i=number===6?1:number===7?2:number===8?2:number===13?1:number===14?2:last();
+ // Trials always start from the same sample. Keep the chosen external event and the user's draft.
+ const other=state.other;
+ state=records[number]=baseline(number);
+ if(number===8)state.other=other;
+ if(scene().options.length)state.option=letter;
+ folded.clear();stepTo(i);
+}
+function newView(){
+ const n=number,s=state.step,a=choose('A'),b=choose('B'),c=choose('C'),answer=state.choice;
+ const v={say:n===17?'명제 삭제 후 요청 복사에서 이번만 제외를 눌러 보세요.':'위의 단계를 차례로 누르거나 시험안을 눌러 결과를 바로 비교하세요.',pick:['t'],hot:'c',pins:['t'],bookmark:'출력 상한',history:'없음',redo:'없음',save:'정상',source:'원본 유지'};
+ const popup=(title,body,actions=[],table='')=>v.box={title,body,actions,table};
+ const deleted=()=>{
+   v.dead=true;v.source='석유 발전기 삭제됨';v.pick=['t'];
+   v.say='석유 발전기는 회색으로, 출력 상한과 석유 공급 조건의 연결선은 점선으로 남습니다.';
+ };
+ const moving=()=>{
+   v.pick=['o','t'];v.group=true;v.neighbor=true;v.history='그룹 이동';v.say='두 발전 설비가 위로 이동하면서 증기도 밀렸습니다. 세 위치가 한 단계로 기록됩니다.';
+ };
+ if(n<=5){
+   if(n===5)v.pins=s?['t','o']:[];
+   if(n<5){v.history='즐겨찾기 추가';v.pick=['o','t'];}
+   if(s>=1 && n!==5)moving();
+   if(n===5&&s>=1){v.pick=['t','o'];v.history='일괄 고정';v.say='노드 리스트의 증기터빈과 석유 발전기에 별표가 붙었습니다.';}
+   if(s>=2){
+     deleted();v.history=(n===5?'일괄 고정':'그룹 이동')+' · 확인';
+     if(n===4&&s>=3){
+       v.dead=false;v.source='같은 ID 복구';v.history=a?'그룹 이동':'이동 무효';
+       v.say=a?'같은 ID와 좌표를 확인했습니다. 이전 그룹 이동을 다시 취소할 수 있습니다.':'연결은 복구했지만 삭제 당시 무효화한 이동은 되살리지 않습니다.';
+       if(s===4&&a){v.group=v.neighbor=false;v.pick=['o','t'];v.history='즐겨찾기 추가';v.redo='그룹 이동';v.say='이동 전 위치와 두 노드의 선택, 출력 상한 강조를 복원했습니다.';}
+     }else if(s===3){
+       if(n===5){
+         v.pins=a?[]:b?['o']:['t','o'];v.history='없음';v.redo=c?'없음':'즐겨찾기 추가';
+         v.say=a?'두 별표가 모두 사라졌습니다. 원본 삭제 상태는 그대로입니다.':b?'증기터빈 별표만 해제했습니다. 삭제된 석유 발전기의 별표는 남습니다.':'일괄 고정을 취소할 수 없어 두 바로가기를 유지합니다.';
+       }else{
+         const partial=n===2||n===1&&(b||c&&answer==='partial');
+         if(partial){
+           v.partial=true;v.neighbor=n===2?!b:sceneState(2).option==='A';
+           v.say='증기터빈은 원위치로 돌아갑니다. '+(v.neighbor?'증기는 밀린 자리에 남습니다.':'증기도 함께 복구합니다.')+' 회색 석유 발전기는 움직이지 않습니다.';
+           v.history='즐겨찾기 추가';v.redo='부분 이동';
+         } else {
+           v.say='그룹 이동을 취소할 수 없습니다. 세 노드의 배치와 원본은 그대로입니다.';
+           v.history='즐겨찾기 추가';
+           if(n===1&&c&&!answer){
+             v.history='확인 대기';v.say='복구 대상을 확인하고 두 결과 중 하나를 선택하세요.';
+             popup('그룹 이동 일부만 복구 가능','증기터빈 · 복구 가능\n석유 발전기 · 원본 삭제됨\n증기 · '+(sceneState(2).option==='B'?'함께 복구':'현재 위치 유지'),[['partial','남은 노드 복구'],['hold','현재 배치 유지']]);
+           }
+           if(n===3&&c&&!answer){
+             v.history='확인 대기';v.say='이동은 무효입니다. 이전 기록을 취소할지 선택하세요.';
+             popup('실행 취소 기록','그룹 이동 · 대상 삭제로 취소 불가\n증기터빈 즐겨찾기 추가 · 취소 가능',[['unpin','즐겨찾기 추가 취소'],['hold','현재 상태 유지']]);
+           }
+           if(n===3&&b||answer==='unpin'||state.extra){
+             v.pins=[];v.history='없음';v.redo='즐겨찾기 추가';v.say='그룹 이동은 건너뛰고 증기터빈의 즐겨찾기 추가를 취소했습니다.';
+           }else if(n===3&&a)v.say='이동은 무효입니다. 한 번 더 실행 취소하면 증기터빈의 별표가 사라집니다.';
+         }
+       }
+     }
+   }
+ }
+ if(n===6&&s){
+   v.rename=s===2||a;
+   v.limit=s===2||a&&state.timed;
+   v.say=s===2?'이름과 원문을 모두 반영했습니다. 증기터빈의 ID와 선택은 유지됩니다.':a?(state.timed?'두 번째 변경을 반영했습니다.':'첫 변경만 즉시 반영했습니다. 출력 상한은 아직 이전 문장입니다.'):'두 파일을 연속 저장하는 중입니다. 마지막 변경 후 '+(b?'0.5초':'2초')+' 동안 더 바뀌지 않으면 함께 반영합니다.';
+ }
+ if(n===7&&s){
+   v.pending=s<3||b&&answer!=='read';v.limit=!v.pending;
+   v.say=s===1?'외부에서 출력 상한 파일을 쓰는 중입니다. 새로고침을 눌러 보세요.':s===2?(a?'지금은 읽을 수 없습니다. 이전 내용을 유지하고 자동으로 다시 읽습니다.':b?'읽기 실패 · 사용자가 다시 시도할 때까지 기다립니다.':'파일 쓰기가 멈추기를 기다립니다.'):v.limit?'저장이 끝난 새 원문을 반영했습니다.':'외부 저장은 끝났지만 직접 다시 읽기 전까지 이전 내용입니다.';
+   if(s===3&&v.pending)popup('출력 상한을 읽지 못했습니다','마지막 정상 원문을 표시합니다.',[['read','다시 읽기']]);
+ }
+ if(n===8&&s){
+   moving();v.history='없음';v.say='두 발전 설비를 끌고 있습니다. 다음 단계에서 외부 변경을 적용하세요.';
+   if(s>=2){
+     const cancel=c||b&&!state.other;
+     v.dragCancelled=cancel;
+     if(!a||s===3){if(state.other)v.oilRename=true;else deleted();}
+     if(cancel){v.group=v.neighbor=false;v.pick=state.other?['o','t']:['t'];}
+     v.say=(state.other?'무관한 석유 이름 변경. ':'석유 발전기 삭제. ')+(cancel?'드래그를 취소해 시작 위치와 남은 선택을 복원했습니다.':s===2&&a?'버튼을 놓을 때까지 반영을 기다립니다.':s===2?'끌기를 계속합니다.':'이동을 마친 위치와 외부 변경을 반영했습니다.');
+     if(!cancel&&s===3)v.history='그룹 이동';
+     const test=(affected)=>(c||b&&affected)?'이동 취소':a?'놓을 때 반영':'계속 이동';
+     popup('드래그 도중 발생한 변경',state.other?'석유 → 원유 · 이동과 무관':'석유 발전기 삭제 · 이동 대상',[[ 'toggle-other',state.other?'이동 대상 삭제로 비교':'무관한 이름 변경으로 비교']],'<table class="q-vals"><tr><td>대상 삭제</td><td>'+test(true)+'</td></tr><tr><td>다른 이름 변경</td><td>'+test(false)+'</td></tr></table>');
+   }
+ }
+ if(n===9&&s){
+   v.rename=!a;v.limit=s===3&&c;
+   v.say=s===1?(a?'복귀할 때 추가 확인을 하지 않아 이전 이름입니다.':'창 복귀 때 다시 읽어 고압 증기터빈으로 표시합니다.'):s===2?'출력 상한이 110%로 바뀌었지만 변경 신호를 놓쳤습니다.':c?'복사 직전 다시 확인해 110% 조건을 발견했습니다.':'추가 확인 없이 이전 조건이 복사 예시에 들어갑니다.';
+   if(s===3)v.showCopy=true;
+ }
+ if(n===10&&s){
+   v.pick=['t','o'];v.say='석유 발전기가 대표입니다. 설명 패널에는 선택 2개로 표시합니다.';
+   if(s===2){deleted();v.pick=a?['t']:b?['t','o']:[];if(c)v.hot='';
+      v.say=a?'증기터빈만 선택에 남고 대표가 됩니다.':b?'삭제된 노드도 선택 수에 남지만 첨부 대상에서 제외됩니다.':'선택과 대표를 비웁니다. 첨부와 작성 중인 문장은 유지합니다.';}
+ }
+ if(n===11&&s){deleted();v.hot=a?'c':'';v.say=a?'점선 연결의 명제 라벨과 설명 패널의 출력 상한 강조가 남습니다.':'직접 강조만 해제했습니다. 명제와 첨부는 유지합니다.';}
+ if(n===12&&s){
+   v.detail='c';v.say='열어 둔 상세 창의 원본을 삭제해 보세요.';
+   if(s===2){
+     v.noCap=true;v.hot='';v.detail=c?'':'c';v.emptyDoc=b;
+     v.say=a?'삭제 안내와 함께 이전 원문을 읽기 전용으로 남깁니다.':b?'상세 창은 남지만 삭제 안내만 보입니다.':'출력 상한 상세 창을 닫습니다. 메인 윈도우는 유지합니다.';
+   }
+ }
+ if(n===13||n===14){
+   v.bad=n===13?s===1:s===1||s===2;
+   v.rename=n===13&&(s===2||s===1&&!b);v.limit=n===13?s===2:s===3;
+   v.hideBad=v.bad&&c;
+   if(v.bad){
+     v.history='관련 기록 보류';v.source='형식 오류';
+     v.say=n===13?(a?'이름만 갱신하고 출력 상한은 마지막 정상 원문으로 표시합니다.':b?'이번에 변경된 이름과 원문을 모두 보류합니다.':'새 이름은 반영하고 오류가 있는 명제의 기존 내용은 숨깁니다.'):a?'이전 원문을 읽을 수 있습니다. 오류가 있는 첨부를 사용한 복사는 보류합니다.':b?'이전 내용임을 표시하고 확인 후 사용할 수 있습니다.':'오류가 해결되기 전에는 원문도 열 수 없습니다.';
+     if(v.hideBad)v.hot='';
+     if(n===14&&s===2)v.showCopy=true;
+   }else if(s)v.say='정상 파일을 확인했습니다. 최신 원문을 반영하고 보류를 해제합니다.';
+ }
+ if(n===15&&s){
+   v.rename=true;v.oldName=b&&answer!=='refresh-name';v.showCopy=s===2;
+   v.say=v.oldName?'노드 리스트는 고압 증기터빈, 첨부는 증기터빈으로 표시합니다.':'첨부와 노드 리스트가 같은 ID의 새 이름을 표시합니다. 요청 문장은 그대로입니다.';
+ }
+ if(n===16&&s){
+   v.limit=true;v.stale=!a&&answer!=='fresh';
+   v.say=a?'첨부를 최신 조건인 110%로 교체합니다.':b?'첨부 당시 원문과 최신 원문을 복사 직전에 비교할 수 있습니다.':'최신 원문으로 갱신하거나 해당 첨부를 제거해야 복사할 수 있습니다.';
+   if(s===2)v.showCopy=true;
+ }
+ if(n===17&&s){
+   v.noCap=true;v.hot='';v.showCopy=s===2;
+   v.say='출력 상한 첨부는 경고와 함께 남습니다. 이번 복사에서만 제외하고 증기터빈 근거와 요청 문장을 확인하세요.';
+ }
+ if(n>=18){
+   const same=n===19;
+   const fixed=answer==='resolved'||answer==='recheck';
+   const app=[300,180],file=[same?(fixed?300:500):100,420],before=[100,180];
+   let current=s?app:before;
+   if(s===1){v.save='저장 대기';v.say='앱은 시트 A의 증기터빈을 X 300으로 옮겼습니다. 외부 편집 결과와 함께 비교하세요.';}
+   if(s===2){
+     const merged=!same&&a||answer==='merge'||answer==='recheck',pickApp=answer==='app'||answer==='whole-app',pickFile=answer==='file'||answer==='whole-file';
+     if(merged||pickApp||pickFile){
+       current=merged||answer==='app'?[300,420]:pickApp?app:file;
+       v.save='저장됨 · 예시';v.say='시트 A의 증기터빈 X '+current[0]+' · 시트 B의 석유 발전기 X '+current[1]+'를 남깁니다.';
+     }else{
+       v.save='저장 보류';v.say=same?'같은 항목이 다릅니다. 실제 외부 파일과 앱의 편집 내용은 모두 보호합니다.':'서로 다른 시트가 바뀌었습니다. 두 변경을 어떻게 저장할지 비교하세요.';
+     }
+   }
+   v.x=current[0];
+   if(answer==='resolved')v.say='외부에서 시트 A의 X 좌표를 300으로 맞췄습니다. 두 값을 다시 확인해 보세요.';
+   if(s){
+     const rows=[['위치','이전','앱','외부',s===2&&v.save!=='저장 보류'?'결과':''],...['A · 증기터빈','B · 석유 발전기'].map((k,i)=>[k,before[i],app[i],file[i],s===2&&v.save!=='저장 보류'?current[i]:''])];
+     const table='<table class="q-vals">'+rows.map((row,i)=>'<tr>'+row.map(x=>i?'<td>'+x+'</td>':'<th>'+x+'</th>').join('')+'</tr>').join('')+'</table>';
+     const actions=s===1?[['save','저장 시도']]:v.save!=='저장 보류'?[]:same&&a?[['app','앱 X 300'],['file','외부 X 500']]:!same&&b?[['merge','두 변경 합치기']]:same&&c?(fixed?[['recheck','다시 확인']]:[['resolved','외부에서 X 300으로 수정']]):[['whole-app','앱 전체'],['whole-file','외부 전체']];
+     popup('작업 공간 · X 좌표 비교',s===1?'저장 전 두 시트의 배치를 비교합니다.':v.save!=='저장 보류'?'저장 결과 예시 · 실제 파일은 바뀌지 않습니다.':fixed?'양쪽의 시트 A 좌표가 일치합니다. 확인 후 시트 B의 변경도 반영합니다.':same&&a?'시트 A만 선택합니다. 시트 B의 외부 변경은 유지합니다.':same&&c?'외부에서 충돌을 해결할 때까지 자동 저장을 멈춥니다.':!same&&b?'서로 다른 위치를 수정했습니다.':'한 파일을 택하면 다른 쪽에서만 바꾼 위치는 남지 않습니다.',actions,table);
+   }
+ }
+ if(v.limit)v.source='상한 110%';
+ else if(v.rename&&!v.bad)v.source='이름 변경';
+ if(v.noCap){v.source='명제 삭제됨';v.bookmark='출력 상한 · 삭제됨';}
+ if(v.dead)v.bookmark='출력 상한 · 연결 누락';
+ if(v.bad)v.bookmark='출력 상한 · 확인 중';
+ if(state.hidden){v.pick=[];v.hot='';}
+ if(manualSelection!==null)v.pick=manualSelection;
+ if(manualRule!==null)v.hot=manualRule;
+ if(manualDoc!==null)v.detail=manualDoc;
+ return v;
+}
+
+
+function plan(w,h,dims){
+ const up=view.group&&!view.partial ? .145 : 0, movedOil=view.group ? .145 : 0;
+ const p={t:[.736,.49-up],o:[.344,.647-movedOil],s:[.795,.28-(view.neighbor ? .143 : 0)],f:[.267,.846],u:[.84,.74]};
+ if(view.x){p.t=[.52+view.x*.00068,.485];p.s=[.81,.23];p.o=[.37,.68];p.f=[.21,.85];}
+ if(state.arranged)Object.assign(p,{t:[.72,.47-up],o:[.28,.47-movedOil],s:[.72,.19-(view.neighbor?.10:0)],f:[.28,.8],u:[.72,.8]});
+ if(w<470){p.t[0]=.76;p.o[0]=.23;p.s[0]=.76;p.f[0]=.23;p.u[0]=.76;}
+ return Object.fromEntries(visibleIds().map(k=>{
+  const d=dims[k];let [x,y]=p[k];
+  if(w<470&&k==='s')y=(view.neighbor?.095:.215);
+  if(k==='f'&&movedOil===0&&h<475)y=.87;
+  return [k,keepInside({x:x*w,y:y*h,...d},w,h)];
+ }));
+}
+function controls(){
+ const open=pending.includes(number);
+ scenario.value=String(open?number:lastPending);
+ $('#picker').hidden=!open;
+ $('[data-review=approved]').setAttribute('aria-pressed',String(!open));
+ $('[data-review=approved]').textContent=open?'17번 합의 보기':'미결 질문으로 돌아가기';
+ $('#question b').textContent=(open?'미결  ':'합의  ')+'Q17-'+number;
+ $('#question strong').textContent=scene().intro;
+ $('[data-review=theme]').textContent=document.documentElement.style.colorScheme==='dark'?'밝게':'어둡게';
+ $('[data-review=previous]').disabled=number===pending[0];$('[data-review=next]').disabled=number===pending.at(-1);
+ $('#phases').innerHTML=scene().steps.map((label,i)=>'<button data-index="'+i+'" aria-pressed="'+(i===state.step)+'" class="'+(i===state.step+1?'advance':'')+'">'+label+'</button>').join(ic('right'));
+ $('#variants').innerHTML=!open?'<span>Q13 합의 · 이번 복사에서만 제외</span>':'<small>같은 조건으로 시험</small>'+scene().options.map((x,i)=>{
+   const opt='ABC'[i];return '<button data-option="'+opt+'" aria-pressed="'+choose(opt)+'">'+opt+' · '+x+(scene().rec===opt?'<small>추천</small>':'')+'</button>';
+ }).join('');
+ $('#trial-type').textContent=open?'시험 '+state.option:'합의 적용';
+ message(view.say);
+}
+// Compare the simulated result with the same starting positions, independent of zoom.
+function tracePositions(){
+ const layer=$('.q-trace-layer');
+ layer.replaceChildren();
+ if(number>4||!state.step||state.arranged||state.hidden)return;
+ const h=H();
+ for(const [k,ratio,label] of [['t',.49,'터빈'],['s',.28,'증기'],['o',.647,'발전기']]){
+   const pos=coords[k];
+   if(!pos)continue;
+   const cy=k==='s'&&W()<470 ? .215 : ratio;
+   const returned=k==='s'?!view.neighbor:k==='t'?(!view.group||!!view.partial):!view.group;
+   const restored=state.step===last()&&returned;
+   canvasNode(k).classList.toggle('q-return',restored);
+   if(returned||k==='o'&&view.dead||h<445||state.zoom!==1)continue;
+   const y=cy*h;
+   const overlaps=Object.values(coords).some(q=>Math.abs(q.x-pos.x)<(q.w+pos.w)/2+4&&Math.abs(q.y-y)<(q.h+pos.h)/2+3);
+   if(overlaps)continue;
+   const line=document.createElement('span');
+   line.className='q-trace';
+   line.style.cssText='left:'+pos.x+'px;top:'+y+'px;width:'+pos.w+'px;height:'+pos.h+'px';
+   line.textContent=label+' 이전 자리';
+   layer.append(line);
+ }
+}
+// Simulated reads are shown separately from successful screen updates.
+function showSamples(){
+ const n=number,s=state.step,o=state.option,a=o==='A',b=o==='B';
+ const list=[];
+ const add=(title,value)=>list.push([title,value]);
+ const writes=(rows,caption,actions=[])=>{
+   const body='<table class="q-run"><tbody>'+rows.map(([time,action,result,tone])=>
+     '<tr class="q-'+tone+'"><td>'+time+'</td><td>'+action+'</td><td>'+result+'</td></tr>').join('')+'</tbody></table>';
+   if(!dismissed){popupContent('읽기 기록 · 모의 실행',caption,actions,body);$('#notice').classList.add('log');}
+ };
+ if(!s){
+   add('확인할 위치',['노드 뷰 · 그래프 변경 기록','설명 패널 · 읽기 기록','노드 뷰 · 설명 패널','Codex 요청 패널','시트별 X 좌표'][group(n)]);
+ }else if(n<=5){
+   if(n<=4){
+     const original=['t','s','o'].filter(k=>!(view.dead&&k==='o')&&coords[k]&&canvasNode(k)?.classList.contains('q-return'));
+     add('원위치 복구',original.length+'개');
+   }
+   if(n===3||n===5)add('즐겨찾기',view.pins.length+'개');
+   if(n===4)add('석유 발전기',view.dead?'삭제됨':'ID o');
+   add('다음 취소',view.history);add('다시 실행',view.redo);
+ }else if(n===6){
+   const second=s===2||state.timed,completed=s===2;
+   const first=!!view.rename,secondUpdate=!!view.limit;
+   const time=a?'0.3초':b?'0.8초':'2.3초';
+   const count=a?Number(first)+Number(secondUpdate):Number(completed);
+   const rows=[
+     ['0.0초','터빈 이름 저장',a?'이름 반영':'대기 시작',a?'done':'wait'],
+     ['0.3초','상한 원문 저장',!second?'저장 예정':a?'상한 반영':'다시 대기',!second?'next':a?'done':'wait']
+   ];
+   if(!a)rows.push([time,'두 파일 읽기',completed?'함께 반영':'반영 예정',completed?'done':'next']);
+   writes(rows,a?'중간에 새 이름과 이전 원문이 함께 보입니다.':'마지막 저장 뒤 '+(b?'0.5초':'2초')+' 동안 변경이 없으면 한 번에 반영합니다.');
+   add('화면 반영',count+'회');add('최종 반영',secondUpdate?time:'대기 중');
+ }else if(n===7){
+   const attempted=s>=2&&o!=='C',done=!!view.limit;
+   const rows=[['0.0초','파일 쓰기','일부만 저장','wait']];
+   if(s>=2)rows.push(['0.2초','새로고침',attempted?'읽기 실패':'읽기 대기',attempted?'fail':'wait']);
+   if(s===3)rows.push(['1.2초','파일 저장','완료','done']);
+   if(done)rows.push([b?'직접':a?'1.2초':'1.7초',a?'자동 재시도':b?'다시 읽기':'첫 읽기','반영 성공','done']);
+   const waiting=b&&s===3&&!done;
+   writes(rows,waiting?'외부 저장 완료 · 직접 다시 읽어야 반영됩니다.':done?'출력 상한 110%를 반영했습니다.':'저장하는 동안 마지막 정상 원문을 유지합니다.',waiting?[['read','다시 읽기']]:[]);
+   add('읽기',(Number(attempted)+Number(done))+'회');add('실패',attempted?'1회':'0회');add('화면',done?'110%':'기존 원문');
+ }else if(n===8){
+   add('배치',!view.group?'시작 위치':s===3?'이동 완료':'이동 중');
+   add('이동 기록',view.history==='그룹 이동'?'1건':'0건');
+ }else if(n===9){
+   const rows=[['복귀','이름 변경',a?'확인 생략':'고압 증기터빈',a?'wait':'done']];
+   if(s>=2)rows.push(['외부','상한 110%','신호 누락','fail']);
+   if(s===3)rows.push(['복사 전','원문 대조',o==='C'?'변경 확인':'확인 생략',o==='C'?'done':'wait']);
+   writes(rows,'복사할 근거와 원본의 값이 같은지 비교하세요.');
+   add('추가 확인',(Number(!!view.rename)+Number(!!view.limit))+'회');add('표시 기준',view.limit?'110%':'100%');
+ }else if(n===10||n===11){
+   add('선택',view.pick.length+'개');add('대표',sel?items[sel].name:'없음');
+   add('상한 강조',selected==='c'?'유지':'해제');
+ }else if(n===12){
+   add('상세 창',$('.q-doc').hidden?'닫힘':view.emptyDoc?'안내만':'본문 표시');
+   add('북마크',view.bookmark);
+ }else if(n===13||n===14){
+   add('열람',view.hideBad?'불가':view.bad?'직전 정상본':'현재 원문');
+   add('오류 항목 복사',view.bad?(state.choice==='accept-old'?'이전 원문':n===14&&b?'확인 필요':'보류'):'가능');
+   add('북마크',view.bookmark);
+ }else if(n<=17){
+   add('첨부',state.attachments.length+'개');
+   add('경고',$$('#rg-context .warning').length+'개');
+   add('요청 근거',state.choice==='exclude'?'이번만 제외':state.choice==='old'?'이전 내용':view.stale?'선택 대기':view.noCap?'누락':view.oldName?'이전 명칭':'최신');
+ }else{
+   add('시트 A','X '+view.x);
+   add('저장 완료',view.save.startsWith('저장됨')?'1회':'0회');
+   add('상태',view.save);
+ }
+ $('#signals').innerHTML=list.map(([k,v])=>'<span>'+e(k)+'<strong>'+e(v)+'</strong></span>').join('');
+}
+function notices(){
+ const el=$('#notice');el.classList.remove('log');el.hidden=dismissed||!view.box;
+ if(!el.hidden)popupContent(view.box.title,view.box.body,view.box.actions,view.box.table);
+}
+function popupContent(title,body,actions=[],table=''){
+ const el=$('#notice');el.hidden=false;
+ el.innerHTML='<div class="q-top">'+ic('plan')+e(title)+'<button aria-label="닫기" data-q="close">'+ic('close')+'</button></div>'+table+'<p>'+e(body)+'</p>'+(actions.length?'<div class="q-actions">'+actions.map(([key,label])=>htmlButton(key,label)).join('')+'</div>':'');
+}
+function setSource(){
+ items.t.name=view.rename?newName:originalName;items.f.name=view.oilRename?'원유':'석유';
+ rule('def-t').name=items.t.name+' 정의';
+ Object.assign(rule('c'),originalCap);Object.assign(documents.c,originalDoc);
+ if(view.limit){
+   Object.assign(rule('c'),{body:newBody,status:'원문 변경',result:'130 kW ≤ 132 kW · 예시 계산',hue:'teal',icon:'check'});
+   Object.assign(documents.c,{meaning:'변경된 기준은 120 kW의 110%인 132 kW입니다. 실제 검사 결과는 아닙니다.',note:'그림은 기존 설비의 출력 예시입니다. 새 상한은 132 kW입니다.'});
+ }
+ if(view.dead){
+   Object.assign(rule('c'),{status:'연결 누락',result:'석유 발전기 · 원본 삭제됨',hue:'amber',icon:'warn'});
+   documents.c.meaning='명제 원문은 남아 있으나 석유 발전기의 원본은 삭제됐습니다.';
+ }
+}
+function setPanels(){
+ library();details();
+ const star='<span class="q-tag" title="즐겨찾기">★</span>';
+ for(const key of view.pins)$('.rg-lib-item[data-id="'+key+'"]').insertAdjacentHTML('beforeend',star);
+ if(view.dead){
+   $('.rg-lib-item[data-id=o]').classList.add('lost');
+   $('.rg-lib-item[data-id=o] .rg-railword').textContent='석유 발전기 · 삭제됨';
+   const node=canvasNode('o');if(node){node.classList.add('lost');node.querySelector('.rg-node-data').textContent='삭제됨';node.querySelector('button').ariaLabel='석유 발전기 · 원본 삭제됨';}
+ }
+ if(view.pick.length>1&&$('.rg-identity h2'))$('.rg-identity h2').textContent+=' · 선택 '+view.pick.length+'개';
+ if(view.dead&&sel==='o'){
+  side.innerHTML='<div class="q-alert">석유 발전기 · 삭제됨</div><div class="rg-section"><div class="rg-aside-heading"><h2>선택 '+view.pick.length+'개</h2></div><p style="padding:0 10px">원본이 없어 첨부 대상에서 제외됩니다.</p></div>';
+ }
+ if(view.hideBad)$('.rg-rule[data-id=c]')?.parentElement.remove();
+ if($('.rg-rule-heading .rg-tally'))$('.rg-rule-heading .rg-tally').textContent=$$('.rg-rules .rg-rule').length;
+ if(view.bad||view.pending||view.noCap){
+   const pendingLabel=number===7&&state.step===3?'저장 완료 · 다시 읽기 대기':'저장 중입니다. 이전 원문을 표시합니다.';
+   side.insertAdjacentHTML('afterbegin','<div class="q-alert">'+(view.noCap?'출력 상한 · 원본 삭제됨':view.pending?'출력 상한 · '+pendingLabel:'출력 상한.md · 형식 오류<br>'+(view.hideBad?'원문 표시를 보류했습니다.':'마지막 정상 원문을 표시합니다.'))+'</div>');
+ }
+ if(view.dead&&sel!=='o')side.insertAdjacentHTML('afterbegin','<div class="q-alert">석유 발전기 삭제됨 · 연결 누락</div>');
+ if(view.limit||view.dead){
+   const capRow=$('.rg-rule[data-id=c]');
+   if(capRow&&!capRow.querySelector('.rg-rule-readout'))capRow.insertAdjacentHTML('beforeend','<span class="rg-rule-readout" style="color:var(--rg-state)">'+rule('c').result+'</span>');
+ }
+ for(const el of $$('.rg-rules .rg-rule')){
+   const key=el.dataset.id,attached=state.attachments.includes(key);
+   el.insertAdjacentHTML('afterend','<button data-act="clip" data-id="'+key+'" class="clip-action" title="'+(attached?'첨부 해제':'Codex에 첨부')+'" aria-label="'+rule(key).name+' 첨부" aria-pressed="'+attached+'">'+clip+'</button>');
+ }
+ $('#q-bookmark').innerHTML=bookmarkIcon+e(view.bookmark);
+ $('#q-bookmark').title='북마크 · '+view.bookmark;
+ $('#q-history').innerHTML=[['선택',view.pick.length+'개'],['실행 취소',state.undo.length?'첨부 변경':view.history],['다시 실행',state.redo.length?'첨부 변경':view.redo],['저장',view.save]].map(row=>'<span>'+row[0]+'</span><span title="'+e(row[1])+'">'+e(row[1])+'</span>').join('');
+ $('#rg-issue-count').textContent=view.noCap?'명제 삭제됨':view.dead?'연결 누락':view.bad?'파일 오류':view.limit?'원문 변경':'전체 위반 1건';
+ $('#rg-issues').innerHTML=e(view.noCap?'출력 상한 원본이 없습니다.':view.bad?'출력 상한을 읽을 수 없습니다.':rule('c').name+' · '+rule('c').result)+'<br>예시 데이터 · 실제 검사 없음';
+ $('#rg-empty').hidden=!state.hidden;
+ $('[data-act=drawer]').textContent='명제 '+$$('.rg-rules .rg-rule').length;
+ $('[data-act=undo]').disabled=!(state.undo.length||state.hidden||state.arranged||number<=5&&state.step>=1&&(state.step<last()||number===3&&!state.extra&&view.pins.length));
+ $('[data-act=redo]').disabled=!(state.redo.length||number<=5&&state.step===last()&&view.redo!=='없음'||state.redoGroup);
+ $('[data-act=clear]').disabled=!!state.hidden;
+}
+function showDoc(){
+ const el=$('.q-doc'),key=view.detail;el.hidden=!key;
+ if(!key)return;
+ const missing=key==='c'&&view.noCap;
+ $('#document-title').innerHTML=ic('page')+e(rule(key).name);
+ $('#doc-warning').innerHTML=missing?'<div class="q-alert">원본 삭제됨'+(view.emptyDoc?'':' · 삭제 전 내용입니다.')+'</div>':view.bad&&key==='c'?'<div class="q-alert">마지막 정상 원문입니다.</div>':'';
+ const paper=$('#paper');
+ paper.innerHTML=missing&&view.emptyDoc?'<div class="q-empty">출력 상한 문서를 찾을 수 없습니다.</div>':panelContent({id:key,media});
+ if(!view.emptyDoc)includePhoto(paper);
+ if(view.dead){for(const row of $$('#paper .rg-doc-math div'))if(row.textContent.includes('석유 발전기'))row.querySelector('b').textContent='삭제됨';}
+}
+function render(){
+ view=newView();setSource();sel=view.pick.at(-1)||'';selected=view.hot;z=state.zoom;
+ controls();renderNodes(false);setPanels();notices();showDoc();compose();showSamples();keep();
+}
+function compose(){
+ const titleFor=k=>k==='t'&&view.oldName?originalName:items[k]?.name||rule(k).name;
+ const tags=state.attachments.map(key=>{
+   const warn=key==='c'?(view.noCap?'삭제됨':view.bad?'확인 필요':view.dead?'연결 누락':view.stale?'원문 변경':''):key==='t'&&view.oldName?'이름 변경':'';
+   return '<button data-act="clip" data-id="'+key+'" class="rg-ctx '+(warn?'warning':'')+'" aria-label="'+titleFor(key)+' 첨부 해제">'+(items[key]?ic(items[key].glyph):clip)+e(titleFor(key))+(warn?' · '+warn:'')+ic('close')+'</button>';
+ }).join('');
+ const count=view.pick.filter(k=>!state.attachments.includes(k)&&!(k==='o'&&view.dead)).length;
+ $('#rg-context').innerHTML=tags+'<button class="rg-ctx rg-scope" data-act="attach-nodes" '+(!count?'disabled':'')+'>노드 '+count+'개 첨부</button>';
+ const area=$('#rg-summary');
+ const show=(preview||view.showCopy)&&!state.closedCopy;
+ area.hidden=!show;$('[data-act=preview]').setAttribute('aria-expanded',String(show));
+ if(!show)return;
+ const hasCap=state.attachments.includes('c'), excluded=state.choice==='exclude', badCap=hasCap&&(view.noCap||view.bad);
+ let prompt='',actions=[],header='요청 내용 · 복사 예시',lines=[];
+ if(hasCap&&view.stale&&state.choice!=='old'){
+   prompt='첨부 당시 · '+originalCap.body+'\n최신 원문 · '+newBody;
+   actions=choose('B')?[['fresh','최신 원문으로 복사'],['old','이전 원문으로 복사']]:[['fresh','최신 내용으로 갱신'],['drop','첨부 제거']];
+ }else if(badCap&&!excluded&&state.choice!=='accept-old'){
+   prompt=view.noCap?'출력 상한 · 원본 삭제됨. 이번 복사에서만 제외할 수 있습니다.':'출력 상한 · 원본을 확인할 수 없습니다.';
+   actions=view.bad&&number===14&&choose('B')?[['accept-old','이전 원문임을 표시해 사용'],['exclude','이번만 제외']]:[['exclude','이번만 제외']];
+   if(view.hideBad)prompt+=' 원문 열람도 보류됩니다.';
+ }else if(view.oldName&&state.attachments.includes('t')&&!state.choice){
+   prompt='첨부 당시 · 증기터빈   →   현재 · 고압 증기터빈';
+   actions=[['refresh-name','새 이름 반영'],['old','이전 이름 유지']];
+ }
+ if(!prompt){
+   const capUsed=hasCap&&!(badCap&&excluded);
+   const nodes=new Set(state.attachments.filter(k=>items[k]));
+   if(capUsed){nodes.add('t');nodes.add('o');}
+   for(const k of nodes){
+     if(k==='o'&&view.dead){lines.push('석유 발전기 [o] · 원본 삭제됨 · 값 누락');continue;}
+     lines.push(titleFor(k)+' ['+k+'] · 설비/'+(k==='t'?originalName:items[k].name)+'.md · '+value(k)+(state.attachments.includes(k)?' · '+items[k].kind+'\n'+items[k].definition:''));
+   }
+   for(const k of state.attachments){
+     if(items[k]||k==='c')continue;
+     const r=rule(k);lines.push(r.name+' ['+k+'] · 명제/'+r.name+'.md\n'+r.body+'\n'+r.result+' · '+r.status+' (예시)');
+   }
+   if(capUsed){
+     const old=state.choice==='old'||state.choice==='accept-old', r=old?originalCap:rule('c');
+     lines.push('출력 상한 [c] · 명제/출력 상한.md'+(old?' · 이전 원문':'')+'\n'+r.body+'\n'+r.result+' · '+r.status+' (예시)');
+   }
+   if(input.value.trim())lines.push(input.value.trim());
+   if(!lines.length)lines.push('복사할 수 있는 요청이나 근거가 없습니다.');
+   else if(excluded)header='출력 상한 제외 · 첨부 목록은 유지';
+   else if(view.showCopy||preview==='copy')header='복사 결과 예시 · 클립보드는 바뀌지 않습니다';
+ }
+ area.innerHTML='<div class="q-actions"><strong>'+header+'</strong><span style="flex:1"></span>'+actions.map(([k,l])=>htmlButton(k,l)).join('')+htmlButton('close-copy','닫기')+'</div><div>'+e(prompt||lines.join('\n\n'))+'</div>';
+}
+function goAction(k){
+ switch(k){
+   case 'toggle-other': state.other=!state.other;break;
+   case 'recheck':if(state.choice!=='resolved')return;state.choice='recheck';break;
+   case 'close':dismissed=true;$('#notice').hidden=true;return;
+   case 'save':stepTo(2);return;
+   case 'close-copy':preview=false;state.closedCopy=true;compose();keep();return;
+   case 'drop':editAttachments(state.attachments.filter(x=>x!=='c'));return;
+   default:state.choice=k;
+ }
+ dismissed=false;render();
+}
+function editAttachments(next){
+ state.undo.push([...state.attachments]);state.redo=[];state.attachments=next;render();
+}
+function historyStep(isRedo){
+ const from=isRedo?state.redo:state.undo,to=isRedo?state.undo:state.redo;
+ if(from.length){to.push(state.attachments);state.attachments=from.pop();render();return;}
+ if(!isRedo&&state.hidden){state.hidden=false;render();return;}
+ if(!isRedo&&state.arranged){state.arranged=false;render();return;}
+ if(number>5)return;
+ if(isRedo){
+   if(state.redoGroup){state.redoGroup=false;stepTo(1);return;}
+   if(state.extra){state.extra=0;render();return;}
+   if(state.step===last()&&view.redo!=='없음'){stepTo(last()-1);message('실제로 취소했던 변경만 다시 적용했습니다. 외부 원본은 그대로입니다.');}
+ }else if(state.step===1){stepTo(0);state.redoGroup=true;render();}
+ else if(number===3&&state.step===3){state.extra=1;render();}
+ else if(state.step<last()){
+   if(number===4&&state.step===2){message('아직 삭제된 상태입니다. 같은 ID 복구 단계로 넘어가세요.');return;}
+   stepTo(last());
+ }
+}
+function openDetail(id){
+ if(id==='c'&&(view.noCap||view.hideBad)){message(view.noCap?'북마크는 남아 있지만 원본이 삭제됐습니다.':'오류가 해결될 때까지 원문을 열 수 없습니다.');return;}
+ manualDoc=id;media='';view.detail=id;showDoc();
+}
+function showCopy(forCopy){
+ // A one-time exclusion or a choice to copy an older version expires on the next request.
+ if(['exclude','old','accept-old'].includes(state.choice))state.choice='';
+ if(number===9&&state.step===2&&forCopy||[14,16,17].includes(number)&&state.step===last()-(number===14?2:1)&&forCopy){stepTo(state.step+1);return;}
+ const wasOpen=!$('#rg-summary').hidden;
+ preview=forCopy?'copy':!wasOpen;state.closedCopy=!forCopy&&wasOpen;compose();showSamples();keep();
+}
+function appAction(k,id,ev){
+ if(k==='undo'||k==='redo')return historyStep(k==='redo');
+ if(k==='pick'){
+   if(id==='o'&&view.dead){message('석유 발전기 원본이 삭제됐습니다. 다른 ID에 연결하지 않습니다.');return;}
+   const list=ev.ctrlKey||ev.shiftKey?[...view.pick]:[];
+   if(ev.ctrlKey&&list.includes(id))list.splice(list.indexOf(id),1);else if(!list.includes(id))list.push(id);
+   manualSelection=list;
+   if(!list.length||selected&&!subjects(rule(selected)).includes(list.at(-1)))manualRule='';
+ }else if(k==='folder'){folded.has(id)?folded.delete(id):folded.add(id);}
+ else if(k==='rule'){
+   if(ev.altKey)return openDetail(id);
+   manualRule=selected===id?'':id;
+ }else if(k==='clip')return editAttachments(state.attachments.includes(id)?state.attachments.filter(x=>x!==id):[...state.attachments,id]);
+ else if(k==='attach-nodes')return editAttachments([...new Set([...state.attachments,...view.pick.filter(k=>!(k==='o'&&view.dead))])]);
+ else if(k==='document')return openDetail(id);
+ else if(k==='close-doc'){manualDoc='';media='';}
+ else if(k==='media'){media=media?'':id;showDoc();return;}
+ else if(k==='clear'){state.hidden=true;manualSelection=null;manualRule=null;}
+ else if(k==='arrange'){state.arranged=!state.arranged;}
+ else if(k==='in'||k==='out'||k==='normal'||k==='fit'){state.zoom=k==='in'?Math.min(1.4,z+.1):k==='out'?Math.max(.7,z-.1):1;}
+ else if(k==='focusCodex'){$('#rg-reading-info').hidden=true;input.focus();return;}
+ else if(k==='readonly'||k==='violation'){
+   const box=k==='readonly'?$('#rg-reading-info'):$('#rg-issues');
+   box.hidden=!box.hidden;return;
+ }else if(k==='help'){popupContent('목업 사용법','위에서 번호와 단계를 고른 뒤 A·B·C를 바꿔 보세요.\n노드 카드 클릭으로 선택하고 Shift+클릭으로 추가합니다. 명제 행은 강조, 클립은 첨부, ↗는 상세 창입니다.\n상단 도구 모음의 실행 취소와 다시 실행은 예시 기록에만 적용합니다. 실제 저장·복사·전송은 없습니다.');return;}
+ else if(k==='drawer'||k==='hide'){$('.rg-main').classList.toggle('rg-show',k==='drawer');return;}
+ else if(k==='send'||k==='preview')return showCopy(k==='send');
+ else if(['ask','check','propose'].includes(k)){
+   const scope=state.attachments.map(x=>items[x]?.name||rule(x).name).join(', ')||'현재 요청';
+   input.value=(input.value+(input.value?'\n':'')+scope+'에 대해 '+({ask:'원인을 설명해 줘.',check:'규칙과 근거를 검토해 줘.',propose:'수정할 내용을 제안해 줘.'})[k]).slice(0,2000);
+   input.dispatchEvent(new Event('input'));input.focus();return;
+ }
+ render();
+}
+scenario.onchange=()=>switchTo(+scenario.value);
+root.addEventListener('click',ev=>{
+ const btn=ev.target.closest('[data-review],[data-index],[data-option],[data-q],[data-act]');
+ if(!ev.target.closest('.rg-actions')){$('#rg-issues').hidden=$('#rg-reading-info').hidden=true;}
+ if(!btn||btn.disabled)return;
+ const d=btn.dataset;
+ if(d.index!==undefined)stepTo(+d.index);
+ else if(d.option)changeVariant(d.option);
+ else if(d.review==='next'||d.review==='previous')switchTo(pending[pending.indexOf(number)+(d.review==='next'?1:-1)]);
+ else if(d.review==='approved')switchTo(number===17?lastPending:17);
+ else if(d.review==='replay')changeVariant(state.option);
+ else if(d.review==='reset'){
+   state=records[number]=baseline(number);folded.clear();stepTo(0);
+ }else if(d.review==='theme'){
+   document.documentElement.style.colorScheme=document.documentElement.style.colorScheme==='dark'?'light':'dark';render();
+ }else if(d.q)goAction(d.q);
+ else if(d.act)appAction(d.act,d.id,ev);
+});
+input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,110)+'px';compose();keep();});
+window.addEventListener('keydown',ev=>{
+ if(ev.isComposing)return;
+ if(ev.key==='Escape'){
+   if(!$('.q-doc').hidden){manualDoc='';media='';view.detail='';showDoc();}
+   else if(!$('#rg-summary').hidden)goAction('close-copy');
+   else{$('#notice').hidden=$('#rg-issues').hidden=$('#rg-reading-info').hidden=true;$('.rg-main').classList.remove('rg-show');}
+   return;
+ }
+ if(ev.target===input&&ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){ev.preventDefault();showCopy(true);return;}
+ if(ev.target.closest('input,textarea,select'))return;
+ if((ev.ctrlKey||ev.metaKey)&&['z','y'].includes(ev.key.toLowerCase())){
+  ev.preventDefault();const redo=ev.shiftKey||ev.key.toLowerCase()==='y';
+  if(!$(redo?'[data-act=redo]':'[data-act=undo]').disabled)historyStep(redo);
+ }
+});
+board.addEventListener('wheel',ev=>{
+ if(!ev.ctrlKey)return;
+ ev.preventDefault();state.zoom=cap(Math.round((state.zoom+(ev.deltaY<0?.1:-.1))*10)/10,.7,1.4);z=state.zoom;layout();keep();
+},{passive:false});
+render();continueClock();
+new ResizeObserver(()=>{layout();updateLibraryHints();}).observe(board);
+document.fonts?.ready.then(layout);
+
+})();
+</script>
+  </body>
+</html>

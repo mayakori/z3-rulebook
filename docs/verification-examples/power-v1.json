@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "runId": "367bd696-8873-49d7-a3dc-0cc8697af483",
+  "state": "complete",
+  "sources": {
+    "t": "99b218bf4c2df0e981d5b5ff1f2f161a48b5dc1389853928ae4a2b83750ee6da",
+    "o": "bcc147953df1f44cce38299af79143c1cd92eda48e56d68574bb15dd129de91b",
+    "u": "31df150bcad9c2d45b6ec65cc8a68912d7ae54a463b2122fe30ca7a52764bbbb",
+    "b": "77e7c83cdf3bc78d75ab51816417c9e02dc3d490928f401bc56e1a770fe76206",
+    "c": "6bf2ce13b0bf2e81a85751396cd8754f576a1d22e2a6139d2c559f84c1aad7f0"
+  },
+  "checks": {
+    "b": {
+      "status": "unverified",
+      "detail": "Z3 · 전체 양립성 SAT. 입력 제약으로 참여했으며 개별 요구로 검사하지 않았습니다."
+    },
+    "c": {
+      "status": "failed",
+      "detail": "Z3 · 반례 탐색 SAT. 동일한 양의 정수 대수, 30% 강화 선택 가능."
+    }
+  },
+  "issues": [
+    {
+      "kind": "violation",
+      "targets": [
+        "c"
+      ],
+      "related": [
+        "b"
+      ],
+      "message": "출력 상한을 10 kW 초과합니다.",
+      "evidence": "Z3 · 반례 탐색 SAT. 각 1대, 30% 강화 적용. 증기터빈 130 kW > 석유 발전기 120 kW."
+    }
+  ]
+}

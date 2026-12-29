@@ -1,0 +1,336 @@
+{
+  "v": 2,
+  "runId": "7c093ce1-06dc-41e1-9964-5d9c3645ff92",
+  "state": "complete",
+  "sources": {
+    "8f9d3fa4-a984-495b-bef1-ebadddeaea81": "cb62b8a375dc137ffb589b1383194ef10d2fa69feb6563b0c83c5adbeccb828e",
+    "d268b7ad-6aeb-4e26-9430-f19f2bd17676": "406d6e167ef7d7a5a187961b1eb6986f9073a491665a1c108bc67a6e3a4a31c6",
+    "c79f8d54-672b-4cb1-a460-03e4e9b0a39d": "2dca0d47234ed585b83d6d2fd75c08c7ed84a2c5fe14b3d440d26f6ee27a1485",
+    "be0d070e-c3dc-4702-bd27-544d3510db6b": "331b9791bea9c57bde123c9e13d3c9d0fc71f4f962080a65d6903a8e520f95d5",
+    "f7a34a3c-72ae-498f-8be6-ef0de4195467": "7730753ed7edb241250b414b362a95632cb91600300377aea7a03024401c4397",
+    "dca33e16-5525-4bbf-b403-894c7caeced4": "965d50889525e98ee40f6f5e2bb0e437ecdca02530924a03c71490a236981d81"
+  },
+  "engine": {
+    "name": "z3",
+    "version": "4.15.4",
+    "modelRef": "sha256:6fb671149a33a5d6753ee08024af2f7a84be39ff57a38ea7ad20bd7413bbfb30"
+  },
+  "scopes": {
+    "power": {
+      "context": "쌍 보너스와 출력 상한",
+      "bounds": "설비 1~6대, 서로 다른 터빈 한 쌍당 10 kW."
+    },
+    "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81": {
+      "context": "쌍 보너스와 출력 상한 · 더 작은 범위",
+      "bounds": "같은 조건에서 5대까지 확인합니다."
+    },
+    "forge": {
+      "context": "제작과 분해의 자원 보존",
+      "bounds": "시작 광석 6개, 주괴 0개. 제작·분해 1~5회."
+    },
+    "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676": {
+      "context": "제작과 분해의 자원 보존 · 더 작은 범위",
+      "bounds": "같은 조건에서 4회까지 확인합니다."
+    }
+  },
+  "checks": {
+    "8f9d3fa4-a984-495b-bef1-ebadddeaea81": {
+      "role": "property",
+      "scopes": [
+        "power",
+        "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81"
+      ],
+      "when": "항상"
+    },
+    "d268b7ad-6aeb-4e26-9430-f19f2bd17676": {
+      "role": "property",
+      "scopes": [
+        "forge",
+        "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676"
+      ],
+      "when": "항상"
+    }
+  },
+  "queries": {
+    "power/domain": {
+      "kind": "domain",
+      "scope": "power",
+      "result": "sat"
+    },
+    "power/consistency": {
+      "kind": "consistency",
+      "scope": "power",
+      "result": "sat"
+    },
+    "power/feasibility/8f9d3fa4-a984-495b-bef1-ebadddeaea81": {
+      "kind": "feasibility",
+      "scope": "power",
+      "target": "8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "result": "sat"
+    },
+    "power/counterexample/8f9d3fa4-a984-495b-bef1-ebadddeaea81": {
+      "kind": "counterexample",
+      "scope": "power",
+      "target": "8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "result": "sat",
+      "model": {
+        "count": {
+          "label": "설비별 대수",
+          "sort": "Int",
+          "value": "6",
+          "unit": "대"
+        },
+        "pairs": {
+          "label": "터빈 쌍",
+          "sort": "Int",
+          "value": "15",
+          "unit": "쌍",
+          "nodeId": "dca33e16-5525-4bbf-b403-894c7caeced4"
+        },
+        "bonus": {
+          "label": "쌍당 보너스",
+          "sort": "Int",
+          "value": "10",
+          "unit": "kW",
+          "nodeId": "dca33e16-5525-4bbf-b403-894c7caeced4"
+        },
+        "steam": {
+          "label": "증기터빈 총출력",
+          "sort": "Int",
+          "value": "750",
+          "unit": "kW",
+          "nodeId": "dca33e16-5525-4bbf-b403-894c7caeced4"
+        },
+        "oil": {
+          "label": "석유 발전기 총출력",
+          "sort": "Int",
+          "value": "720",
+          "unit": "kW",
+          "nodeId": "be0d070e-c3dc-4702-bd27-544d3510db6b"
+        }
+      }
+    },
+    "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81/domain": {
+      "kind": "domain",
+      "scope": "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "result": "sat"
+    },
+    "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81/consistency": {
+      "kind": "consistency",
+      "scope": "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "result": "sat"
+    },
+    "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81/feasibility/8f9d3fa4-a984-495b-bef1-ebadddeaea81": {
+      "kind": "feasibility",
+      "scope": "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "target": "8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "result": "sat"
+    },
+    "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81/counterexample/8f9d3fa4-a984-495b-bef1-ebadddeaea81": {
+      "kind": "counterexample",
+      "scope": "prefix-8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "target": "8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "result": "unsat"
+    },
+    "forge/domain": {
+      "kind": "domain",
+      "scope": "forge",
+      "result": "sat"
+    },
+    "forge/consistency": {
+      "kind": "consistency",
+      "scope": "forge",
+      "result": "sat"
+    },
+    "forge/feasibility/d268b7ad-6aeb-4e26-9430-f19f2bd17676": {
+      "kind": "feasibility",
+      "scope": "forge",
+      "target": "d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "result": "sat"
+    },
+    "forge/counterexample/d268b7ad-6aeb-4e26-9430-f19f2bd17676": {
+      "kind": "counterexample",
+      "scope": "forge",
+      "target": "d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "result": "sat",
+      "model": {
+        "action_0": {
+          "label": "행동",
+          "value": "시작",
+          "sort": "Action",
+          "step": 0
+        },
+        "ore_0": {
+          "label": "광석",
+          "sort": "Int",
+          "value": "6",
+          "unit": "개",
+          "nodeId": "c79f8d54-672b-4cb1-a460-03e4e9b0a39d",
+          "step": 0
+        },
+        "bars_0": {
+          "label": "주괴",
+          "sort": "Int",
+          "value": "0",
+          "unit": "개",
+          "nodeId": "f7a34a3c-72ae-498f-8be6-ef0de4195467",
+          "step": 0
+        },
+        "action_1": {
+          "label": "행동",
+          "value": "제작",
+          "sort": "Action",
+          "step": 1
+        },
+        "ore_1": {
+          "label": "광석",
+          "sort": "Int",
+          "value": "3",
+          "unit": "개",
+          "nodeId": "c79f8d54-672b-4cb1-a460-03e4e9b0a39d",
+          "step": 1
+        },
+        "bars_1": {
+          "label": "주괴",
+          "sort": "Int",
+          "value": "2",
+          "unit": "개",
+          "nodeId": "f7a34a3c-72ae-498f-8be6-ef0de4195467",
+          "step": 1
+        },
+        "action_2": {
+          "label": "행동",
+          "value": "제작",
+          "sort": "Action",
+          "step": 2
+        },
+        "ore_2": {
+          "label": "광석",
+          "sort": "Int",
+          "value": "0",
+          "unit": "개",
+          "nodeId": "c79f8d54-672b-4cb1-a460-03e4e9b0a39d",
+          "step": 2
+        },
+        "bars_2": {
+          "label": "주괴",
+          "sort": "Int",
+          "value": "4",
+          "unit": "개",
+          "nodeId": "f7a34a3c-72ae-498f-8be6-ef0de4195467",
+          "step": 2
+        },
+        "action_3": {
+          "label": "행동",
+          "value": "분해",
+          "sort": "Action",
+          "step": 3
+        },
+        "ore_3": {
+          "label": "광석",
+          "sort": "Int",
+          "value": "5",
+          "unit": "개",
+          "nodeId": "c79f8d54-672b-4cb1-a460-03e4e9b0a39d",
+          "step": 3
+        },
+        "bars_3": {
+          "label": "주괴",
+          "sort": "Int",
+          "value": "1",
+          "unit": "개",
+          "nodeId": "f7a34a3c-72ae-498f-8be6-ef0de4195467",
+          "step": 3
+        },
+        "action_4": {
+          "label": "행동",
+          "value": "제작",
+          "sort": "Action",
+          "step": 4
+        },
+        "ore_4": {
+          "label": "광석",
+          "sort": "Int",
+          "value": "2",
+          "unit": "개",
+          "nodeId": "c79f8d54-672b-4cb1-a460-03e4e9b0a39d",
+          "step": 4
+        },
+        "bars_4": {
+          "label": "주괴",
+          "sort": "Int",
+          "value": "3",
+          "unit": "개",
+          "nodeId": "f7a34a3c-72ae-498f-8be6-ef0de4195467",
+          "step": 4
+        },
+        "action_5": {
+          "label": "행동",
+          "value": "분해",
+          "sort": "Action",
+          "step": 5
+        },
+        "ore_5": {
+          "label": "광석",
+          "sort": "Int",
+          "value": "7",
+          "unit": "개",
+          "nodeId": "c79f8d54-672b-4cb1-a460-03e4e9b0a39d",
+          "step": 5
+        },
+        "bars_5": {
+          "label": "주괴",
+          "sort": "Int",
+          "value": "0",
+          "unit": "개",
+          "nodeId": "f7a34a3c-72ae-498f-8be6-ef0de4195467",
+          "step": 5
+        }
+      }
+    },
+    "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676/domain": {
+      "kind": "domain",
+      "scope": "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "result": "sat"
+    },
+    "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676/consistency": {
+      "kind": "consistency",
+      "scope": "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "result": "sat"
+    },
+    "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676/feasibility/d268b7ad-6aeb-4e26-9430-f19f2bd17676": {
+      "kind": "feasibility",
+      "scope": "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "target": "d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "result": "sat"
+    },
+    "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676/counterexample/d268b7ad-6aeb-4e26-9430-f19f2bd17676": {
+      "kind": "counterexample",
+      "scope": "prefix-d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "target": "d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "result": "unsat"
+    }
+  },
+  "issues": [
+    {
+      "kind": "violation",
+      "queryId": "power/counterexample/8f9d3fa4-a984-495b-bef1-ebadddeaea81",
+      "targets": [
+        "8f9d3fa4-a984-495b-bef1-ebadddeaea81"
+      ],
+      "related": [],
+      "message": "최초 6대에서 증기터빈이 30 kW 초과합니다.",
+      "evidence": "100 × 6 + 10 × 15 = 750 kW > 720 kW."
+    },
+    {
+      "kind": "violation",
+      "queryId": "forge/counterexample/d268b7ad-6aeb-4e26-9430-f19f2bd17676",
+      "targets": [
+        "d268b7ad-6aeb-4e26-9430-f19f2bd17676"
+      ],
+      "related": [],
+      "message": "최소 5회로 광석이 1개 늘어납니다.",
+      "evidence": "광석 6개 → 7개, 남은 주괴 0개. 제작 → 제작 → 분해 → 제작 → 분해"
+    }
+  ]
+}

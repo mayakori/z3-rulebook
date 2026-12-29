@@ -1,0 +1,188 @@
+use super::*;
+use serde_json::{json, Value};
+use tauri::ipc::CallbackFn;
+use tauri::test::{
+    get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_KEY,
+};
+use tauri::webview::InvokeRequest;
+
+fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
+    let app = mock_builder()
+        .manage(Workspace::default())
+        .invoke_handler(tauri::generate_handler![
+            open_detail,
+            set_app_zoom,
+            workspace::choose_folder,
+            workspace::refresh_folder,
+            workspace::open_article,
+            workspace::read_article
+        ])
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let main = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    (app, main)
+}
+
+fn request(source: &WebviewWindow, id: &str, compare: bool) -> Result<(), Value> {
+    invoke(
+        source,
+        "open_detail",
+        json!({ "id": id, "compare": compare }),
+    )
+}
+
+fn invoke(source: &WebviewWindow, cmd: &str, args: Value) -> Result<(), Value> {
+    get_ipc_response(
+        source,
+        InvokeRequest {
+            cmd: cmd.into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: if cfg!(windows) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: tauri::ipc::InvokeBody::Json(args),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.into(),
+        },
+    )
+    .map(|_| ())
+}
+
+#[test]
+fn zoom_accepts_only_supported_steps_in_main_and_detail_windows() {
+    let (app, main) = fixture();
+    request(&main, "c", false).unwrap();
+    let detail = app.get_webview_window("detail-c").unwrap();
+    for window in [&main, &detail] {
+        for percent in [50, 90, 100, 110, 200] {
+            invoke(window, "set_app_zoom", json!({ "percent": percent })).unwrap();
+        }
+        for percent in [0, 40, 105, 210] {
+            assert!(invoke(window, "set_app_zoom", json!({ "percent": percent })).is_err());
+        }
+    }
+    assert_eq!(app.webview_windows().len(), 2);
+}
+
+#[test]
+fn open_reuse_and_compare_through_ipc() {
+    let (app, main) = fixture();
+    request(&main, "c", false).unwrap();
+    let power = app.get_webview_window("detail-c").unwrap();
+    request(&main, "c", false).unwrap();
+    assert_eq!(app.webview_windows().len(), 2);
+    request(&power, "b", true).unwrap();
+    assert!(app.get_webview_window("detail-b").is_some());
+    assert_eq!(app.webview_windows().len(), 3);
+}
+
+#[test]
+fn reject_invalid_requests_without_adding_windows() {
+    let (app, main) = fixture();
+    assert_eq!(
+        request(&main, "missing", false).unwrap_err(),
+        "등록되지 않은 명제입니다."
+    );
+    assert_eq!(
+        request(&main, "c", true).unwrap_err(),
+        "설명 창에서 비교할 수 있습니다."
+    );
+    assert_eq!(app.webview_windows().len(), 1);
+    request(&main, "def-f", false).unwrap();
+    let oil = app.get_webview_window("detail-def-f").unwrap();
+    assert_eq!(
+        request(&oil, "def-f", true).unwrap_err(),
+        "비교할 다른 명제를 선택하세요."
+    );
+    assert_eq!(app.webview_windows().len(), 2);
+}
+
+#[test]
+fn folder_ipc_binds_new_windows_to_known_claims_and_one_project() {
+    let (app, main) = fixture();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    std::fs::write(root.join("n.md"), "---\nID: n\n종류: 노드\n이름: 터빈\n---").unwrap();
+    std::fs::write(
+        root.join("def.md"),
+        "---\nID: d\n종류: 정의명제\n이름: 정의\n소유노드: n\n명제: 설비다\n---\n내용",
+    )
+    .unwrap();
+    let state = app.state::<Workspace>();
+    state.select(root.into()).unwrap();
+    let view = get_ipc_response(
+        &main,
+        InvokeRequest {
+            cmd: "refresh_folder".into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: if cfg!(windows) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: tauri::ipc::InvokeBody::Json(json!({"project":"","revision":0,"force":true})),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.into(),
+        },
+    )
+    .unwrap()
+    .deserialize::<Value>()
+    .unwrap();
+    assert_eq!(view["docs"].as_array().unwrap().len(), 2);
+    let project = &view["project"];
+    for id in ["n", "../other", "https://example.com", ""] {
+        assert!(invoke(&main, "open_article", json!({"id":id,"project":project})).is_err());
+    }
+    for _ in 0..2 {
+        invoke(&main, "open_article", json!({"id":"d","project":project})).unwrap();
+    }
+    let readers: Vec<_> = app
+        .webview_windows()
+        .into_iter()
+        .filter(|(k, _)| k.starts_with("reader-"))
+        .collect();
+    assert_eq!(readers.len(), 2);
+    let reader = &readers[0].1;
+    assert!(invoke(reader, "choose_folder", json!({})).is_err());
+    assert!(invoke(
+        reader,
+        "refresh_folder",
+        json!({"project":project,"revision":0,"force":true})
+    )
+    .is_err());
+    assert!(invoke(&main, "read_article", json!({"revision":0})).is_err());
+    invoke(reader, "read_article", json!({"revision":0})).unwrap();
+    assert!(invoke(
+        &main,
+        "open_article",
+        json!({"id":"d","project":project,"node":true})
+    )
+    .is_err());
+    invoke(
+        &main,
+        "open_article",
+        json!({"id":"n","project":project,"node":true}),
+    )
+    .unwrap();
+    let node_reader = app
+        .webview_windows()
+        .into_iter()
+        .find(|(key, _)| key.starts_with("reader-") && !readers.iter().any(|(k, _)| k == key))
+        .unwrap()
+        .1;
+    invoke(&node_reader, "read_article", json!({"revision":0})).unwrap();
+    state.select(root.into()).unwrap();
+    assert!(invoke(&node_reader, "read_article", json!({"revision":0})).is_err());
+    assert!(invoke(reader, "read_article", json!({"revision":0})).is_err());
+    assert!(invoke(&main, "open_article", json!({"id":"d","project":project})).is_err());
+}

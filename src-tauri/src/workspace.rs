@@ -1,0 +1,438 @@
+use crate::{
+    catalog::{Catalog, Document, Kind},
+    markdown,
+    report::Report,
+    AppHandle, WebviewWindow,
+};
+use notify::{EventKind, RecursiveMode, Watcher};
+use serde::Serialize;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use uuid::Uuid;
+
+struct Folder {
+    id: String,
+    root: PathBuf,
+    catalog: Catalog,
+    revision: u64,
+    dirty: Arc<AtomicBool>,
+    watcher: Option<notify::RecommendedWatcher>,
+    unavailable: bool,
+}
+
+fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
+    let flag = Arc::clone(dirty);
+    let mut watcher = notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
+        let changed = match ev {
+            Err(_) => true,
+            Ok(e) => {
+                !matches!(e.kind, EventKind::Access(_))
+                    && (e.paths.is_empty()
+                        || e.paths.iter().any(|p| {
+                            let ext = p
+                                .extension()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .to_ascii_lowercase();
+                            matches!(
+                                ext.as_str(),
+                                "md" | "json" | "jpg" | "jpeg" | "png" | "gif" | "webp" | ""
+                            ) || matches!(
+                                e.kind,
+                                EventKind::Remove(_)
+                                    | EventKind::Modify(notify::event::ModifyKind::Name(_))
+                            )
+                        }))
+            }
+        };
+        if changed {
+            flag.store(true, Ordering::Release);
+        }
+    })
+    .ok()?;
+    watcher.watch(root, RecursiveMode::Recursive).ok()?;
+    Some(watcher)
+}
+
+#[derive(Default)]
+pub struct Workspace {
+    current: Mutex<Option<Folder>>,
+    readers: Mutex<HashMap<String, Reader>>,
+}
+
+#[derive(Clone)]
+struct Reader {
+    project: String,
+    id: String,
+    kind: Kind,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    project: String,
+    revision: u64,
+    #[serde(flatten)]
+    catalog: Catalog,
+    watching: bool,
+}
+
+#[derive(Serialize)]
+pub struct Article {
+    title: String,
+    file: String,
+    html: String,
+}
+
+#[derive(Serialize)]
+pub struct Detail {
+    revision: u64,
+    project: String,
+    doc: Document,
+    html: String,
+    extras: Vec<Article>,
+    nodes: Vec<Document>,
+    related: Vec<Document>,
+    report: Report,
+}
+
+const LOCK_ERROR: &str = "폴더 정보를 읽을 수 없습니다.";
+
+impl Folder {
+    fn view(&self) -> View {
+        View {
+            project: self.id.clone(),
+            revision: self.revision,
+            catalog: self.catalog.clone(),
+            watching: self.watcher.is_some(),
+        }
+    }
+
+    fn new(root: PathBuf) -> Result<Self, String> {
+        let root = root.canonicalize().map_err(|e| e.to_string())?;
+        let dirty = Arc::new(AtomicBool::new(false));
+        let watcher = watch(&root, &dirty);
+        let catalog = Catalog::read(&root)?;
+        Ok(Self {
+            root,
+            id: Uuid::new_v4().to_string(),
+            catalog,
+            dirty,
+            watcher,
+            revision: 1,
+            unavailable: false,
+        })
+    }
+
+    fn update(&mut self) -> Result<(), String> {
+        self.revision += 1;
+        match Catalog::read(&self.root) {
+            Ok(catalog) => {
+                if self.unavailable || self.watcher.is_none() {
+                    self.watcher = watch(&self.root, &self.dirty)
+                }
+                self.unavailable = false;
+                self.catalog = catalog;
+                Ok(())
+            }
+            Err(e) => {
+                self.unavailable = true;
+                self.dirty.store(true, Ordering::Release);
+                Err(e)
+            }
+        }
+    }
+
+    fn detail(&self, id: &str) -> Result<Detail, String> {
+        if self.unavailable {
+            return Err("원본 폴더를 확인할 수 없습니다.".into());
+        }
+        let doc = self
+            .catalog
+            .find(id)
+            .filter(|d| d.claim() || d.kind == Kind::Node)
+            .ok_or("문서가 삭제됐거나 ID가 겹칩니다.")?;
+        let mut budget = 24 * 1024 * 1024;
+        let html = markdown::render(&self.root, doc, &mut budget);
+        let extras = doc
+            .notes
+            .iter()
+            .map(|key| {
+                if let Some(note) = self.catalog.find(key).filter(|n| n.kind == Kind::Note) {
+                    Article {
+                        title: note.name.clone(),
+                        file: note.file.clone(),
+                        html: markdown::render(&self.root, note, &mut budget),
+                    }
+                } else {
+                    Article {
+                        title: format!("연결할 수 없는 세부 문서 · {key}"),
+                        file: String::new(),
+                        html: String::new(),
+                    }
+                }
+            })
+            .collect();
+        let nodes = doc
+            .nodes
+            .iter()
+            .filter_map(|n| {
+                self.catalog
+                    .find(n)
+                    .filter(|n| n.kind == Kind::Node)
+                    .cloned()
+            })
+            .collect();
+        let mut related = vec![];
+        if doc.kind == Kind::Node {
+            related.extend(
+                self.catalog
+                    .docs
+                    .iter()
+                    .filter(|d| !d.conflict && d.claim() && d.nodes.contains(&doc.id))
+                    .cloned(),
+            );
+        }
+        for issue in &self.catalog.report.issues {
+            if issue.targets.contains(&doc.id) || issue.related.contains(&doc.id) {
+                for key in issue.targets.iter().chain(&issue.related) {
+                    if key != id && !related.iter().any(|d: &Document| d.id == *key) {
+                        if let Some(r) = self.catalog.find(key) {
+                            related.push(r.clone());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(Detail {
+            revision: self.revision,
+            project: self.id.clone(),
+            doc: doc.clone(),
+            html,
+            extras,
+            nodes,
+            related,
+            report: self.catalog.report.clone(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn changed_body_updates_detail_and_changed_header_invalidates_the_record() {
+        let temp = tempfile::tempdir().unwrap();
+        let node = "ID: n\n종류: 노드\n이름: 증기";
+        let claim = "ID: c\n종류: 정의명제\n이름: 정의\n소유노드: n\n명제: 증기다";
+        fs::write(temp.path().join("n.md"), format!("---\n{node}\n---\n")).unwrap();
+        let doc = temp.path().join("c.md");
+        fs::write(&doc, format!("---\n{claim}\n---\n초안")).unwrap();
+        fs::create_dir(temp.path().join(".gamerules")).unwrap();
+        let packet = serde_json::json!({"v":1,"runId":Uuid::new_v4().to_string(),"state":"complete",
+            "sources":{"n":crate::catalog::digest(node),"c":crate::catalog::digest(claim)},
+            "checks":{"c":{"status":"verified"}},"issues":[]});
+        fs::write(
+            temp.path().join(".gamerules/verification.json"),
+            packet.to_string(),
+        )
+        .unwrap();
+        let mut folder = Folder::new(temp.path().into()).unwrap();
+        assert_eq!(folder.catalog.report.state, "complete");
+        fs::write(&doc, format!("---\n{claim}\n---\n수정한 설계 의도")).unwrap();
+        if folder.watcher.is_some() {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !folder.dirty.load(Ordering::Acquire) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            assert!(folder.dirty.load(Ordering::Acquire));
+        }
+        folder.update().unwrap();
+        let updated = folder.detail("c").unwrap();
+        assert!(updated.html.contains("수정한 설계 의도"));
+        assert_eq!(updated.report.state, "complete");
+        fs::write(&doc, format!("---\n{claim}.\n---\n수정한 설계 의도")).unwrap();
+        folder.update().unwrap();
+        assert_eq!(folder.detail("c").unwrap().report.state, "stale");
+    }
+}
+
+fn main_only(win: &WebviewWindow) -> Result<(), String> {
+    if win.label() == "main" {
+        Ok(())
+    } else {
+        Err("메인 윈도우에서만 폴더를 변경할 수 있습니다.".into())
+    }
+}
+
+impl Workspace {
+    pub fn select(&self, root: PathBuf) -> Result<View, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let folder = Folder::new(root)?;
+        let view = folder.view();
+        *state = Some(folder);
+        Ok(view)
+    }
+    pub fn forget(&self, label: &str) {
+        if let Ok(mut readers) = self.readers.lock() {
+            readers.remove(label);
+        }
+    }
+    fn binding(&self, label: &str) -> Result<Reader, String> {
+        self.readers
+            .lock()
+            .map_err(|_| LOCK_ERROR)?
+            .get(label)
+            .cloned()
+            .ok_or_else(|| "등록되지 않은 상세 창입니다.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String> {
+    main_only(&window)?;
+    #[cfg(all(feature = "desktop", not(test)))]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let Some(root) = rfd::FileDialog::new()
+                .set_title("Rulegraph 데이터 폴더 열기")
+                .pick_folder()
+            else {
+                return Ok(None);
+            };
+            window.state::<Workspace>().select(root).map(Some)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(any(test, not(feature = "desktop")))]
+    {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+pub async fn refresh_folder(
+    window: WebviewWindow,
+    force: bool,
+    project: String,
+    revision: u64,
+) -> Result<Option<View>, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = window.state::<Workspace>();
+        let mut state = app.current.lock().map_err(|_| LOCK_ERROR)?;
+        let Some(folder) = state.as_mut() else {
+            return Ok(None);
+        };
+        let dirty = folder.dirty.swap(false, Ordering::AcqRel);
+        if force
+            || dirty
+            || folder.unavailable
+            || folder.catalog.needs_retry
+            || !folder.root.is_dir()
+        {
+            folder.update()?
+        }
+        if !force && folder.id == project && folder.revision == revision {
+            return Ok(None);
+        }
+        Ok(Some(folder.view()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option<Detail>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = window.state::<Workspace>();
+        let Reader { project, id, kind } = app.binding(window.label())?;
+        let state = app.current.lock().map_err(|_| LOCK_ERROR)?;
+        let folder = state
+            .as_ref()
+            .filter(|f| f.id == project)
+            .ok_or("다른 데이터 폴더가 열렸습니다. 기존 상세 창을 닫아 주세요.")?;
+        if !folder.unavailable && revision == folder.revision {
+            return Ok(None);
+        }
+        if folder.catalog.find(&id).map(|d| d.kind) != Some(kind) {
+            return Err("문서가 삭제됐거나 종류 또는 ID가 변경되었습니다.".into());
+        }
+        folder.detail(&id).map(Some)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn open_article(
+    window: WebviewWindow,
+    project: String,
+    id: String,
+    node: Option<bool>,
+) -> Result<(), String> {
+    let app: &AppHandle = window.app_handle();
+    let state = app.state::<Workspace>();
+    if window.label() != "main" && state.binding(window.label())?.project != project {
+        return Err("다른 폴더의 문서입니다.".into());
+    }
+    let (name, kind) = {
+        let guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
+        let folder = guard
+            .as_ref()
+            .filter(|f| !f.unavailable && f.id == project)
+            .ok_or("폴더를 다시 확인해 주세요.")?;
+        let item = folder
+            .catalog
+            .find(&id)
+            .filter(|d| {
+                if node == Some(true) {
+                    d.kind == Kind::Node
+                } else {
+                    d.claim()
+                }
+            })
+            .ok_or("등록되지 않은 노드 또는 명제입니다.")?;
+        (item.name.clone(), item.kind)
+    };
+    let key = format!("reader-{}", Uuid::new_v4());
+    state
+        .readers
+        .lock()
+        .map_err(|_| LOCK_ERROR)?
+        .insert(key.clone(), Reader { project, id, kind });
+    let created = WebviewWindowBuilder::new(app, &key, WebviewUrl::App("article.html".into()))
+        .title(format!(
+            "{} — Rulegraph",
+            name.chars().take(120).collect::<String>()
+        ))
+        .zoom_hotkeys_enabled(false)
+        .inner_size(932., 680.)
+        .min_inner_size(420., 320.)
+        .resizable(true)
+        .prevent_overflow()
+        .build();
+    match created {
+        Ok(w) => {
+            let _ = w.set_focus();
+            Ok(())
+        }
+        Err(e) => {
+            state.forget(&key);
+            Err(e.to_string())
+        }
+    }
+}

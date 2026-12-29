@@ -1,0 +1,20 @@
+[project]
+name = "game-rules"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "pyyaml==6.0.3",
+    "z3-solver==4.15.4.0",
+]
+
+[dependency-groups]
+dev = ["codex-harness==0.11.0", "pytest>=8", "ruff>=0.9"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+codex-harness = { path = "Tools/Packages/codex_harness-0.11.0-py3-none-any.whl" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

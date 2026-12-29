@@ -1,0 +1,2516 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Q13 · Codex에 첨부되는 근거</title>
+    <link rel="stylesheet" href="../../src/styles.css" />
+    <style>
+/* The review strip is separate from the original Rulegraph window. */
+:root { color-scheme:dark }
+:root.light { color-scheme:light }
+.dashboard #rg-workbench {
+  grid-template-rows:auto minmax(0,1fr);
+  height:100dvh;
+  min-height:560px;
+}
+#rg-workbench .review {
+  grid-area:1/1;
+  background:var(--surface);
+  border-bottom:1px solid var(--line);
+  font-size:12px;
+  padding:6px 12px;
+}
+#rg-workbench .review-bar, #rg-workbench .steps, #rg-workbench .review-options,
+#rg-workbench .review-text, #rg-workbench .add-targets, #rg-workbench .part {
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+#rg-workbench .review-bar { flex-wrap:wrap;column-gap:16px }
+#rg-workbench .review h1 {font-size:14px; font-weight:680; letter-spacing:-.03em}
+#rg-workbench .review-options {margin-left:auto}
+#rg-workbench .review button, #rg-workbench select, #rg-workbench #dialog-actions button {
+  font-size:12px;
+  height:26px;
+  gap:4px;
+  padding:0 8px;
+  background:var(--paper);
+  border:1px solid var(--stroke);
+  border-radius:3px;
+  color:var(--soft);
+}
+#rg-workbench select { appearance:auto; cursor:pointer }
+#rg-workbench .review .rg-i {width:14px; height:14px}
+#rg-workbench .steps button {border-color:transparent; background:none}
+#rg-workbench .steps b {font-weight:660;color:var(--faint);font-variant-numeric:tabular-nums}
+#rg-workbench .review button:hover,#rg-workbench .steps [aria-current="step"],#rg-workbench #dialog-actions button:hover {
+  color:var(--main); background:var(--wash); border-color:color-mix(in srgb,var(--main) 36%,transparent);
+}
+#rg-workbench .steps [aria-current="step"] b {color:var(--main)}
+#rg-workbench .review-text {color:var(--soft);gap:8px;margin-top:4px;line-height:17px}
+#rg-workbench .review-text .badge {font-size:11px;color:var(--teal);background:var(--tealbg);border-radius:2px;padding:0 5px;flex-shrink:0;font-weight:600}
+#rg-workbench .safe {margin-left:auto;font-size:11.5px;white-space:nowrap}
+.dashboard #rg-workbench #main-window {
+  grid-area:2/1;min-height:0;height:100%;align-self:stretch;
+  grid-template-rows:var(--bar) minmax(267px,1fr) auto;
+  overflow-y:auto;scrollbar-width:thin
+}
+#rg-workbench #main-window :is(.rg-main,.rg-library,.rg-side,.rg-board,.rg-stage,.rg-scene) {min-height:0}
+#rg-workbench :is(#rg-lib,.rg-side,.rg-context,#paper,#dialog-body) {
+  overflow:auto;
+  scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent;
+}
+#rg-workbench .rg-library h2 {flex-shrink:0}
+#rg-workbench .rg-library .rg-keys {flex-shrink:0}
+#rg-workbench .rg-main.short .rg-keys {display:none}
+#rg-workbench :is(.rg-node,.rg-lib-item) {cursor:pointer}
+#rg-workbench .rg-world {cursor:default}
+#rg-workbench #rg-wires path[data-act] {pointer-events:stroke;cursor:pointer}
+#rg-workbench .rg-vertex.lost {filter:grayscale(1);opacity:.74}
+#rg-workbench .rg-rule-pair .rg-rule-line {padding-right:47px}
+#rg-workbench .clip {
+  position:absolute;right:29px;top:4px;width:24px;height:23px;
+  color:var(--soft);border-radius:2px;z-index:1
+}
+#rg-workbench .clip .rg-i {width:15px;height:15px}
+#rg-workbench .rg-identity .clip {top:8px;right:58px}
+#rg-workbench .rg-identity .rg-aside-heading {padding-right:86px}
+#rg-workbench .clip:hover,#rg-workbench .clip[aria-pressed=true] {background:var(--wash);color:var(--main)}
+#rg-workbench .clip[aria-pressed=true] {box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--main) 34%,transparent)}
+#rg-workbench #rg-inspect .rg-grow h2 {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rg-workbench .rg-aside-heading .rg-kicker {white-space:nowrap}
+#rg-workbench .rg-rule-note {cursor:pointer; font-size:11.5px; gap:4px}
+#rg-workbench .rg-rule-note .rg-i {width:12px; height:12px}
+#rg-workbench .add-targets {gap:0;border-right:1px solid var(--stroke)}
+#rg-workbench .add-targets button:first-child {border-left:0}
+#rg-workbench .add-targets button:enabled {color:var(--main)}
+#rg-workbench .rg-command-head .rg-context {max-height:76px;align-content:center}
+#rg-workbench .add-targets .rg-i {width:13px;height:13px}
+#rg-workbench #rg-context .rg-ctx {padding:0;gap:0;max-width:100%}
+#rg-workbench .rg-ctx button {font:inherit;color:inherit;gap:3px;padding:0 3px;min-height:20px}
+#rg-workbench .rg-ctx button:first-child {padding-left:5px}
+#rg-workbench .rg-ctx button span {overflow:hidden;text-overflow:ellipsis}
+#rg-workbench .rg-ctx button:hover {background:color-mix(in srgb,currentColor 13%,transparent)}
+#rg-workbench .rg-ctx .rg-i {width:13px;height:13px}
+#rg-workbench .rg-ctx.warning {color:var(--hot);background:var(--hotbg)}
+#rg-workbench .q-empty {font-size:12px;color:var(--soft);margin-inline:2px}
+#rg-workbench .rg-message {padding:3px 10px;font-size:12px}
+#rg-workbench .rg-message button, #rg-workbench #evidence-note button {margin-left:8px;font-size:12px;color:var(--main);vertical-align:middle}
+#rg-workbench .rg-message button:hover {text-decoration:underline}
+#rg-workbench #evidence-note {font-size:12px;background:var(--hotbg);color:var(--hot);padding:5px 10px;border-top:var(--hair)}
+#rg-workbench .rg-summary {background:var(--paper);color:var(--ink);max-height:clamp(112px,26vh,240px);scrollbar-width:thin;line-height:18px}
+#rg-workbench .rg-summary .source {color:var(--soft)}
+#rg-workbench .rg-summary .caption {color:var(--main);font-weight:650}
+#rg-workbench .rg-summary .bad {color:var(--hot)}
+#rg-workbench .rg-summary:focus-visible {outline:1px solid var(--main);outline-offset:-1px}
+#rg-workbench .rg-command #rg-input {max-height:min(15vh,110px)}
+#rg-workbench #context-menu {z-index:70;position:fixed;inset:auto; width:max-content;max-width:94vw;min-width:194px;border-radius:3px}
+#rg-workbench .rg-menu button {font-size:12px;max-width:100%}
+#rg-workbench .rg-menu button .rg-i {margin:0}
+#rg-workbench dialog {
+  margin:auto;position:fixed;inset:0;background:var(--paper);padding:0;
+  border:1px solid var(--line);color:var(--ink);border-radius:3px;box-shadow:0 6px 28px var(--shadow);
+  max-width:96vw;max-height:94dvh;
+}
+#rg-workbench dialog::backdrop {background:light-dark(#1d263b38,#06091099)}
+#rg-workbench #reader {width:min(1100px,96vw)}
+#rg-workbench #reader .detail-window {min-height:0;height:min(740px,90dvh);grid-template-rows:auto minmax(0,1fr) auto}
+#rg-workbench #paper {user-select:text}
+#rg-workbench #detail-foot {padding-left:10px;flex-wrap:wrap}
+#rg-workbench #feedback {min-width:140px}
+#rg-workbench #copy-document {color:var(--main);background:var(--wash)}
+#rg-workbench #review-dialog {width:min(580px,95vw);font-size:13px}
+#rg-workbench .dialog-title {height:41px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--stroke);padding:0 8px 0 14px}
+#rg-workbench .dialog-title h2 {font-weight:650;font-size:14px}
+#rg-workbench #dialog-body {padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;user-select:text;line-height:1.65}
+#rg-workbench #dialog-actions {display:flex;gap:6px;justify-content:flex-end;padding:8px 12px;border-top:1px solid var(--stroke)}
+#rg-workbench #dialog-actions button:last-child {background:var(--brand);color:white}
+#rg-workbench #dialog-actions button {height:29px}
+#rg-workbench button:focus-visible, #rg-workbench select:focus-visible {outline:2px solid var(--main);outline-offset:-2px}
+@container rg (max-width:1060px) {
+  #rg-workbench .review-bar {column-gap:8px}
+  #rg-workbench .steps {order:3;flex-basis:100%;gap:2px;overflow:auto}
+  #rg-workbench .rg-command-head .rg-context {min-width:155px}
+}
+@container rg (max-width:900px) {
+  #rg-workbench .review-text .safe {display:none}
+  #rg-workbench .rg-command .rg-suggest .rg-i {display:none}
+  #rg-workbench .rg-command-head .rg-context {flex:1;min-width:135px}
+  #rg-workbench .rg-command-head {display:flex}
+  #rg-workbench .rg-command-head .rg-actlink {font-size:11.5px;padding:0 5px}
+  #rg-workbench .rg-aside-heading .rg-kicker {font-size:11px}
+}
+@container rg (max-width:750px) {
+  #rg-workbench .rg-command-head .rg-context {order:-1;flex:1 0 75%;max-height:52px}
+  #rg-workbench .add-targets {order:1}
+  #rg-workbench .rg-suggest {order:2;flex:1;width:auto}
+  #rg-workbench .rg-suggest .rg-actlink {flex:1}
+  #rg-workbench .rg-command-head [data-act="preview"] {order:3}
+  #rg-workbench .rg-identity .rg-kicker {display:none}
+}
+@container rg (max-width:605px) {
+  #rg-workbench .rg-identity .clip {right:84px}
+  #rg-workbench .rg-identity .rg-aside-heading {padding-right:109px}
+  #rg-workbench .review {padding:5px 7px}
+  #rg-workbench .review-text {font-size:11.5px;align-items:start}
+  #rg-workbench .steps button {padding:0 5px;font-size:11px}
+  #rg-workbench .steps {scrollbar-width:thin}
+  #rg-workbench .review h1 {font-size:13px}
+  #rg-workbench .review-options {margin-left:0}
+  #rg-workbench .review .review-options button,#rg-workbench .review .review-options select {padding:0 5px;height:23px;font-size:11px}
+  #rg-workbench .rg-command .rg-suggest {display:none}
+  #rg-workbench .add-targets {flex:1}
+  #rg-workbench .add-targets button {flex:1}
+  #rg-workbench .rg-command-head .rg-actlink[data-act=preview] {width:auto;padding:0 7px}
+  #rg-workbench .rg-command-head .rg-labelfull {display:inline}
+  #rg-workbench .rg-command-head .rg-context {flex-basis:68%}
+  #rg-workbench .rg-summary {max-height:20vh}
+}
+@media(max-height:660px) {
+  #rg-workbench .rg-keys {display:none}
+  #rg-workbench .rg-summary {max-height:22vh}
+}
+    </style>
+  </head>
+  <body class="dashboard">
+    <div id="rg-workbench" lang="ko" aria-label="Rulegraph 발전 설비 대시보드">
+      <section class="review" aria-label="목업 설명과 검토 장면">
+        <div class="review-bar">
+          <h1>Q13 · Codex에 첨부되는 근거</h1>
+          <nav class="steps" aria-label="검토 장면">
+            <button data-act="stage" data-id="1"><b>1</b>출력 상한 첨부</button>
+            <button data-act="stage" data-id="2"><b>2</b>두 설비 추가</button>
+            <button data-act="stage" data-id="3"><b>3</b>중복 확인</button>
+            <button data-act="stage" data-id="4"><b>4</b>하나 해제</button>
+            <button data-act="stage" data-id="5"><b>5</b>복사 후</button>
+          </nav>
+          <div class="review-options">
+            <select id="fault" aria-label="원본 상태 예시" title="원본 상태 예시">
+              <option value="">원본 정상</option>
+              <option value="deleted">석유 발전기 삭제</option>
+              <option value="conflict">출력 상한 ID 충돌</option>
+            </select>
+            <button data-act="reset" title="예시 초안과 빈 첨부 목록으로 초기화"><i data-rg-icon="undo"></i>처음부터</button>
+            <button data-act="theme" aria-label="밝은 테마로 전환" title="밝은 테마로 전환"><i data-rg-icon="theme"></i></button>
+          </div>
+        </div>
+        <div class="review-text"><span class="badge">미결 없음</span><span id="tip" aria-live="polite"></span><span class="safe">모의 복사 · 클립보드 변경 및 전송 없음</span></div>
+      </section>
+      <div id="main-window" class="rg-window">
+        <header class="rg-header" aria-label="상단 도구 모음">
+          <div class="rg-logo">
+            <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path
+                d="m16 3 11 6.5v13L16 29 5 22.5v-13Z"
+                stroke="currentColor"
+                stroke-linejoin="round"
+                stroke-width="3.2"
+              />
+              <path
+                d="m5.5 9.6 10.6 6.3 10.4-6.3M16.1 16v12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3.1"
+              />
+              <g fill="currentColor">
+                <circle cx="5" cy="9.5" r="4.1" />
+                <circle cx="27" cy="9.5" r="4.1" />
+                <circle cx="16" cy="27.5" r="4.1" />
+                <circle cx="16" cy="16" r="4.6" />
+              </g>
+              <circle cx="16" cy="16" r="1.8" style="fill: var(--paper)" />
+            </svg>
+            Rulegraph
+          </div>
+          <div class="rg-worktop">
+            <nav class="rg-hist rg-journey" aria-label="방문 기록">
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="back"
+                aria-label="뒤로 가기"
+                aria-keyshortcuts="Alt+ArrowLeft"
+                data-tooltip="뒤로 가기 · Alt + ←"
+                disabled
+              >
+                <i data-rg-icon="arrowBack"></i>
+              </button>
+              <button
+                type="button"
+                class="rg-tool"
+                data-act="forward"
+                aria-label="앞으로 가기"
+                aria-keyshortcuts="Alt+ArrowRight"
+                data-tooltip="앞으로 가기 · Alt + →"
+                disabled
+              >
+                <i data-rg-icon="arrowNext"></i>
+              </button>
+            </nav>
+            <div class="rg-centerhead">
+              <div class="rg-project">
+                <span class="rg-dim">공장 자동화</span
+                ><span data-rg-icon="right"></span><span>발전 설비</span
+                ><span class="demo-flag">예시</span>
+              </div>
+              <div class="rg-bar">
+                <div class="rg-tools">
+                  <div
+                    class="rg-cluster rg-hist"
+                    role="group"
+                    aria-label="그래프 변경 기록"
+                  >
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="undo"
+                      aria-label="실행 취소"
+                      aria-keyshortcuts="Control+z"
+                      data-tooltip="실행 취소 · Ctrl + Z"
+                      disabled
+                    >
+                      <i data-rg-icon="undo"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      data-act="redo"
+                      aria-label="다시 실행"
+                      aria-keyshortcuts="Control+Shift+z Control+y"
+                      data-tooltip="다시 실행 · Ctrl + Shift + Z / Ctrl + Y"
+                      disabled
+                    >
+                      <i data-rg-icon="redo"></i>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="clear"
+                    data-tooltip="그래프의 모든 요소와 연결선 제거"
+                  >
+                    <i data-rg-icon="trash"></i>전부 제거
+                  </button>
+                  <button
+                    class="rg-tool rg-viewrule"
+                    type="button"
+                    data-act="drawer"
+                    aria-controls="rg-inspect"
+                    aria-expanded="false"
+                  >
+                    명제
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="rg-actions">
+            <button
+              type="button"
+              class="rg-read"
+              data-act="readonly"
+              data-active="true"
+              aria-label="읽기 전용"
+              aria-description="현재 활성화된 모드의 설명 보기"
+              aria-expanded="false"
+              aria-controls="rg-reading-info"
+            >
+              <i data-rg-icon="lock"></i><span>읽기 전용</span>
+            </button>
+            <section
+              id="rg-reading-info"
+              class="rg-reading-info"
+              aria-label="읽기 전용 모드"
+              hidden
+            >
+              <h2><i data-rg-icon="lock"></i>읽기 전용 모드 사용 중</h2>
+              <p>
+                원본은 유지됩니다. 이 목업에서 선택과 첨부를 바꿔 보세요.
+              </p>
+              <p>요소의 값이나 명제는 Codex에 변경을 요청하세요.</p>
+              <button type="button" data-act="focusCodex">
+                Codex 입력창으로 이동<i data-rg-icon="arrowNext"></i>
+              </button>
+            </section>
+            <button
+              type="button"
+              class="rg-help-toggle"
+              data-act="help"
+              aria-controls="rg-help"
+              aria-haspopup="dialog"
+              aria-label="도움말"
+              aria-keyshortcuts="?"
+              aria-expanded="false"
+              data-tooltip="도움말 (?)"
+            >
+              <i data-rg-icon="help"></i><span>도움말</span>
+            </button>
+            <button
+              type="button"
+              class="rg-viol"
+              data-act="violation"
+              aria-controls="rg-issues"
+              aria-expanded="false"
+            >
+              <i data-rg-icon="warn"></i><span id="rg-issue-count"></span
+              ><i data-rg-icon="down"></i>
+            </button>
+            <section
+              class="rg-issues"
+              id="rg-issues"
+              aria-label="위반 명제 목록"
+              hidden
+            ></section>
+          </div>
+        </header>
+        <div class="rg-stage">
+          <div class="rg-main">
+            <nav class="rg-library" aria-label="노드 리스트">
+              <h2>
+                <i data-rg-icon="layers"></i
+                ><span class="rg-railword">요소</span
+                ><span class="rg-tally">5</span>
+              </h2>
+              <div id="rg-lib"></div>
+              <div class="rg-keys">
+                <span><i data-rg-icon="mouse"></i>노드 클릭</span><span>선택</span>
+                <span><i data-rg-icon="plus"></i>Shift+클릭</span><span>추가 선택</span>
+                <span><i data-rg-icon="check"></i>Ctrl+클릭</span><span>선택 전환</span>
+                <span><i data-rg-icon="clip"></i>우클릭</span><span>첨부 메뉴</span>
+                <span><i data-rg-icon="focus"></i>Ctrl + 휠</span><span>확대·축소</span>
+                <span><i data-rg-icon="undo"></i>Ctrl + Z</span><span>실행 취소</span>
+              </div>
+            </nav>
+            <section class="rg-scene" aria-label="노드 뷰">
+              <div class="rg-board" id="rg-board" aria-label="캔버스">
+                <div class="rg-world" id="rg-world">
+                  <svg
+                    id="rg-wires"
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                  ></svg>
+                  <div id="rg-marks"></div>
+                  <div id="rg-vertices"></div>
+                  <div id="rg-empty" class="rg-empty" hidden>
+                    <i data-rg-icon="place"></i
+                    ><strong>노드 리스트에서 노드를 선택하세요</strong
+                    ><span>첨부 목록과 초안은 그대로 남습니다.</span>
+                  </div>
+                </div>
+                <div class="rg-zoom">
+                  <div class="rg-cluster">
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="축소"
+                      data-act="out"
+                    >
+                      <i data-rg-icon="minus"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool rg-ratio"
+                      aria-label="그래프 배율 100%로 복원"
+                      data-tooltip="Ctrl + 휠로 그래프 확대·축소 · 클릭하면 그래프 100%"
+                      data-act="normal"
+                    >
+                      100%
+                    </button>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="확대"
+                      data-act="in"
+                    >
+                      <i data-rg-icon="plus"></i>
+                    </button>
+                    <span class="rg-divider"></span>
+                    <button
+                      type="button"
+                      class="rg-tool"
+                      aria-label="화면에 맞추기"
+                      data-tooltip="화면에 맞추기"
+                      data-act="fit"
+                    >
+                      <i data-rg-icon="fit"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="rg-align rg-cluster">
+                  <button
+                    type="button"
+                    class="rg-tool"
+                    data-act="arrange"
+                    aria-label="자동 정렬"
+                    data-tooltip="자동 정렬"
+                  >
+                    <i data-rg-icon="arrange"></i><span>자동 정렬</span>
+                  </button>
+                </div>
+                <div hidden class="rg-dropzone"><span></span></div>
+              </div>
+            </section>
+            <div class="rg-backdrop" data-act="hide"></div>
+            <aside
+              class="rg-side"
+              id="rg-inspect"
+              aria-label="설명 패널"
+            ></aside>
+            <section
+              class="rg-reader rg-peek"
+              id="rg-peek"
+              aria-label="설계 의도 미리보기"
+              hidden
+            ></section>
+          </div>
+        </div>
+        <section class="rg-command" aria-label="Codex 요청 패널">
+          <div class="rg-command-head">
+            <div class="add-targets">
+              <button class="rg-actlink" data-act="add-nodes"></button>
+              <button class="rg-actlink" data-act="add-rules"></button>
+            </div>
+            <div class="rg-context" id="rg-context" aria-label="첨부된 항목"></div>
+            <button class="rg-actlink" data-act="remove-all" hidden>모두 해제</button>
+            <div class="rg-suggest">
+              <button class="rg-actlink" data-act="ask" type="button">
+                <i data-rg-icon="explain"></i>원인 분석
+              </button>
+              <button class="rg-actlink" data-act="propose" type="button">
+                <i data-rg-icon="suggest"></i>수정 요청
+              </button>
+              <button class="rg-actlink" data-act="check" type="button">
+                <i data-rg-icon="check"></i>규칙 검증
+              </button>
+            </div>
+            <button
+              type="button"
+              class="rg-actlink"
+              data-act="preview"
+              aria-label="요청 내용 미리보기"
+              aria-expanded="false"
+              aria-controls="rg-summary"
+            >
+              <i data-rg-icon="eye"></i
+              ><span class="rg-labelfull">요청 내용</span>
+            </button>
+          </div>
+          <div id="rg-summary" role="region" aria-label="요청 내용" tabindex="0" class="rg-summary" hidden></div>
+          <div id="evidence-note" hidden></div>
+          <div class="rg-compose">
+            <h2 class="rg-codex"><i data-rg-icon="terminal"></i>Codex</h2>
+            <textarea
+              id="rg-input"
+              aria-label="Codex에 보낼 요청"
+              maxlength="2000"
+              rows="1"
+              placeholder="Codex에 요청할 내용을 입력하세요" autocomplete="off" spellcheck="false"
+            ></textarea>
+            <span class="rg-shortcut">Ctrl + Enter</span>
+            <button
+              type="button"
+              class="rg-cta"
+              data-act="send"
+              aria-label="요청 복사"
+            >
+              <span class="rg-sendword">요청 복사</span
+              ><i data-rg-icon="copy"></i>
+            </button>
+          </div>
+          <div
+            id="rg-message"
+            class="rg-message"
+            role="status"
+            aria-live="polite"
+          ></div>
+        </section>
+        <div class="rg-ghost" hidden></div>
+        <div
+          class="rg-sr"
+          role="status"
+          aria-live="polite"
+          id="rg-announcer"
+        ></div>
+      </div>
+      <div class="rg-menu" id="context-menu" hidden role="menu" aria-label="첨부 메뉴"></div>
+      <dialog id="reader" aria-labelledby="document-title">
+        <div class="rg-window detail-window">
+          <header class="detail-head">
+            <h1 id="document-title"></h1>
+            <div class="detail-actions">
+              <button data-act="media-back" hidden><i data-rg-icon="left"></i>본문</button>
+              <button data-act="reader-done" aria-label="상세 창 닫기"><i data-rg-icon="close"></i></button>
+            </div>
+          </header>
+          <div id="paper" class="rg-panel"></div>
+          <footer id="detail-foot">
+            <span id="feedback" role="status"></span>
+            <select id="section-choice" aria-label="첨부할 세부 설명">
+              <option value="all">세부 설명 전체</option>
+              <option value="meaning">명제 설명</option>
+              <option value="intent">설계 의도</option>
+              <option value="picture">그림 설명</option>
+              <option value="cases">사례</option>
+              <option value="note">주석</option>
+              <option value="quote" disabled>선택한 구절</option>
+            </select>
+            <button id="copy-document" data-act="attach-detail"><i data-rg-icon="clip"></i>설명 첨부</button>
+          </footer>
+        </div>
+      </dialog>
+      <dialog id="review-dialog" aria-labelledby="dialog-title">
+        <div class="dialog-title"><h2 id="dialog-title"></h2><button class="rg-sq" data-act="dialog-done" aria-label="닫기"><i data-rg-icon="close"></i></button></div>
+        <div id="dialog-body"></div>
+        <div id="dialog-actions"></div>
+      </dialog>
+      <template id="rg-photo-template">
+        <img
+          alt="덮개가 열린 증기터빈의 회전축과 여러 단의 날개"
+          width="438"
+          height="600"
+          src="../../src/steam-turbine.jpg"
+        />
+      </template>
+    </div>
+    <script>
+(() => {
+"use strict";
+// Local copies of the Rulegraph icons, example data and detail components.
+// Classic inline scripts let Edge open this page over file:// without a module server.
+const root = document.getElementById("rg-workbench");
+
+const $ = (s) => root.querySelector(s);
+const $$ = (s) => Array.from(root.querySelectorAll(s));
+const paths = {
+  clip: "M20 11 11 20a6 6 0 0 1-8.5-8.5l9-9a4 4 0 1 1 5.7 5.7L8 17.4a2 2 0 0 1-2.8-2.8L14 5.8",
+  theme: "M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20Zm0 0v20M8 4v16M5 6v12",
+  copy: "M9 9h12v12H9ZM15 5V3H3v12h2",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.65c-1 .55-1.4 1-1.4 2.35M12 17.4h.01",
+  hideNode:
+    "M3 3l18 18M9.5 4.8A10 10 0 0 1 12 4.5c6.5 0 10 7.5 10 7.5a21 21 0 0 1-3 4M6 6.3A19 19 0 0 0 2 12s3.5 7.5 10 7.5a10 10 0 0 0 5.5-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  pop: "M14 3h7v7m0-7-10 10M10 5H4v15h15v-6",
+  split: "M3 4h18v16H3ZM12 4v16",
+  minimal: "M4 16h16",
+  maximum: "M4 4h16v16H4Z",
+  stacked: "M8 8h12v12H8ZM4 16V4h12",
+  push: "M2 12h11m-5-5 5 5-5 5M17 4v16m4-16v16",
+  arrowBack: "M20 12H4m7-7-7 7 7 7",
+  arrowNext: "M4 12h16m-7-7 7 7-7 7",
+  undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4",
+  redo: "m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v4",
+  trash: "M3 6h18M9 6V3h6v3M5 6l1.2 15h11.6L19 6M10 10v7m4-7v7",
+  page: "M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6",
+  plan: "M5 3h14a2 2 0 0 1 2 2v16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15a2 2 0 0 1 2-2h16M7 3v13m4-9h6m-6 4h4",
+  pencil: "M4 16 16 4l4 4L8 20l-5 1 1-5ZM13 7l4 4M13 20h8",
+  expand: "M14 3h7v7m0-7-8 8M3 14v7h7m-7 0 8-8",
+  shrink: "M21 3l-7 7m7 0h-7V3M3 21l7-7m-7 0h7v7",
+  right: "M9 5l7 7-7 7",
+  left: "m15 5-7 7 7 7",
+  down: "m5 9 7 7 7-7",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  graph:
+    "M9.5 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M2 18a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m15 0a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M11 7 6 15.7m7-8.7 5.3 8.7M7 18h10",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5",
+  fit: "M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5",
+  cube: "m12 2 9 5v10l-9 5-9-5V7l9-5ZM3.4 7l8.6 5 8.6-5M12 12v10M7.5 4.5l9 5",
+  drop: "M12 2c-2 4-7.5 8.3-7.5 12a7.5 7.5 0 0 0 15 0C19.5 10.3 14 6 12 2Zm-4 12q0 3 3 4",
+  up: "M5 12l7-7 7 7M5 19l7-7 7 7",
+  bolt: "m13.2 2-10 12h7.7L10 22l11-13h-8.9L13.2 2Z",
+  check: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12l3 3 5-6",
+  warn: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 4h.01",
+  link: "M10 13.8a5 5 0 0 0 7 .3l3.2-3.3a5 5 0 1 0-7-7L11.5 5.5M14 10.2a5 5 0 0 0-7-.3l-3.2 3.3a5 5 0 1 0 7 7l1.7-1.7",
+  sort: "M7 20V4M3 8l4-4 4 4m6-4v16m-4-4 4 4 4-4",
+  layers: "m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5",
+  lock: "M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm2 0V7a5 5 0 0 1 10 0v3m-5 4v3",
+  mouse:
+    "M11 2h2a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-2a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6Zm1 4v4",
+  place: "M3 7V3h4m10 0h4v4m0 10v4h-4M7 21H3v-4M8 12h8m-4-4v8",
+  focus:
+    "M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+  terminal:
+    "M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2.5 5 4 4-4 4M13 16h4",
+  eye: "M2 12q10-16 20 0-10 16-20 0ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+  arrange: "M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4Zm10 0h6v6h-6Z",
+  send: "m5 12 7-7 7 7m-7-7v15",
+  explain:
+    "M3 10.5a7.5 7.5 0 1 1 15 0 7.5 7.5 0 1 1-15 0Zm13 5.5 5 5M7 11h2l1-3 2 6 1-3h1",
+  suggest:
+    "m11 3 2.5 6.5L20 12l-6.5 2.4L11 21l-2.5-6.6L2 12l6.5-2.5ZM20 2v5m-2.5-2.5h5",
+  close: "m6 6 12 12M6 18 18 6",
+};
+function ic(n) {
+  return (
+    '<svg aria-hidden="true" class="rg-i" viewBox="0 0 24 24"><path d="' +
+    paths[n] +
+    '"/></svg>'
+  );
+}
+root.insertAdjacentHTML(
+  "afterbegin",
+  `<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="rg-casing" x1=".4" y1=".05" x2=".82" y2=".92">
+  <stop stop-color="#93dfff"/><stop offset=".17" stop-color="#62aaff"/><stop offset=".44" stop-color="#336eeb"/><stop offset=".7" stop-color="#2853c0"/><stop offset="1" stop-color="#173078"/>
+</linearGradient>
+<linearGradient id="rg-steel" x1=".2" y1="0" x2=".72" y2="1">
+  <stop stop-color="#f1fbff"/><stop offset=".32" stop-color="#bedcf7"/><stop offset=".55" stop-color="#85a5d5"/><stop offset="1" stop-color="#45608d"/>
+</linearGradient>
+<linearGradient id="rg-iron" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#4c6896"/><stop offset=".2" stop-color="#758fba"/><stop offset=".64" stop-color="#374b74"/><stop offset="1" stop-color="#263650"/>
+</linearGradient>
+<linearGradient id="rg-gold" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#f5ad42"/><stop offset=".27" stop-color="#ffd277"/><stop offset=".68" stop-color="#f9a237"/><stop offset="1" stop-color="#d37018"/>
+</linearGradient>
+<linearGradient id="rg-cream" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#d5dcec"/><stop offset=".26" stop-color="#fcfeff"/><stop offset=".65" stop-color="#c9d3e6"/><stop offset="1" stop-color="#94a3c1"/>
+</linearGradient>
+<linearGradient id="rg-fan" x1=".1" y1="0" x2=".76" y2="1">
+  <stop stop-color="#dcf3fe"/><stop offset=".5" stop-color="#97c6fd"/><stop offset="1" stop-color="#4776be"/>
+</linearGradient>
+<linearGradient id="rg-cloud" x1="0" y1="0" x2=".27" y2="1">
+  <stop stop-color="#ebfbff"/><stop offset=".55" stop-color="#b4ebff"/><stop offset="1" stop-color="#77c6f7"/>
+</linearGradient>
+<linearGradient id="rg-pur" x1=".4" y1="0" x2=".58" y2="1">
+  <stop stop-color="#c4abff"/><stop offset="1" stop-color="#8661f4"/>
+</linearGradient>
+<path id="rg-vane" d="M-2-4Q-8-9-7-18L1-20Q-3-12 3-5Z" fill="url(#rg-fan)" stroke="#123066" stroke-width=".5"/>
+<symbol id="rg-turbine" viewBox="0 0 136 100">
+  <ellipse cx="68" cy="81" rx="54" ry="12" fill="#324c8a" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="m18 67 57-26 48 18v9L66 95 18 76Z" fill="#213660" stroke="#213660" stroke-width="2"/>
+    <path d="m18 67 57-26 48 18-57 26Z" fill="#789bca" stroke="#253e71" stroke-width="1.5"/>
+    <path d="m18 67 48 18v8L18 75Z" fill="#526f9f"/>
+    <path d="M19 69 66 86l56-26" fill="none" stroke="#a5c5ea" stroke-width="1.4"/>
+    <path d="m73 85 40-19v4L73 89" fill="#10244b"/>
+    <path d="m42 58 5 14 16 6 8-15M87 45l7 20 15-7-7-17" stroke="#173678" stroke-width="3" fill="#2358c4"/>
+    <path d="m77 27 25-11q14 0 16 21 1 10-9 15L92 60" fill="url(#rg-steel)" stroke="#304f84" stroke-width="1.8"/>
+    <path d="M82 22 99 15c15-1 21 28 9 35l-18 8" fill="url(#rg-iron)" stroke="#24406a" stroke-width="1.4"/>
+    <path d="M29 23 68 5C84-2 106 16 110 36c2 11-2 22-11 26L62 80Z" fill="url(#rg-casing)" stroke="#1d418c" stroke-width="2"/>
+    <path d="M61 9c17-9 40 12 41 33 1 11-3 18-9 22M49 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#193b8b" stroke-width="4.6" fill="none"/>
+    <path d="M60 9c17-9 40 13 41 33 1 11-3 18-9 22M48 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#94c3fc" stroke-width="2.3" fill="none"/>
+    <path d="m41 22 30-14M50 26 82 12" stroke="#d0f6ff" stroke-width="1.8" opacity=".75"/>
+    <path d="M107 44v22l9-4v-9q0-4 5-6h3" fill="none" stroke="#243e74" stroke-width="6.5"/>
+    <path d="M106 44v21l9-4v-9q0-4 5-6h3" fill="none" stroke="#95b7dc" stroke-width="3.4"/>
+    <path d="M93 66v-9q0-4 4-6l18-8" stroke="#633a19" stroke-width="5.4" fill="none"/>
+    <path d="M93 65V56q0-3 4-5l18-8" stroke="#ffb347" stroke-width="3.4" fill="none"/>
+    <path d="M36 23 44 19c16-5 35 12 38 34 2 14-3 21-14 25l-8 3" fill="url(#rg-steel)" stroke="#2c528e" stroke-width="1.6"/>
+    <g transform="matrix(.89 .22 0 1 46 51)">
+      <circle r="31" fill="#507ad2" stroke="#183677" stroke-width="2.5"/>
+      <circle r="29" fill="url(#rg-steel)" stroke="#d4efff" stroke-width="1.3"/>
+      <circle r="23" fill="#233e72" stroke="#42629c" stroke-width="2"/>
+      <circle r="20.8" fill="#132e5e" stroke="#061e48" stroke-width="1.5"/>
+      <use href="#rg-vane"/><use href="#rg-vane" transform="rotate(30)"/><use href="#rg-vane" transform="rotate(60)"/><use href="#rg-vane" transform="rotate(90)"/><use href="#rg-vane" transform="rotate(120)"/><use href="#rg-vane" transform="rotate(150)"/><use href="#rg-vane" transform="rotate(180)"/><use href="#rg-vane" transform="rotate(210)"/><use href="#rg-vane" transform="rotate(240)"/><use href="#rg-vane" transform="rotate(270)"/><use href="#rg-vane" transform="rotate(300)"/><use href="#rg-vane" transform="rotate(330)"/>
+      <circle r="26" fill="none" stroke="#435c91" stroke-width="2.7" stroke-linecap="round" stroke-dasharray=".1 13.51"/>
+      <circle r="7.7" fill="#38598c" stroke="#123062" stroke-width="1.5"/>
+      <circle cx="-2.2" cy="1.2" r="6.5" fill="url(#rg-steel)" stroke="#234371" stroke-width="1.3"/>
+      <circle cx="-3.2" cy="1.4" r="3.4" fill="#ffc66b" stroke="#bb7031" stroke-width="1.1"/>
+    </g>
+    <path d="m53 11 14-6 9 4v8l-14 6-9-4Z" fill="#386ad9" stroke="#254b9b" stroke-width="1.4"/>
+    <path d="m53 11 14-6 9 4-14 6Z" fill="#a1dbff"/>
+    <path d="m62 16 13-6v7l-13 6Z" fill="#224aa5"/>
+    <path d="m66 16 6-3" stroke="#ffc95a" stroke-width="2"/>
+  </g>
+</symbol>
+<symbol id="rg-refinery" viewBox="0 0 136 100">
+  <ellipse cx="69" cy="82" rx="55" ry="12" fill="#71573c" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M11 65 69 43l56 21v7L67 95 11 73Z" fill="#364462" stroke="#283851" stroke-width="2"/>
+    <path d="M11 65 69 42l56 22-58 24Z" fill="#8b9bb8" stroke="#354568" stroke-width="1.7"/>
+    <path d="m12 66 55 22v6L12 72Z" fill="#677d9d"/>
+    <path d="m12 65 55 22 57-23" fill="none" stroke="#c7d5e9" stroke-width="1.5"/>
+    <g stroke-width="1.45" stroke="#4c5267">
+      <path d="M41 53 46 11h13l3 43q-7 7-21-1Z" fill="url(#rg-cream)"/>
+      <path d="m45 16-.8 7q8 4 15.6 0l-.6-7q-6.5 3-14.2 0m-1.5 14-.9 8q9 4 18.4 0l-.5-8q-8 4-17 0" fill="#ea7a40" stroke="none"/>
+      <ellipse cx="52.5" cy="11.5" rx="6.8" ry="2.6" fill="#273a53" stroke="#7b89a2" stroke-width="2"/>
+      <path d="m65 55 4-46h14l4 46q-11 6-22 0Z" fill="url(#rg-cream)"/>
+      <path d="m68.7 15-1 8q8 4 16.3 0l-.8-8q-7 3.5-14.5 0M67 31l-.8 8q9 4 19 0l-.6-8q-8.5 4-17.6 0" fill="#e77237" stroke="none"/>
+      <ellipse cx="76" cy="9.8" rx="7.1" ry="2.8" fill="#273950" stroke="#7887a2" stroke-width="2"/>
+      <path d="M86 36v25q13 10 28 0V36Z" fill="url(#rg-gold)" stroke="#a96222"/>
+      <ellipse cx="100" cy="36" rx="14" ry="5.5" fill="#ffdb92" stroke="#b8762d"/>
+      <path d="M86 43q13 11 28 0M86 54q13 11 28 0" stroke="#865322" stroke-width="2" fill="none"/>
+      <path d="M93 34v-6q0-4 5-4h5q5 0 5 4v5" fill="none" stroke="#445575" stroke-width="3"/>
+    </g>
+    <path d="m41 48 25-12 25 10v24L66 81 41 71Z" fill="#e48c27" stroke="#8a4d1d" stroke-width="1.7"/>
+    <path d="m42 49 23 9v22l-23-9Z" fill="#ffbb53"/>
+    <path d="m40 46 26-12 27 11v4L66 61 40 51Z" fill="#354769" stroke="#213759" stroke-width="1.8"/>
+    <path d="m40 46 26-12 27 11-27 12Z" fill="#88a0c4"/>
+    <path d="m48 46 18-8 19 7-19 8Z" fill="#526587"/>
+    <path d="m70 64 16-7v7l-16 7Z" fill="#273d5d"/>
+    <path d="m48 57 12 5v6l-12-5Z" fill="#31466b"/>
+    <path d="m74 63 0 5m5-7v5m5-7v5" fill="none" stroke="#ffd792" stroke-width="1.4"/>
+    <path d="M20 49v17q14 11 29 0V49Z" fill="url(#rg-cream)" stroke="#384b68" stroke-width="1.6"/>
+    <path d="M20 55q15 10 29 0v5q-15 9-29 0Z" fill="#f3a031"/>
+    <ellipse cx="34.5" cy="49" rx="14.5" ry="5.8" fill="#e9edf6" stroke="#4c5974" stroke-width="1.5"/>
+    <path d="M30 48v-7q0-4 5-4l5 2" stroke="#364b6d" stroke-width="4" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#674622" stroke-width="6" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#ffc55c" stroke-width="3.5" fill="none"/>
+    <path d="M107 43v20M112 41v20M107 47l5-2m-5 7 5-2m-5 7 5-2" stroke="#725132" stroke-width="1.35"/>
+  </g>
+</symbol>
+<symbol id="rg-vapor" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45" rx="19" ry="3.4" fill="#3997d9" opacity=".13"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 42C3 42 1 27 12 24c1-6 6-10 12-8 8-8 20-2 20 8 10 4 7 18-3 18Z" fill="url(#rg-cloud)" stroke="#429fd7" stroke-width="1.7"/>
+    <path d="M9 33c0-3 3-6 7-6q1-9 10-7M30 17q8-3 10 6" stroke="#fbffff" stroke-width="2.8" fill="none"/>
+    <path d="M14 36q6 5 12-1 5 6 13 1" stroke="#5aafe7" fill="none" stroke-width="2.1"/>
+    <path d="M17 13c-4-4 4-5 1-9m9 7c-4-4 4-5 0-9m10 10c-4-4 4-5 1-8" fill="none" stroke="#49a4e2" stroke-width="2.45"/>
+  </g>
+</symbol>
+<symbol id="rg-barrel" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="46" rx="19" ry="4" fill="#243655" opacity=".13"/>
+  <path d="M11 11h32v32c0 8-32 8-32 0Z" stroke="#243456" fill="url(#rg-iron)" stroke-width="1.6"/>
+  <path d="M12 19q13 7 30 0v16q-15 7-30 0Z" fill="url(#rg-gold)"/>
+  <path d="M10 18q17 7 34 0M10 35q17 7 34 0M11 42q16 7 32 0" stroke="#243655" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M11 17q14 6.8 32 0M11 34q14 6.8 32 0M11 41q14 6.8 32 0" stroke="#96a9ca" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <ellipse cx="27" cy="10" rx="16.6" ry="5.7" fill="url(#rg-steel)" stroke="#334562" stroke-width="1.65"/>
+  <ellipse cx="27" cy="10" rx="13.6" ry="3.8" fill="#516589"/>
+  <ellipse cx="34" cy="9" rx="3" ry="1.4" fill="#25385a" stroke="#c0ccdf" stroke-width="1"/>
+  <path d="M27 24q-8 8.2 0 10 8.5-1.4 0-10" fill="#2c3c5e"/>
+</symbol>
+<symbol id="rg-up" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45.8" rx="18" ry="3" fill="#8054ee" opacity=".16"/>
+  <g stroke="#6240c9" stroke-linejoin="round" stroke-width="1.65">
+    <path d="m8 34 19-11 19 11v6l-19 10L8 40Z" fill="#8563ed"/>
+    <path d="m27 43.5 19-10V40L27 50Z" stroke="none" fill="#5939c1"/>
+    <path d="m8 33.5 19-10.4 19 10.4L27 44Z" fill="url(#rg-pur)"/>
+    <path d="m8 20 19-11 19 11v6L27 36 8 26Z" fill="#8f70ff"/>
+    <path d="m27 30 19-10v6L27 36Z" stroke="none" fill="#6042cb"/>
+    <path d="M8 20 27 9l19 11-19 10Z" fill="url(#rg-pur)"/>
+    <path d="m21 21 6-4 6 4M27 23v-6" fill="none" stroke="#f9f6ff" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <path d="m42 1 1.8 5.1L49 8l-5.2 1.8L42 15l-1.7-5.2L35 8l5.3-1.9Z" fill="#aa85ff"/>
+</symbol>
+<symbol id="rg-box" viewBox="0 0 54 54">
+  <g stroke="#4759c5" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M6 16 27 5l21 11v22L27 49 6 38Z" fill="#8293f4"/>
+    <path d="M6 16 27 5l21 11-21 11Z" fill="#c9d6ff"/>
+    <path d="M27 27 48 16v22L27 49Z" fill="#5d6ee2"/>
+    <path d="M16 11 37 22v10" stroke="#4759c5" fill="none"/>
+  </g>
+</symbol>
+</defs>
+</svg>`,
+);
+$$("[data-rg-icon]").forEach((el) => (el.outerHTML = ic(el.dataset.rgIcon)));
+const e = (x) =>
+  String(x ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const cap = (x, a, b) => Math.min(b, Math.max(a, x));
+
+const items = {
+  t: {
+    name: "증기터빈",
+    kind: "설비",
+    art: "turbine",
+    glyph: "cube",
+    hue: "main",
+    value: "130",
+    unit: "kW",
+    definition:
+      "증기터빈은 팽창하는 증기로 회전축을 돌려 발전기를 구동하는 설비다.",
+  },
+  o: {
+    name: "석유 발전기",
+    kind: "설비",
+    art: "refinery",
+    glyph: "cube",
+    hue: "amber",
+    value: "120",
+    unit: "kW",
+    definition:
+      "석유 발전기는 석유를 태워 얻은 에너지로 전기를 생산하는 설비다.",
+  },
+  s: {
+    name: "증기",
+    kind: "자원",
+    art: "vapor",
+    glyph: "drop",
+    hue: "sky",
+    value: "12",
+    unit: "kg/s",
+    definition:
+      "증기는 물을 가열해 만든 기체로, 터빈의 날개를 돌리는 데 쓰인다.",
+  },
+  f: {
+    name: "석유",
+    kind: "자원",
+    art: "barrel",
+    glyph: "drop",
+    hue: "amber",
+    value: "8",
+    unit: "L/s",
+    definition: "석유는 탱크에 저장하고 배관으로 운반하는 액체 연료다.",
+  },
+  u: {
+    name: "출력 강화",
+    kind: "강화",
+    art: "up",
+    glyph: "up",
+    hue: "lilac",
+    value: "+30",
+    unit: "%",
+    definition:
+      "출력 강화는 터빈을 더 설치하지 않고 한 대의 발전량을 늘리는 업그레이드다.",
+  },
+};
+const relations = [
+  {
+    id: "c",
+    a: "t",
+    b: "o",
+    name: "출력 상한",
+    hue: "hot",
+    icon: "warn",
+    short: "출력 ≤",
+    body: "같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다.",
+    result: "130 kW > 120 kW",
+    status: "위반",
+    desc: "각 1대 기준 10 kW 초과",
+  },
+  {
+    id: "m",
+    a: "s",
+    b: "t",
+    name: "증기 공급 조건",
+    hue: "teal",
+    icon: "check",
+    short: "10 kg/s 이상",
+    body: "증기터빈을 가동하려면 증기가 초당 10 kg 이상 공급되어야 한다.",
+    result: "12 kg/s ≥ 10 kg/s",
+    status: "충족",
+  },
+  {
+    id: "b",
+    a: "u",
+    b: "t",
+    name: "강화 효과",
+    hue: "lilac",
+    icon: "bolt",
+    short: "강화 +30%",
+    body: "출력 강화를 적용하면 증기터빈의 기본 출력이 30% 증가한다.",
+    result: "100 kW × 1.3 = 130 kW",
+    status: "적용 중",
+  },
+  {
+    id: "d",
+    a: "f",
+    b: "o",
+    name: "석유 공급 조건",
+    hue: "teal",
+    icon: "check",
+    short: "5 L/s 이상",
+    body: "석유 발전기를 가동하려면 석유가 초당 5 L 이상 공급되어야 한다.",
+    result: "8 L/s ≥ 5 L/s",
+    status: "충족",
+  },
+];
+const documents = {
+  "def-t": {
+    meaning:
+      "터빈 안에서 증기가 팽창하면서 날개를 밀면 날개와 연결된 축이 돌아간다. 이 게임에서는 터빈과 축에 연결된 발전기를 한 대로 센다.",
+    title: "증기 생산과 발전을 별도 단계로 둔다",
+    intent:
+      "증기를 만드는 곳과 전기를 쓰는 곳 사이에 터빈을 배치할 수 있게 한다. 전력이 부족하면 플레이어는 증기 생산을 늘릴지, 터빈을 더 지을지 판단하게 된다.",
+    sketch: "증기에서 회전력으로",
+    caption: "배관으로 들어온 증기가 날개를 밀어 축을 회전시킨다.",
+    flow: ["s", "t", "증기 유입", "날개 회전"],
+    photo: true,
+    cases: [
+      ["분류", "발전 설비"],
+      ["입력", "증기"],
+      ["역할", "발전기 구동"],
+    ],
+    note: "터빈을 가동하는 데 필요한 증기량과 다른 발전 설비와의 출력 비교는 각각 별도 명제로 관리한다.",
+  },
+  "def-o": {
+    meaning:
+      "석유를 연료로 받아 전기를 공급하는 발전 설비 한 대를 뜻한다. 연료를 저장하는 탱크와 연료를 운반하는 배관은 별도 설비로 본다.",
+    title: "석유를 확보하면 발전 방식도 선택할 수 있게 한다",
+    intent:
+      "석유를 구할 수 있는 공장에서는 기존 증기 설비를 늘리거나 석유 공급망을 구축해 발전기를 가동할 수 있다. 두 방식의 연료 준비 과정을 다르게 설계해 선택에 의미를 둔다.",
+    sketch: "석유 발전의 흐름",
+    caption: "석유 발전기는 연료를 소비하고 전력을 공급한다.",
+    flow: ["f", "o", "연료 공급", "연소·발전"],
+    photo: false,
+    cases: [
+      ["분류", "발전 설비"],
+      ["입력", "석유"],
+      ["출력", "전력"],
+    ],
+    note: "석유 발전기를 설치하는 것과 연료를 공급해 실제로 가동하는 것은 서로 다른 상태다.",
+  },
+  "def-s": {
+    meaning:
+      "물에 열을 가하면 증기가 된다. 이 게임에서는 증기를 배관으로 이동시키고, 터빈에 도달한 증기로 회전력을 얻는다.",
+    title: "열을 어디에서 사용할지 결정하게 한다",
+    intent:
+      "증기를 독립된 자원으로 두면 열을 만드는 곳과 터빈을 설치하는 곳을 따로 정할 수 있다. 여러 터빈이 한 배관을 공유할 때는 증기를 어떻게 나눌지도 선택할 수 있다.",
+    sketch: "증기의 쓰임",
+    caption: "증기가 열에너지를 터빈까지 운반한다.",
+    flow: ["s", "t", "배관을 따라 이동", "터빈 구동"],
+    photo: true,
+    cases: [
+      ["분류", "자원"],
+      ["상태", "기체"],
+      ["용도", "동력 전달"],
+    ],
+    note: "증기의 성질은 이 정의에 두고, 터빈 한 대가 요구하는 양은 증기 공급 조건에서 정한다.",
+  },
+  "def-f": {
+    meaning:
+      "석유는 연소할 때 열을 내는 연료다. 탱크에 모아 두었다가 발전기가 작동할 때 배관을 통해 보낼 수 있다.",
+    title: "연료를 확보하는 일과 공급하는 일을 구분한다",
+    intent:
+      "플레이어가 석유를 미리 저장해 생산 중단에 대비할 수 있게 한다. 탱크에 연료가 충분해도 배관이 막히면 발전기가 멈추므로 저장 위치와 수송 경로가 모두 중요하다.",
+    sketch: "저장한 연료의 이동 경로",
+    caption: "저장한 석유는 배관을 거쳐 발전기의 연료로 쓰인다.",
+    flow: ["f", "o", "배관으로 운반", "연료로 사용"],
+    photo: false,
+    cases: [
+      ["분류", "연료 자원"],
+      ["상태", "액체"],
+      ["보관 장소", "저장 탱크"],
+    ],
+    note: "탱크가 얼마나 차 있는지는 저장량으로, 발전기까지 연료가 얼마나 빨리 이동하는지는 유량으로 표현한다.",
+  },
+  "def-u": {
+    meaning:
+      "출력 강화는 이미 설치한 증기터빈의 성능을 바꾼다. 강화를 적용한 터빈도 설비 수를 비교할 때는 그대로 한 대다.",
+    title: "부지가 부족할 때도 생산량을 늘릴 수 있게 한다",
+    intent:
+      "새 터빈을 놓을 자리가 없을 때 플레이어가 기존 터빈에 투자할 수 있도록 한다. 터빈 수와 한 대의 성능을 따로 다루면 증설과 강화의 효과를 구분할 수 있다.",
+    sketch: "기존 터빈에 강화 적용",
+    caption: "출력 강화는 터빈의 성능을 바꾸고 설치 대수는 유지한다.",
+    flow: ["u", "t", "강화 적용", "출력 증가"],
+    photo: false,
+    cases: [
+      ["분류", "업그레이드"],
+      ["적용 대상", "증기터빈"],
+      ["유지되는 값", "설비 수"],
+    ],
+    note: "실제 증가율은 강화 효과 명제에서, 석유 발전기와의 관계는 출력 상한 명제에서 정한다.",
+  },
+  c: {
+    meaning:
+      "두 설비의 출력이 같으면 통과한다. 현재는 한 대당 증기터빈의 출력이 10 kW 더 높아서 이 명제를 위반한다.",
+    title: "석유 발전기로 전환할 이유를 남긴다",
+    intent:
+      "플레이어가 발전 부지를 더 확보하기 어려울 때 석유 공급망에 투자할 이유가 있어야 한다. 기존 증기터빈을 강화하는 것만으로 석유 발전기보다 더 큰 출력을 얻으면 그 선택의 매력이 줄어든다.",
+    sketch: "강화율에 따른 설비 1대의 출력",
+    caption: "강화율 20%에서 두 설비의 출력이 120 kW로 같아진다.",
+    photo: true,
+    cases: [
+      ["기본 · 0%", "100 kW", true],
+      ["경계 · 20%", "120 kW", true],
+      ["현재 · 30%", "130 kW", false],
+    ],
+    note: "석유 발전기가 항상 더 강해야 한다면 20% 강화도 허용할 수 없다. 지금 명제는 두 설비의 출력이 같아지는 지점까지 허용한다.",
+  },
+  m: {
+    meaning:
+      "공급량이 초당 10 kg에 도달하면 가동 조건을 만족한다. 현재는 필요한 양보다 초당 2 kg 더 공급된다.",
+    title: "터빈을 가동하기 전에 증기 공급량을 확인하게 한다",
+    intent:
+      "플레이어가 터빈의 개수와 함께 증기를 만드는 설비와 배관의 용량도 고려하게 한다. 가동이 막혔을 때는 어디에서 공급이 부족한지 수치로 짚어 줄 수 있어야 한다.",
+    sketch: "증기 공급 경로",
+    caption: "터빈 입구에서 초당 공급량과 가동 기준을 비교한다.",
+    flow: ["s", "t", "12 kg/s", "10 kg/s 이상 필요"],
+    photo: true,
+    cases: [
+      ["9 kg/s", "공급 부족", false],
+      ["10 kg/s", "기준 충족", true],
+      ["현재 · 12 kg/s", "기준 충족", true],
+    ],
+    note: "이 조건은 한 대의 가동 기준만 정한다. 여러 터빈이 한 배관을 공유할 때 증기를 나누는 방식은 별도 명제로 정할 수 있다.",
+  },
+  b: {
+    meaning:
+      "기본 출력 100 kW의 30%는 30 kW다. 강화를 적용한 뒤 한 대의 출력은 130 kW가 된다.",
+    title: "새 설비를 짓기 전에 기존 터빈을 개선할 수 있게 한다",
+    intent:
+      "설비를 더 설치할 공간이 부족할 때도 기존 터빈을 강화해 발전량을 늘릴 수 있게 한다. 플레이어가 투자 효과를 가늠할 수 있도록 기본 출력과 늘어난 출력은 구분해서 보여 준다.",
+    sketch: "출력 강화 적용 전후",
+    caption: "추가 출력은 기본 출력에 강화율을 곱한 값이다.",
+    flow: ["t", "t", "+30 kW", "기본 출력의 30%"],
+    photo: false,
+    cases: [
+      ["강화 전", "100 kW"],
+      ["추가 출력", "+30 kW"],
+      ["강화 후", "130 kW"],
+    ],
+    note: "강화 계산은 맞지만 결과가 석유 발전기의 120 kW를 넘어선다. 강화율을 바꿀 때는 출력 상한도 함께 검토한다.",
+  },
+  d: {
+    meaning:
+      "석유가 초당 5 L 이상 들어오면 이 조건을 만족한다. 현재 공급량은 기준보다 초당 3 L 많다.",
+    title: "석유 발전의 이점에 연료 공급 조건을 둔다",
+    intent:
+      "석유 발전기를 선택할 때 한 대당 출력뿐 아니라 연료를 꾸준히 운반할 수 있는지도 고려하게 한다. 수송 경로가 바뀌면 발전기 입구에 도달하는 공급량으로 가동 가능 여부를 설명한다.",
+    sketch: "석유 공급 경로",
+    caption: "발전기 입구의 공급량을 초당 리터 단위로 비교한다.",
+    flow: ["f", "o", "8 L/s", "5 L/s 이상 필요"],
+    photo: false,
+    cases: [
+      ["4 L/s", "공급 부족", false],
+      ["5 L/s", "기준 충족", true],
+      ["현재 · 8 L/s", "기준 충족", true],
+    ],
+    note: "저장 탱크에 남아 있는 석유의 총량과 매초 발전기에 도달하는 양은 다르다. 이 명제는 공급 속도만 다룬다.",
+  },
+};
+const ids = Object.keys(items);
+const has = (id) => ids.includes(id);
+const name = (id) => items[id]?.name || "발전 설비";
+const value = (id) =>
+  items[id].value + (items[id].unit === "%" ? "" : " ") + items[id].unit;
+// An element definition has one subject. Only relations create edges and numerical checks.
+const definitions = ids.map((owner) => ({
+  id: "def-" + owner,
+  owner,
+  name: items[owner].name + " 정의",
+  hue: items[owner].hue,
+  icon: "plan",
+  status: "정의",
+  body: items[owner].definition,
+}));
+const statements = [...relations, ...definitions];
+const rule = (id) => statements.find((r) => r.id === id);
+const subjects = (r) => (r.owner ? [r.owner] : [r.a, r.b]);
+const linked = (id) => relations.filter((r) => r.a === id || r.b === id);
+const other = (r, id) => (r.a === id ? r.b : r.a);
+const art = (id) =>
+  '<svg class="rg-art" aria-hidden="true"><use href="#rg-' +
+  items[id].art +
+  '"/></svg>';
+
+function outputDrawing() {
+  return (
+    '<span class="rg-sketch-legend"><span><i></i>증기터빈</span><span><i></i>석유 발전기</span></span>' +
+    '<span class="rg-plotbox">' +
+    '<svg viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="증기터빈은 강화율 0%에서 100 kW, 20%에서 120 kW, 30%에서 130 kW다. 석유 발전기는 120 kW로 일정하다.">' +
+    '<path d="M0 3V116H308" stroke="var(--edge)" stroke-width="1.1"/>' +
+    '<path d="M1 104H300M1 8H300M200 40V116M300 8V116" stroke="var(--edge)" opacity=".6" stroke-dasharray="3 4"/>' +
+    '<path d="M200 40 300 8V40Z" fill="var(--hotline)" opacity=".15"/>' +
+    '<path d="M0 40 C87 39 185 41 300 40" stroke="var(--amber)" stroke-width="2.4"/>' +
+    '<path d="M0 104Q100 73 200 40T300 8" stroke="var(--main)" stroke-width="2.5"/>' +
+    '<path d="M213 40C214 25 186 24 186 41S218 55 212 36" stroke="var(--main)" stroke-width="1.5"/>' +
+    '<path d="M198 41l4-2" stroke="var(--main)" stroke-width="6"/>' +
+    '<path d="M300 8h.1" stroke="var(--hot)" stroke-width="7"/>' +
+    '<path d="M0 104h.1" stroke="var(--main)" stroke-width="6"/></svg>' +
+    '<span class="rg-scale-label rg-sy" style="top:6.67%;color:var(--hot)">130</span>' +
+    '<span class="rg-scale-label rg-sy" style="top:33.33%;color:var(--amber)">120</span>' +
+    '<span class="rg-scale-label rg-sy" style="top:86.67%">100</span>' +
+    '<span class="rg-scale-label" style="left:0;top:97%">0%</span>' +
+    '<span class="rg-scale-label" style="left:66.67%;top:97%;color:var(--main)">20%</span>' +
+    '<span class="rg-scale-label" style="left:100%;top:97%">30%</span>' +
+    '<span class="rg-cross">같은 출력</span></span>'
+  );
+}
+function flowDrawing(doc) {
+  const [from, to, flow, caption] = doc.flow;
+  const pair = from === to;
+  return (
+    '<span class="rg-pair-figure"><span class="rg-pair-object">' +
+    art(from) +
+    (pair ? "기본 100 kW" : name(from)) +
+    "</span>" +
+    '<span class="rg-flow"><b>' +
+    flow +
+    '</b><svg viewBox="0 0 130 22" preserveAspectRatio="none" aria-hidden="true"><path d="M2 12Q60 9 126 11M113 3l14 8-14 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
+    caption +
+    "</span>" +
+    '<span class="rg-pair-object">' +
+    art(to) +
+    (pair ? "강화 후 130 kW" : name(to)) +
+    "</span></span>"
+  );
+}
+function figure(kind, id, transient = false, enlarged = false) {
+  const doc = documents[id],
+    photo = kind === "photo";
+
+  const label = photo ? "증기터빈 사진" : doc.sketch;
+  const source =
+    '<span class="rg-compact-credit">사진 · MAN SE · CC BY 3.0</span>';
+  const drawing = photo
+    ? ""
+    : '<span class="rg-sheet"><span class="rg-sketch-head">' +
+      ic("pencil") +
+      doc.sketch +
+      (id === "c" ? " (kW)" : "") +
+      "</span>" +
+      (id === "c" ? outputDrawing() : flowDrawing(doc)) +
+      "</span>";
+  if (transient)
+    return (
+      '<figure><div class="rg-display' +
+      (photo ? " rg-photo" : "") +
+      '">' +
+      drawing +
+      "</div><figcaption>" +
+      (photo
+        ? '<span class="rg-compact-credit">MAN SE · CC BY 3.0</span>'
+        : doc.caption) +
+      "</figcaption></figure>"
+    );
+  return (
+    '<figure><button class="rg-display' +
+    (photo ? " rg-photo" : "") +
+    '" type="button" data-act="media" data-id="' +
+    kind +
+    '" aria-label="' +
+    label +
+    (enlarged ? " 축소" : " 확대") +
+    '">' +
+    drawing +
+    '<span class="rg-expand-icon">' +
+    ic(enlarged ? "shrink" : "expand") +
+    "</span></button><figcaption>" +
+    (photo ? source : doc.caption) +
+    "</figcaption></figure>"
+  );
+}
+function intentArticle(r, transient = false) {
+  const doc = documents[r.id];
+  const cases = doc.cases
+    .map(
+      ([label, v, ok]) =>
+        "<div><span>" +
+        label +
+        "</span><strong" +
+        (typeof ok === "boolean" ? ' data-ok="' + ok + '"' : "") +
+        ">" +
+        v +
+        "</strong></div>",
+    )
+    .join("");
+  const heading = transient
+    ? '<span class="rg-current">' +
+      ic("right") +
+      r.name +
+      "</span><small><kbd>Alt</kbd> + 클릭으로 새 창 열기</small>"
+    : "<small>예시 문서</small>";
+  return (
+    '<article class="rg-intent"><div class="rg-docbar">' +
+    ic("plan") +
+    "<h2>설계 의도</h2>" +
+    heading +
+    "</div>" +
+    '<div class="rg-essay"><h3>' +
+    doc.title +
+    "</h3><p>" +
+    doc.intent +
+    "</p>" +
+    '<div class="rg-exhibit' +
+    (doc.photo ? " rg-has-photo" : "") +
+    '">' +
+    figure("drawing", r.id, transient) +
+    (doc.photo ? figure("photo", r.id, transient) : "") +
+    "</div>" +
+    '<div class="rg-example" aria-label="조건별 비교">' +
+    cases +
+    '</div><p class="rg-footnote">' +
+    doc.note +
+    "</p></div></article>"
+  );
+}
+function includePhoto(container) {
+  const frame = container.querySelector(".rg-photo");
+  if (frame) frame.prepend($("#rg-photo-template").content.cloneNode(true));
+}
+function panelContent(p) {
+  const r = rule(p.id),
+    doc = documents[p.id];
+  if (p.media)
+    return (
+      '<div class="rg-reader rg-expanded"><div class="rg-large">' +
+      figure(p.media, p.id, false, true) +
+      "</div></div>"
+    );
+  const summary = r.owner
+    ? '<div class="rg-doc-copy rg-definition-copy"><p class="rg-def-body">' +
+      r.body +
+      "</p><p>" +
+      doc.meaning +
+      '</p><div class="rg-def-portrait">' +
+      art(r.owner) +
+      "</div></div>"
+    : '<div class="rg-doc-copy"><p>' +
+      r.body +
+      '</p><div class="rg-doc-math">' +
+      subjects(r)
+        .map(
+          (id) =>
+            "<div>" + art(id) + name(id) + "<b>" + value(id) + "</b></div>",
+        )
+        .join("") +
+      "<strong>" +
+      r.result +
+      "</strong></div><p>" +
+      doc.meaning +
+      "</p></div>";
+  return (
+    '<div class="rg-reader"><section class="rg-explanation" style="--tone:var(--' +
+    r.hue +
+    ')">' +
+    '<div class="rg-docbar">' +
+    ic("focus") +
+    '<h2>명제 설명</h2><span class="rg-pill">' +
+    ic(r.icon) +
+    r.status +
+    "</span></div>" +
+    summary +
+    "</section>" +
+    intentArticle(r) +
+    "</div>"
+  );
+}
+
+// Canvas geometry, node cards, ports, wires and labels adapted from dashboard.js.
+const board = $("#rg-board"),
+  world = $("#rg-world"),
+  side = $("#rg-inspect");
+const folderLabels = {
+  facilities: "설비",
+  resources: "자원",
+  upgrades: "강화",
+};
+const folderKeys = Object.keys(folderLabels);
+const defaultFolder = (id) =>
+  folderKeys.find((k) => folderLabels[k] === items[id].kind);
+let folders = folderKeys.map((key) => ({
+  key,
+  entries: ids.filter((id) => defaultFolder(id) === key),
+}));
+const libraryOrder = () => folders.flatMap((g) => g.entries);
+const folded = new Set();
+const cfg = { drawings: true, dots: true, curves: true, labels: true };
+const W = () => board.clientWidth,
+  H = () => board.clientHeight;
+const canvasNode = (id) => $('[data-el="' + id + '"]');
+const compact = () => root.clientWidth <= 605;
+const issueToggle = $("[data-act=violation]"),
+  issueList = $("#rg-issues");
+const input = $("#rg-input"), status = $("#rg-message");
+const roots = ['o','t'];
+let shown = true, sel = "t", chosen = ["t"], highlights = [], selected = "", lastMark = "";
+let coords = {}, layers = [], z = 1, shift = {x:0,y:0}, arranged = false;
+const visibleIds = () => shown ? ids : [];
+const visibleEdges = () => shown ? relations : [];
+const held = new Map();
+function plan(w,h,dims) {
+  // Proportional positions reproduce the review scene at the design sheet's native CSS scale.
+  const roomy = !arranged && w>=560;
+  const v=cap((h-320)/240,0,1);
+  const slots = h<300
+    ? {s:[.75,.135],t:[.737,.448],o:[.257,.437],f:[.257,.764],u:[.75,.764]}
+    : roomy
+    ? {s:[.796,.11+.17*v],t:[.736,.405+.088*v],o:[.344,.505+.145*v],f:[.266,.795+.053*v],u:[.84,.74]}
+    : {s:[.72,.125],t:[.72,.405],o:[.26,.51],f:[.247,.799],u:[.747,.775]};
+  const out={};
+  for(const id of visibleIds()){
+    const [a,b]=held.get(id)||slots[id], box=dims[id];
+    out[id]=keepInside({x:a*w,y:b*h,...box},w,h);
+  }
+  return out;
+}
+const groupButton = (key) => $('.rg-folder[data-id="' + key + '"]');
+function library() {
+  $("#rg-lib").innerHTML = folders
+    .map(({ key, entries }) => {
+      const label = folderLabels[key],
+        open = !folded.has(key);
+      const rows = entries
+        .map(
+          (id) =>
+            '<div class="rg-lib-row' +
+            (chosen.includes(id) ? " is-active" : "") +
+            '">' +
+            '<button type="button" data-act="pick" class="rg-lib-item" data-id="' +
+            id +
+            '" aria-pressed="' +
+            (chosen.includes(id)) +
+            '" aria-label="' +
+            name(id) +
+            ' 선택" aria-description="Shift로 추가 선택하고 Ctrl로 선택을 전환합니다.">' +
+            art(id) +
+            '<span class="rg-railword">' +
+            name(id) +
+            "</span>" +
+            (defaultFolder(id) !== key
+              ? '<span class="rg-kind">' + items[id].kind + "</span>"
+              : "") +
+            "</button></div>",
+        )
+        .join("");
+      return (
+        '<section class="rg-group" data-folder="' +
+        key +
+        '">' +
+        '<h3><button type="button" class="rg-folder' +
+        (entries.some(n=>chosen.includes(n)) ? " is-current" : "") +
+        '" data-act="folder" data-id="' +
+        key +
+        '" aria-label="' +
+        label +
+        ' 섹션" aria-controls="rg-entries-' +
+        key +
+        '" aria-expanded="' +
+        open +
+        '"">' +
+        ic("right") +
+        label +
+        '<span class="rg-qty">' +
+        entries.length +
+        "</span></button></h3>" +
+        '<div id="rg-entries-' +
+        key +
+        '" class="rg-entries"' +
+        (open ? "" : " hidden") +
+        ">" +
+        (rows || '<span class="rg-folder-empty">비어 있음</span>') +
+        "</div></section>"
+      );
+    })
+    .join("");
+  updateLibraryHints();
+}
+function updateLibraryHints() {
+  const iconOnly = $(".rg-library").clientWidth < 80;
+  for (const button of $$("#rg-lib .rg-lib-item")) {
+    if (iconOnly) button.title = name(button.dataset.id);
+    else button.removeAttribute("title");
+  }
+}
+function foldFolder(key, close = !folded.has(key)) {
+  const btn = groupButton(key);
+  if (!btn || close === folded.has(key)) return;
+  if (close) folded.add(key);
+  else folded.delete(key);
+  btn.setAttribute("aria-expanded", String(!close));
+  $("#rg-entries-" + key).hidden = close;
+}
+function toolbar() {
+  const count = visibleIds().length;
+  $("[data-act=clear]").disabled = !count;
+  for (const act of ["in", "out", "normal", "fit", "arrange"])
+    $('[data-act="' + act + '"]').disabled = !count;
+  $("[data-act=drawer]").textContent = "명제 " + linked(sel).length;
+  $("#rg-empty").hidden = !!count;
+  $("#rg-announcer").textContent = count
+    ? (sel ? name(sel) + " 선택. " : "") +
+      "그래프에 " +
+      visibleIds().map(name).join(", ") +
+      " 표시."
+    : "그래프에서 모든 요소와 연결선을 제거했습니다.";
+}
+function renderNodes(animate) {
+  const canvas = $("#rg-vertices");
+  const visible = visibleIds(),
+    r = rule(selected);
+  const big = roots.length === 1 && visible.length <= 4;
+  canvas.innerHTML = visible
+    .map((id) => {
+      const x = items[id],
+        anchor = roots.includes(id),
+        active = chosen.includes(id),
+        neighbor = highlights.some(k => !rule(k).owner && subjects(rule(k)).includes(id));
+      const classes = [
+        "rg-vertex",
+        anchor ? "rg-placed" : "",
+        active ? "rg-active" : "",
+        id === "u" ? "rg-boost" : "",
+        animate && !anchor ? "rg-enter" : "",
+        big && anchor ? "rg-big" : "",
+        neighbor && !active ? "rg-linked" : "",
+      ];
+      return (
+        '<div data-el="' +
+        id +
+        '" class="' +
+        classes.join(" ") +
+        '" style="--rg-hue:var(--' +
+        x.hue +
+        ");--rg-wire:var(--" +
+        (r?.hue || x.hue) +
+        ')">' +
+        '<button class="rg-node" type="button" data-act="pick" data-id="' +
+        id +
+        '" aria-pressed="' +
+        active +
+        '" aria-label="' +
+        x.name +
+        " " +
+        value(id) +
+        ' 선택" aria-description="Shift로 추가 선택하고 Ctrl로 선택을 전환합니다.">' +
+        (cfg.drawings
+          ? art(id)
+          : '<span class="rg-avatar">' + ic(x.glyph) + "</span>") +
+        '<span class="rg-nodecopy"><span class="rg-node-name">' +
+        x.name +
+        '</span><span class="rg-node-data">' +
+        x.value +
+        (x.unit === "%" ? "" : " ") +
+        "<small>" +
+        x.unit +
+        "</small></span></span></button></div>"
+      );
+    })
+    .join("");
+  layout();
+
+}
+function tileWidth(id, w, single, big) {
+  const facility = id === "t" || id === "o";
+  return Math.round(
+    big
+      ? cap(w * 0.36, 112, 132)
+      : facility && single
+        ? cap(w * 0.43, 123, 144)
+        : cap(w * 0.393, 106, facility ? 136 : 122),
+  );
+}
+function limits(size, w, h) {
+  const left = size.w / 2 + 9,
+    top = size.h / 2 + 10;
+  return { left, right: w - left, top, bottom: h - size.h / 2 - 39 };
+}
+function keepInside(point, w, h) {
+  const box = limits(point, w, h);
+  return {
+    ...point,
+    x: cap(point.x, box.left, box.right),
+    y: cap(point.y, box.top, box.bottom),
+  };
+}
+function layout() {
+  const w = W(),
+    h = H();
+  if (!w || !h) return;
+  const shown = visibleIds(),
+    dims = {};
+  for (const id of shown) {
+    const node = canvasNode(id);
+    if (!node) return;
+    const big = node.classList.contains("rg-big");
+    node.style.width = tileWidth(id, w, roots.length === 1, big) + "px";
+    dims[id] = { w: node.offsetWidth, h: node.offsetHeight };
+    const cut = [...node.querySelectorAll(".rg-node-name,.rg-node-data")].some(
+      (x) => x.scrollWidth > x.clientWidth,
+    );
+    if (cut)
+      node
+        .querySelector("button")
+        .setAttribute("title", name(id) + " · " + value(id));
+  }
+  const normal = plan(w, h, dims);
+  coords = {};
+  for (const id of shown) {
+    const el = canvasNode(id),
+      p = normal[id];
+    const X = (p.x - w / 2) * z + w / 2 + shift.x,
+      Y = (p.y - h / 2) * z + h / 2 + shift.y;
+    coords[id] = { x: X, y: Y, w: p.w * z, h: p.h * z };
+    el.style.left = X + "px";
+    el.style.top = Y + "px";
+    el.style.setProperty("--rg-z", z);
+    const layer = layers.indexOf(id);
+    el.style.zIndex = layer < 0 ? "" : String(3 + layer);
+  }
+  $("[data-act=normal]").textContent = Math.round(z * 100) + "%";
+  $("[data-act=out]").disabled = z <= 0.7 || !shown.length;
+  $("[data-act=in]").disabled = z >= 1.4 || !shown.length;
+  drawWires();
+}
+function anchor(c, side, d = 0) {
+  const v = side === "n" || side === "s";
+  const sign = side === "n" || side === "w" ? -1 : 1;
+  return {
+    x: c.x + (v ? d : (sign * c.w) / 2),
+    y: c.y + (v ? (sign * c.h) / 2 : d),
+    dx: v ? 0 : sign,
+    dy: v ? sign : 0,
+  };
+}
+function detour(p, end, q, from, to, c1, c2) {
+  const obstacles = Object.entries(coords)
+    .filter(([id]) => id !== from && id !== to)
+    .map(([, v]) => v);
+  const area = (o, g) => ({
+    l: o.x - o.w / 2 - g,
+    r: o.x + o.w / 2 + g,
+    t: o.y - o.h / 2 - g,
+    b: o.y + o.h / 2 + g,
+  });
+  const boxes = obstacles.map((o) => area(o, 5 * z));
+  let hit = false;
+  for (let j = 1; j < 24 && !hit; j++) {
+    const t = j / 24,
+      s = 1 - t;
+    const at = (k) =>
+      s * s * s * p[k] +
+      3 * s * s * t * c1[k] +
+      3 * s * t * t * c2[k] +
+      t * t * t * end[k];
+    const x = at("x"),
+      y = at("y");
+    hit = boxes.some((b) => x > b.l && x < b.r && y > b.t && y < b.b);
+  }
+  if (!hit) return null;
+  const a = { x: p.x + 16 * z * p.dx, y: p.y + 16 * z * p.dy },
+    b = { x: q.x + 16 * z * q.dx, y: q.y + 16 * z * q.dy };
+  const testBoxes = [
+    ...boxes,
+    area(coords[from], 3 * z),
+    area(coords[to], 3 * z),
+  ];
+  const lanesX = [W() / 2, (a.x + b.x) / 2],
+    lanesY = [(a.y + b.y) / 2];
+  for (const o of testBoxes) {
+    lanesX.push(o.l - 10 * z, o.r + 10 * z);
+    lanesY.push(o.t - 10 * z, o.b + 10 * z);
+  }
+  let best = null,
+    score = Infinity;
+  function consider(points) {
+    const route = [p, a, ...points, b, end];
+    let cost = 0;
+    for (let k = 1; k < route.length; k++) {
+      const x = route[k - 1],
+        y = route[k];
+      cost += Math.hypot(y.x - x.x, y.y - x.y);
+      if (y.x < 7 || y.x > W() - 7 || y.y < 5 || y.y > H() - 5) cost += 500;
+      if (
+        k > 1 &&
+        k < route.length - 1 &&
+        testBoxes.some(
+          (o) =>
+            Math.max(x.x, y.x) > o.l &&
+            Math.min(x.x, y.x) < o.r &&
+            Math.max(x.y, y.y) > o.t &&
+            Math.min(x.y, y.y) < o.b,
+        )
+      )
+        cost += 2000;
+    }
+    if (cost < score) {
+      score = cost;
+      best = route;
+    }
+  }
+  for (const x of lanesX)
+    consider([
+      { x, y: a.y },
+      { x, y: b.y },
+    ]);
+  for (const y of lanesY)
+    consider([
+      { x: a.x, y },
+      { x: b.x, y },
+    ]);
+  const pts = [];
+  for (const k of best) {
+    let prev = pts.at(-1),
+      first = pts.at(-2);
+    if (prev && prev.x === k.x && prev.y === k.y) continue;
+    if (
+      first &&
+      ((prev.x === k.x && k.x === first.x) ||
+        (prev.y === k.y && k.y === first.y))
+    )
+      pts.pop();
+    pts.push(k);
+  }
+  let d = p.x + " " + p.y,
+    longest = 0,
+    mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1],
+      v = pts[i],
+      b = pts[i + 1];
+    const before = Math.hypot(v.x - a.x, v.y - a.y),
+      after = Math.hypot(v.x - b.x, v.y - b.y);
+    if (!before || !after) continue;
+    if (before > longest) {
+      longest = before;
+      mid = { x: (v.x + a.x) / 2, y: (v.y + a.y) / 2 };
+    }
+    if (after > longest) {
+      longest = after;
+      mid = { x: (v.x + b.x) / 2, y: (v.y + b.y) / 2 };
+    }
+    const r = cfg.curves ? Math.min(14, before / 2, after / 2) : 0;
+    d +=
+      " L " +
+      (v.x + ((a.x - v.x) * r) / before) +
+      " " +
+      (v.y + ((a.y - v.y) * r) / before) +
+      " Q " +
+      v.x +
+      " " +
+      v.y +
+      " " +
+      (v.x + ((b.x - v.x) * r) / after) +
+      " " +
+      (v.y + ((b.y - v.y) * r) / after);
+  }
+  return { d: d + " L " + end.x + " " + end.y, ...mid };
+}
+function loopSide(a, b) {
+  const left = Math.min(a.x - a.w / 2, b.x - b.w / 2),
+    right = Math.max(a.x + a.w / 2, b.x + b.w / 2);
+  const top = Math.min(a.y - a.h / 2, b.y - b.h / 2),
+    bottom = Math.max(a.y + a.h / 2, b.y + b.h / 2);
+  const space = { w: left, e: W() - right, n: top, s: H() - bottom };
+  for (const o of Object.values(coords)) {
+    if (o === a || o === b) continue;
+    const ox = o.x - o.w / 2,
+      oy = o.y - o.h / 2;
+    if (ox < right && ox + o.w > left) {
+      if (oy >= bottom) space.s = Math.min(space.s, oy - bottom);
+      if (oy + o.h <= top) space.n = Math.min(space.n, top - oy - o.h);
+    }
+    if (oy < bottom && oy + o.h > top) {
+      if (ox >= right) space.e = Math.min(space.e, ox - right);
+      if (ox + o.w <= left) space.w = Math.min(space.w, left - ox - o.w);
+    }
+  }
+  return Object.keys(space).sort((a, b) => space[b] - space[a])[0];
+}
+function drawWires() {
+  const entries = [];
+  for (const r of visibleEdges()) {
+    const { a, b } = r,
+      A = coords[a],
+      B = coords[b];
+    if (!A || !B) continue;
+    if (
+      Math.abs(B.x - A.x) < (A.w + B.w) / 2 + 7 &&
+      Math.abs(B.y - A.y) < (A.h + B.h) / 2 + 7
+    ) {
+      const direction = loopSide(A, B);
+      entries.push({
+        a,
+        b,
+        r,
+        first: direction,
+        last: direction,
+        overlap: true,
+      });
+      continue;
+    }
+    const vertical =
+      Math.abs(B.y - A.y) / (A.h + B.h) > Math.abs(B.x - A.x) / (A.w + B.w);
+    let first = vertical ? (A.y < B.y ? "s" : "n") : A.x < B.x ? "e" : "w";
+    if (
+      Math.abs(B.y - A.y) > (A.h + B.h) / 2 + 38 &&
+      Math.abs(B.x - A.x) < (A.w + B.w) / 2 + 80
+    )
+      first = A.y < B.y ? "s" : "n";
+    const last = { s: "n", n: "s", e: "w", w: "e" }[first];
+    entries.push({ a, b, r, first, last });
+  }
+  const sockets = {};
+  for (const t of entries) {
+    for (const [id, k, peer] of [
+      [t.a, t.first, t.b],
+      [t.b, t.last, t.a],
+    ]) {
+      const key = id + k;
+      if (!sockets[key]) sockets[key] = [];
+      sockets[key].push({
+        rid: t.r.id,
+        at: k === "n" || k === "s" ? coords[peer].x : coords[peer].y,
+      });
+    }
+  }
+  function port(id, k, rid) {
+    const ports = sockets[id + k].sort((u, v) => u.at - v.at);
+    const size = k === "n" || k === "s" ? coords[id].w : coords[id].h;
+    return anchor(
+      coords[id],
+      k,
+      ((ports.findIndex((p) => p.rid === rid) - (ports.length - 1) / 2) *
+        size) /
+        (ports.length + 0.45),
+    );
+  }
+  let svg = "",
+    marks = "";
+  const used = [];
+  $$(".rg-port").forEach((p) => p.remove());
+  function socket(id, p, c) {
+    const node = canvasNode(id),
+      cr = coords[id];
+    const s = document.createElement("span");
+    s.className = "rg-port";
+    s.setAttribute("aria-hidden", "true");
+    s.style.left = ((p.x - cr.x) / cr.w) * 100 + 50 + "%";
+    s.style.top = ((p.y - cr.y) / cr.h) * 100 + 50 + "%";
+    s.style.setProperty("--rg-port", c);
+    node.appendChild(s);
+  }
+  for (const t of entries) {
+    const { a, b, r, first, last } = t;
+    const err = r.id === "c",
+      boost = r.id === "b",
+      hot = highlights.includes(r.id);
+    const color = err
+      ? "var(--hotline)"
+      : boost
+        ? "var(--lilac)"
+        : "var(--edge)";
+    const dash = err || boost ? 'stroke-dasharray="5 4"' : "";
+    let p = port(a, first, r.id),
+      q = port(b, last, r.id);
+    if (t.overlap) {
+      const axis = p.dx ? "y" : "x",
+        size = p.dx ? "h" : "w";
+      const sign = coords[a][axis] <= coords[b][axis] ? -1 : 1;
+      p = anchor(coords[a], first, sign * coords[a][size] * 0.27);
+      q = anchor(coords[b], last, -sign * coords[b][size] * 0.27);
+    }
+    socket(a, p, color);
+    socket(b, q, color);
+    const end = { x: q.x + q.dx * 6 * z, y: q.y + q.dy * 6 * z };
+    const len = Math.hypot(q.x - p.x, q.y - p.y) + (t.overlap ? 115 * z : 0);
+    const along = Math.abs(p.dx ? end.x - p.x : end.y - p.y);
+    const amount = cfg.curves ? Math.min(92, along * 0.57) : 0;
+    const c1 = { x: p.x + p.dx * amount, y: p.y + p.dy * amount };
+    const c2 = { x: end.x + q.dx * amount, y: end.y + q.dy * amount };
+    if (t.overlap) {
+      const axis = p.dx ? "x" : "y",
+        normal = p.dx || p.dy;
+      const reach = Math.max(p[axis] * normal, q[axis] * normal);
+      const limit = normal < 0 ? 0 : p.dx ? W() : H();
+      const turn =
+        normal *
+        Math.max(reach + 18, Math.min(limit - 9, reach + (p.dx ? 78 : 48) * z));
+      c1[axis] = turn;
+      c2[axis] = turn;
+    }
+    const strength = (hot ? 2.6 : err ? 1.95 : 1.7) * Math.max(0.8, z);
+    const alpha = highlights.some(key=>!rule(key).owner) && !hot ? 0.47 : 1;
+    const alt = t.overlap ? null : detour(p, end, q, a, b, c1, c2);
+    const point =
+      alt?.d ||
+      p.x +
+        " " +
+        p.y +
+        " C " +
+        c1.x +
+        " " +
+        c1.y +
+        " " +
+        c2.x +
+        " " +
+        c2.y +
+        " " +
+        end.x +
+        " " +
+        end.y;
+    svg +=
+      '<g style="color:' +
+      color +
+      '" opacity="' +
+      alpha +
+      '"><path d="M ' +
+      point +
+      '" stroke="currentColor" stroke-linecap="round" fill="none" stroke-width="' +
+      strength +
+      '" ' +
+      dash +
+      "/>";
+    const m = 6 * z,
+      k = 3.9 * z;
+    svg +=
+      '<path d="M' +
+      end.x +
+      " " +
+      end.y +
+      " l" +
+      (q.dx * m + q.dy * k) +
+      " " +
+      (q.dy * m - q.dx * k) +
+      " l" +
+      -2 * q.dy * k +
+      " " +
+      2 * q.dx * k +
+      ' Z" fill="currentColor"/></g>';
+    const flavor = err ? "rg-err" : boost ? "rg-fx" : "";
+    const small = p.dx && len < 94;
+    let label = err
+      ? (small ? "" : ic("warn") + "출력 ") + "<b>≤</b>"
+      : boost && small
+        ? "+30%"
+        : r.short;
+    let mx = (p.x + q.x + 3 * (c1.x + c2.x)) / 8;
+    let my = (p.y + q.y + 3 * (c1.y + c2.y)) / 8;
+    if (alt) {
+      mx = alt.x;
+      my = alt.y;
+    }
+    const minWidth = err ? (small ? 29 : 78) : boost ? (small ? 42 : 78) : 87;
+    let canFit =
+      label && (cfg.labels || err) && len > (p.dx ? minWidth + 4 : 29);
+    if (canFit) {
+      const blocked = (x, y) =>
+        x < minWidth / 2 ||
+        x > W() - minWidth / 2 ||
+        y < 12 ||
+        y > H() - 12 ||
+        Object.values(coords).some(
+          (o) =>
+            Math.abs(o.x - x) < (o.w + minWidth) / 2 + 1 &&
+            Math.abs(o.y - y) < o.h * 0.5 + 13,
+        ) ||
+        used.some(
+          (t) =>
+            Math.abs(t.x - x) < (t.w + minWidth) / 2 + 1 &&
+            Math.abs(t.y - y) < 25,
+        );
+      if (alt && blocked(mx, my)) canFit = false;
+      if (!alt && blocked(mx, my)) {
+        let found = false;
+        for (const f of [0.32, 0.68, 0.23, 0.77]) {
+          const l = 1 - f;
+          const bx =
+            l * l * l * p.x +
+            3 * l * l * f * c1.x +
+            3 * l * f * f * c2.x +
+            f * f * f * end.x;
+          const by =
+            l * l * l * p.y +
+            3 * l * l * f * c1.y +
+            3 * l * f * f * c2.y +
+            f * f * f * end.y;
+          if (!blocked(bx, by)) {
+            mx = bx;
+            my = by;
+            found = true;
+            break;
+          }
+        }
+        canFit = found;
+      }
+    }
+    if (canFit) {
+      used.push({ x: mx, y: my, w: minWidth });
+      marks +=
+        '<button type="button" class="rg-mark ' +
+        flavor +
+        '" data-act="rule" data-id="' +
+        r.id +
+        '" aria-pressed="' +
+        hot +
+        '" aria-label="' +
+        r.name +
+        ' 선택" style="left:' +
+        mx +
+        "px;top:" +
+        my +
+        'px">' +
+        label +
+        "</button>";
+    }
+  }
+  $("#rg-wires").innerHTML = svg;
+  $$("#rg-wires g").forEach((g,i)=>{
+    const t = entries[i];
+    if (!t) return;
+    const line = g.querySelector('path');
+    if (fault === 'deleted' && subjects(t.r).includes('o')) line.setAttribute('stroke-dasharray','2 4');
+    const hit = line.cloneNode();
+    hit.setAttribute('stroke','transparent');
+    hit.setAttribute('stroke-width','8');
+    hit.removeAttribute('stroke-dasharray');
+    hit.dataset.act = 'rule';
+    hit.dataset.id = t.r.id;
+    g.append(hit);
+  });
+  $("#rg-marks").innerHTML = marks;
+}
+function buildIssues() {
+  const issues = relations.filter((r) => r.status === "위반");
+  $("#rg-issue-count").textContent = "전체 위반 " + issues.length + "건";
+  const entries = issues
+    .map((r) => {
+      const comparison =
+        name(r.a) + " " + value(r.a) + " > " + name(r.b) + " " + value(r.b);
+      return (
+        '<li><button type="button" class="rg-issue" data-act="issue" data-id="' +
+        r.id +
+        '">' +
+        ic("warn") +
+        "<strong>" +
+        e(r.name) +
+        '</strong><span class="rg-pill rg-fail">' +
+        e(r.desc || r.status) +
+        "</span>" +
+        '<span class="rg-comparison">' +
+        e(r.id === "c" ? comparison : r.result) +
+        "</span>" +
+        ic("right") +
+        "</button></li>"
+      );
+    })
+    .join("");
+  issueList.innerHTML = entries
+    ? "<ul>" + entries + "</ul>"
+    : '<div class="rg-no-issues">위반된 명제가 없습니다.</div>';
+}
+function closeIssues(focus = false) {
+  issueList.hidden = true;
+  issueToggle.setAttribute("aria-expanded", "false");
+  if (focus) issueToggle.focus({ preventScroll: true });
+}
+
+// Q13. Direct attachments, graph selection and highlighted propositions are independent.
+const nKey = id => "n:"+id, rKey = id => "r:"+id;
+const isNode = k => k.startsWith("n:"), isRule = k => k.startsWith("r:");
+const baseId = k => k.split(":")[1];
+const parts = new Map(), undo = [], redo = [], prev = [], next = [];
+const reader = $("#reader"), dialog = $("#review-dialog"), menu = $("#context-menu");
+const button = act => $('[data-act="'+act+'"]');
+const defaultText = "두 설비의 출력 차이를 설명하고, 출력 상한을 지킬 수 있는 조정안을 제안해 줘.";
+const hints = [
+  "설명 패널의 ‘출력 상한’ 옆 클립을 눌러 명제를 첨부하세요.",
+  "‘출력 상한’이 첨부됐습니다. Shift를 누르고 석유 발전기를 선택해 두 설비를 함께 첨부해 보세요.",
+  "두 설비의 정의가 추가됐습니다. ‘요청 내용’에서 중복 없이 합쳐진 근거를 확인하세요.",
+  "두 설비가 이미 첨부되어 있습니다. 중복 2개를 건너뛰고 첨부 순서와 초안을 유지했습니다.",
+  "석유 발전기의 정의만 빠집니다. 120 kW는 ‘출력 상한’에 필요한 값이라 남습니다.",
+  "복사 후에도 문장과 첨부가 남습니다. ‘복사본 보기’로 복사 시점의 내용을 확인하세요."
+];
+let attachments = [], fault = "", preview = false, sortName = false;
+let step = 1, quote = "", docId = "", copied = "", menuKeys = [], menuReturn = null;
+const labelOf = k => isNode(k) ? name(baseId(k)) : isRule(k) ? rule(baseId(k)).name : parts.get(k).name;
+const glyphOf = k => isNode(k) ? items[baseId(k)].glyph : isRule(k) ? "link" : "page";
+const isLostNode = id => id==="o" && fault==="deleted";
+function unavailable(k){
+  if (fault==="conflict" && baseId(k)==="c" && !isNode(k)) return "ID 충돌";
+  if (isNode(k) && isLostNode(baseId(k))) return "삭제됨";
+  return "";
+}
+const missingEnd = k => isRule(k) && !rule(baseId(k)).owner && subjects(rule(baseId(k))).some(isLostNode);
+const fresh = ks => Array.from(new Set(ks)).filter(k=>!attachments.includes(k) && !unavailable(k));
+function orderedRows(){
+  if(!sel) return [];
+  const rank={"위반":0,"충족":1,"적용 중":2};
+  return linked(sel).sort((a,b) => (sortName ? 0 : rank[a.status]-rank[b.status]) ||
+      a.name.localeCompare(b.name,"ko"));
+}
+function ruleOrder(){
+  const list = sel ? ["def-"+sel,...orderedRows().map(r=>r.id)] : [];
+  return [...new Set([...list,...statements.map(r=>r.id)])];
+}
+const nodeTargets = () => libraryOrder().filter(id=>chosen.includes(id)).map(nKey);
+const ruleTargets = () => ruleOrder().filter(id=>highlights.includes(id)).map(rKey);
+function showTip(text){
+  $("#tip").textContent=text;
+  for(const el of $$(".steps button")){
+    if(+el.dataset.id===step) el.setAttribute("aria-current","step");
+    else el.removeAttribute("aria-current");
+  }
+}
+function custom(text){
+  step=-1;
+  showTip(text || "노드 선택과 명제 강조는 첨부를 바꾸지 않습니다. ‘요청 내용’에서 복사할 근거를 확인하세요.");
+}
+function message(text="", showCopy=false){
+  status.textContent=text;
+  if(showCopy && copied) status.insertAdjacentHTML("beforeend",'<button data-act="copy-view">'+ic("eye")+"복사본 보기</button>");
+}
+function selectNodes(group,primary,keepMarks=true){
+  chosen = group;
+  sel = primary && chosen.includes(primary) ? primary : libraryOrder().find(i=>chosen.includes(i)) || "";
+  highlights = keepMarks && sel ? highlights.filter(id=>subjects(rule(id)).includes(sel)) : [];
+  selected=highlights.at(-1)||"";
+  if(!highlights.includes(lastMark)) lastMark=selected;
+}
+function viewState(){
+  return {chosen:[...chosen],sel,highlights:[...highlights],shown};
+}
+function remember(){
+  prev.push(viewState()); next.length=0;
+  if(prev.length>80) prev.shift();
+}
+function visit(from,to){
+  if(!from.length)return;
+  to.push(viewState());
+  const v=from.pop();
+  shown=v.shown; chosen=v.chosen;sel=v.sel;highlights=v.highlights;
+  selected=lastMark=highlights.at(-1)||"";
+  render(); custom("보던 위치로 이동했습니다. 첨부와 초안은 유지됩니다.");
+}
+function pick(id,ev={}){
+  remember(); shown=true;
+  const more = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+  let group=more ? [...chosen] : [];
+  if((ev.ctrlKey || ev.metaKey) && group.includes(id))group=group.filter(k=>k!==id);
+  else if(!group.includes(id)) group.push(id);
+  selectNodes(group,group.includes(id)?id:sel);
+  render(); custom();
+}
+function emphasize(id,ev={}){
+  if(ev.altKey)return openReader(id);
+  remember();
+  const r=rule(id);
+  const order=ruleOrder();
+  if(ev.ctrlKey || ev.metaKey)highlights = highlights.includes(id) ? highlights.filter(k=>k!==id) : [...highlights,id];
+  else if(ev.shiftKey && lastMark && order.includes(lastMark) && subjects(r).includes(sel)){
+    const a=order.indexOf(lastMark), b=order.indexOf(id);
+    highlights=order.slice(Math.min(a,b),Math.max(a,b)+1);
+  }else highlights=[id];
+  if(!ev.shiftKey || !lastMark)lastMark=id;
+  selected=highlights.at(-1)||"";
+  render(); custom("명제 "+highlights.length+"개를 강조했습니다. 첨부하려면 ‘명제 첨부’ 버튼이나 명제 행의 클립을 누르세요.");
+}
+function clip(id){
+  const k=rKey(id), attached=attachments.includes(k), missing=unavailable(k);
+  const tip=rule(id).name+(attached?" 첨부 해제":missing?" · "+missing:" 첨부");
+  return '<button class="clip" data-act="clip" data-id="'+id+'" aria-label="'+tip+'" title="'+tip+
+    '" aria-pressed="'+attached+'" '+(missing&&!attached?'disabled':'')+'>'+ic("clip")+'</button>';
+}
+function details(){
+  const close='<button class="rg-sq rg-viewrule" data-act="hide" aria-label="설명 패널 닫기">'+ic("close")+'</button>';
+  if(!sel){
+    side.innerHTML='<div class="rg-aside-heading"><h2 class="rg-grow">설명 패널</h2>'+close+'</div><div class="rg-kicker" style="padding:0 12px">선택한 노드가 없습니다.</div>';
+    return;
+  }
+  const x=items[sel], def=rule("def-"+sel), rows=orderedRows();
+  const action=(r,kind)=>'data-act="'+kind+'" data-id="'+r.id+'" ';
+  const inspect=(r)=>'<button class="rg-open-doc" '+action(r,"document")+'title="'+r.name+' 상세 창 열기" aria-label="'+r.name+' 상세 창 열기">'+(r.owner?'정의':'')+ic("pop")+'</button>';
+  const mark=(r)=>action(r,"rule")+'aria-pressed="'+highlights.includes(r.id)+'" aria-label="'+r.name+' 강조" ';
+  side.innerHTML='<section class="rg-section rg-rule-pair rg-identity"><div class="rg-aside-heading">'+
+    '<span class="rg-avatar" style="--rg-hue:var(--'+x.hue+')">'+ic(x.glyph)+'</span>'+
+    '<div class="rg-grow"><h2>'+x.name+'</h2><div class="rg-kicker">'+(chosen.length>1?"선택 "+chosen.length+"개":x.kind)+'</div></div>'+close+'</div>'+
+    '<button class="rg-rule rg-definition" '+mark(def)+'><span class="rg-rule-caption">'+def.body+'</span></button>'+
+    clip(def.id)+inspect(def)+'</section>'+
+    '<section class="rg-rule-section"><div class="rg-between rg-rule-heading"><h3>관련 명제 <span class="rg-tally">'+rows.length+'</span></h3>'+
+    '<button data-act="sort" class="rg-rule-note" title="명제 정렬 바꾸기">'+ic('sort')+(sortName?'이름순':'상태순')+'</button></div><div class="rg-rules">'+
+    rows.map(r=>{
+      const bad=r.status==="위반", missing=missingEnd(rKey(r.id)), conflict=unavailable(rKey(r.id));
+      const badge=conflict|| (missing ? "연결 누락" : bad ? r.status : "");
+      const show=bad||highlights.includes(r.id);
+      return '<div class="rg-rule-pair"><button class="rg-rule'+(bad?' rg-bad':'')+'" '+mark(r)+'style="--rg-state:var(--'+r.hue+')">'+
+       '<span class="rg-rule-line">'+ic(r.icon)+r.name+(badge?'<span class="rg-pill rg-fail">'+badge+'</span>':'')+'</span>'+
+       '<span class="rg-rule-caption">'+r.body.replace(name(other(r,sel)),'<b class="rg-ref">'+name(other(r,sel))+'</b>')+'</span>'+
+       (show&&!missing&&!conflict?'<span class="rg-rule-readout" style="color:var(--rg-state)">'+r.result+(bad?'　·　10 kW 초과':'')+'</span>':'')+
+       '</button>'+clip(r.id)+inspect(r)+'</div>';
+    }).join("")+'</div></section>';
+}
+// A direct item is never dropped just because another item refers to the same source.
+function changeList(list){
+  if(list.length===attachments.length && list.every((k,i)=>k===attachments[i]))return false;
+  undo.push(attachments); redo.length=0; attachments=list;
+  return true;
+}
+function addKeys(ks){
+  const freshKeys=fresh(ks);
+  const added=changeList([...attachments,...freshKeys]);
+  const duplicated=ks.filter(k=>!freshKeys.includes(k)&&!unavailable(k)).length;
+  const blocked=ks.filter(unavailable).length;
+  const text=(added ? freshKeys.map(labelOf).join(" · ")+" 첨부" : "새로 추가된 항목이 없습니다.")+
+    (duplicated?" · 중복 "+duplicated+"개 제외":"")+(blocked?" · 원본 확인 필요 "+blocked+"개":"");
+  if(added) custom("현재 첨부 "+attachments.length+"개 · ‘요청 내용’을 열어 복사할 근거를 확인하세요.");
+  refreshList(); message(text);
+  return added;
+}
+function removeKey(k){
+  if(!changeList(attachments.filter(x=>x!==k)))return;
+  const remains=isNode(k) && attachments.some(x=>isRule(x) && !rule(baseId(x)).owner && subjects(rule(baseId(x))).includes(baseId(k)));
+  refreshList();
+  custom(remains?"직접 첨부는 해제됐습니다. 남은 관계 명제에 필요한 노드 값은 유지됩니다.":"첨부 목록만 변경했습니다. 작성 중인 문장은 유지됩니다.");
+  message(labelOf(k)+" 첨부를 해제했습니다.");
+}
+function historyMove(from,to){
+  if(!from.length) return;
+  to.push(attachments); attachments=from.pop();
+  refreshList(); custom("첨부 목록만 바뀌었습니다. 초안과 선택은 유지됩니다.");
+  message(from===undo?"첨부 변경을 취소했습니다.":"첨부 변경을 다시 실행했습니다.");
+}
+function render(){
+  library(); toolbar(); renderNodes(false);
+  if(isLostNode("o") && canvasNode("o")){
+    const n=canvasNode("o"); n.classList.add("lost");n.querySelector(".rg-node-data").textContent="삭제됨";
+    n.querySelector("button").setAttribute("aria-label","석유 발전기 · 삭제됨");
+  }
+  button("back").disabled=!prev.length;button("forward").disabled=!next.length;
+  refreshList(); message();
+}
+function targetButton(type,title,keys){
+  const node=button(type), count=fresh(keys).length;
+  node.disabled=count===0;
+  node.innerHTML=ic("clip")+title+" "+count+"개 첨부";
+  node.title=count ? "새로 추가할 "+title+" "+count+"개" : keys.length ? "이미 첨부했거나 원본을 확인할 수 없습니다." : title+"를 선택하세요.";
+}
+function refreshList(){
+  details();
+  targetButton("add-nodes","노드",nodeTargets());
+  targetButton("add-rules","명제",ruleTargets());
+  button("undo").disabled=!undo.length;button("redo").disabled=!redo.length;
+  button("remove-all").hidden=!attachments.length;
+  for(const a of ["ask","propose","check"])button(a).disabled=!attachments.some(k=>!unavailable(k));
+  $("#rg-context").innerHTML=attachments.map((k,i)=>{
+    const warning=unavailable(k)||(missingEnd(k)?"연결 누락":""), title=labelOf(k);
+    return '<span class="rg-ctx'+(warning?" warning":"")+'" title="'+e(title+(warning?" · "+warning:""))+'">'+
+      '<button data-act="about" data-id="'+i+'" aria-label="'+e(title)+' 세부 설명">'+ic(warning?"warn":glyphOf(k))+
+      '<span>'+e(title)+'</span></button><button data-act="remove" data-id="'+i+'" aria-label="'+e(title)+' 첨부 해제" title="첨부 해제">'+ic("close")+'</button></span>';
+  }).join("") || '<span class="q-empty">첨부 없음</span>';
+  const keep=$("#rg-context"); keep.scrollTop=keep.scrollHeight;
+  showPreview();
+}
+
+
+// Paths below are relative examples. No files, application state or external clipboard are read.
+const modelRef = id => items[id] ? name(id)+" ("+id+" · 노드/"+name(id)+".md)" :
+  rule(id).name+" ("+id+" · 명제/"+rule(id).name+".md)";
+function buildText(keys=attachments){
+  const valid=keys.filter(k=>!unavailable(k));
+  const nodes=new Map(), definitions=new Set(), relationsToCopy=[], docs=new Map();
+  function addNode(id,withValue,withDefinition){
+    if(isLostNode(id))return;
+    const rec=nodes.get(id)||{withValue:false,kind:false};
+    rec.withValue ||= withValue; rec.kind ||= withDefinition;
+    nodes.set(id,rec);
+    if(withDefinition)definitions.add("def-"+id);
+  }
+  for(const k of valid){
+    const id=baseId(k);
+    if(isNode(k))addNode(id,true,true);
+    else if(isRule(k)){
+      const r=rule(id);
+      if(r.owner){ addNode(r.owner,false,false);definitions.add(id); }
+      else { subjects(r).forEach(t=>addNode(t,true,false)); relationsToCopy.push(r); }
+    }else{
+      if(!docs.has(id))docs.set(id,[]);
+      docs.get(id).push(parts.get(k));
+    }
+  }
+  const blocks=[];
+  for(const [id,a] of nodes){
+    const lines=[modelRef(id)+(a.kind ? " ["+items[id].kind+"]":"")+(a.withValue?"  "+value(id):"")];
+    if(definitions.has("def-"+id))lines.push("  "+modelRef("def-"+id)+"  "+rule("def-"+id).body);
+    blocks.push(lines.join("\n"));
+  }
+  for(const d of definitions){
+    if(!nodes.has(rule(d).owner))blocks.push(modelRef(d)+"\n"+rule(d).body);
+  }
+  for(const r of relationsToCopy){
+    const missing=subjects(r).filter(isLostNode);
+    const lines=[modelRef(r.id)+"  "+r.body];
+    if(missing.length) lines.push("연결 누락 · "+missing.map(name).join(", ")+" 원본 삭제됨. 값과 비교식, 판정을 확인할 수 없음.");
+    else lines.push("화면 예시 · "+r.status+" · "+r.result);
+    blocks.push(lines.join("\n"));
+  }
+  for(const [id,segments] of docs){
+    const full=segments.find(p=>p.section==="all");
+    const lines=full?[full]:segments.filter(a=>a.section!=="quote" || !segments.some(b=>b!==a && b.text.includes(a.text)));
+    if(lines.length) blocks.push("세부 설명 · "+modelRef(id)+"\n"+lines.map(p=>p.text).join("\n"));
+  }
+  const request=input.value.trim();
+  if(!blocks.length)return request;
+  return "[발전 설비 · 예시 근거]\n"+blocks.join("\n")+(request?"\n\n[사용자 요청]  "+request:"");
+}
+function showPreview(){
+  const text=buildText(), summary=$("#rg-summary"), caution=$("#evidence-note");
+  const bad=attachments.filter(unavailable), missing=attachments.filter(missingEnd);
+  summary.hidden=!preview;
+  button("preview").setAttribute("aria-expanded",String(preview));
+  const plain=preview ? text||"복사할 수 있는 근거나 요청 문장이 없습니다." : "";
+  // Keep the preview's plain text identical to the simulated clipboard.
+  summary.innerHTML=plain.split("\n").map(line=>e(line)
+    .replace(/^(\[발전 설비 · 예시 근거\]|\[사용자 요청\])/,'<span class="caption">$1</span>')
+    .replace(/(\([a-z-]+ · (?:노드|명제)\/[^)]+\.md\))/g,'<span class="source">$1</span>')
+    .replace(/^(화면 예시 · 위반.*|연결 누락.*)$/,'<span class="bad">$1</span>')).join("\n");
+  const hints=[];
+  if(bad.length)hints.push(bad.map(k=>labelOf(k)+" · "+unavailable(k)).join(", ")+" — 복사 전에 제외 여부를 확인합니다.");
+  if(missing.length)hints.push("석유 발전기 원본이 없습니다. 연결된 명제에는 확인 가능한 내용과 누락 표시가 남습니다.");
+  caution.hidden=!hints.length;
+  caution.textContent=hints.join(" ");
+  button("send").disabled=!text;
+  button("send").title=text ? "모의 복사 · 시스템 클립보드를 바꾸지 않습니다." : "요청을 입력하거나 근거를 첨부하세요.";
+}
+function adjustInput(){
+  input.style.height="auto";
+  input.style.height=Math.max(input.scrollHeight,24)+"px";
+  showPreview();
+}
+function notice(title,body,buttons=[["닫기","dialog-done"]]){
+  $("#dialog-title").textContent=title;
+  $("#dialog-body").textContent=body;
+  $("#dialog-actions").innerHTML=buttons.map(([title,act])=>'<button data-act="'+act+'">'+e(title)+'</button>').join("");
+  if(!dialog.open)dialog.showModal();
+  $("#dialog-body").scrollTop=0;
+}
+function simulateCopy(approved=false){
+  const text=buildText(), excluded=attachments.filter(k=>unavailable(k));
+  if(!text)return;
+  if(excluded.length&&!approved){
+    notice("확인할 수 없는 첨부",excluded.map(k=>"• "+labelOf(k)+" · "+unavailable(k)).join("\n")+
+      "\n\n이번 복사에서만 위 항목을 제외합니다. 원래 첨부 목록과 초안은 유지됩니다.",
+      [["취소","dialog-done"],["제외하고 복사","confirm-copy"]]);
+    return;
+  }
+  copied=text;
+  message("모의 복사 완료 · "+(excluded.length?excluded.length+"개 제외 · ":"")+"초안과 첨부 "+attachments.length+"개 유지",true);
+  if(step!==5)custom(hints[5]);
+}
+function suggest(type){
+  const titles=attachments.filter(k=>!unavailable(k)).map(labelOf);
+  if(!titles.length)return;
+  const subject=titles.map(x=>"‘"+x+"’").join(", ");
+  const action={ask:"현재 값과 동작의 원인을 근거별로 설명해 줘.",propose:"기존 설계 의도를 유지할 수 있는 수정안을 제안해 줘.",check:"규칙 간 일관성을 검토하고, 반례가 있다면 조건과 수치를 알려 줘."}[type];
+  const sentence=subject+"에 관한 자료를 바탕으로 "+action;
+  if(input.value.length+sentence.length+1>input.maxLength)return message("입력 한도에 도달했습니다. 기존 초안을 유지합니다.");
+  const start=input.value.length;
+  input.focus();
+  input.setRangeText((start?"\n":"")+sentence,start,start,"end");
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+  message("실제 첨부를 기준으로 요청 문장을 추가했습니다. 검사나 전송은 실행하지 않습니다.");
+}
+function resetScene(n,clearDraft=false){
+  closePopups();
+  if(clearDraft) input.value=defaultText;
+  fault="";$("#fault").value="";
+  held.clear();arranged=false;shown=true;z=1;shift={x:0,y:0};
+  if(clearDraft){folded.clear();sortName=false;parts.clear();}
+  copied=""; preview=n>=3; attachments=[];
+  prev.length=0;next.length=0;undo.length=0;redo.length=0;
+  selectNodes(n>=2 ? ["t","o"] : ["t"],n>=2?"o":"t",false);
+  if(n>=1)changeList(["r:c"]);
+  if(n>=2)changeList([...attachments,...fresh(nodeTargets())]);
+  if(n>=3)changeList([...attachments,...fresh(nodeTargets())]);
+  if(n>=4)changeList(attachments.filter(k=>k!=="n:o"));
+  step=n;render();showTip(hints[n]);adjustInput();
+  if(n===3)message("중복 2개 제외 · 첨부 3개 유지 · 실행 취소 단계 추가 없음");
+  if(n===4)message("석유 발전기 첨부 해제 · 비교에 필요한 120 kW 유지");
+  if(n===5)simulateCopy();
+  $("#rg-summary").scrollTop=0;
+}
+function faultChange(){
+  fault=$("#fault").value;
+  const exampleKeys=fault==="conflict"?["r:c","n:t"]:["r:c","n:t","n:o"];
+  if(fault && !attachments.some(k=>unavailable(k)||missingEnd(k))){
+    // Entering an error example prepares the required sample items, preserving the user's other attachments.
+    changeList([...new Set([...attachments,...exampleKeys])]);
+  }
+  if(fault) preview=true;
+  render();
+  custom(fault==="deleted"?"석유 발전기 원본이 삭제된 예시입니다. ‘요청 내용’에서 출력 상한과 누락 표시를 확인하세요.":
+    fault==="conflict"?"출력 상한의 ID가 겹쳤습니다. ‘요청 복사’를 누르면 이번에만 제외할 수 있습니다.":"원본을 정상 상태로 돌렸습니다. 기존 첨부를 다시 사용할 수 있습니다.");
+}
+// The independent detail window is simulated as a dialog inside the review HTML.
+function detailSections(id){
+  const d=documents[id];
+  return {
+    meaning:d.meaning,
+    intent:d.title+"\n"+d.intent,
+    picture:d.sketch+" · "+d.caption+" · 그림/"+id+".svg"+(d.photo?"\n증기터빈 사진 · 그림/steam-turbine.jpg · MAN SE · CC BY 3.0":""),
+    cases:d.cases.map(([key,val])=>key+"  "+val).join("\n"),
+    note:d.note
+  };
+}
+function showReaderBody(media=""){
+  const paper=$("#paper");
+  paper.innerHTML=panelContent({id:docId,media});
+  includePhoto(paper); paper.scrollTop=0;
+  button("media-back").hidden=!media;
+  $("#section-choice").value=media?"picture":"all";
+  $("#section-choice option[value=quote]").disabled=true;quote="";
+  $("#feedback").textContent="필요한 부분을 고르거나 본문에서 구절을 드래그하세요.";
+  if(missingEnd(rKey(docId))){
+    const math=paper.querySelector(".rg-doc-math");
+    if(math) math.textContent="석유 발전기 원본 삭제됨 · 비교 수치 확인 불가";
+  }
+}
+function openReader(id){
+  if(!rule(id))return;
+  if(unavailable(rKey(id)))return notice("원본 확인 필요","출력 상한의 ID가 중복되어 원본을 선택할 수 없습니다.");
+  docId=id;
+  $("#document-title").innerHTML=ic("page")+rule(id).name;
+  showReaderBody();reader.showModal();
+}
+function keepQuote(){
+  const selection=window.getSelection();
+  if(!reader.open || !selection.rangeCount || !$("#paper").contains(selection.getRangeAt(0).commonAncestorContainer))return;
+  const selectedText=selection.toString().trim();
+  if(!selectedText || selectedText===quote)return;
+  quote=selectedText;$("#section-choice option[value=quote]").disabled=false;
+  $("#section-choice").value="quote";
+  $("#feedback").textContent="구절 "+quote.length+"자 선택";
+}
+function addDetail(){
+  const control=$("#section-choice"), option=control.value;
+  const sections=detailSections(docId);
+  const body=option==="quote"?quote:option==="all"?Object.values(sections).join("\n"):sections[option];
+  if(!body)return;
+  const title=option==="quote"?"구절 ‘"+quote.slice(0,14)+(quote.length>14?"…":"")+"’":control.selectedOptions[0].text;
+  const name=rule(docId).name+" · "+title;
+  const key="x:"+docId+":"+option+(option==="quote"?":"+quote:"");
+  parts.set(key,{name,section:option,text:body});
+  const ok=addKeys([key]);
+  $("#feedback").textContent=ok?"첨부했습니다. 총 "+attachments.length+"개":"이미 첨부한 내용입니다.";
+}
+
+
+function closePopups(){
+  menu.hidden=true;closeIssues();
+  $("#rg-reading-info").hidden=true;
+  button("readonly").setAttribute("aria-expanded","false");
+  $(".rg-main").classList.remove("rg-show");
+  button("drawer").setAttribute("aria-expanded","false");
+}
+function toggleDocumentPopup(b,panel){
+  const open=panel.hidden;
+  closePopups();panel.hidden=!open;b.setAttribute("aria-expanded",String(open));
+}
+function showMenu(ev,target){
+  ev.preventDefault();ev.stopPropagation();
+  const id=target.dataset.id;
+  const node=target.dataset.act==="pick";
+  menuReturn=document.activeElement;
+  closePopups();
+  if(node&&!chosen.includes(id))pick(id);
+  menuKeys=node?nodeTargets():highlights.includes(id)?ruleTargets():[rKey(id)];
+  const remain=fresh(menuKeys);
+  menu.innerHTML='<button role="menuitem" data-act="menu-add" '+(remain.length?'':'disabled')+'>'+ic("clip")+
+    (remain.length?"Codex 요청에 첨부 · "+remain.length+"개":menuKeys.some(unavailable)?"원본 확인 필요":"모두 첨부됨")+'</button>'+
+    '<button role="menuitem" data-act="document" data-id="'+(node?"def-"+id:id)+'">'+ic("pop")+'세부 설명 열기</button>';
+  menu.hidden=false;
+  menu.style.left=cap(ev.clientX,4,innerWidth-menu.offsetWidth-5)+"px";
+  menu.style.top=cap(ev.clientY,4,innerHeight-menu.offsetHeight-5)+"px";
+  menu.querySelector("button:enabled")?.focus({preventScroll:true});
+}
+function run(act,id,ev){
+  const el=button(act);
+  switch(act){
+    case "stage":resetScene(+id);break;
+    case "reset":resetScene(0,true);break;
+    case "theme":{
+      const light=document.documentElement.classList.toggle("light");
+      el.title=light?"어두운 테마로 전환":"밝은 테마로 전환";el.setAttribute("aria-label",el.title);break;
+    }
+    case "back":visit(prev,next);break;
+    case "forward":visit(next,prev);break;
+    case "undo":historyMove(undo,redo);break;
+    case "redo":historyMove(redo,undo);break;
+    case "clear":remember();shown=false;selectNodes([],"",false);render();custom("노드 뷰만 비웠습니다. 노드 리스트에서 다시 선택해도 첨부와 초안은 유지됩니다.");break;
+    case "readonly":toggleDocumentPopup(el,$("#rg-reading-info"));break;
+    case "focusCodex":closePopups();input.focus();break;
+    case "help":
+      notice("Q13 사용 안내","검토 장면 1~5를 선택하거나 아래 동작을 직접 실행하세요. 장면을 바꿔도 입력한 문장은 유지됩니다. ‘처음부터’는 예시 초안과 빈 첨부 목록을 복원합니다.\n\n노드 뷰 · 노드 카드를 클릭하고 Shift로 선택을 추가합니다. Ctrl로 선택을 전환합니다. 우클릭하면 첨부 메뉴가 열립니다.\n\n설명 패널 · 명제 행은 강조만 합니다. 클립으로 직접 첨부하고 ↗로 상세 창을 열 수 있습니다. 제목별 설명이나 드래그한 구절을 추가할 수 있습니다.\n\nCodex 요청 패널 · 첨부 이름을 누르면 세부 설명이 열립니다. ×로 해당 항목을 해제합니다. 요청 내용은 실제 복사할 근거만 보여 줍니다.\n\n복사본은 이 페이지 메모리에서만 확인합니다. 실제 클립보드, 검사, 파일, 설정, 외부 전송을 사용하지 않습니다.");break;
+    case "violation":toggleDocumentPopup(el,issueList);break;
+    case "issue":closePopups();remember();shown=true;selectNodes(["t"],"t",false);highlights=["c"];selected=lastMark="c";render();custom("출력 상한을 강조했습니다. 기존 첨부는 유지됩니다.");break;
+    case "drawer":$(".rg-main").classList.add("rg-show");el.setAttribute("aria-expanded","true");break;
+    case "hide":closePopups();break;
+    case "folder":foldFolder(id);break;
+    case "sort":sortName=!sortName;details();break;
+    case "pick":pick(id,ev);break;
+    case "rule":emphasize(id,ev);break;
+    case "add-nodes":addKeys(nodeTargets());break;
+    case "add-rules":addKeys(ruleTargets());break;
+    case "clip":{
+      const k=rKey(id);
+      if(attachments.includes(k))removeKey(k);else addKeys([k]);
+      break;
+    }
+    case "remove":removeKey(attachments[+id]);break;
+    case "remove-all":if(changeList([])){refreshList();message("첨부를 모두 해제했습니다.");custom("초안은 그대로입니다. 상단 도구 모음의 실행 취소로 첨부를 복원할 수 있습니다.");}break;
+    case "menu-add":menu.hidden=true;addKeys(menuKeys);input.focus({preventScroll:true});break;
+    case "preview":preview=!preview;showPreview();if(preview)$("#rg-summary").scrollTop=0;break;
+    case "ask":case "check":case "propose":suggest(act);break;
+    case "send":simulateCopy();break;
+    case "confirm-copy":dialog.close();simulateCopy(true);break;
+    case "copy-view":notice("복사본 · 모의 복사",copied);break;
+    case "dialog-done":dialog.close();break;
+    case "document":menu.hidden=true;openReader(id);break;
+    case "about":{
+      const k=attachments[+id], ref=baseId(k);
+      if(unavailable(k))notice(labelOf(k),unavailable(k)+" · 원본을 확인한 뒤 다시 열어 주세요.");
+      else if(parts.has(k))notice(parts.get(k).name,parts.get(k).text);
+      else openReader(isNode(k)?"def-"+ref:ref);
+      break;
+    }
+    case "reader-done":reader.close();break;
+    case "attach-detail":addDetail();break;
+    case "media":showReaderBody(button("media-back").hidden?id:"");break;
+    case "media-back":showReaderBody();break;
+    case "normal":case "fit":case "arrange":
+      if(act==="arrange"){arranged=true;held.clear();}
+      z=1;shift={x:0,y:0};layout();break;
+    case "in":case "out":z=cap(Math.round((z+(act==="in"?.1:-.1))*10)/10,.7,1.4);layout();break;
+  }
+}
+root.addEventListener("click",ev=>{
+  const target=ev.target.closest("[data-act]");
+  if(!menu.hidden && !menu.contains(ev.target)){menu.hidden=true;return;}
+  if(!ev.target.closest(".rg-actions")) {
+    closeIssues();$("#rg-reading-info").hidden=true;button("readonly").setAttribute("aria-expanded","false");
+  }
+  if(target&&!target.disabled){
+    run(target.dataset.act,target.dataset.id,ev);
+  }else if(ev.target===world){
+    remember();selectNodes([],"",false);render();custom();
+  }else if(ev.target===reader||ev.target===dialog){
+    const box=ev.target.getBoundingClientRect();
+    if(ev.clientX<box.left||ev.clientX>box.right||ev.clientY<box.top||ev.clientY>box.bottom)ev.target.close();
+  }
+});
+root.addEventListener("contextmenu",ev=>{
+  const t=ev.target.closest('[data-act="pick"],[data-act="rule"]');
+  if(t)showMenu(ev,t);
+});
+board.addEventListener("wheel",ev=>{
+  if(!ev.ctrlKey || !shown)return;
+  ev.preventDefault();run(ev.deltaY<0?"in":"out");
+},{passive:false});
+input.addEventListener("input",()=>{adjustInput();message();});
+$("#fault").addEventListener("change",faultChange);
+$("#paper").addEventListener("pointerup",keepQuote);
+$("#paper").addEventListener("keyup",keepQuote);
+document.addEventListener("keydown",ev=>{
+  if(ev.isComposing || reader.open || dialog.open)return;
+  if(ev.key==="Escape"){
+    if(!menu.hidden){menu.hidden=true;menuReturn?.focus({preventScroll:true});}
+    else if(!issueList.hidden||!$("#rg-reading-info").hidden||$(".rg-main").classList.contains("rg-show"))closePopups();
+    else if(preview){preview=false;showPreview();}
+    return;
+  }
+  if(!menu.hidden && ["ArrowUp","ArrowDown"].includes(ev.key)){
+    ev.preventDefault();
+    const rows=[...menu.querySelectorAll("button:enabled")];
+    rows[(rows.indexOf(document.activeElement)+(ev.key==="ArrowDown"?1:-1)+rows.length)%rows.length]?.focus();return;
+  }
+  if(ev.target===input){
+    if((ev.ctrlKey||ev.metaKey) && ev.key==="Enter"){ev.preventDefault();simulateCopy();}
+    return;
+  }
+  if(ev.target.tagName==="SELECT")return;
+  if(ev.ctrlKey||ev.metaKey){
+    if(["z","y"].includes(ev.key.toLowerCase())){
+      ev.preventDefault();run(ev.shiftKey||ev.key.toLowerCase()==="y"?"redo":"undo");
+    }
+  }else if(ev.key==="?")run("help");
+});
+new ResizeObserver(()=>{
+  $(".rg-main").classList.toggle("short",H()<402);
+  layout();
+  updateLibraryHints();
+}).observe(board);
+window.addEventListener("resize",adjustInput);
+document.fonts?.ready.then(layout);
+buildIssues();input.value=defaultText;resetScene(1);
+
+})();
+    </script>
+  </body>
+</html>

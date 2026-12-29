@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rulegraph · 노드 연결선 비교</title>
+  <link rel="stylesheet" href="../../src/styles.css">
+  <link rel="stylesheet" href="../../src/workspace.css">
+  <style>
+    #rg-workbench.workspace { display: block; }
+    #rg-workbench.workspace .rg-window {
+      width: 100%;
+      display: block;
+      height: auto;
+      max-width: 1552px;
+      margin: auto;
+      border: 0;
+      padding: 12px 16px 16px;
+    }
+    #rg-workbench .intro, #rg-workbench .toolbar, #rg-workbench .layout, #rg-workbench .options,
+    #rg-workbench .caption, #rg-workbench #tabs {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #rg-workbench .intro { gap: 4px 16px; }
+    #rg-workbench .intro h1 { font-size: 17px; font-weight: 720; }
+    #rg-workbench .intro p { font-size: 13px; color: var(--soft); }
+    #rg-workbench .intro strong { font-size: 12px; color: var(--main); margin-right: 4px; }
+    #rg-workbench .toolbar { justify-content: space-between; margin: 10px 0 12px; }
+    #rg-workbench .layout, #rg-workbench .options, #rg-workbench #tabs { gap: 4px; }
+    #rg-workbench button.control {
+      height: 30px;
+      border: var(--hair);
+      border-radius: 3px;
+      font-size: 12px;
+      font-weight: 560;
+      padding: 0 10px;
+      color: var(--soft);
+    }
+    #rg-workbench .toolbar small { color: var(--soft); font-size: 12px; }
+    #rg-workbench button.control:hover, #rg-workbench .caption button:hover {
+      background: var(--subtle);
+      color: var(--ink);
+    }
+    #rg-workbench button.control[aria-pressed=true] { color: var(--main); border-color: var(--main); background: var(--wash); }
+    #rg-workbench #tabs { margin-bottom: 8px; }
+    #rg-workbench #gallery { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+    #rg-workbench #gallery.single { grid-template-columns: minmax(0,1fr); max-width: 1200px; margin: auto; }
+    #rg-workbench .tile { border: var(--hair); min-width: 0; overflow: hidden; border-radius: 3px; }
+    #rg-workbench .caption { height: 36px; padding: 0 6px 0 12px; border-bottom: var(--hair); flex-wrap: nowrap; }
+    #rg-workbench .caption h2 { font-size: 14px; font-weight: 660; }
+    #rg-workbench .caption b { font-size: 13px; color: var(--soft); font-weight: 640; min-width: 12px; }
+    #rg-workbench .caption .swatch { color: var(--main); width: 44px; height: 22px; margin-right: 4px; }
+    #rg-workbench .caption .pick { font-size: 11px; color: var(--main); background: var(--wash); padding: 1px 6px; border-radius: 3px; }
+    #rg-workbench .caption button { margin-left: auto; font-size: 12px; color: var(--soft); padding: 4px 6px; }
+    #rg-workbench .caption .rg-i { width: 14px; height: 14px; }
+    #rg-workbench.workspace .rg-board { min-height: 0; aspect-ratio: 690 / 288; container-name: comparison; }
+    #rg-workbench .plane { position: absolute; inset: 0; width: 690px; height: 288px; transform-origin: 0 0; user-select: none; }
+    #rg-workbench .lines { position: absolute; width: 100%; height: 100%; inset: 0; overflow: hidden; pointer-events: none; }
+    #rg-workbench .rg-node { cursor: grab; }
+    #rg-workbench .rg-node:active { cursor: grabbing; }
+    #rg-workbench .unlabeled .rg-mark { visibility: hidden; }
+    #rg-workbench .rg-mark:focus-visible { outline-offset: 2px; }
+    @container rg (max-width: 970px) {
+      #rg-workbench #gallery { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      #rg-workbench .toolbar small { order: 3; width: 100%; }
+    }
+    @container rg (max-width: 540px) {
+      #rg-workbench.workspace .rg-window { padding: 8px; }
+      #rg-workbench .caption { gap: 5px; padding-left: 8px; }
+      #rg-workbench .caption h2 { font-size: 13px; }
+      #rg-workbench .caption .swatch { width: 30px; }
+      #rg-workbench .control { padding: 0 7px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- The app's own symbols are inline so the comparison also works offline on file://. -->
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="rg-casing" x1=".4" y1=".05" x2=".82" y2=".92">
+  <stop stop-color="#93dfff"/><stop offset=".17" stop-color="#62aaff"/><stop offset=".44" stop-color="#336eeb"/><stop offset=".7" stop-color="#2853c0"/><stop offset="1" stop-color="#173078"/>
+</linearGradient>
+<linearGradient id="rg-steel" x1=".2" y1="0" x2=".72" y2="1">
+  <stop stop-color="#f1fbff"/><stop offset=".32" stop-color="#bedcf7"/><stop offset=".55" stop-color="#85a5d5"/><stop offset="1" stop-color="#45608d"/>
+</linearGradient>
+<linearGradient id="rg-iron" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#4c6896"/><stop offset=".2" stop-color="#758fba"/><stop offset=".64" stop-color="#374b74"/><stop offset="1" stop-color="#263650"/>
+</linearGradient>
+<linearGradient id="rg-gold" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#f5ad42"/><stop offset=".27" stop-color="#ffd277"/><stop offset=".68" stop-color="#f9a237"/><stop offset="1" stop-color="#d37018"/>
+</linearGradient>
+<linearGradient id="rg-cream" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#d5dcec"/><stop offset=".26" stop-color="#fcfeff"/><stop offset=".65" stop-color="#c9d3e6"/><stop offset="1" stop-color="#94a3c1"/>
+</linearGradient>
+<linearGradient id="rg-fan" x1=".1" y1="0" x2=".76" y2="1">
+  <stop stop-color="#dcf3fe"/><stop offset=".5" stop-color="#97c6fd"/><stop offset="1" stop-color="#4776be"/>
+</linearGradient>
+<linearGradient id="rg-cloud" x1="0" y1="0" x2=".27" y2="1">
+  <stop stop-color="#ebfbff"/><stop offset=".55" stop-color="#b4ebff"/><stop offset="1" stop-color="#77c6f7"/>
+</linearGradient>
+<linearGradient id="rg-pur" x1=".4" y1="0" x2=".58" y2="1">
+  <stop stop-color="#c4abff"/><stop offset="1" stop-color="#8661f4"/>
+</linearGradient>
+<path id="rg-vane" d="M-2-4Q-8-9-7-18L1-20Q-3-12 3-5Z" fill="url(#rg-fan)" stroke="#123066" stroke-width=".5"/>
+<symbol id="rg-turbine" viewBox="0 0 136 100">
+  <ellipse cx="68" cy="81" rx="54" ry="12" fill="#324c8a" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="m18 67 57-26 48 18v9L66 95 18 76Z" fill="#213660" stroke="#213660" stroke-width="2"/>
+    <path d="m18 67 57-26 48 18-57 26Z" fill="#789bca" stroke="#253e71" stroke-width="1.5"/>
+    <path d="m18 67 48 18v8L18 75Z" fill="#526f9f"/>
+    <path d="M19 69 66 86l56-26" fill="none" stroke="#a5c5ea" stroke-width="1.4"/>
+    <path d="m73 85 40-19v4L73 89" fill="#10244b"/>
+    <path d="m42 58 5 14 16 6 8-15M87 45l7 20 15-7-7-17" stroke="#173678" stroke-width="3" fill="#2358c4"/>
+    <path d="m77 27 25-11q14 0 16 21 1 10-9 15L92 60" fill="url(#rg-steel)" stroke="#304f84" stroke-width="1.8"/>
+    <path d="M82 22 99 15c15-1 21 28 9 35l-18 8" fill="url(#rg-iron)" stroke="#24406a" stroke-width="1.4"/>
+    <path d="M29 23 68 5C84-2 106 16 110 36c2 11-2 22-11 26L62 80Z" fill="url(#rg-casing)" stroke="#1d418c" stroke-width="2"/>
+    <path d="M61 9c17-9 40 12 41 33 1 11-3 18-9 22M49 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#193b8b" stroke-width="4.6" fill="none"/>
+    <path d="M60 9c17-9 40 13 41 33 1 11-3 18-9 22M48 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#94c3fc" stroke-width="2.3" fill="none"/>
+    <path d="m41 22 30-14M50 26 82 12" stroke="#d0f6ff" stroke-width="1.8" opacity=".75"/>
+    <path d="M107 44v22l9-4v-9q0-4 5-6h3" fill="none" stroke="#243e74" stroke-width="6.5"/>
+    <path d="M106 44v21l9-4v-9q0-4 5-6h3" fill="none" stroke="#95b7dc" stroke-width="3.4"/>
+    <path d="M93 66v-9q0-4 4-6l18-8" stroke="#633a19" stroke-width="5.4" fill="none"/>
+    <path d="M93 65V56q0-3 4-5l18-8" stroke="#ffb347" stroke-width="3.4" fill="none"/>
+    <path d="M36 23 44 19c16-5 35 12 38 34 2 14-3 21-14 25l-8 3" fill="url(#rg-steel)" stroke="#2c528e" stroke-width="1.6"/>
+    <g transform="matrix(.89 .22 0 1 46 51)">
+      <circle r="31" fill="#507ad2" stroke="#183677" stroke-width="2.5"/>
+      <circle r="29" fill="url(#rg-steel)" stroke="#d4efff" stroke-width="1.3"/>
+      <circle r="23" fill="#233e72" stroke="#42629c" stroke-width="2"/>
+      <circle r="20.8" fill="#132e5e" stroke="#061e48" stroke-width="1.5"/>
+      <use href="#rg-vane"/><use href="#rg-vane" transform="rotate(30)"/><use href="#rg-vane" transform="rotate(60)"/><use href="#rg-vane" transform="rotate(90)"/><use href="#rg-vane" transform="rotate(120)"/><use href="#rg-vane" transform="rotate(150)"/><use href="#rg-vane" transform="rotate(180)"/><use href="#rg-vane" transform="rotate(210)"/><use href="#rg-vane" transform="rotate(240)"/><use href="#rg-vane" transform="rotate(270)"/><use href="#rg-vane" transform="rotate(300)"/><use href="#rg-vane" transform="rotate(330)"/>
+      <circle r="26" fill="none" stroke="#435c91" stroke-width="2.7" stroke-linecap="round" stroke-dasharray=".1 13.51"/>
+      <circle r="7.7" fill="#38598c" stroke="#123062" stroke-width="1.5"/>
+      <circle cx="-2.2" cy="1.2" r="6.5" fill="url(#rg-steel)" stroke="#234371" stroke-width="1.3"/>
+      <circle cx="-3.2" cy="1.4" r="3.4" fill="#ffc66b" stroke="#bb7031" stroke-width="1.1"/>
+    </g>
+    <path d="m53 11 14-6 9 4v8l-14 6-9-4Z" fill="#386ad9" stroke="#254b9b" stroke-width="1.4"/>
+    <path d="m53 11 14-6 9 4-14 6Z" fill="#a1dbff"/>
+    <path d="m62 16 13-6v7l-13 6Z" fill="#224aa5"/>
+    <path d="m66 16 6-3" stroke="#ffc95a" stroke-width="2"/>
+  </g>
+</symbol>
+<symbol id="rg-refinery" viewBox="0 0 136 100">
+  <ellipse cx="69" cy="82" rx="55" ry="12" fill="#71573c" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M11 65 69 43l56 21v7L67 95 11 73Z" fill="#364462" stroke="#283851" stroke-width="2"/>
+    <path d="M11 65 69 42l56 22-58 24Z" fill="#8b9bb8" stroke="#354568" stroke-width="1.7"/>
+    <path d="m12 66 55 22v6L12 72Z" fill="#677d9d"/>
+    <path d="m12 65 55 22 57-23" fill="none" stroke="#c7d5e9" stroke-width="1.5"/>
+    <g stroke-width="1.45" stroke="#4c5267">
+      <path d="M41 53 46 11h13l3 43q-7 7-21-1Z" fill="url(#rg-cream)"/>
+      <path d="m45 16-.8 7q8 4 15.6 0l-.6-7q-6.5 3-14.2 0m-1.5 14-.9 8q9 4 18.4 0l-.5-8q-8 4-17 0" fill="#ea7a40" stroke="none"/>
+      <ellipse cx="52.5" cy="11.5" rx="6.8" ry="2.6" fill="#273a53" stroke="#7b89a2" stroke-width="2"/>
+      <path d="m65 55 4-46h14l4 46q-11 6-22 0Z" fill="url(#rg-cream)"/>
+      <path d="m68.7 15-1 8q8 4 16.3 0l-.8-8q-7 3.5-14.5 0M67 31l-.8 8q9 4 19 0l-.6-8q-8.5 4-17.6 0" fill="#e77237" stroke="none"/>
+      <ellipse cx="76" cy="9.8" rx="7.1" ry="2.8" fill="#273950" stroke="#7887a2" stroke-width="2"/>
+      <path d="M86 36v25q13 10 28 0V36Z" fill="url(#rg-gold)" stroke="#a96222"/>
+      <ellipse cx="100" cy="36" rx="14" ry="5.5" fill="#ffdb92" stroke="#b8762d"/>
+      <path d="M86 43q13 11 28 0M86 54q13 11 28 0" stroke="#865322" stroke-width="2" fill="none"/>
+      <path d="M93 34v-6q0-4 5-4h5q5 0 5 4v5" fill="none" stroke="#445575" stroke-width="3"/>
+    </g>
+    <path d="m41 48 25-12 25 10v24L66 81 41 71Z" fill="#e48c27" stroke="#8a4d1d" stroke-width="1.7"/>
+    <path d="m42 49 23 9v22l-23-9Z" fill="#ffbb53"/>
+    <path d="m40 46 26-12 27 11v4L66 61 40 51Z" fill="#354769" stroke="#213759" stroke-width="1.8"/>
+    <path d="m40 46 26-12 27 11-27 12Z" fill="#88a0c4"/>
+    <path d="m48 46 18-8 19 7-19 8Z" fill="#526587"/>
+    <path d="m70 64 16-7v7l-16 7Z" fill="#273d5d"/>
+    <path d="m48 57 12 5v6l-12-5Z" fill="#31466b"/>
+    <path d="m74 63 0 5m5-7v5m5-7v5" fill="none" stroke="#ffd792" stroke-width="1.4"/>
+    <path d="M20 49v17q14 11 29 0V49Z" fill="url(#rg-cream)" stroke="#384b68" stroke-width="1.6"/>
+    <path d="M20 55q15 10 29 0v5q-15 9-29 0Z" fill="#f3a031"/>
+    <ellipse cx="34.5" cy="49" rx="14.5" ry="5.8" fill="#e9edf6" stroke="#4c5974" stroke-width="1.5"/>
+    <path d="M30 48v-7q0-4 5-4l5 2" stroke="#364b6d" stroke-width="4" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#674622" stroke-width="6" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#ffc55c" stroke-width="3.5" fill="none"/>
+    <path d="M107 43v20M112 41v20M107 47l5-2m-5 7 5-2m-5 7 5-2" stroke="#725132" stroke-width="1.35"/>
+  </g>
+</symbol>
+<symbol id="rg-vapor" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45" rx="19" ry="3.4" fill="#3997d9" opacity=".13"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 42C3 42 1 27 12 24c1-6 6-10 12-8 8-8 20-2 20 8 10 4 7 18-3 18Z" fill="url(#rg-cloud)" stroke="#429fd7" stroke-width="1.7"/>
+    <path d="M9 33c0-3 3-6 7-6q1-9 10-7M30 17q8-3 10 6" stroke="#fbffff" stroke-width="2.8" fill="none"/>
+    <path d="M14 36q6 5 12-1 5 6 13 1" stroke="#5aafe7" fill="none" stroke-width="2.1"/>
+    <path d="M17 13c-4-4 4-5 1-9m9 7c-4-4 4-5 0-9m10 10c-4-4 4-5 1-8" fill="none" stroke="#49a4e2" stroke-width="2.45"/>
+  </g>
+</symbol>
+<symbol id="rg-up" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45.8" rx="18" ry="3" fill="#8054ee" opacity=".16"/>
+  <g stroke="#6240c9" stroke-linejoin="round" stroke-width="1.65">
+    <path d="m8 34 19-11 19 11v6l-19 10L8 40Z" fill="#8563ed"/>
+    <path d="m27 43.5 19-10V40L27 50Z" stroke="none" fill="#5939c1"/>
+    <path d="m8 33.5 19-10.4 19 10.4L27 44Z" fill="url(#rg-pur)"/>
+    <path d="m8 20 19-11 19 11v6L27 36 8 26Z" fill="#8f70ff"/>
+    <path d="m27 30 19-10v6L27 36Z" stroke="none" fill="#6042cb"/>
+    <path d="M8 20 27 9l19 11-19 10Z" fill="url(#rg-pur)"/>
+    <path d="m21 21 6-4 6 4M27 23v-6" fill="none" stroke="#f9f6ff" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <path d="m42 1 1.8 5.1L49 8l-5.2 1.8L42 15l-1.7-5.2L35 8l5.3-1.9Z" fill="#aa85ff"/>
+</symbol>
+</defs>
+</svg>
+  <main id="rg-workbench" class="workspace">
+    <div class="rg-window">
+      <header class="intro">
+        <h1>Rulegraph · 노드 연결선 비교</h1>
+        <p><strong>미결 없음</strong> 기본은 B안 한 줄 곡선입니다. 다른 모양은 추후 설정에서 선택할 후보입니다.</p>
+      </header>
+      <div class="toolbar" role="group" aria-label="목업 조작">
+        <div class="layout" role="group" aria-label="노드 배치">
+          <button class="control" data-scene="normal" aria-pressed="true">기본 배치</button>
+          <button class="control" data-scene="angled" aria-pressed="false">엇갈린 배치</button>
+          <button class="control" data-scene="multi" aria-pressed="false">세 노드 연결</button>
+        </div>
+        <small>한 곳에서 노드를 끌면 모든 안이 함께 바뀝니다.</small>
+        <div class="options">
+          <button class="control" id="labels" aria-pressed="true">명제 라벨</button>
+          <button class="control" id="reset">배치 초기화</button>
+          <button class="control" id="theme">테마 전환</button>
+        </div>
+      </div>
+      <nav id="tabs" aria-label="연결선 모양 전환" hidden></nav>
+      <div id="gallery"></div>
+    </div>
+  </main>
+  <script>
+    "use strict";
+    // Keep the previous version available for comparison with the new default.
+    const width = 154,
+      height = 58,
+      gap = 8;
+    const overlap = (a, b, x = width + gap, y = height + gap) =>
+      Math.abs(a.x - b.x) < x && Math.abs(a.y - b.y) < y;
+    function wireLabel(points, boxes, size) {
+      const start = points.reduce(
+        (o, p) => ({ x: o.x + p.x / points.length, y: o.y + p.y / points.length }),
+        { x: 0, y: 0 },
+      );
+      const dx = Math.abs(points[0].x - points[1].x), dy = Math.abs(points[0].y - points[1].y);
+      const vertical = size ? dy-height >= dx-width : dx < dy;
+      const slides = size && points.length===2 ? [0] : [0, -76, 76];
+      for (let index = 0; ; index++) {
+        const offset = Math.ceil(index / 2) * (index % 2 ? 1 : -1);
+        for (const slide of slides) {
+          const p = {
+            x: start.x + (vertical ? 154 * offset : slide),
+            y: start.y + (vertical ? slide : 40 * offset),
+          };
+          if (!boxes.some((b) => overlap(p, b, size ? (size+(b.size ?? width))/2+6 : 151, b.label ? 31 : 48))) return p;
+        }
+      }
+    }
+    function segment(p, h) {
+      const dx = h.x - p.x,
+        dy = h.y - p.y;
+      const k = Math.max(
+        Math.abs(dx) / (width / 2),
+        Math.abs(dy) / (height / 2),
+        1,
+      );
+      const x = p.x + dx / k,
+        y = p.y + dy / k;
+      const mid = (x + h.x) / 2;
+      return (
+        '<path d="M ' +
+        x +
+        " " +
+        y +
+        " C " +
+        mid +
+        " " +
+        y +
+        ", " +
+        mid +
+        " " +
+        h.y +
+        ", " +
+        h.x +
+        " " +
+        h.y +
+        '"/>'
+      );
+    }
+
+    const gallery = document.querySelector("#gallery");
+    const tabs = document.querySelector("#tabs");
+    const variants = [
+      ["B", "B", "한 줄 곡선", "M2 19 C2 2 42 20 42 3"],
+      ["legacy", "이전", "라벨 기준 곡선", "M2 19 C12 19 12 11 22 11 S32 3 42 3"],
+      ["A", "A", "직선", "M2 19 L42 3"],
+      ["C", "C", "둥근 직각", "M2 19 V16 Q2 11 7 11 H37 Q42 11 42 6 V3"],
+      ["D", "D", "45° 꺾은선", "M2 19 L10 11 H34 L42 3"],
+      ["E", "E", "원호", "M2 19 Q15 0 42 3"]
+    ];
+    const cards = {
+      s: ["vapor", "증기", "12 kg/s"],
+      o: ["refinery", "석유 발전기", "120 kW"],
+      u: ["up", "출력 강화", "+30%"],
+      t: ["turbine", "증기터빈", "130 kW"]
+    };
+    const layouts = {
+      normal: { s:[264,63], o:[586,63], u:[103,224], t:[425,224] },
+      angled: { s:[111,50], o:[588,79], u:[109,237], t:[354,170] },
+      multi: { s:[95,49], o:[583,50], u:[589,235], t:[147,231] }
+    };
+    const supply = { ids:["s","t"], text:"10 kg/s 이상" };
+    const edges = [
+      supply, { ids:["u","t"], text:"강화 +30%" },
+      { ids:["t","o"], text:"출력 ≤", fault:true }
+    ];
+    const multi = [supply, { ids:["t","u","o"], text:"강화 후 출력 ≤", fault:true }];
+    const icon = path => '<svg aria-hidden="true" class="rg-i" viewBox="0 0 24 24"><path d="' + path + '"/></svg>';
+    const warn = icon("M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7v6m0 4h.01");
+    const expand = icon("M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5");
+    let positions, scene = "normal", enlarged = null, selected = null;
+
+    const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
+    const xy = p => p.x + " " + p.y;
+    function clip(p, target) {
+      const dx = target.x - p.x, dy = target.y - p.y;
+      const k = Math.max(Math.abs(dx) / (width/2), Math.abs(dy) / (height/2), 1);
+      return { x:p.x + dx/k, y:p.y + dy/k };
+    }
+
+    // Two-node alternatives are continuous paths. A multi-node claim has one shared junction.
+    function route(key, from, to, junction, label) {
+      const dx = to.x - from.x, dy = to.y - from.y;
+      const mid = { x:(from.x + to.x)/2, y:(from.y + to.y)/2 };
+      if (key === "A" || key === "E") {
+        // Reserve room below the label when the chord is near the bottom edge.
+        const bend = key === "A" ? 0 : Math.min(junction ? 0.18 : 0.25,
+          dx > 0 ? (268-mid.y)/(0.8*dx) : (mid.y-20)/(-0.8*dx || 1));
+        const ctrl = { x:mid.x - dy*bend, y:mid.y + dx*bend };
+        const a = clip(from,ctrl), b = junction ? to : clip(to,ctrl);
+        if (!bend) return "M " + xy(a) + " L " + xy(b);
+        const radius = Math.hypot(b.x-a.x,b.y-a.y)*(1+bend*bend)/(4*bend);
+        return "M " + xy(a) + " A " + radius + " " + radius + " 0 0 0 " + xy(b);
+      }
+      // Pick the side with the most clearance. Keep neighboring ports apart.
+      const n = junction ? 1 : 2;
+      const vertical = Math.abs(dy) - n*height/2 >= Math.abs(dx) - n*width/2;
+      const offX = vertical ? clamp(dx*0.17,-37,37) : Math.sign(dx)*width/2;
+      const offY = vertical ? Math.sign(dy)*height/2 : clamp(dy*0.14,-16,16);
+      const a = { x:from.x + offX, y:from.y + offY };
+      const b = junction ? to : { x:to.x - offX, y:to.y - offY };
+      const point = (u,v) => vertical ? v+" "+u : u+" "+v;
+      const [x,y,X,Y] = vertical ? [a.y,a.x,b.y,b.x] : [a.x,a.y,b.x,b.y];
+      const m = (x+X)/2;
+      if (key === "B") {
+        const shift = label ? ((vertical ? label.x : label.y) - (y+Y)/2)*4/3 : 0;
+        return "M "+xy(a)+" C "+point(m,y+shift)+" "+point(m,Y+shift)+" "+xy(b);
+      }
+      const r = Math.min(key === "C" ? 17 : 30, Math.abs(m-x), Math.abs(Y-y)/2);
+      const i = Math.sign(X-x)*r, j = Math.sign(Y-y)*r;
+      const turn = (u,v) => key === "C" ? " Q "+point(u,v)+" " : " L ";
+      return "M "+xy(a)+" L "+point(m-i,y)+turn(m,y)+point(m,y+j)+
+             " L "+point(m,Y-j)+turn(m,Y)+point(m+i,Y)+" L "+xy(b);
+    }
+
+    function place(element, p) {
+      element.style.left = p.x + "px";
+      element.style.top = p.y + "px";
+    }
+
+    function createTile([key, badge, title, swatch]) {
+      const tile = document.createElement("section");
+      tile.className = "tile";
+      tile.dataset.key = key;
+      tile.innerHTML =
+        '<header class="caption"><b>'+badge+'</b>'+
+          '<svg class="swatch" viewBox="0 0 44 22" aria-hidden="true"><path d="'+swatch+
+          '" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg>'+
+          '<h2>'+title+'</h2>'+(key==="B" ? '<span class="pick">기본값</span>' : '')+
+          '<button aria-label="'+title+' 크게 보기">'+expand+'<span>크게</span></button></header>'+
+        '<div class="rg-board"><div class="plane"><svg class="lines" aria-hidden="true"></svg>'+
+        Object.entries(cards).map(([id,[art,name,value]]) =>
+          '<div class="rg-vertex '+(id==="t"?"rg-active":"")+'" data-el="'+id+'">'+
+          '<button class="rg-node" title="'+name+' · 끌어서 이동하거나 방향키로 조절">'+
+          '<svg class="rg-art" aria-hidden="true"><use href="#rg-'+art+'"/></svg>'+
+          '<span class="rg-nodecopy"><span class="rg-node-name">'+name+'</span>'+
+          '<span class="rg-node-data">'+value+'</span></span></button></div>').join("")+
+        '<div class="labels"></div></div></div>';
+      const board = tile.querySelector(".rg-board");
+      const plane = tile.querySelector(".plane");
+      const lines = tile.querySelector(".lines");
+      const labels = tile.querySelector(".labels");
+      const fit = tile.querySelector(".caption button");
+      fit.onclick = () => focusOn(enlarged ? null : key);
+      gallery.append(tile);
+      const tab = document.createElement("button");
+      tab.className = "control";
+      tab.textContent = badge + " · " + title;
+      tab.onclick = () => focusOn(key);
+      tabs.append(tab);
+      new ResizeObserver(() => {
+        const scale = board.getBoundingClientRect().width / plane.offsetWidth;
+        plane.style.transform = "scale(" + scale + ")";
+        board.style.setProperty("--rg-spacing", 16*scale+"px");
+      }).observe(board);
+      return {tile, key, board, plane, lines, labels, fit, tab, title};
+    }
+
+    const tiles = variants.map(createTile);
+    function focusOn(key) {
+      const previous = enlarged;
+      enlarged = key;
+      tabs.hidden = !key;
+      gallery.classList.toggle("single", !!key);
+      for (const item of tiles) {
+        item.tile.hidden = !!key && item.key !== key;
+        item.tab.setAttribute("aria-pressed",item.key === key);
+        item.fit.querySelector("span").textContent = key ? "전체 비교" : "크게";
+        item.fit.setAttribute("aria-label",key ? "전체 비교" : item.title+" 크게 보기");
+      }
+      if (key) {
+        tiles.find(t => t.key === key).tab.focus({preventScroll:true});
+        window.scrollTo(0,0);
+      } else if (previous) {
+        tiles.find(t => t.key === previous).fit.focus();
+      }
+      draw();
+    }
+    document.addEventListener("keydown",e => {
+      if (e.key === "Escape" && enlarged) focusOn(null);
+    });
+
+    function labelOnPath(path, boxes, size) {
+      const length = path.getTotalLength();
+      for (const fraction of [0.5,0.4,0.6,0.3,0.7,0.2,0.8]) {
+        const p = path.getPointAtLength(length*fraction);
+        if (p.x < size/2 || p.x > 690-size/2 || p.y < 13 || p.y > 275) continue;
+        if (boxes.every(b=>!overlap(p,b,size/2+(b.label?b.size/2:width/2)+6,b.label?29:45)))
+          return {x:p.x, y:p.y};
+      }
+      return null;
+    }
+    function draw() {
+      const claims = scene === "multi" ? multi : edges;
+      for (const {key, tile, plane, lines, labels} of tiles) {
+        if (tile.hidden) continue;
+        for (const card of plane.querySelectorAll(".rg-vertex")) place(card,positions[card.dataset.el]);
+        const boxes = Object.values(positions);
+        lines.replaceChildren();
+        claims.forEach(({ids,text,fault},index) => {
+          const points = ids.map(id=>positions[id]);
+          const g = document.createElementNS("http://www.w3.org/2000/svg","g");
+          g.setAttribute("fill","none");
+          g.setAttribute("stroke","var(--"+(fault ? "hotline" : "edge")+")");
+          g.setAttribute("stroke-width",fault ? 2.5 : 1.6);
+          if (fault) g.setAttribute("stroke-dasharray","6 4");
+          g.dataset.wire = index;
+          lines.append(g);
+          const label = labels.children[index];
+          const size = label.offsetWidth;
+          let center;
+          if (key === "B") {
+            center = wireLabel(points,boxes,size);
+            g.innerHTML = points.length===2
+              ? '<path d="'+route(key,points[0],points[1],false,center)+'"/>'
+              : points.map(p=>'<path d="'+route(key,p,center,true)+'"/>').join("");
+          } else if (key !== "legacy" && points.length === 2) {
+            g.innerHTML = '<path d="'+route(key,points[0],points[1],false)+'"/>';
+            center = labelOnPath(g.firstElementChild,boxes,size);
+          }
+          if (!center) {
+            center = wireLabel(points,boxes);
+            if (key !== "legacy") {
+              center.x = clamp(center.x,size/2+4,686-size/2);
+              center.y = clamp(center.y,16,272);
+            }
+            g.innerHTML = points.map(p=>key === "legacy" ? segment(p,center) :
+              '<path d="'+route(key,p,center,true)+'"/>').join("");
+          }
+          place(label,center);
+          boxes.push({...center,label:true,size});
+        });
+      }
+      highlight();
+    }
+
+    function highlight() {
+      for (const el of gallery.querySelectorAll("[data-wire]"))
+        el.classList.toggle("hot",Number(el.dataset.wire)===selected);
+      for (const el of gallery.querySelectorAll("[data-mark]"))
+        el.setAttribute("aria-pressed",Number(el.dataset.mark)===selected);
+    }
+    function reset(which) {
+      scene = which;
+      selected = null;
+      positions = Object.fromEntries(Object.entries(layouts[scene]).map(([id,[x,y]])=>[id,{x,y}]));
+      document.querySelectorAll("[data-scene]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.scene===scene));
+      for (const {labels} of tiles) {
+        labels.innerHTML = (scene==="multi"?multi:edges).map(({text,fault},index) =>
+          '<button class="rg-mark '+(fault?"rg-err":"")+'" data-mark="'+index+'" title="같은 명제 강조">'+
+          (fault?warn:"")+'<span>'+text+'</span></button>').join("");
+      }
+      draw();
+    }
+    function move(id,x,y) {
+      const next = {x:clamp(x,85,605),y:clamp(y,38,250)};
+      if (Object.entries(positions).some(([other,p])=>other!==id && overlap(next,p))) return;
+      positions[id] = next;
+      draw();
+    }
+    gallery.addEventListener("pointerdown",e => {
+      const card = e.target.closest(".rg-vertex");
+      if (!card || e.button !== 0 || !e.isPrimary) return;
+      const id = card.dataset.el;
+      const pos = positions[id];
+      const scale = card.getBoundingClientRect().width/width;
+      card.setPointerCapture(e.pointerId);
+      card.onpointermove = ev => {
+        if (ev.pointerId === e.pointerId)
+          move(id,pos.x+(ev.clientX-e.clientX)/scale,pos.y+(ev.clientY-e.clientY)/scale);
+      };
+      card.onlostpointercapture = () => { card.onpointermove = null; };
+    });
+    gallery.addEventListener("keydown",e => {
+      const card = e.target.closest(".rg-vertex");
+      const delta = {ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]}[e.key];
+      if (!card || !delta) return;
+      e.preventDefault();
+      const id = card.dataset.el;
+      move(id,positions[id].x+delta[0],positions[id].y+delta[1]);
+    });
+    gallery.addEventListener("click", e => {
+      const mark = e.target.closest("[data-mark]");
+      if (!mark) return;
+      const index = Number(mark.dataset.mark);
+      selected = selected === index ? null : index;
+      highlight();
+    });
+    for (const button of document.querySelectorAll("[data-scene]"))
+      button.onclick = () => reset(button.dataset.scene);
+    document.querySelector("#reset").onclick = () => reset(scene);
+    document.querySelector("#labels").onclick = e => {
+      const hidden = gallery.classList.toggle("unlabeled");
+      e.currentTarget.setAttribute("aria-pressed",!hidden);
+      selected = null;
+      highlight();
+      if (!hidden) draw();
+    };
+    document.querySelector("#theme").onclick = () => {
+      const style = document.documentElement.style;
+      const dark = style.colorScheme ? style.colorScheme==="dark" : matchMedia("(prefers-color-scheme:dark)").matches;
+      style.colorScheme = dark ? "light" : "dark";
+    };
+    reset(scene);
+    document.fonts.ready.then(draw);
+  </script>
+</body>
+</html>
