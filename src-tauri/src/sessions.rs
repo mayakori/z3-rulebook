@@ -9,6 +9,8 @@ use std::{
 };
 use uuid::Uuid;
 
+const BUSY: &str = "PROFILE_IN_USE · 프로필 잠금은 있지만 창을 확인할 수 없습니다.";
+
 #[cfg(all(windows, feature = "desktop", not(test)))]
 pub mod desktop;
 
@@ -222,8 +224,7 @@ impl Store {
         let mut ids = std::collections::HashSet::new();
         if data.profiles.iter().any(|p| {
             !valid_id(&p.profile_id) || !p.folder.is_absolute() || !ids.insert(&p.profile_id)
-        }) || data.restore.iter().any(|id| !valid_id(id))
-        {
+        }) {
             return Err("프로필 등록 목록을 확인하세요.".into());
         }
         Ok(data)
@@ -241,7 +242,15 @@ impl Store {
         let key = identity(&folder)?;
         let _guard = self.gate()?;
         let mut reg = self.read()?;
-        if let Some(existing) = reg.profiles.iter().find(|p| p.identity == key) {
+        if let Some(existing) = reg.profiles.iter_mut().find(|p| p.identity == key) {
+            if existing.folder != folder && !locked(&self.dir(Some(existing)))? {
+                // Only an explicit native picker selection may repair a missing
+                // path, and only for this same physical directory.
+                existing.folder = folder;
+                let profile = existing.clone();
+                self.save(&reg)?;
+                return Ok(profile);
+            }
             return Ok(existing.clone());
         }
         let profile = Profile {
@@ -368,9 +377,27 @@ impl Store {
     pub fn quit_all(&self) -> Result<Vec<Owner>> {
         let _guard = self.gate()?;
         let mut reg = self.read()?;
+        // Do not freeze a partial snapshot or close the initiator while
+        // another profile is still starting without a verifiable window.
+        let _restore = exclusive(&self.0.join("restore.lock"))?
+            .ok_or("세션을 복원하는 중입니다. 잠시 후 다시 시도하세요.")?;
+        for dir in reg
+            .profiles
+            .iter()
+            .map(|p| self.dir(Some(p)))
+            .chain([self.dir(None)])
+        {
+            if locked(&dir)? && owner(&dir)?.is_none() {
+                return Err(BUSY.into());
+            }
+        }
         let (ids, mut owners): (Vec<_>, Vec<_>) = self.live(&reg)?.into_iter().unzip();
         if let Some(start) = owner(&self.dir(None))? {
             owners.push(start);
+        }
+        #[cfg(all(windows, feature = "desktop", not(test)))]
+        for target in &owners {
+            desktop::checked_window(target)?;
         }
         if !ids.is_empty() {
             reg.restore = ids;

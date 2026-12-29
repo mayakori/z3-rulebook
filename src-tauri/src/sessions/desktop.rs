@@ -22,14 +22,13 @@ use windows::{
 };
 
 const REQUEST: &str = "RULEGRAPH_OPEN_PROFILE";
-const BUSY: &str = "PROFILE_IN_USE · 프로필 잠금은 있지만 창을 확인할 수 없습니다.";
 const ERRORS: &str = "restore-errors.json";
 
 fn marker(instance: &str) -> HSTRING {
     HSTRING::from(format!("Rulegraph-{instance}"))
 }
 
-fn checked_window(owner: &Owner) -> Result<HWND> {
+pub(super) fn checked_window(owner: &Owner) -> Result<HWND> {
     let hwnd = HWND(owner.hwnd as _);
     let mut pid = 0;
     // SAFETY: never act on a reused HWND or PID. Each main window publishes
