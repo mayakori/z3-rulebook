@@ -752,3 +752,26 @@ fn change_picker_never_suggests_an_outside_or_replaced_folder() {
     fs::create_dir(&f.root).unwrap();
     assert_eq!(app.picker_start(None), None);
 }
+
+#[test]
+fn picker_restart_records_only_the_last_success_outside_the_data_folder() {
+    let tmp = TempDir::new().unwrap();
+    let a = folder(tmp.path(), "발전 설비 A");
+    let b = folder(tmp.path(), "발전 설비 B");
+    let data = folder(tmp.path(), "A/.harness/dev/appdata");
+    let saved = folder(&data, "config").join("last-folder.json");
+    let peer = folder(tmp.path(), "B/.harness/dev/appdata/config");
+    let app = Workspace::default();
+    app.select_development(a.clone(), &data).unwrap();
+    assert!(saved.is_file(), "a successful open must survive process exit");
+    assert_eq!(read(&saved)["path"], json!(a));
+    app.select_development(b.clone(), &data).unwrap();
+    let before = fs::read(&saved).unwrap();
+    assert!(app.select_development(tmp.path().join("사라짐"), &data).is_err());
+    drop(app);
+    assert_eq!(fs::read(&saved).unwrap(), before);
+    assert_eq!(read(&saved)["path"], json!(b));
+    assert_eq!(fs::read_dir(peer).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(a).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(b).unwrap().count(), 0);
+}

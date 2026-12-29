@@ -84,6 +84,7 @@ keep = "폴더 변경의 시작 위치만 정한다. 사용자가 확정하기 �
 cases = [
   { key = "LAST", test = "workspace::personal_tests::change_picker_starts_at_the_last_successfully_opened_folder", input = "최초 열기, A 열기, 유실 경로 열기 실패, B 전환", expected = "현재 작업의 마지막 성공 위치만 사용하고 다른 창에는 전달하지 않음" },
   { key = "SCOPE", test = "workspace::personal_tests::change_picker_never_suggests_an_outside_or_replaced_folder", input = "검사용 범위 밖 경로, 유실 및 같은 경로의 다른 폴더", expected = "초기 위치 후보에서 제외, 유실 폴더를 재생성하지 않음" },
+  { key = "REMEMBER", test = "workspace::personal_tests::picker_restart_records_only_the_last_success_outside_the_data_folder", input = "A와 B 열기, 유실 경로 선택 실패 후 종료", expected = "해당 워크트리 로컬 설정에 B만 기록, 다른 워크트리와 원본은 무변경" },
 ]
 
 [[behavior]]
