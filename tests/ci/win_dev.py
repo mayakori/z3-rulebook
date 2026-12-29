@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import windows_cases
+from . import trend, windows_cases
 from .policy import ROOT, test_key, verdict
 
 SUITES = {
@@ -217,7 +217,48 @@ def worktrees(commit):
             shutil.rmtree(base)
 
 
-def run_cases(cases, out, commit):
+def native_observations(runner, root, dest, name, case, commit, *, extra):
+    state = {}
+    try:
+        state = runner(root, dest, name)
+        meta_path = dest / "observations.json"
+        meta = json.loads(meta_path.read_bytes()) if meta_path.exists() else {}
+        log = dest / "events.jsonl"
+        events = (
+            [json.loads(line) for line in log.read_text("utf-8").splitlines()]
+            if log.exists()
+            else []
+        )
+        attempts = meta.get("checks", [])
+        status = validate(case, state, events, attempts)
+        if meta.get("commit") != commit or meta.get("status") != "PASS":
+            status = verdict([status, meta.get("status"), "BLOCKED"])
+        return status, state, meta, attempts
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        # The host recorded these independently of the driver's telemetry.
+        elapsed = state.get("teardownMs")
+        if (
+            any(
+                state.get(key)
+                for key in (
+                    "exit",
+                    "aborted",
+                    "testInput",
+                    "activeAfterDriver",
+                    "testPidsForeground",
+                )
+            )
+            or state.get("desktopAbsent") is False
+            or state.get("desktopHandleClosed") is False
+            or (isinstance(elapsed, (int, float)) and elapsed > 10000)
+        ):
+            return "FAIL", state, {}, []
+        if not extra:
+            raise
+        return "BLOCKED", state, {}, []
+
+
+def run_cases(cases, out, commit, samples=None):
     if os.name != "nt" or not all(
         shutil.which(x)
         for x in ("node.exe", "powershell.exe", "cargo", "npm.cmd", "cargo-tauri")
@@ -234,9 +275,19 @@ def run_cases(cases, out, commit):
     issues = []
     try:
         with worktrees(commit) as root:
-            for case in cases:
+            plan = [(case, 1) for case in cases]
+            if samples is not None:
+                plan.extend(
+                    (c, i)
+                    for c in cases
+                    if c["case"] == "WIN.HEAP"
+                    for i in range(2, trend.REPEATS + 1)
+                )
+            for case, iteration in plan:
                 name = SUITES[case["test"]]
-                dest = out / name
+                dest = out / (name if iteration == 1 else f"heap-{iteration}")
+                if iteration > 1 and (not samples or samples[-1]["status"] != "PASS"):
+                    continue
                 if name == "report":
                     try:
                         windows_cases.prepare_reports(root)
@@ -249,19 +300,29 @@ def run_cases(cases, out, commit):
                             }
                         )
                         continue
-                state = desktop.run(root, dest, name)
-                meta_path = dest / "observations.json"
-                meta = json.loads(meta_path.read_bytes()) if meta_path.exists() else {}
-                log = dest / "events.jsonl"
-                events = (
-                    [json.loads(line) for line in log.read_text("utf-8").splitlines()]
-                    if log.exists()
-                    else []
+                status, state, meta, attempts = native_observations(
+                    desktop.run, root, dest, name, case, commit, extra=iteration > 1
                 )
-                attempts = meta.get("checks", [])
-                status = validate(case, state, events, attempts)
-                if meta.get("commit") != commit or meta.get("status") != "PASS":
-                    status = verdict([status, meta.get("status"), "BLOCKED"])
+                if name == "heap" and samples is not None:
+                    sample = (
+                        trend.summarize(attempts[0])
+                        if status == "PASS"
+                        else {"status": status}
+                    )
+                    sample.update(
+                        desktop=state.get("id"),
+                        evidence=dest.name,
+                        webview=[w.get("version") for w in meta.get("windows", [])],
+                    )
+                    samples.append(sample)
+                if iteration > 1:
+                    print(
+                        f"TREND.MEMORY {status} ({iteration}/{trend.REPEATS})",
+                        flush=True,
+                    )
+                    if status != "PASS":
+                        break
+                    continue
                 key = (case["runner"], test_key(case))
                 results[key] = attempts
                 if status != "PASS":

@@ -76,12 +76,8 @@ def memory(samples, control, retained):
         return "FAIL"
     if retained is None or len(samples) != 5 or len(control) != 5:
         return "BLOCKED"
-    delta = [v - reference for v, reference in zip(samples, control)]
-    if samples[0] < samples[2] < samples[4] and delta[0] < delta[2] < delta[4]:
-        return "BLOCKED"
-    # Only clear an unambiguous plateau. An inconclusive trend needs another run.
-    if len(set(samples[2:])) > 1 or len(set(delta[2:])) > 1:
-        return "BLOCKED"
+    # B00-008. Only actual retention is a basic CI failure. Trend evidence is
+    # evaluated across independent applications in tests/ci/trend.py.
     return "PASS"
 
 

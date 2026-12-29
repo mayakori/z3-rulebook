@@ -10,8 +10,8 @@ from .policy import memory, verdict
 
 def suite_timeout(name):
     """Watchdog only. Each reader still has 10 s to open and 10 s to close."""
-    cycles = 10 + 2 * 5 * 10 if name == "heap" else 0
-    return 300 + cycles * (10 + 10 + 0.1)
+    cycles = 10 + 5 * 10 if name == "heap" else 0
+    return 300 + cycles * (10 + 10 + 0.25)
 
 
 def prepare_reports(root):
@@ -59,46 +59,154 @@ def check_solver_result(result, target, outcome):
         raise AssertionError("unexpected Z3 witness result: " + target)
 
 
-def _memory(blocks):
-    if not isinstance(blocks, list) or len(blocks) != 5:
-        return "BLOCKED", "missing", {}
+def medians(blocks):
     fields = ("app", "control", "appHandles", "controlHandles")
-    for block in blocks:
-        if len(block) != 10:
-            return "BLOCKED", "missing", {}
-        for point in block:
-            if point.get("retained"):
-                return "FAIL", "retained", {}
-            if point.get("retained") != 0 or not all(
-                type(point.get(key)) is int and point[key] > 0 for key in fields
-            ):
-                return "BLOCKED", "missing", {}
-    m = {k: [median(p[k] for p in block) for block in blocks] for k in fields}
-
-    def increasing(series):
-        return series[0] < series[2] < series[4]
-
-    for app, control in (("app", "control"), ("appHandles", "controlHandles")):
-        difference = [a - b for a, b in zip(m[app], m[control])]
-        if increasing(m[app]) and increasing(difference):
-            return "BLOCKED", "growth:" + app, m
-        if increasing(m[control]):
-            return "BLOCKED", "growth:" + control, m
-    status = memory(m["app"], m["control"], 0)
-    return status, "stable" if status == "PASS" else "ambiguous", m
+    return {k: [median(p[k] for p in block) for block in blocks] for k in fields}
 
 
 def heap_verdict(row):
-    first, reason, medians = _memory(row.get("blocks"))
-    row["measurements"] = [{"medians": medians, "finding": reason}]
-    if "additional" in row:
-        second, finding, medians = _memory(row["additional"])
-        row["measurements"].append({"medians": medians, "finding": finding})
-        # Only an ambiguous warm-up pattern can be resolved by further measurement.
-        if reason == "ambiguous":
-            return second
-        return verdict([first, second])
-    return first
+    blocks = row.get("blocks", [])
+    release = row.get("release", {})
+    expected = {
+        "readersClosed": 60,
+        "targetsGone": 60,
+        "watchedFolders": 2,
+        "hostsExited": 2,
+        "locksReacquired": 2,
+        "pathsUnlocked": 2,
+        "probeHandlesClosed": 2,
+        "childrenRemaining": 0,
+        "mainTimersRemaining": 0,
+        "mainListenersRemaining": 0,
+    }
+    if any(k in release and release[k] != v for k, v in expected.items()):
+        return "FAIL"
+    if any(
+        point.get("retained")
+        for part in ("blocks", "additional")
+        for block in row.get(part, [])
+        for point in block
+    ):
+        return "FAIL"
+    if row.get("warmup") != 10 or not expected.keys() <= release.keys():
+        return "BLOCKED"
+    if len(blocks) != 5 or any(len(b) != 10 for b in blocks):
+        return "BLOCKED"
+    for block in blocks:
+        for point in block:
+            if point.get("retained") != 0 or not all(
+                type(point.get(key)) is int and point[key] > 0
+                for key in ("app", "control", "appHandles", "controlHandles")
+            ):
+                return "BLOCKED"
+    m = medians(blocks)
+    row["measurements"] = [{"medians": m, "finding": "recorded"}]
+    return memory(m["app"], m["control"], 0)
+
+
+def scale_verdict(item):
+    needed = {
+        "app",
+        "graph",
+        "dpi",
+        "error",
+        "click",
+        "drag",
+        "cancelled",
+        "captureReleased",
+        "threshold",
+        "shortDistance",
+        "beforeClick",
+        "afterClick",
+        "emulated",
+        "deviceScale",
+    }
+    if not needed <= item.keys() or type(item["emulated"]) is not bool:
+        return "BLOCKED"
+    if len(item["error"]) != 2 or not item["dpi"]:
+        return "BLOCKED"
+    if item["emulated"]:
+        if item.get("requestedScale") not in (1.5, 2):
+            return "BLOCKED"
+        expected = item["requestedScale"]
+    else:
+        expected = item["dpi"] / 96 * item["app"] / 100
+    if (
+        item["threshold"] != 5
+        or item["shortDistance"] != 4
+        or item["beforeClick"] is not None
+        or item["afterClick"] != "t"
+        or not math.isfinite(item["deviceScale"])
+        or abs(item["deviceScale"] - expected) >= 0.01
+        or any(not math.isfinite(e) or abs(e) > 1 for e in item["error"])
+        or not all(
+            item[k] is True for k in ("click", "drag", "cancelled", "captureReleased")
+        )
+    ):
+        return "FAIL"
+    return "PASS"
+
+
+def dpi_verdict(row):
+    required = {(100, 1), (50, 1), (200, 1), (100, 0.04), (100, 3), (120, 1.1)}
+    virtual = {1.5, 2}
+    reset = row.get("resetPreservedGraph")
+    states = ["PASS" if reset is True else "FAIL" if reset is False else "BLOCKED"]
+    for item in row.get("scales", []):
+        status = scale_verdict(item)
+        states.append(status)
+        if status != "PASS":
+            continue
+        if item["emulated"]:
+            if (item["app"], item["graph"]) == (100, 1):
+                virtual.discard(item["requestedScale"])
+        elif "transferFrom" not in item:
+            required.discard((item["app"], item["graph"]))
+    if required or virtual:
+        states.append("BLOCKED")
+    return verdict(states)
+
+
+def compatibility(row):
+    """A device scale override cannot supply either end of a Windows DPI transfer."""
+    native = [s for s in row.get("scales", []) if s.get("emulated") is False]
+    readings = sorted({s["dpi"] for s in native if s.get("dpi")})
+    transfers = []
+    states = []
+    previous = None
+    for item in native:
+        before = item.get("nativeBefore", {})
+        after = item.get("nativeAfter", {})
+        source = item.get("transferFrom")
+        if source:
+            states.append(scale_verdict(item))
+            if (
+                not previous
+                or not source.get("work")
+                or not before.get("work")
+                or source.get("work") != previous.get("work")
+                or source.get("dpi") != previous.get("dpi")
+            ):
+                states.append("BLOCKED")
+            elif (
+                before.get("dpi") != item.get("dpi")
+                or after.get("dpi") != item.get("dpi")
+                or before["work"] != after.get("work")
+                or before["work"] == source["work"]
+            ):
+                states.append("FAIL")
+            elif source.get("dpi") != item["dpi"]:
+                transfers.append([source["dpi"], item["dpi"]])
+        previous = after
+    if not transfers:
+        states.append("BLOCKED")
+    status = verdict(states)
+    reason = ""
+    if status == "BLOCKED":
+        reason = f"실제 Windows DPI 전환 미검증 · 관측값 {readings}"
+    if status == "FAIL":
+        reason = "실제 모니터 이동 또는 배율 동작 오류"
+    return {"status": status, "reason": reason, "dpi": readings, "transfers": transfers}
 
 
 def validate(name, row):
@@ -131,44 +239,7 @@ def validate(name, row):
         )
         return "PASS" if ok else "FAIL"
     if name == "WIN.DPI":
-        required = {(100, 1), (50, 1), (200, 1), (100, 0.04), (100, 3), (120, 1.1)}
-        displayed = set()
-        for r in row.get("scales", []):
-            if (
-                not {
-                    "app",
-                    "graph",
-                    "dpi",
-                    "error",
-                    "click",
-                    "drag",
-                    "cancelled",
-                    "captureReleased",
-                }
-                <= r.keys()
-            ):
-                return "BLOCKED"
-            if len(r["error"]) != 2 or not r["dpi"]:
-                return "BLOCKED"
-            if (
-                r.get("threshold") != 5
-                or r.get("shortDistance") != 4
-                or r.get("beforeClick", "missing") is not None
-                or r.get("afterClick") != "t"
-            ):
-                return "FAIL"
-            if not r.get("emulated"):
-                displayed.add(r["dpi"])
-            if any(not math.isfinite(e) or abs(e) > 1 for e in r["error"]) or not all(
-                r[k] is True for k in ("click", "drag", "cancelled", "captureReleased")
-            ):
-                return "FAIL"
-            required.discard((r["app"], r["graph"]))
-        if row.get("resetPreservedGraph") is False:
-            return "FAIL"
-        if required or row.get("resetPreservedGraph") is not True or len(displayed) < 2:
-            return "BLOCKED"
-        return "PASS"
+        return dpi_verdict(row)
     if name == "WIN.REPORT":
         expected = {"unsat", "sat", "unknown"}
         for report in row.get("reports", []):
@@ -190,15 +261,6 @@ def validate(name, row):
             expected.remove(report["status"])
         return "BLOCKED" if expected else "PASS"
     if name == "WIN.HEAP":
-        if any(
-            point.get("retained")
-            for part in ("blocks", "additional")
-            for block in row.get(part, [])
-            for point in block
-        ):
-            return "FAIL"
-        if row.get("warmup") != 10:
-            return "BLOCKED"
         return heap_verdict(row)
     return "BLOCKED"
 
@@ -210,22 +272,8 @@ def explain(name, attempts, status):
             "native check or desktop isolation failed",
         )
     if status == "BLOCKED" and attempts:
-        row = attempts[0]
         if name == "WIN.DPI":
-            readings = sorted(
-                {
-                    r["dpi"]
-                    for r in row.get("scales", [])
-                    if r.get("dpi") and not r.get("emulated")
-                }
-            )
-            if len(readings) < 2:
-                return f"Windows DPI 변경 실측 대기 · 관측값 {readings}"
+            return "앱·그래프 배율 또는 WebView2 150%·200% 증거 부족"
         if name == "WIN.HEAP":
-            findings = [v["finding"] for v in row.get("measurements", [])]
-            if "growth:app" in findings:
-                return "대조군 대비 메모리 증가 의심 · 원인 확인 대기"
-            if "growth:appHandles" in findings:
-                return "대조군 대비 핸들 증가 의심 · 원인 확인 대기"
-            return "메모리 및 대조군 안정성 미확인 · " + ", ".join(findings)
+            return "자원 해제 또는 측정 증거 부족"
     return "native check or desktop evidence incomplete"

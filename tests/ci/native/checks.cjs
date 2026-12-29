@@ -113,7 +113,9 @@ function tree(s) {
   assert.ok(list.some((x) => x.name === "cargo-tauri.exe"));
   assert.ok(list.some((x) => x.pid === s.pid && x.name === "rulegraph-preview.exe"));
   const web = list.filter((x) => x.name === "msedgewebview2.exe");
-  assert.ok(web.length && web.every((x) => x.profile), "own WebView2 profile");
+  assert.ok(web.length, "no WebView2 children");
+  const wrong = web.filter((x) => !x.profile);
+  assert.equal(wrong.length, 0, "unverified WebView2 profile for PID " + wrong.map((x) => x.pid).join(","));
   global.checkDesktop("process tree", null, process.pid, {
     tag: s.tag,
     pids: list.map((p) => p.pid),

@@ -17,7 +17,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from . import policy as p
-from . import win_dev
+from . import trend, win_dev, windows_cases
 
 
 def command(args, cwd=p.ROOT, timeout=600):
@@ -282,6 +282,84 @@ def collect(cases, tmp, commands):
     return results, issues
 
 
+def gate_status(statuses, evidence):
+    # Missing physical equipment or a baseline affects only its own gate.
+    # A confirmed failure while executing either check is always visible.
+    ci = p.verdict(
+        [
+            *statuses,
+            *(
+                c["status"]
+                for c in evidence
+                if c["runner"] in p.CI_RUNNERS
+                or (c["runner"] in ("compatibility", "trend") and c["status"] == "FAIL")
+            ),
+        ]
+    )
+
+    def gate(group):
+        return p.verdict(
+            [ci, p.verdict(c["status"] for c in evidence if c["runner"] == group)]
+        )
+
+    return (
+        ci,
+        gate("compatibility"),
+        gate("trend"),
+        p.verdict([ci, *(c["status"] for c in evidence)]),
+    )
+
+
+def memory_result(samples, baseline_path, commit, runtime_info):
+    environment = {
+        "protocol": trend.PROTOCOL,
+        "os": runtime_info["os_version"],
+        "node": runtime_info["node"],
+        "arch": platform.machine(),
+        "webview": samples[0]["webview"] if samples else None,
+    }
+    if samples is None:
+        return {
+            "status": "BLOCKED",
+            "reason": "메모리 확장 검사 미실행 · --extended",
+            "warning": False,
+            "samples": [],
+        }
+    reference = None
+    if baseline_path:
+        try:
+            previous = json.loads(baseline_path.read_bytes())
+            reference = trend.baseline(previous, commit, environment)
+        except (OSError, ValueError):
+            reference = None
+    result = trend.assess(samples, reference)
+    result.update(
+        environment=environment,
+        baseline=previous["checkout"]["before"]["commit"] if reference else None,
+    )
+    if (
+        result["status"] != "FAIL"
+        and samples
+        and (
+            any(
+                not s["desktop"]
+                or len(s["webview"]) != 2
+                or not all(s["webview"])
+                or s["webview"][0] != s["webview"][1]
+                or s["webview"] != environment["webview"]
+                for s in samples
+            )
+            or len({s["desktop"] for s in samples}) != len(samples)
+        )
+    ):
+        result.update(
+            status="BLOCKED",
+            reason="측정 환경 또는 독립 실행 증거 불일치",
+            regression=False,
+        )
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -290,7 +368,23 @@ def main():
     parser.add_argument(
         "--review", action="store_true", help="show changes without approving them"
     )
+    parser.add_argument(
+        "--extended",
+        action="store_true",
+        help="repeat memory checks on three independent desktops",
+    )
+    parser.add_argument(
+        "--memory-baseline", type=Path, help="known-good prior extended evidence.json"
+    )
+    parser.add_argument(
+        "--compatibility",
+        action="store_true",
+        help="require actual Windows DPI transitions",
+    )
     options = parser.parse_args()
+    samples = (
+        [] if options.extended or options.release or options.memory_baseline else None
+    )
     before = snapshot()
     data = p.catalog()
     records = p.decisions()
@@ -326,7 +420,9 @@ def main():
         results, issues = collect(cases, Path(temp), commands)
     native = [case for case in cases if case["runner"] in p.NATIVE]
     if before and harness["status"] == "PASS" and not audit:
-        native_results, problems = win_dev.run_cases(native, out, before["commit"])
+        native_results, problems = win_dev.run_cases(
+            native, out, before["commit"], samples
+        )
         results.update(native_results)
         issues.extend(problems)
     else:
@@ -341,6 +437,32 @@ def main():
                 if item.get("case") == case["case"]:
                     case["status"] = p.verdict([case["status"], item["status"]])
                     case["reason"] = item["reason"]
+    runtime_info = runtime()
+    measurement = memory_result(
+        samples, options.memory_baseline, (before or {}).get("commit"), runtime_info
+    )
+    dpi = next(c for c in evidence if c["case"] == "WIN.DPI")
+    physical = windows_cases.compatibility(
+        dpi["observed"][0] if dpi["observed"] else {}
+    )
+    if dpi["status"] != "PASS" and physical["status"] != "FAIL":
+        physical.update(
+            status=dpi["status"], reason=dpi["reason"] or "배율 검사 또는 격리 실패"
+        )
+    for case in evidence:
+        if case["runner"] in ("compatibility", "trend"):
+            result = physical if case["runner"] == "compatibility" else measurement
+            ran = (
+                bool(dpi["observed"])
+                if case["runner"] == "compatibility"
+                else bool(samples)
+            )
+            case.update(
+                status=result["status"],
+                reason=result["reason"],
+                observed=[dict(result, attempt=1)] if ran else [],
+                assertions=p.reference(case) if ran else None,
+            )
     after = snapshot()
     if not p.unchanged(before, after):
         issues.append(
@@ -349,18 +471,17 @@ def main():
     for message in audit + unregistered:
         issues.append({"status": "BLOCKED", "reason": message})
     statuses = [harness["status"], *(i["status"] for i in issues)]
-    ci = p.verdict(
-        statuses + [c["status"] for c in evidence if c["runner"] in p.CI_RUNNERS]
-    )
-    # A development build is not evidence for the release artifact.
-    release = p.verdict([ci, *(c["status"] for c in evidence)])
+    ci, compatibility, extended, release = gate_status(statuses, evidence)
     report = {
         "schema": data["schema"],
         "run": out.name,
         "started": started.isoformat(),
         "checkout": {"before": before, "after": after},
         "criteria": p.digest(data),
-        "runtime": runtime(),
+        "runtime": runtime_info,
+        "memory": measurement,
+        "compatibility": compatibility,
+        "extended": extended,
         "harness": harness,
         "issues": issues,
         "ci": ci,
@@ -373,7 +494,21 @@ def main():
     print(f"CI {ci} / release {release} / {dest.relative_to(p.ROOT)}")
     for issue in issues:
         print(issue)
-    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[release if options.release else ci]
+    print(
+        f"Compatibility {compatibility} / memory {measurement['status']} · {measurement['reason']}"
+    )
+    if measurement["warning"]:
+        print("WARN · 반복된 메모리 증가 추세 · 정밀 분석 필요")
+    if physical["reason"]:
+        print(physical["reason"])
+    selected = [ci]
+    if options.release:
+        selected.append(release)
+    if options.compatibility:
+        selected.append(compatibility)
+    if options.extended or options.memory_baseline:
+        selected.append(extended)
+    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[p.verdict(selected)]
 
 
 if __name__ == "__main__":

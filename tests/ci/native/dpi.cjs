@@ -169,6 +169,7 @@ async function measure(s, app, graph, virtualScale) {
       nativeAfter,
       deviceScale: actual.factor,
       emulated: !!virtualScale,
+      requestedScale: virtualScale ?? null,
       initial,
       moved,
       restored,
@@ -213,17 +214,19 @@ single("DPI", async (s, row) => {
   assert.ok(row.resetPreservedGraph);
   row.workAreas = monitors();
   for (const work of row.workAreas) {
-    if (JSON.stringify(screen(s).work) === JSON.stringify(work)) continue;
+    const transferFrom = screen(s);
+    if (JSON.stringify(transferFrom.work) === JSON.stringify(work)) continue;
     // Move only our verified inactive-desktop window. Never change system scale.
     global.checkDesktop("dpi transfer", s.handle, s.pid);
     assert.ok(move(s.handle, null, work[0] + 8, work[1] + 8, 0, 0, 0x15)); // NOSIZE | NOZORDER | NOACTIVATE
     await wait("monitor", () => JSON.stringify(screen(s).work) === JSON.stringify(work));
     await wait("monitor scale", async () => Math.abs((await zoom(p)).factor - screen(s).dpi / 96) < 0.01);
     const moved = await measure(s, 100, 1);
+    moved.transferFrom = transferFrom;
     note("monitor", work, moved.dpi);
     row.scales.push(moved);
   }
-  // Extra compositor checks only. The OS gate counts GetDpiForWindow readings.
+  // Both emulations are required by CI. Only native transfers count for compatibility.
   const cdp = await p.context().newCDPSession(p);
   try {
     for (const factor of [1.5, 2]) {

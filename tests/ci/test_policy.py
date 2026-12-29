@@ -271,8 +271,9 @@ def test_memory_suspicion_and_retention():
     baseline = [100] * 5
     assert p.memory(baseline, baseline, 0) == "PASS"
     assert p.memory(baseline, baseline, 1) == "FAIL"
-    assert p.memory([120, 125, 128, 129, 130], baseline, 0) == "BLOCKED"
-    assert p.memory([120, 128, 129, 128, 129], baseline, 0) == "BLOCKED"
+    assert p.memory([120, 125, 128, 129, 130], baseline, 0) == "PASS"
+    assert p.memory([120, 128, 129, 128, 129], baseline, 0) == "PASS"
+    assert p.memory([120, 125, 128, 129, 130], baseline, 1) == "FAIL"
     assert p.memory([120, 128], baseline, 0) == "BLOCKED"
 
 

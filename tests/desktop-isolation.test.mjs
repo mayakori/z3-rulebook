@@ -9,6 +9,36 @@ import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
 import testEnvironment from "./ci/native/environment.cjs";
 
+test("reader ownership survives a temporary title change", async () => {
+  const { default: readers } = await import("./ci/native/reader-handles.cjs");
+  const list = [
+    { h: 1, cls: "Tauri Window", title: "main" },
+    { h: 2, cls: "Tauri Window", title: "", visible: false },
+    { h: 3, cls: "Tauri Window", title: "출력 상한 — Rulegraph", visible: true },
+    { h: 4, cls: "Chrome_WidgetWin_0", title: "" },
+  ];
+  assert.deepEqual(
+    readers(list, 1, String).map((w) => w.h),
+    [2, 3],
+  );
+});
+
+test("a listener retained below the board is counted", async () => {
+  const { default: counts } = await import("./ci/native/listeners.cjs");
+  const cdp = {
+    async send(method, params) {
+      if (method === "Runtime.evaluate") return { result: { objectId: params.expression } };
+      if (method === "DOMDebugger.getEventListeners") {
+        const nested = params.objectId === "document" && params.depth === -1;
+        const event = { type: "click", scriptId: "12", lineNumber: 1, columnNumber: 7, useCapture: false };
+        return { listeners: nested ? [event, event] : [] };
+      }
+      assert.equal(method, "Runtime.releaseObject");
+    },
+  };
+  assert.deepEqual(Object.values(await counts(cdp)), [2]);
+});
+
 test("a recycled parent PID cannot claim an older process or its descendants", async () => {
   const { default: ownedProcesses } = await import("./ci/native/ownership.cjs");
   const root = { pid: 10, parent: 1, created: "133000000000000000" };
@@ -19,7 +49,12 @@ test("a recycled parent PID cannot claim an older process or its descendants", a
   const old = { pid: 40, parent: 20, created: "133000000000000080" };
   const orphan = { pid: 50, parent: 40, created: "133000000000000140" };
   const snapshot = [orphan, old, current, webview, root];
-  assert.deepEqual(ownedProcesses(snapshot, 10).map((p) => p.pid).sort(), [10, 20, 30]);
+  assert.deepEqual(
+    ownedProcesses(snapshot, 10)
+      .map((p) => p.pid)
+      .sort(),
+    [10, 20, 30],
+  );
   assert.throws(() => ownedProcesses([root, { ...webview, created: null }], 10));
   assert.throws(() => ownedProcesses([webview], 10));
 });

@@ -33,10 +33,8 @@ function single(name, fn, repeats = 1) {
   );
 }
 
-const readers = (s) =>
-  children(s.pid).filter(
-    (w) => w.cls === "Tauri Window" && fmt(w.h) !== fmt(s.handle) && w.title.includes(s.tag),
-  );
+const readerHandles = require("./reader-handles.cjs");
+const readers = (s) => readerHandles(children(s.pid), s.handle, fmt);
 const pages = (s) =>
   s.browser
     .contexts()
@@ -51,7 +49,14 @@ async function openReader(s) {
   const [win, page] = await Promise.all([
     wait(
       "new detail HWND",
-      () => readers(s).find((w) => w.visible && w.title.includes("출력 상한") && !previous.has(fmt(w.h))),
+      () =>
+        readers(s).find(
+          (w) =>
+            w.visible &&
+            w.title.includes(s.tag) &&
+            w.title.includes("출력 상한") &&
+            !previous.has(fmt(w.h)),
+        ),
       10000,
       20,
     ),
@@ -69,11 +74,24 @@ async function openReader(s) {
       document.querySelector("#document-title").textContent.includes("출력 상한") &&
       !!document.querySelector('[data-node-open="t"]:enabled'),
   }));
+  await wait(
+    "ready reader HWND and title",
+    () => {
+      const current = readers(s);
+      return (
+        current.length === previous.size + 1 &&
+        current.some(
+          (w) => fmt(w.h) === hwnd && w.visible && w.title.includes(s.tag) && w.title.includes("출력 상한"),
+        )
+      );
+    },
+    left(),
+    20,
+  );
   const elapsed = Date.now() - time;
   assert.equal(data.id, "c");
   assert.match(data.label, /^reader-[a-f\d-]+$/);
   assert.ok(data.ready && elapsed <= 10000, "reader not ready in 10s");
-  assert.equal(readers(s).length, previous.size + 1);
   return { win, page, hwnd, elapsed, ...data };
 }
 
