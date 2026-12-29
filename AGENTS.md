@@ -7,3 +7,9 @@
 - On Windows, `.\tests\background.ps1` runs the harness in a hidden process and reports a per-run result path. Read the completed JSON before declaring success. Use `-Wait` for a blocking check with the harness exit code.
 - Keep the user's desktop free of test windows. All real-app automation runs on a new, inactive Win32 Desktop through the project runner. Never switch the input desktop, inject global input or fall back to the user's desktop. If isolation is unavailable, report BLOCKED. Run `uv run --locked python -m tests.ci.run` for CI including the three native worktree cases. Keep normal harness verification windowless. Only an explicitly requested visual demo may appear on the user's desktop.
 - Keep credentials, raw prompts and model transcripts out of artifacts. Use a separate read-only review session for high-risk changes.
+
+## Merging into local `main`
+
+- Every session and worktree must use `git jenkins-merge <branch>` from a clean `main` worktree for every merge into local `main`, including fast-forwards.
+- Commit changes on a work branch. Never use plain `git merge`, direct commits, or other commands to update `main`. Never disable the hook or supply an approval manually.
+- If the command or Jenkins is unavailable, CI fails or is blocked, or a conflict occurs, leave `main` unchanged. Resolve the issue on the work branch or restore Jenkins, then retry `git jenkins-merge <branch>`. See [D09](docs/D09.md).
