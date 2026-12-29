@@ -719,6 +719,19 @@ cases = [
 ]
 
 [[behavior]]
+id = "F05_CAMERA"
+scope = "F05"
+runner = "vitest"
+source = "tests/frontend/f05-camera.test.js"
+dependencies = ["src/board.js"]
+decisions = ["B00-009","Q15-008","Q28-002"]
+given = "100% 노드 뷰와 F03의 변경 알림 대역, F8 확대"
+keep = "앱 배율과 저장 IPC 호출 0회"
+cases = [
+  { key = "NOTIFY", test = "F05 camera command reports one confirmed change per button or key", input = "확대 버튼과 F8, 메뉴가 열린 상태의 F8", expected = "115%→132.25%, 확정한 동작마다 변경 알림 1회, 거부된 명령 알림 없음" },
+]
+
+[[behavior]]
 id = "F05_ARTICLE"
 scope = "F05"
 runner = "vitest"
