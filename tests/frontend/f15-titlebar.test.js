@@ -1,0 +1,76 @@
+import { expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+
+const ipc = mount("workspace.html", "main");
+const title = "F15-P01 <제목 표시줄> · 개발";
+vi.stubGlobal("__RULEGRAPH_CAPTION__", title);
+vi.stubGlobal("__RULEGRAPH_SESSION_ID__", "test-session");
+const channels = [];
+vi.stubGlobal("BroadcastChannel", class {
+  constructor(name) { this.name = name; channels.push(this); }
+  postMessage = vi.fn();
+  close = vi.fn();
+});
+const { control, shortcutSettings } = await import("../../src/workspace.js");
+const { changeZoom } = await import("../../src/app-zoom.js");
+const { shortcuts } = await import("../../src/common.js");
+
+test("F15 caption follows the native task and routes only local controls", async () => {
+  const bar = find(".titlebar");
+  expect(bar).toBeTruthy();
+  expect(bar.querySelector("span").textContent).toBe(title);
+  expect(bar.querySelector("제목")).toBeNull();
+  const buttons = [...bar.querySelectorAll("button")];
+  expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["최소화", "최대화", "닫기"]);
+  for (const button of buttons) button.click();
+  expect(ipc.mock.calls.filter(([k]) => k === "caption_action")).toEqual(
+    ["minimize", "toggle", "close"].map(action => ["caption_action", { action }]),
+  );
+  ipc.mockClear();
+  bar.querySelector("span").dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail:2 }));
+  expect(ipc).toHaveBeenCalledWith("caption_action", {action:"toggle"});
+});
+
+test("F15 compensates only committed WebView zoom including failed steps", async () => {
+  const zoom = () => +document.documentElement.style.getPropertyValue("--caption-scale");
+  for (const percent of [200, 50, 110, 100, 200]) {
+    await changeZoom(percent);
+    expect(zoom()).toBeCloseTo(100 / percent, 6);
+  }
+  ipc.mockRejectedValueOnce(Error("failed"));
+  await expect(changeZoom(50)).rejects.toThrow("APPLY_UNCONFIRMED");
+  expect(zoom()).toBe(0.5);
+});
+
+test("F15 settings are a separate reusable window and preserve CLI exclusion", async () => {
+  let open = false;
+  ipc.mockImplementation(async (cmd, args) => {
+    if (cmd !== "settings_window") return;
+    if (args.action === "open") open = true;
+    if (args.action === "close") open = false;
+    return open;
+  });
+  const call = (command, args = {}) => control({command, args, project:null});
+  expect((await call("settings.open")).dialogOpen).toBe(true);
+  expect(find("#settings-sheet")?.open).toBeFalsy();
+  expect((await call("settings.open")).dialogOpen).toBe(true);
+  await expect(call("selection.set", {id:"o"})).rejects.toThrow("BUSY");
+  expect((await call("dialog.close", {dialog:"settings"})).dialogOpen).toBe(false);
+  expect(open).toBe(false);
+});
+
+test("F15 only the bound project edits the live shortcut writer", async () => {
+  const channel = channels.find(c => c.name === "rulegraph.settings.test-session");
+  expect(channel).toBeDefined();
+  const writer = { edit: vi.fn(), flush: vi.fn().mockResolvedValue(true) };
+  const keybindings = [{command:"graph.zoomIn",key:"F8",global:false}];
+  shortcutSettings.bindProject({ project:"B", keybindings:[] }, writer);
+  const send = project => channel.onmessage({ data:{type:"edit", project, keybindings} });
+  send("A");
+  await shortcutSettings.flush();
+  expect(writer.edit).not.toHaveBeenCalled();
+  send("B");
+  expect(shortcuts.keymap().overrides).toEqual(keybindings);
+  await shortcutSettings.flush();
+  expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings", keybindings);
+});

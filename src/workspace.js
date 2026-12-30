@@ -475,6 +475,7 @@ async function load(action) {
     // A background refresh can delay the picker. Lock editing as soon as
     // the request is queued, before the current project starts to flush.
     $("#start").disabled = $("#choose").disabled = $("#settings").disabled = true;
+    shortcutSettings.lock(true);
   }
   if (busy) {
     if (choosing) queuedChoose = true;
@@ -513,7 +514,10 @@ async function load(action) {
     notice("폴더를 열 수 없습니다. " + String(err));
   } finally {
     if (choosing) $("#work").inert = false;
-    if (choosing) $("#start").disabled = $("#choose").disabled = $("#settings").disabled = false;
+    if (choosing) {
+      $("#start").disabled = $("#choose").disabled = $("#settings").disabled = false;
+      shortcutSettings.lock(false);
+    }
     if (finishPoll) {
       polling = undefined;
       finishPoll();
@@ -662,17 +666,18 @@ export async function control({command, args, project}) {
     placed: [...state.placed], hidden: [...state.hidden], mark: state.mark,
     folded: [...state.folded], query: filter.value, board: graph.snapshot(),
     appZoom: currentZoom(), dragging:graph.dragging(), verificationVisible:!panel.hidden,
-    dialogOpen: !!document.querySelector("dialog[open]"),
+    dialogOpen: shortcutSettings.isOpen() || !!document.querySelector("dialog[open]"),
   });
   if (command === "state") return snapshot();
   if (command === "dialog.close") {
-    const name = {settings:"#settings-sheet",help:"#help-sheet"}[args.dialog];
-    if (typeof name !== "string" || !$(name).open) throw Error("TARGET_CHANGED");
-    $(name).close();
+    if (args.dialog === "settings" && shortcutSettings.isOpen()) await shortcutSettings.close();
+    else if (args.dialog === "help" && $("#help-sheet").open) $("#help-sheet").close();
+    else throw Error("TARGET_CHANGED");
     return snapshot();
   }
   if (busy || graph.dragging() || queuedChoose || $("#choose").disabled ||
-      document.querySelector("dialog[open]")) throw Error("BUSY");
+      document.querySelector("dialog[open]") ||
+      (shortcutSettings.isOpen() && command !== "settings.open")) throw Error("BUSY");
   if (command === "flush") {
     if (!(await flushPersonal())) throw Error("EXECUTION_ERROR");
     return {flushed:true};

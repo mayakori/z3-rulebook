@@ -140,7 +140,6 @@ fn detail_window(
     .inner_size(858., 665.)
     .min_inner_size(360., 290.)
     .resizable(true)
-    .decorations(true)
     .skip_taskbar(false)
     .visible(false)
     .prevent_overflow()
@@ -245,6 +244,8 @@ fn main() {
             desktop::control_take,
             desktop::control_reply,
             open_detail,
+            caption::caption_action,
+            workspace::settings_window,
             set_app_zoom,
             dev_zoom,
             workspace::choose_folder,
@@ -275,9 +276,13 @@ fn main() {
                 desktop::forget(w.app_handle(),w.label());
                 if w.label().starts_with("reader-") {
                     w.state::<Workspace>().forget(w.label());
+                } else if w.label() == "settings" {
+                    if let Some(main) = w.get_webview_window("main") {
+                        let _ = main.eval("window.dispatchEvent(new Event('settings-closed'))");
+                    }
                 } else if !preview && w.label() == "main" {
                     for (label, other) in w.app_handle().webview_windows() {
-                        if label.starts_with("reader-") {
+                        if label.starts_with("reader-") || label == "settings" {
                             let _ = other.close();
                         }
                     }

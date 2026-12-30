@@ -24,10 +24,11 @@ function showMenu(visible) {
   if (visible) choices.querySelector("button")?.focus({ preventScroll: true });
 }
 function mediaView(kind) {
-  if (!media) scrollPosition = window.scrollY;
+  const scroller = document.documentElement.classList.contains("rg-framed") ? $("#paper").closest("#rg-workbench") : window;
+  if (!media) scrollPosition = scroller.scrollTop ?? window.scrollY;
   media = media ? "" : kind;
   draw();
-  window.scrollTo(0, media ? 0 : scrollPosition);
+  scroller.scrollTo(0, media ? 0 : scrollPosition);
 }
 function init() {
   draw();

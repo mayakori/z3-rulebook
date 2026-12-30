@@ -60,6 +60,15 @@ async function run(row){
   assert.notEqual(a.sessionId,b.sessionId);
   row.sessions=2;
   const b0=cli("app.state",{},b).result;
+  assert.equal(cli("settings.open",{},a).result.dialogOpen,true);
+  const settings = await wait("F14 settings",()=>children(apps[0].pid).find(w=>w.visible&&w.title.startsWith("설정 — ")));
+  global.checkDesktop("settings",settings.h,apps[0].pid);
+  assert.ok(cli("app.state",{},a).result.windows.includes("settings"));
+  assert.equal(cli("settings.open",{},a).result.dialogOpen,true);
+  assert.equal(children(apps[0].pid).filter(w=>w.title.startsWith("설정 — ")).length,1);
+  assert.equal(cli("dialog.close",{dialog:"settings"},a).result.dialogOpen,false);
+  await wait("F14 settings closed",()=>!children(apps[0].pid).some(w=>fmt(w.h)===fmt(settings.h)));
+  assert.ok(!cli("app.state",{},a).result.windows.includes("settings"));
   const state=cli("node.show",{ids:["o","t"]},a);
   assert.deepEqual(state.result.placed,["o","t"]);
   const q={v:2,requestId:randomUUID(),sessionId:a.sessionId,project:a.result.project,

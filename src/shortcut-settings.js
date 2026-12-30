@@ -1,17 +1,19 @@
 import { $, e, ic, shortcuts } from "./common.js";
 import { DEFAULT_KEYBINDINGS, buildRows, computeOverrides, readKeybindings } from "./keymap.js";
 import { caps, heldModifiers, keyboardMap, keyGroups, matches } from "./shortcut-map.js";
+import { settingsHost } from "./settings-window.js";
 
 const holdMs = 900;
 
 // The settings dialog owns only the debounce and feedback. F03 owns the
 // writer, its queue, recovery and the location of the personal files.
-function saveFeedback() {
+function saveFeedback(publish) {
   const status = $("#shortcut-status"), retry = $("#shortcut-retry");
   let writer, timer, revision = 0, dirty = false;
   function show(text, failed = false) {
     status.textContent = text;
     retry.hidden = !failed;
+    publish?.(text, failed);
   }
   function attach(next) {
     revision++;
@@ -109,12 +111,11 @@ function commandRow(row, command, aliases) {
     (key ? "" : " disabled") + ">" + ic("close") + "</button></div></li>";
 }
 
-export function installShortcutSettings(closeMenu) {
-  const sheet = $("#settings-sheet"), launcher = $("#settings");
+export function installShortcutEditor(commands, changed) {
+  const sheet = $("#settings-sheet");
   const list = $("#shortcut-list"), name = $("#shortcut-name"), keyField = $("#shortcut-key");
-  const conflicts = $("#shortcut-conflicts"), save = saveFeedback();
-  const commands = shortcuts.commands;
-  let project, received, origin, rows, bindings, groups, overrides;
+  const conflicts = $("#shortcut-conflicts");
+  let rows, bindings, groups, overrides;
   let mode, query, capture, release, held = "", initial;
 
   const map = keyboardMap($("#shortcut-map"), (spec) => {
@@ -165,7 +166,7 @@ export function installShortcutSettings(closeMenu) {
     else if (!change) desired.delete(id);
     else desired.set(id, { ...desired.get(id), ...change });
     shortcuts.applyKeybindings(computeOverrides(desired, DEFAULT_KEYBINDINGS, overrides, registered));
-    save.change();
+    changed(shortcuts.keymap().overrides);
     refresh();
     const item = list.children[rows.findIndex((r) => r.id === id)];
     if (id) (item && !item.hidden ? item.querySelector("[data-bind]") : sheet.querySelector("[aria-pressed=true][data-mode]")).focus({ preventScroll: true });
@@ -275,29 +276,56 @@ export function installShortcutSettings(closeMenu) {
   });
   window.addEventListener("blur", stopInput);
   window.addEventListener("pagehide", stopInput, { once: true });
-  sheet.onclose = () => {
-    stopInput();
+  return {
+    stopInput,
+    refresh() { stopInput(); refresh(); },
+    open() {
+      initial = true;
+      query = name.value = "";
+      keyField.textContent = "키 조합을 누르세요";
+      selectMode("name");
+      refresh();
+      if (window.__RULEGRAPH_SETTINGS__) sheet.show();
+      else sheet.showModal();
+      name.focus({ preventScroll: true });
+      list.scrollTop = 0;
+    },
+  };
+}
+
+export function installShortcutSettings(closeMenu) {
+  const sheet = $("#settings-sheet"), launcher = $("#settings");
+  const { commands } = shortcuts;
+  let project, received, origin;
+  const restoreFocus = () => {
+    editor?.stopInput();
     save.flush();
     if (sheet.open) return;
     const available = origin?.isConnected && !origin.disabled && !origin.closest("[hidden], [inert]");
     (available ? origin : launcher).focus({ preventScroll: true });
   };
-  sheet.querySelector("[data-close-settings]").onclick = () => sheet.close();
-
+  const host = window.__RULEGRAPH_CAPTION__ && settingsHost({
+    restoreFocus,
+    edit(keys) {
+      shortcuts.applyKeybindings(keys);
+      save.change();
+    },
+    retry: () => save.retry(),
+  });
+  const save = saveFeedback(host?.status);
+  // The HTML preview can still show the very same editor in its dialog.
+  const editor = host ? null : installShortcutEditor(commands, save.change);
+  if (editor) {
+    sheet.onclose = restoreFocus;
+    sheet.querySelector("[data-close-settings]").onclick = () => sheet.close();
+  }
   commands.register({
     id: "settings.open", title: "단축키 설정 열기",
     enabled: (ctx) => !ctx.dialogOpen,
     run() {
       closeMenu(!!document.activeElement?.closest("#review"));
       origin = document.activeElement;
-      initial = true;
-      query = name.value = "";
-      keyField.textContent = "키 조합을 누르세요";
-      selectMode("name");
-      refresh();
-      sheet.showModal();
-      name.focus({ preventScroll: true });
-      list.scrollTop = 0;
+      return host ? host.open() : editor.open();
     },
   });
   launcher.onclick = () => commands.run("settings.open");
@@ -323,8 +351,12 @@ export function installShortcutSettings(closeMenu) {
         shortcuts.applyKeybindings(data.keybindings);
       project = data.project;
       received = incoming;
-      if (sheet.open) { stopInput(); refresh(); }
+      host?.bind(data);
+      if (sheet.open) editor?.refresh();
     },
+    isOpen: () => host ? host.isOpen() : sheet.open,
+    close: () => host ? host.close() : sheet.close(),
+    lock: (locked) => host?.lock(locked),
     flush: save.flush,
     retry: save.retry,
   };

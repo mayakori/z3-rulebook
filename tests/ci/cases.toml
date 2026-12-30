@@ -1,6 +1,7 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
 schema = 1
 [targets]
+F15 = "Rulegraph F15-P01 / Windows 공통 제목 표시줄"
 F14 = "Rulegraph direct CLI v2"
 F01 = "Rulegraph barebone 0.1.0"
 F03 = "Rulegraph F03 / 단일 시트와 개인 설정"
@@ -458,6 +459,61 @@ cases = [
 ]
 
 [[behavior]]
+id = "F15_EVIDENCE"
+scope = "F15"
+runner = "pytest"
+source = "tests/ci/test_f15.py"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/native/f15.cjs","tests/ci/win_dev.py"]
+decisions = ["B00-007","B00-009","Q28-002"]
+given = "실제 배율과 제목 표시줄 검사의 관측값 대역"
+keep = "모든 창·배율 조합과 자원 해제를 요구한다."
+cases = [
+  { key="BOUNDARY", test="test_f15_caption_evidence", input="세 창별 세 배율, 히트와 버튼 치수, 잔존 및 누락", expected="정상 PASS, 누락 BLOCKED, 불일치 FAIL" },
+]
+
+[[behavior]]
+id = "WIN.F15"
+scope = "F15"
+runner = "windows"
+source = "tests/ci/native/f15.cjs"
+dependencies = ["tests/ci/native/settings.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/titlebar.js","src/titlebar.css","src/styles.css","src/workspace.html","src/workspace-page.js","src/workspace.js","src/workspace.css","src/shortcut-settings.js","src/settings-window.js","src/shortcut-settings.css","src/article.js","src-tauri/src/dev.rs","src-tauri/src/main.rs","src-tauri/src/caption.rs","src-tauri/src/workspace.rs"]
+decisions = ["B00-007","B00-009","Q28-002","Q28-046"]
+given = "비활성 Win32 데스크톱의 실제 메인·상세·설정 HWND와 WebView2"
+keep = "전역 입력 없이 소유 창만 측정하며 운영체제 스냅 메뉴 육안 확인과 구분한다."
+cases = [
+  { key="CAPTION", test="F15.CAPTION", input="앱 200·100·50%, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="높이 32, 버튼 44×32, 앱 아이콘 16, 선 아이콘 15 논리 px, 모니터 DPI 반영, HTMAXBUTTON, 창 재사용과 정상 종료" },
+]
+
+[[behavior]]
+id = "F15_VIEW"
+scope = "F15"
+runner = "vitest"
+source = "tests/frontend/f15-titlebar.test.js"
+dependencies = ["src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js"]
+decisions = ["B00-009","Q20-002","Q28-002"]
+given = "개발판 작업명, 메인 창, 별도 설정 채널과 저장기 대역"
+keep = "다른 창이나 이전 프로젝트가 현재 폴더에 쓰지 않는다."
+cases = [
+  { key="ACTIONS", test="F15 caption follows the native task and routes only local controls", input="작업명과 세 버튼, 제목 더블클릭", expected="작업명을 텍스트로 표시하고 대상 창 지정 없이 동작별 한 번 요청" },
+  { key="ZOOM", test="F15 compensates only committed WebView zoom including failed steps", input="200·50·110·100·200% 적용 후 실패", expected="적용된 배율의 역수 유지" },
+  { key="CLI", test="F15 settings are a separate reusable window and preserve CLI exclusion", input="CLI로 설정 열기 두 번, 선택, 닫기", expected="메인 모달 없이 창 열기·재사용·BUSY·닫기 상태 확인" },
+  { key="OWNER", test="F15 only the bound project edits the live shortcut writer", input="이전 폴더와 현재 폴더의 키맵 편집 도착", expected="현재 프로젝트만 즉시 반영하고 메인 저장기에 한 번 전달" },
+]
+
+[[behavior]]
+id = "F15_IPC"
+scope = "F15"
+runner = "rust"
+source = "src-tauri/src/ipc_tests.rs"
+dependencies = ["src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/workspace.rs","src-tauri/src/caption.rs"]
+decisions = ["Q28-002","Q28-046"]
+given = "메인·설정·프리뷰 상세 모의 창"
+keep = "폴더 접근은 메인만 담당한다."
+cases = [
+  { key="WINDOW", test="ipc_tests::f15_settings_have_one_main_owned_window_and_no_folder_authority", input="설정 열기 반복, 설정·상세에서 요청, 잘못된 창 명령", expected="설정 하나만 열고 다른 창의 요청과 임의 동작 거부" },
+]
+
+[[behavior]]
 id = "CAPTION"
 scope = "F01"
 decisions = ["Q28-002"]
@@ -467,6 +523,7 @@ dependencies = ["src/styles.css"]
 given = "명암 테마와 고대비 모드"
 keep = "창 동작과 색상 계산을 분리"
 cases = [
+  { key = "HIT", test = "caption::tests::f15_physical_hit_rects_follow_dpi_and_stop_at_the_client", input = "DPI 96·120·144·192에서 버튼 안팎과 본문 경계 좌표", expected = "32px 높이, 44px 폭, 최대화는 HTMAXBUTTON, 본문과 외곽은 위임" },
   { key = "COLOR", test = "caption::tests::native_colors_follow_design_tokens_and_reset_in_high_contrast", input = "모드별 제목 표시줄 색상 계산", expected = "디자인 토큰과 일치, 고대비 시 시스템 기본값" },
 ]
 
