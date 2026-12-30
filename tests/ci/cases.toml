@@ -178,12 +178,12 @@ id = "F04_NATIVE"
 scope = "F04"
 runner = "windows"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/native/installed.cjs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/workspace.css","src/workspace.html","src/common.js","src/app-zoom.js","src/shortcuts.js","src/keymap.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/board.js","src/personal.js"]
+dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/native/installed.cjs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/workspace.css","src/workspace.html","src/common.js","src/app-zoom.js","src/shortcuts.js","src/keymap.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/board.js","src/personal.js"]
 decisions = ["B00-003","B00-006","B00-007","Q02-003","Q28-001","Q28-015","Q28-029"]
 given = "전용 비활성 데스크톱·사본·LOCALAPPDATA, 번들 화면의 설치판과 두 개발판"
 keep = "사용자 입력과 저장 경로를 공유하지 않고 실제 창과 프로세스를 소유권으로 식별한다."
 cases = [
-  { key="SESSIONS", test="F04-SESSIONS", input="두 앱 동일 폴더 열기·외부 편집·보고서 교체·화면 조작·전환·중단 후 복원", expected="서로 다른 PID·HWND·실행 UUID, 두 창에서 원본 갱신, 화면별 배치·선택 유지, 취소 생성 0, 중복 경로 복원, 누락 안내, 잔존 0", repeats=3 },
+  { key="SESSIONS", test="F04-SESSIONS", input="두 앱 동일 폴더 열기·세 창 배율 200·100·50%와 다른 앱의 100% 유지·외부 편집·보고서 교체·화면 조작·전환·중단 후 복원", expected="서로 다른 PID·HWND·실행 UUID, 두 창에서 원본 갱신, 화면별 배치·선택 유지, 취소 생성 0, 중복 경로 복원, 누락 안내, 잔존 0", repeats=3 },
 ]
 
 [[behavior]]
@@ -500,6 +500,7 @@ cases = [
   { key="CLI", test="F15 settings are a separate reusable window and preserve CLI exclusion", input="CLI로 설정 열기 두 번, 선택, 닫기", expected="메인 모달 없이 창 열기·재사용·BUSY·닫기 상태 확인" },
   { key="OWNER", test="F15 only the bound project edits the live shortcut writer", input="이전 폴더와 현재 폴더의 키맵 편집 도착", expected="현재 프로젝트만 즉시 반영하고 메인 저장기에 한 번 전달" },
   { key="LOCK", test="F15 locking drains an in-flight edit before the folder changes", input="폴더 잠금 요청 직전 보낸 편집 후 잠금 응답", expected="키맵을 이전 저장기에 한 번 전달하고 전환" },
+  { key="EXIT", test="F15 a failed close keeps edits and offers explicit discard", input="종료 시 키맵 쓰기 실패, 저장하지 않고 종료 선택", expected="재시도 전 기존 편집을 보존하고 명시적인 선택 후에만 종료 요청" },
 ]
 
 [[behavior]]
@@ -1114,12 +1115,12 @@ id = "WIN.F13"
 scope = "F13"
 runner = "windows"
 source = "tests/ci/native/f13.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs","src/app-zoom.js"]
+dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs","src/app-zoom.js"]
 decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046"]
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
 cases = [
-  { key = "SETTINGS", test = "F13.SETTINGS", input = "설정 열기, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 480px 창, 닫고 다시 로드해 실행, 전체 초기화", expected = "단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, 초기화 뒤 빈 배열과 배율 유지, 잔존 0" },
+  { key = "SETTINGS", test = "F13.SETTINGS", input = "200%에서 설정 열기, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 480px 창, 닫고 다시 로드해 실행, 전체 초기화와 F9 지정 직후 종료", expected = "단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
 ]
 
 [[behavior]]
@@ -1218,12 +1219,12 @@ id = "WIN.F14"
 scope = "F14"
 runner = "windows"
 source = "tests/ci/native/f14.cjs"
-dependencies = ["src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/pipe.rs","src-tauri/src/api.rs","src-tauri/src/bin/gamerules.rs","src/workspace.js","src/article.js","src/control.js","tests/ci/windows_cases.py","tests/ci/win_dev.py","docs/examples/verify_z3.py","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src-tauri/src/report.rs","src-tauri/src/report/v2.rs","src-tauri/src/sessions.rs","src-tauri/src/catalog.rs","src-tauri/Cargo.toml","src-tauri/Cargo.lock","src/project.js","src/board.js","src/app-zoom.js","tests/fixtures/power-cap/original.md","tests/fixtures/power-cap/verification.json"]
+dependencies = ["src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/pipe.rs","src-tauri/src/api.rs","src-tauri/src/bin/gamerules.rs","src/workspace.js","src/article.js","src/control.js","tests/ci/windows_cases.py","tests/ci/win_dev.py","docs/examples/verify_z3.py","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src-tauri/src/report.rs","src-tauri/src/report/v2.rs","src-tauri/src/sessions.rs","src-tauri/src/catalog.rs","src-tauri/Cargo.toml","src-tauri/Cargo.lock","src/project.js","src/board.js","src/app-zoom.js","tests/fixtures/power-cap/original.md","tests/fixtures/power-cap/verification.json"]
 decisions = ["F14-001","B00-010","B00-012","B00-013","B00-007"]
 given = "비활성 데스크톱, 독립 사본과 설치판 두 실행"
 keep = "요청한 창에만 표시하고 공유 자료만 갱신한다."
 cases = [
-  { key="CLI",test="F14.CLI",input="앱 두 번 기동, A에만 출력 상한 15행 열기와 중복 요청, 연결 자료 편집·복구, 조건과 설명 수정 후 외부 Z3로 검증",expected="상세 창 1개, B의 배치·선택 유지, 원본 두 건 변경과 5 kW 초과 반례, 기존 지문 복원, 잔존 0" },
+  { key="CLI",test="F14.CLI",input="앱 두 번 기동, 독립 설정 창 열기·재사용·닫기, A에만 출력 상한 15행 열기와 중복 요청, 연결 자료 편집·복구, 조건과 설명 수정 후 외부 Z3로 검증",expected="상세 창 1개, B의 배치·선택 유지, 원본 두 건 변경과 5 kW 초과 반례, 기존 지문 복원, 잔존 0" },
 ]
 
 [[behavior]]

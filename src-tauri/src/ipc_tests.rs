@@ -132,8 +132,8 @@ fn f15_settings_have_one_main_owned_window_and_no_folder_authority() {
     open(&main).unwrap();
     assert_eq!(app.webview_windows().len(), 2);
     assert!(open(&settings).is_err());
-    assert!(invoke(&settings, "workspace_close", json!({"saved":true})).is_err());
-    invoke(&main, "workspace_close", json!({"saved":false})).unwrap();
+    assert!(invoke(&settings, "workspace_close", json!({"proceed":true})).is_err());
+    invoke(&main, "workspace_close", json!({"proceed":false})).unwrap();
     assert!(app.state::<Workspace>().flush_before_close.load(std::sync::atomic::Ordering::Acquire));
     assert!(invoke(&settings, "choose_folder", json!({})).is_err());
     assert!(invoke(&settings, "save_personal", json!({"project":"p","change":{"appZoom":200}})).is_err());

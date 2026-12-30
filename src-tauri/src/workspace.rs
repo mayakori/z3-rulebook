@@ -1028,11 +1028,11 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
 // The main page arms the close handler after installing its writer. All
 // normal exits (including Alt+F4 and CLI close) pass through CloseRequested.
 #[tauri::command]
-pub fn workspace_close(window: WebviewWindow, saved: bool) -> Result<(), String> {
+pub fn workspace_close(window: WebviewWindow, proceed: bool) -> Result<(), String> {
     main_only(&window)?;
     let workspace = window.state::<Workspace>();
-    workspace.flush_before_close.store(!saved, Ordering::Release);
-    if saved {
+    workspace.flush_before_close.store(!proceed, Ordering::Release);
+    if proceed {
         if let Err(e) = window.close() {
             workspace.flush_before_close.store(true, Ordering::Release);
             return Err(e.to_string());

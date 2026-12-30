@@ -37,9 +37,9 @@ html.rg-framed body {
   z-index: 1;
 }
 .rg-framed .titlebar.active { color: var(--ink); }
-.titlebar img { width: 16px; height: 16px; margin-right: 8px; }
-.titlebar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titlebar button {
+.rg-framed .titlebar img { width: 16px; height: 16px; margin-right: 8px; }
+.rg-framed .titlebar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-framed .titlebar button {
   display: grid;
   place-items: center;
   flex: none;
@@ -50,7 +50,7 @@ html.rg-framed body {
   padding: 0;
   border: 0;
 }
-.titlebar .rg-i {
+.rg-framed .titlebar .rg-i {
   width: 15px;
   height: 15px;
   stroke: currentColor;
@@ -60,18 +60,18 @@ html.rg-framed body {
   stroke-linejoin: round;
   pointer-events: none;
 }
-.titlebar button:hover { background: var(--stroke); }
-.titlebar button:last-child:hover { background: #c42b1c; color: white; }
-.titlebar button:focus-visible { outline: 2px solid var(--main); outline-offset: -3px; }
-.titlebar::before, .titlebar::after {
+.rg-framed .titlebar button:hover { background: var(--stroke); }
+.rg-framed .titlebar button:last-child:hover { background: #c42b1c; color: white; }
+.rg-framed .titlebar button:focus-visible { outline: 2px solid var(--main); outline-offset: -3px; }
+.rg-framed .titlebar::before, .rg-framed .titlebar::after {
   content: "";
   position: fixed;
   pointer-events: none;
   inset: 0;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.titlebar.active::before { box-shadow: inset 0 0 0 1px var(--faint); }
-.titlebar::after {
+.rg-framed .titlebar.active::before { box-shadow: inset 0 0 0 1px var(--faint); }
+.rg-framed .titlebar::after {
   top: 32px;
   bottom: auto;
   height: 1px;
@@ -79,6 +79,6 @@ html.rg-framed body {
   box-shadow: none;
 }
 @media (forced-colors: active) {
-  .titlebar::after { background: CanvasText; }
-  .titlebar button:hover, .titlebar button:last-child:hover { background: Highlight; color: HighlightText; }
+  .rg-framed .titlebar::after { background: CanvasText; }
+  .rg-framed .titlebar button:hover, .rg-framed .titlebar button:last-child:hover { background: Highlight; color: HighlightText; }
 }

@@ -381,10 +381,12 @@ function apply(data) {
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
     storageNotice = data.personal?.notice || "";
     $("#retry-save").hidden = true;
+    $("#discard-exit").hidden = true;
     writer = data.personal && data.personal.available !== false && personalWriter(data, (message, failed) => {
       if (catalog?.project !== data.project) return;
       storageNotice = message;
       $("#retry-save").hidden = !failed;
+      if (!failed) $("#discard-exit").hidden = true;
       normalNotice();
     });
     bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer.edit("appZoom", n));
@@ -471,7 +473,7 @@ function installWorkspaceClose() {
     notice(message);
   }
   window.addEventListener("workspace-close-failed", event => resume(event.detail));
-  window.addEventListener("workspace-close", async () => {
+  async function close(discard) {
     if (closing) return;
     if ($("#choose").disabled) {
       notice("폴더 선택을 마친 뒤 다시 닫아 주세요.");
@@ -481,15 +483,20 @@ function installWorkspaceClose() {
     try {
       if (await shortcutSettings.lock(true) === false)
         return resume("설정 창의 편집을 확인한 뒤 다시 닫아 주세요.");
-      if (!await flushPersonal()) return resume("저장 후 다시 닫아 주세요.");
-      await invoke("workspace_close", { saved:true });
+      if (!discard && !await flushPersonal()) {
+        $("#discard-exit").hidden = false;
+        return resume("다시 시도하거나 저장하지 않고 종료할 수 있습니다.");
+      }
+      await invoke("workspace_close", { proceed:true });
     } catch (error) {
       resume("창을 닫지 못했습니다. " + error);
     }
-  });
-  void invoke("workspace_close", { saved:false });
+  }
+  $("#discard-exit").onclick = () => close(true);
+  window.addEventListener("workspace-close", () => close(false));
+  void invoke("workspace_close", { proceed:false });
 }
-let polling;
+let polling, editorLock;
 function finishLoad() {
   busy = false;
   if (queuedChoose) {
@@ -503,7 +510,7 @@ async function load(action) {
     // A background refresh can delay the picker. Lock editing as soon as
     // the request is queued, before the current project starts to flush.
     $("#start").disabled = $("#choose").disabled = $("#settings").disabled = true;
-    shortcutSettings.lock(true);
+    editorLock ??= shortcutSettings.lock(true);
   }
   if (busy) {
     if (choosing) queuedChoose = true;
@@ -513,7 +520,7 @@ async function load(action) {
   let finishPoll;
   if (!choosing) polling = new Promise(resolve => { finishPoll = resolve; });
   try {
-    if (choosing && (await shortcutSettings.lock(true)) === false)
+    if (choosing && editorLock && (await editorLock) === false)
       throw Error("설정 창의 편집을 확인할 수 없습니다.");
     if (choosing && writer) {
       $("#work").inert = true;
@@ -546,6 +553,7 @@ async function load(action) {
     if (choosing) $("#work").inert = false;
     if (choosing) {
       $("#start").disabled = $("#choose").disabled = $("#settings").disabled = false;
+      editorLock = undefined;
       shortcutSettings.lock(false);
     }
     if (finishPoll) {

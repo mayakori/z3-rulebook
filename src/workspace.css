@@ -64,6 +64,12 @@
   border-top: var(--hair);
   gap: 6px;
 }
+#rg-workbench #discard-exit {
+  color: var(--hot);
+  padding: 4px 6px;
+  border-radius: 3px;
+}
+#rg-workbench #discard-exit:hover { background: var(--hotbg); }
 #rg-workbench .rg-worktop {
   align-items: center;
   min-width: 0;

@@ -152,7 +152,10 @@ single("F15.CAPTION",async (app,row) => {
       });
       row.measurements.push(await measure(app,view,percent));
       if (percent===200) {
-        await view.page.emulateMedia({colorScheme:"dark"});
+        await view.page.emulateMedia({colorScheme:"dark",reducedMotion:"reduce"});
+        await view.page.evaluate(() => Promise.all(document.getAnimations()
+          .filter(animation => animation instanceof CSSTransition)
+          .map(animation => animation.finished.catch(() => {}))));
         const session = await view.page.context().newCDPSession(view.page);
         try {
           const shot = await session.send("Page.captureScreenshot", {format:"png"});

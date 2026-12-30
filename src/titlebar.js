@@ -17,14 +17,12 @@ export function installTitlebar(icon) {
   document.title = window.__RULEGRAPH_DEV_TITLE__ || window.__RULEGRAPH_CAPTION__;
   // The workspace tab describes the selected folder, while the caption
   // and taskbar keep the original application or development task name.
-  const syncTitle = () => {
-    title.textContent = window.__RULEGRAPH_SETTINGS__ ? document.title :
-      window.__RULEGRAPH_DEV_TITLE__ || window.__RULEGRAPH_CAPTION__;
-  };
-  const observer = new MutationObserver(syncTitle);
-  if (window.__RULEGRAPH_SETTINGS__)
+  title.textContent = document.title;
+  let observer;
+  if (window.__RULEGRAPH_SETTINGS__) {
+    observer = new MutationObserver(() => { title.textContent = document.title; });
     observer.observe(document.querySelector("title"), { childList:true, subtree:true, characterData:true });
-  syncTitle();
+  }
   document.body.prepend(bar);
   html.classList.add("rg-framed");
   const invoke = action => window.__TAURI__.core.invoke("caption_action", { action });
@@ -60,7 +58,7 @@ export function installTitlebar(icon) {
   for (const type of events) window.addEventListener(type, syncState);
   syncState();
   window.addEventListener("pagehide", () => {
-    observer.disconnect();
+    observer?.disconnect();
     for (const type of events) window.removeEventListener(type, syncState);
   }, { once:true });
 }

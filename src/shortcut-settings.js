@@ -268,10 +268,11 @@ export function installShortcutEditor(commands, changed) {
     stopCapture();
     stopHold();
   }
-  sheet.addEventListener("focusin", (ev) => {
+  // Keyboard focus can also leave the editor for the caption controls.
+  document.addEventListener("focusin", (ev) => {
     if (capture && ev.target !== capture) stopCapture();
   });
-  sheet.addEventListener("pointerdown", (ev) => {
+  document.addEventListener("pointerdown", (ev) => {
     if (capture && !capture.contains(ev.target)) stopCapture();
   });
   window.addEventListener("blur", stopInput);
@@ -315,6 +316,7 @@ export function installShortcutSettings(closeMenu) {
   const save = saveFeedback(host?.status);
   // The HTML preview can still show the very same editor in its dialog.
   const editor = host ? null : installShortcutEditor(commands, save.change);
+  if (host) launcher.removeAttribute("aria-controls");
   if (editor) {
     sheet.onclose = restoreFocus;
     sheet.querySelector("[data-close-settings]").onclick = () => sheet.close();

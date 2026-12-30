@@ -270,6 +270,10 @@ def validate(name, row):
             return "BLOCKED"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F13.SETTINGS":
+        if type(row.get("exitEditMs")) is not int:
+            return "BLOCKED"
+        if not 0 <= row["exitEditMs"] < 300:
+            return "FAIL"
         expected = {
             "search": ["app.zoomReset"],
             "conflict": 2,

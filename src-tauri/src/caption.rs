@@ -34,7 +34,11 @@ pub fn caption_action(window: WebviewWindow, action: &str) -> Result<bool, Strin
         _ => return Err("지원하지 않는 창 동작입니다.".into()),
     }
     .map_err(|e| e.to_string())?;
-    Ok(if action == "toggle" { !maximized } else { maximized })
+    Ok(if action == "toggle" {
+        !maximized
+    } else {
+        maximized
+    })
 }
 
 #[cfg(all(windows, feature = "desktop", not(test)))]
@@ -63,10 +67,18 @@ mod native {
     }
 
     unsafe extern "system" fn subclass(
-        hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM, id: usize, _: usize,
+        hwnd: HWND,
+        msg: u32,
+        w: WPARAM,
+        l: LPARAM,
+        id: usize,
+        _: usize,
     ) -> LRESULT {
         if msg == WM_NCHITTEST {
-            let point = POINT { x: l.0 as i16 as i32, y: (l.0 >> 16) as i16 as i32 };
+            let point = POINT {
+                x: l.0 as i16 as i32,
+                y: (l.0 >> 16) as i16 as i32,
+            };
             if let Some(code) = region(hwnd, point) {
                 return LRESULT(code as isize);
             }

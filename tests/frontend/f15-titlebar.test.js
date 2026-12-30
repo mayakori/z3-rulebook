@@ -101,3 +101,27 @@ test("F15 locking drains an in-flight edit before the folder changes", async () 
   shortcutSettings.lock(false);
   window.dispatchEvent(new Event("settings-closed"));
 });
+
+test("F15 a failed close keeps edits and offers explicit discard", async () => {
+  const project = "close-failure";
+  ipc.mockImplementation(async command => {
+    if (command === "save_personal") throw Error("저장 실패");
+    if (command === "choose_folder") return {
+      project,folder:"발전 설비",revision:1,watching:true,warnings:[],docs:[],keybindings:[],
+      report:{ state:"none",issues:[],checks:{},message:"" },
+      personal:{ workspace:null,appZoom:100,notice:"",keybindings:[] },
+    };
+  });
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  const channel = channels.find(c => c.name === "rulegraph.settings.test-session");
+  const keybindings = [{command:"graph.fit",key:"F7",global:false}];
+  channel.onmessage({data:{type:"edit",project,keybindings,sequence:2}});
+  window.dispatchEvent(new Event("workspace-close"));
+  await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(false));
+  expect(ipc.mock.calls.some(([c])=>c==="workspace_close")).toBe(false);
+  expect(shortcuts.keymap().overrides).toEqual(keybindings);
+  expect(find("#discard-exit")?.hidden).toBe(false);
+  find("#discard-exit").click();
+  await vi.waitFor(()=>expect(ipc).toHaveBeenCalledWith("workspace_close",{proceed:true}));
+});
