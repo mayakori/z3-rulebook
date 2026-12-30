@@ -1639,6 +1639,7 @@ keep = "명령 충돌 순서와 기존 단일 키 저장 호환성을 유지한�
 cases = [
   { key="SAME_SIZE", test="F13 restores the applied preview when a drag snaps to the same size", input="14px에서 15px까지 끌고 놓기", expected="미리보기와 슬라이더를 14px로 복원하고 변경 전송 없음" },
   { key="REFOCUS", test="F13 returning to the window does not restart key search capture", input="키 조합 검색 중 창 비활성화 뒤 재활성화", expected="검색어를 유지하고 명시적 클릭에만 캡처 재개" },
+  { key="LOCK", test="F13 locks both settings panels without disabling window controls", input="독립 설정 창에서 폴더 선택 전후 편집 잠금", expected="두 탭 편집 잠금과 해제, 창 제어 유지, 잠금 중 배율 단축키 입력 무시" },
   { key="TABS", test="F13 switches two tabs and cancels capture without erasing search", input="F13 switches two tabs and cancels capture without erasing search", expected="두 탭, 검색 보존, 입력 취소" },
   { key="SNAP", test="F13 snap defaults to 12 and edits valid physical distances only", input="F13 snap defaults to 12 and edits valid physical distances only", expected="12px 기본 및 복원, 잘못된 거리 거부" },
   { key="THEME", test="F13 theme and type preview update together only after release", input="F13 theme and type preview update together only after release", expected="테마와 글꼴 변경, 21px 미리보기 후 20px 적용" },

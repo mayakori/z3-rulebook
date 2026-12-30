@@ -42,6 +42,21 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
+test("F13 locks both settings panels without disabling window controls", async () => {
+  const lock = locked => channel.onmessage({data:{type:"lock",project:"A",locked}});
+  await snapshot({zoom:200});
+  await lock(true);
+  find(".titlebar [data-action=minimize]").focus();
+  send("-", {ctrlKey:true,code:"Minus"});
+  expect(find("#zoom").value).toBe("200");
+  expect(sheet.inert).toBe(true);
+  expect(find(".titlebar [data-action=close]").closest("[inert]")).toBeNull();
+  expect(messages("locked")).toHaveLength(1);
+  await lock(false);
+  expect(sheet.inert).toBe(false);
+  expect(messages("zoom")).toHaveLength(0);
+});
+
 test("F13 switches two tabs and cancels capture without erasing search", () => {
   expect([...sheet.querySelectorAll("[role=tab]")].map(b=>b.textContent.trim())).toEqual(["외형","단축키"]);
   expect(find("#appearance-panel").hidden).toBe(false);
