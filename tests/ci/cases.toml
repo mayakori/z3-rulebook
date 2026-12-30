@@ -1054,7 +1054,7 @@ dependencies = ["tests/ci/win_dev.py","tests/ci/policy.py","tests/ci/windows_cas
 given = "비활성 데스크톱 실측 형식의 정상·오류·누락 자료"
 keep = "실제 창을 열지 않고 판정 로직만 검사"
 cases = [
-  { key="Q14_INSET", test="test_q14_warning_insets_in_both_tabs", input="두 탭의 여백·글자 크기·시작선·개수와 사이드바 접기 전후 폭·경계 기록 대조", expected="여백 8px, 글자 크기와 시작선 유지, 개수 없음. 접은 영역과 경계는 0, 측정값 불일치 실패, 누락 보류" },
+  { key="Q14_INSET", test="test_q14_warning_insets_in_both_tabs", input="두 탭의 여백·글자 크기·시작선·개수와 사이드바 접기 전후 폭·경계, 왼쪽 끝 판정값의 형식 대조", expected="여백 8px, 글자 크기와 시작선 유지, 개수 없음. 접은 영역과 경계는 0, 왼쪽 끝은 불리언 true만 허용, 측정값 불일치 실패, 누락 보류" },
   { key="ISOLATED_DRIVES", test="test_native_driver_does_not_inherit_user_drives", input="검사 전용 데스크톱에서 네트워크 드라이브를 분리한 실행 요청 실패", expected="호출자 로컬 권한과 작업 경로와 환경 보존, 일시 정지 상태로만 시작하고 실패 시 일반 세션으로 대체하지 않음" },
   { key="FOLDER", test="test_native_folder_transactions", input="폴더 취소·새 문서 ID 오류·작업명 불일치·창 제목 관측 누락", expected="상태 손실·오연결·제목 변경은 실패, 제목 증거 누락은 보류" },
   { key="READER", test="test_distinct_native_readers", input="중복 핸들, 시간 초과, 창 잔존 또는 관측 누락", expected="재사용·지연·잔존은 실패, 누락은 보류" },

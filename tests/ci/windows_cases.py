@@ -257,7 +257,7 @@ def validate(name, row):
             if not all(isinstance(frame[k], (int, float)) for k in measurements):
                 return "BLOCKED"
         if (
-            not sidebar["edge"] or before != reopened or before["tab"] != "favorites-tab"
+            sidebar["edge"] is not True or before != reopened or before["tab"] != "favorites-tab"
             or before["expanded"] != "true" or before["library"] <= 0 or before["divider"] <= 0
             or hidden["expanded"] != "false" or any(hidden[k] for k in ("library", "divider", "offset"))
             or hidden["canvas"] != before["canvas"] + before["library"]

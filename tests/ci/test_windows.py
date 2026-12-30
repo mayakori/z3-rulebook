@@ -75,6 +75,10 @@ def test_q14_warning_insets_in_both_tabs():
         bad = deepcopy(row)
         bad["sidebar"]["hidden"][name] += 1
         assert validate("Q14.PINS", bad) == "FAIL"
+    for edge in (False, "false", 1):
+        bad = deepcopy(row)
+        bad["sidebar"]["edge"] = edge
+        assert validate("Q14.PINS", bad) == "FAIL"
     bad = deepcopy(row)
     del bad["sidebar"]
     assert validate("Q14.PINS", bad) == "BLOCKED"
