@@ -68,24 +68,27 @@
   const title = page => nodes[page.center]?.name || "노드 뷰";
   const pathText = () => path().map(title).join(" › ");
   const visible = page => Object.keys(page.layout.points).filter(id => !page.layout.hidden.includes(id));
-  const included = () => choices[1] === "A" ? [tab.page] : path();
+  const included = target => choices[1] === "A" ? [target.page] : path(target.page);
+
+  function snapshot(pages) {
+    return pages.map(({center, layout, selected, mark, zoom, dx, dy}, i) => ({
+      center:i === 0 ? null : center, layout, selected, mark, zoom, dx, dy,
+    }));
+  }
 
   // Only visual state and document IDs enter the named snapshot. Working layouts
   // may be linked for trial 2B, but neither trial mutates the saved snapshot.
-  function saveCanvas(folder, name) {
-    const pages = included();
-    const saved = pages.map(({center, layout, selected, mark, zoom, dx, dy}, i) => ({
-      center:i === 0 ? null : center, layout:structuredClone(layout), selected, mark, zoom, dx, dy,
-    }));
-    const record = {name, saved};
+  function saveCanvas(folder, name, target = tab) {
+    const pages = included(target);
+    const record = {name, saved:structuredClone(snapshot(pages))};
     folder.items.push(record);
     // A fresh name starts its own layout, even if the source came from a linked pair.
-    if (tab.canvas && choices[2] === "B") {
+    if (target.canvas && choices[2] === "B") {
       for (const page of pages) page.layout = structuredClone(page.layout);
     }
-    tab.canvas = record;
-    tab.source = true;
-    tab.savedPages = pages;
+    target.canvas = record;
+    target.source = true;
+    target.savedPages = pages;
     folder.open = true;
     selectedFolder = folder;
     selectedCanvas = record;
@@ -115,13 +118,12 @@
     showRange(record);
   }
   function showRange(record, label = "다시 열기") {
-    const count = record.saved.length;
-    if (count > 1) {
-      cue(label, `${pathText()} · 시트 ${count}장을 복원했습니다. ‘노드 뷰’를 누르면 상위 배치가 보입니다.`,
+    if (record.saved.length > 1) {
+      cue(label, `${pathText()} · ‘노드 뷰’를 누르면 상위 배치가 보입니다.`,
         "상위 배치 보기", () => travel(path()[0]));
     } else {
       const origin = tabs.find(t => t.canvas === record && t.source);
-      cue(label, "저장한 시트 한 장이 새 탭의 기본 시트가 됩니다. 이전 탭의 방문 기록은 가져오지 않습니다.",
+      cue(label, "저장한 시트가 새 탭의 기본 시트가 됩니다. 이전 탭의 방문 기록은 가져오지 않습니다.",
         origin ? "처음 작업한 탭 보기" : "", () => selectTab(origin));
     }
   }
@@ -131,6 +133,59 @@
     render();
     cue("현재 시트", `${pathText()} · 표시 ${visible(tab.page).length}개 · 그래프 배율 ${tab.page.zoom}% · 뒤로 ${tab.back.length}단계`);
   }
+  const confirmClose = $("#unsaved");
+  const tabBar = $("#sheet-tabs");
+  let pendingClose = null;
+  function removeTab(target, keyboard) {
+    const index = tabs.indexOf(target);
+    if (index < 0 || tabs.length === 1) return;
+    tabs.splice(index,1);
+    selectTab(target === tab ? tabs[Math.min(index,tabs.length-1)] : tab);
+    if (keyboard) $("#sheet-tabs [aria-selected=true]").focus({preventScroll:true});
+  }
+  function requestClose(number, keyboard = false) {
+    const target = tabs.find(t => t.number === number);
+    if (!target || tabs.length === 1 || panel || confirmClose.open) return;
+    stop();
+    $("#tree-name")?.blur();
+    review(false);
+    // Compare the clicked tab's saveable state, even when it is in the background.
+    const saved = target.canvas;
+    if (saved && JSON.stringify(snapshot(included(target))) === JSON.stringify(saved.saved)) {
+      removeTab(target,keyboard);
+      return;
+    }
+    const folder = [rootFolder,...folders].find(f => f.items.includes(saved)) || selectedFolder;
+    const name = availableName(folder,saved?.name || "새 캔버스");
+    pendingClose = {target,keyboard,folder,name};
+    $("#unsaved-title").textContent = saved
+      ? `‘${saved.name}’의 변경 사항을 저장할까요?` : "새 캔버스를 저장할까요?";
+    $("#unsaved-message").textContent = `저장하면 탐색기에 ‘${savedPath(folder,{name})}’${saved ? " 사본을" : " 항목을"} 추가하고 탭을 닫습니다.`;
+    confirmClose.showModal();
+  }
+  confirmClose.addEventListener("cancel", () => { pendingClose = null; });
+  confirmClose.addEventListener("click", event => {
+    event.stopPropagation();
+    const answer = event.target.closest("[data-answer]")?.dataset.answer;
+    if (!answer || !pendingClose) return;
+    const {target,keyboard,folder,name} = pendingClose;
+    pendingClose = null;
+    confirmClose.close();
+    if (answer === "cancel" || !tabs.includes(target)) return;
+    const record = answer === "save" ? saveCanvas(folder,name,target) : null;
+    removeTab(target,keyboard);
+    if (record) nameSaved(folder,record);
+  });
+  tabBar.addEventListener("mousedown", event => {
+    if (event.button === 1 && event.target.closest(".canvas-tab")) event.preventDefault();
+  });
+  tabBar.addEventListener("auxclick", event => {
+    if (event.button !== 1) return;
+    const label = event.target.closest(".canvas-tab")?.querySelector("[data-tab]");
+    if (!label) return;
+    event.preventDefault();
+    requestClose(+label.dataset.tab);
+  });
   function explorer(open) {
     const returnFocus = $("#explorer").contains(document.activeElement);
     if (open) review(false);
@@ -217,10 +272,13 @@
   function saveCurrent(suggestion = tab.canvas?.name || "새 캔버스") {
     const folder = selectedFolder;
     const record = saveCanvas(folder,availableName(folder,suggestion));
+    renderTabs();
+    nameSaved(folder,record);
+  }
+  function nameSaved(folder, record) {
     stage(3);
     reveal(folder);
-    renderTabs();
-    cue("캔버스 저장", `시트 ${record.saved.length}장을 추가했습니다. 탐색기에서 이름을 입력하고 Enter를 누르세요.`);
+    cue("캔버스 저장", "탐색기에 추가했습니다. 이름을 입력하고 Enter를 누르세요.");
     renameEntry(folder,record);
   }
   function treeAction(action, row) {
@@ -305,8 +363,8 @@
         rowsIn(child),ic("folderOpen"))).join("");
       const rows = folder.items.map((item,j) => `
         <div class="rg-lib-row ${item===selectedCanvas ? "is-active" : ""}">
-          <button class="rg-lib-item" data-folder="${i}" data-open="${j}" title="${escape(item.name)} · 시트 ${item.saved.length}개 · 새 탭에서 열기">
-            ${ic("graph")}<span>${escape(item.name)}</span><b class="rg-tally">${item.saved.length}장</b></button>
+          <button class="rg-lib-item" data-folder="${i}" data-open="${j}" title="${escape(item.name)} · 새 탭에서 열기">
+            ${ic("graph")}<span>${escape(item.name)}</span></button>
         </div>`).join("");
       return groups + rows;
     }
@@ -493,6 +551,8 @@
     }
   }
   function start() {
+    pendingClose = null;
+    if (confirmClose.open) confirmClose.close();
     editing.reset();
     dismiss(false);
     review(false);
@@ -559,7 +619,7 @@
     scene(5);
     const record = selectedCanvas;
     if (q === "1") {
-      showRange(record, choice + " 시험 · " + record.saved.length + "장");
+      showRange(record, choice + " 시험");
       return;
     }
     // Two reopens, with the exact same drag in the second tab.
@@ -658,6 +718,7 @@
     else if (button.id === "issues") review($("#review").hidden);
     else if (button.id === "choose") showPanel("데이터 폴더", "<p>이 목업은 발전 설비 예시로 동작합니다. 실제 폴더나 원본 파일은 변경하지 않습니다.</p>");
     else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
+      <p>탭의 ×를 누르거나 탭을 휠 클릭하면 닫힙니다. 저장하지 않은 작업은 닫기 전에 저장할 수 있습니다.</p>
       <p>${ic("save")} 저장을 누르면 탐색기에서 이름을 바로 바꿀 수 있습니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 새 폴더를 만듭니다.</p>
       <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>`);
     else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
@@ -684,12 +745,8 @@
       filter.value = "";
       render();
       cue("새 작업 탭", "왼쪽에서 증기터빈을 눌러 배치한 뒤, 카드를 더블클릭해 하위 시트로 들어가 보세요.");
-    } else if (d.closeTab && tabs.length > 1) {
-      const index = tabs.findIndex(t => t.number === +d.closeTab);
-      if (index < 0) return;
-      const [closed] = tabs.splice(index,1);
-      selectTab(closed === tab ? tabs[Math.min(index,tabs.length-1)] : tab);
-      if (event.detail === 0) $("#sheet-tabs [aria-selected=true]").focus({preventScroll:true});
+    } else if (d.closeTab) {
+      requestClose(+d.closeTab,event.detail === 0);
     } else if (button.id.startsWith("visit-")) {
       const dir = button.id.slice(6);
       travel(tab[dir].at(-1),dir);
@@ -790,7 +847,7 @@
   };
   world.onpointercancel = world.onlostpointercapture = () => { drag = null; };
   document.onkeydown = event => {
-    if (event.isComposing) return;
+    if (event.isComposing || confirmClose.open) return;
     if (event.key === "Escape") {
       stop();
       if (panel) dismiss();

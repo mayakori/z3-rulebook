@@ -131,6 +131,15 @@
       </footer>
     </div>
 
+    <dialog id="unsaved" aria-labelledby="unsaved-title" aria-describedby="unsaved-message">
+      <h2 id="unsaved-title"></h2>
+      <p id="unsaved-message"></p>
+      <div class="end">
+        <button data-answer="save">저장</button>
+        <button data-answer="discard">저장 안 함</button>
+        <button data-answer="cancel">취소</button>
+      </div>
+    </dialog>
     <div class="rg-graph-menu" id="canvas-menu" role="menu" aria-label="캔버스 탐색기 메뉴" hidden>
       <button role="menuitem" data-tree-action="new" tabindex="-1"><i data-rg-icon="graph"></i>새 캔버스</button>
       <button role="menuitem" data-tree-action="folder" tabindex="-1"><i data-rg-icon="folderPlus"></i>새 폴더</button>

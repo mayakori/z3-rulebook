@@ -127,7 +127,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#rg-workbench #tree .rg-tally { margin-left: auto; font-size: 10.5px; flex-shrink: 0 }
 #rg-workbench #tree .rg-entries .rg-group { margin-left: 12px; border-left: var(--hair) }
 #rg-workbench #tree .rg-folder[aria-current=true],
 #rg-workbench #tree .menu-target { background: var(--wash); color: var(--main) }
@@ -257,6 +256,13 @@
 #rg-workbench .end button { padding: 6px 12px; font-size: 12.5px; border: var(--hair); border-radius: 3px }
 #rg-workbench .end button:hover { background: var(--subtle) }
 #rg-workbench #detail .end { padding: 0 12px 12px }
+#rg-workbench #unsaved { width: min(374px, 92vw); word-break: keep-all; overflow-wrap: anywhere }
+#rg-workbench #unsaved h2 { padding: 16px 16px 6px; font-size: 15px; font-weight: 680 }
+#rg-workbench #unsaved p { padding: 0 16px 16px; font-size: 13px; color: var(--soft) }
+#rg-workbench #unsaved .end { padding: 10px 12px; border-top: var(--border); background: var(--surface); flex-wrap: wrap }
+#rg-workbench #unsaved .end button { padding: 7px 12px; font-size: 13px; border-color: var(--line) }
+#rg-workbench #unsaved [data-answer=save] { background: var(--brand); color: white }
+#rg-workbench #unsaved [data-answer=save]:hover { filter: brightness(1.08) }
 #rg-workbench #paper strong { color: var(--hot) }
 @container board (width <= 435px) {
   #rg-workbench #sheet-path { left: 9px; max-width: calc(100% - 18px); gap: 5px; font-size: 12px }

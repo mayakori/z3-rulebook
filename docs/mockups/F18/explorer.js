@@ -109,7 +109,7 @@ function installExplorerEditing(pause, action) {
       clearError();
       entry.name = mode === "cancel" || message ? original : name;
       button.querySelector("span").textContent = entry.name;
-      button.title = entry.saved ? entry.name+" · 시트 "+entry.saved.length+"개 · 새 탭에서 열기" : entry.name;
+      button.title = entry.saved ? entry.name+" · 새 탭에서 열기" : entry.name;
       field.replaceWith(button);
       finished(mode === "blur" && message);
       if (mode !== "blur") button.focus({preventScroll:true});
