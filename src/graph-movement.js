@@ -1,6 +1,7 @@
 // All distances here are graph units. Screen-space click thresholds belong to
 // the pointer handler. The surface grows on placement, never during a drag.
 const gap = 6;
+const limit = 1e8; // F03 absolute coordinate limit, including sheet bounds.
 const directions = [
   { axis: "x", sign: 1 }, { axis: "y", sign: 1 },
   { axis: "x", sign: -1 }, { axis: "y", sign: -1 },
@@ -16,10 +17,10 @@ export function placementBounds(positions, sizes, viewport, saved) {
   for (const [id, p] of positions) {
     const { width, height } = sizes.get(id);
     // Leave room to move a freshly added card beyond the viewport.
-    if (p.x - width / 2 < bounds.left) bounds.left = p.x - width;
-    if (p.x + width / 2 > bounds.right) bounds.right = p.x + width;
-    if (p.y - height / 2 < bounds.top) bounds.top = p.y - height;
-    if (p.y + height / 2 > bounds.bottom) bounds.bottom = p.y + height;
+    if (p.x - width / 2 < bounds.left) bounds.left = Math.max(-limit, p.x - width);
+    if (p.x + width / 2 > bounds.right) bounds.right = Math.min(limit, p.x + width);
+    if (p.y - height / 2 < bounds.top) bounds.top = Math.max(-limit, p.y - height);
+    if (p.y + height / 2 > bounds.bottom) bounds.bottom = Math.min(limit, p.y + height);
   }
   return bounds;
 }
@@ -30,9 +31,10 @@ export function createMovement(positions, sizes, moving, bounds) {
   const direct = ids.filter((id) => moving.has(id));
   const limits = new Map(ids.map((id) => {
     const { width, height } = sizes.get(id);
+    const p = original.get(id);
     return [id, {
-      x: [bounds.left + width / 2, bounds.right - width / 2],
-      y: [bounds.top + height / 2, bounds.bottom - height / 2],
+      x: [Math.min(p.x, bounds.left + width / 2), Math.max(p.x, bounds.right - width / 2)],
+      y: [Math.min(p.y, bounds.top + height / 2), Math.max(p.y, bounds.bottom - height / 2)],
     }];
   }));
   const clamp = (id, axis, n) => {
@@ -82,6 +84,26 @@ export function createMovement(positions, sizes, moving, bounds) {
       .sort((a,b) => a.count - b.count || a.travel - b.travel)[0].dir;
   }
 
+  // Directly dragged cards cannot push one another sideways. When the front
+  // card stops, constrain the trailing one at the face it would cross first.
+  function contactAxis(a, b, overlap) {
+    const from = positions.get(a), to = positions.get(b);
+    const s = sizes.get(a), t = sizes.get(b);
+    let last = -1, hit;
+    for (const [axis, size] of [["x", "width"], ["y", "height"]]) {
+      const diff = to[axis] - from[axis];
+      const room = Math.abs(diff) - (s[size] + t[size]) / 2 - gap;
+      if (room < -1e-8) continue;
+      const dir = directions.find((d) => d.axis === axis && d.sign === Math.sign(diff));
+      const entry = Math.max(0, room) / (Math.max(0, room) + overlap[directions.indexOf(dir)]);
+      if (entry > last) {
+        last = entry;
+        hit = dir;
+      }
+    }
+    return hit;
+  }
+
   function resolve(targets, direction) {
     // Replay from the press for passive cards so a vacated position becomes
     // available again. Active cards advance from the last accepted step.
@@ -96,7 +118,8 @@ export function createMovement(positions, sizes, moving, bounds) {
         const overlap = distances(id, other, points);
         if (!overlap) continue;
         const key = JSON.stringify([id, other]);
-        const dir = nextContacts.get(key) || contacts.get(key) ||
+        const peer = moving.has(id) && moving.has(other) && contactAxis(id, other, overlap);
+        const dir = peer || nextContacts.get(key) || contacts.get(key) ||
           choose(other, overlap, preferred, points);
         const { axis, sign } = dir;
         const distance = overlap[directions.indexOf(dir)];

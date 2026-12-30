@@ -78,6 +78,7 @@ export function graphMenu(focusBoard) {
       button.dataset.graphAction = id;
       button.textContent = title;
       button.onclick = () => {
+        if (!panel?.contains(button)) return;
         close();
         focusBoard();
         run();

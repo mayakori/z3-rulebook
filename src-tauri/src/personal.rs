@@ -46,6 +46,7 @@ struct Selection {
     nodes: Vec<String>,
     claims: Vec<String>,
     direct: Option<String>,
+    anchor: Option<String>,
 }
 impl Selection {
     fn valid(&self, sheet: &Sheet, placed: &HashSet<&String>) -> bool {
@@ -54,6 +55,10 @@ impl Selection {
         nodes.len() == self.nodes.len()
             && nodes.is_subset(placed)
             && claims.len() == self.claims.len()
+            && self
+                .anchor
+                .as_ref()
+                .is_none_or(|s| !s.is_empty() && !placed.contains(s))
             && claims.iter().all(|s| !s.is_empty() && !placed.contains(*s))
             && sheet
                 .selected

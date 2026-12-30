@@ -98,6 +98,8 @@ test("F07 wire context uses four screen pixels and does not leak hover or text f
   point("move", 0, 0, {}, label("c"));
   expect(find("[data-wire=c]").classList.contains("hot")).toBe(true);
   point("out", 0, 0, {}, label("c"));
+  move(-170, 4);
+  expect(label("c").classList.contains("hot")).toBe(true);
   point("move", -360, 0, {}, card("t"));
   expect(label("c").classList.contains("hot")).toBe(false);
   down(board, -170, 5, right);
@@ -180,6 +182,21 @@ test("F07 a removed menu target cancels the whole command and reports the change
   oldHide.click();
   expect((await call()).hidden).toEqual([]);
   expect(card("t")).toBeTruthy();
+});
+
+test("F07 repeated conflict refreshes never revive a pruned highlight", async () => {
+  const call = await start();
+  await call("selection.set", { ids: ["o","t"], claims: ["b"] });
+  const conflict = { ...nodes[0], conflict: true };
+  const changed = [conflict, ...docs.slice(1), { ...conflict, file: "copy.md" }];
+  for (let i = 0; i < 2; i++) {
+    await call.refresh(changed);
+    expect((await call()).selected).toEqual(["o"]);
+    expect((await call()).marks).toEqual([]);
+  }
+  await call.refresh(docs);
+  expect((await call()).selected).toEqual(["o","t"]);
+  expect((await call()).marks).toEqual([]);
 });
 
 test("F07 canvas clicks freeze modifiers and count nodes only", async () => {

@@ -34,12 +34,12 @@ export function isClaim(doc) {
 
 // Keep the legacy scalar IDs as the inspector and keyboard targets. Only
 // node-only changes prune highlights. A box may expressly include any label.
-export function selectionFields(index, nodes, direct, claims = [], anchor = null) {
+export function selectionFields(index, nodes, direct, claims = [], anchor = null, target = anchor) {
   nodes = new Set(nodes);
   claims = new Set(claims);
   if (!nodes.has(direct)) direct = null;
   const selected = direct || firstNode(nodes, index);
-  const mark = claims.has(anchor) ? anchor : [...claims].at(-1) ?? null;
+  const mark = claims.has(target) ? target : [...claims].at(-1) ?? null;
   return { selected, mark, selection: { nodes, claims, direct, anchor: anchor ?? mark } };
 }
 
@@ -50,7 +50,7 @@ export function selectNodes(state, index, nodes, direct) {
     index.byId.get(id)?.nodes.includes(next.selected);
   const claims = [...current.claims].filter(relevant);
   Object.assign(state, selectionFields(index, nodes, direct, claims,
-    relevant(current.anchor) ? current.anchor : null));
+    relevant(current.anchor) ? current.anchor : null, state.mark));
 }
 
 export function selectCard(state, index, id, mode) {
@@ -65,8 +65,7 @@ export function selectClaim(state, index, id, mode, order) {
   const range = mode === "add" && a >= 0 && b >= 0;
   const next = range ? order.slice(Math.min(a, b), Math.max(a, b) + 1) :
     combine(claims, [id], mode === "toggle" ? mode : "replace");
-  Object.assign(state, selectionFields(index, nodes, direct, next, range ? anchor : id));
-  if (range) state.mark = id;
+  Object.assign(state, selectionFields(index, nodes, direct, next, range ? anchor : id, id));
 }
 
 export function restoredSelection(view, index, placed) {
@@ -76,12 +75,13 @@ export function restoredSelection(view, index, placed) {
     const doc = index.byId.get(id);
     return isClaim(doc) && (stored || (nodes.length && doc.nodes.includes(view.selected)));
   });
-  return selectionFields(index, nodes, stored ? stored.direct : view.selected, claims, view.mark);
+  const anchor = isClaim(index.byId.get(stored?.anchor)) ? stored.anchor : null;
+  return selectionFields(index, nodes, stored ? stored.direct : view.selected, claims, anchor, view.mark);
 }
 
 export function selectionSnapshot(state) {
-  const { nodes, claims, direct } = selectedItems(state);
-  return { nodes: [...nodes], claims: [...claims], direct };
+  const { nodes, claims, direct, anchor } = selectedItems(state);
+  return { nodes: [...nodes], claims: [...claims], direct, anchor };
 }
 
 export function orderedClaims(links, placed, problems, sort) {

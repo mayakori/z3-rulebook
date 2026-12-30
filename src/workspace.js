@@ -457,9 +457,12 @@ function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
 function apply(data) {
-  menu.close(true);
   const reset = catalog?.project !== data.project;
   const next = indexDocs(data.docs);
+  const menuChanged = menu.visible() && !reset &&
+    [...selectedItems(state).nodes, ...selectedItems(state).claims]
+      .some((id) => index.byId.get(id)?.kind !== next.byId.get(id)?.kind);
+  menu.close(true);
   if (reset || index.byId.size !== next.byId.size ||
       [...index.byId].some(([id, d]) => next.byId.get(id)?.kind !== d.kind)) history.clear();
   if (reset) {
@@ -480,10 +483,17 @@ function apply(data) {
     dropdown.close();
     if (warnings.open) warnings.close();
   } else {
+    const previousRepresentative = state.selected;
     if (sheet) {
       const restored = restoreSheet(sheet, next);
+      // Only revive a dormant node when its ID becomes available. Replaying
+      // the saved highlights on every scan would undo representative pruning.
+      if ([...restored.selection.nodes].some((id) => !state.placed.has(id))) {
+        const { nodes, direct } = restored.selection;
+        const { claims, anchor } = selectedItems(state);
+        Object.assign(state, selectionFields(next, nodes, direct, claims, anchor, state.mark));
+      }
       for (const id of restored.placed) state.placed.add(id);
-      Object.assign(state, restoredSelection(sheet, next, state.placed));
     }
     for (const key of state.placed) {
       if (next.byId.get(key)?.kind === "node") {
@@ -501,10 +511,12 @@ function apply(data) {
     const { nodes, direct, claims, anchor } = selectedItems(state);
     const kept = [...nodes].filter((id) => state.placed.has(id));
     const valid = [...claims].filter((id) => isClaim(next.byId.get(id)));
-    const nextSelection = selectionFields(next, kept, direct, valid, anchor);
-    if (nextSelection.selected !== state.selected) {
+    const base = isClaim(next.byId.get(anchor)) ? anchor : null;
+    const nextSelection = selectionFields(next, kept, direct, valid, base, state.mark);
+    if (previousRepresentative && nextSelection.selected !== previousRepresentative) {
       const related = valid.filter((id) => next.byId.get(id).nodes.includes(nextSelection.selected));
-      Object.assign(state, selectionFields(next, kept, direct, related, anchor));
+      Object.assign(state, selectionFields(next, kept, direct, related,
+        related.includes(base) ? base : null, state.mark));
     } else Object.assign(state, nextSelection);
   }
   shortcutSettings.bindProject(data, writer);
@@ -541,7 +553,8 @@ function apply(data) {
   if (!panel.hidden) reportContent();
   else $("#entries").replaceChildren();
   if (warnings.open) warningContent();
-  normalNotice();
+  if (menuChanged) notice("대상이 변경되어 선택 메뉴를 닫았습니다.");
+  else normalNotice();
 }
 // F04 can await this before releasing the profile. False keeps the current
 // edits and the retry action available to the user.
@@ -662,11 +675,7 @@ root.addEventListener("click", (ev) => {
 function hover(ev, on) {
   const b = ev.target.closest("[data-mark],[data-rule]");
   if (!b || b.contains(ev.relatedTarget)) return;
-  const id = b.dataset.mark || b.dataset.rule;
-  for (const el of $$("[data-mark],[data-rule],[data-wire]")) {
-    if ([el.dataset.mark, el.dataset.rule, el.dataset.wire].includes(id))
-      el.classList.toggle("hot", on);
-  }
+  hoverWires(on ? [b.dataset.mark || b.dataset.rule] : []);
 }
 let wireHover = new Set();
 function hoverWires(ids) {

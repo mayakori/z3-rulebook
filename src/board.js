@@ -417,8 +417,9 @@ export function createBoard({
   function move(ev) {
     if (!drag) {
       if (hoverWires) {
-        const overObject = ev.target.closest("[data-el],[data-mark],.rg-zoom");
-        hoverWires(overObject ? [] : nearestWires(edges,
+        const object = ev.target.closest("[data-el],[data-mark],.rg-zoom");
+        if (object) hoverWires(object.dataset.mark ? [object.dataset.mark] : []);
+        else hoverWires(nearestWires(edges,
           graphPoint(ev.clientX, ev.clientY, viewport(), camera), camera.z, true));
       }
       return;

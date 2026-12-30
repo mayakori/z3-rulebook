@@ -63,7 +63,7 @@ fn saved_selection_checks_membership_duplicates_and_label_coordinates() {
             "camera":{"x":0,"y":0,"z":1}, "fitted":false}
     });
     store.save(Change::Workspace(sheet.clone())).unwrap();
-    sheet["selection"] = json!({"nodes":["t","o"],"claims":["b","c"],"direct":"o"});
+    sheet["selection"] = json!({"nodes":["t","o"],"claims":["b","c"],"direct":"o","anchor":"b"});
     sheet["board"]["labels"] = json!([["c",{"x":130,"y":20}]]);
     store.save(Change::Workspace(sheet.clone())).unwrap();
     assert_eq!(open().view()["workspace"], sheet);
