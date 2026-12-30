@@ -1,19 +1,12 @@
 import { $, $$, e, ic, root, shortcuts } from "./common.js";
 import { art, problemFlag } from "./project.js";
 import { selectedItems } from "./selection.js";
-import {
-  pinKey,
-  folderEdit,
-  folderItems,
-  moveItem,
-  placement,
-  status,
-  removePins,
-} from "./favorite-model.js";
+import { pinKey, folderEdit, folderItems, moveItem, placement, status } from "./favorite-model.js";
 
 export function installFavoriteList({
   get,
   change,
+  unpinAction,
   menu,
   list,
   graph,
@@ -188,11 +181,14 @@ export function installFavoriteList({
     const hint = key ? key + "로 즐겨찾기에 추가하세요." : "설정에서 즐겨찾기 단축키를 지정하세요.";
     tree.innerHTML = top.folders.length
       ? top.folders.map(group).join("") + group({ id: "", name: "미분류", collapsed: rootFolded })
-      : top.rows.map(row).join("") ||
-        '<p class="hint">' + e(hint) + "</p>";
+      : top.rows.map(row).join("") || '<p class="hint">' + e(hint) + "</p>";
     if (readOnly) for (const b of $$("[data-manage]")) b.disabled = true;
     const note = $("#favorite-note");
-    note.textContent = readOnly ? "저장 파일 복구 필요 · 읽기 전용" : writer ? "" : "이번 창에서만 유지됩니다.";
+    note.textContent = readOnly
+      ? "저장 파일 복구 필요 · 읽기 전용"
+      : writer
+        ? ""
+        : "이번 창에서만 유지됩니다.";
     note.title = writer ? "" : "개인 저장소가 연결되지 않아 이번 창에서만 유지됩니다.";
   }
   let rootFolded = false;
@@ -302,11 +298,8 @@ export function installFavoriteList({
     else {
       const p = item(btn),
         batch = picks?.has(pinKey(p)) ? keys() : [p];
-      actions.push([
-        "unpin",
-        "즐겨찾기 해제 " + batch.length + "개",
-        () => change(removePins(get().model, batch), "고정 해제"),
-      ]);
+      const action = unpinAction(batch, "unpin");
+      if (action) actions.push(action);
     }
     menu.open(
       { x: ev?.clientX ?? rect.left, y: ev?.clientY ?? rect.bottom, previous: btn },

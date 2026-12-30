@@ -47,7 +47,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
   expect(sent.at(-1)).toMatchObject({ type: "ready", label: "reader-q14", revision: 1 });
   expect(find("#article-star").disabled).toBe(true);
   const state = (revision, keys = [], readOnly = false) =>
-    channel.onmessage({ data: { type: "state", revision, keys, readOnly } });
+    channel.onmessage({ data: { type: "state", revision, keys, readOnly, pinRevision: "session-42" } });
   state(0);
   find("#article-star").click();
   expect(sent.some((m) => m.type === "toggle")).toBe(false);
@@ -115,7 +115,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
   state(1, [JSON.stringify(["position", "guide", 12, 3])]);
   expect(find("#position-star").hidden).toBe(false);
   find("#position-star").click();
-  expect(sent.at(-1)).toMatchObject({ type: "unpin", item: restored });
+  expect(sent.at(-1)).toMatchObject({ type: "unpin", item: restored, pinRevision: "session-42" });
   find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   send();
   expect(sent.at(-1)).toMatchObject({ type: "toggle", item: { id: "r", kind: "relation" } });

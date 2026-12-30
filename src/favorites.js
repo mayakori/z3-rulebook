@@ -46,6 +46,7 @@ export function installFavorites({
   blocked,
 }) {
   let model = emptyPins(),
+    pinRevision,
     project,
     readOnly = false,
     channel,
@@ -80,12 +81,14 @@ export function installFavorites({
       type: "state",
       label,
       revision: current().catalog.revision,
+      pinRevision,
       readOnly,
       keys: model.items.filter((p) => !p.lost).map(pinKey),
     });
   }
   function publish(next) {
     model = next;
+    pinRevision = crypto.randomUUID();
     if (!readOnly) current().writer?.edit("pins", model);
     paint();
     sync();
@@ -109,10 +112,19 @@ export function installFavorites({
     const label = "즐겨찾기 " + action + " " + (missing.length || items.length) + "개";
     change(togglePins(model, items), label);
   }
-  function unpinAction(items = selected(true)) {
+  const changedNotice = "즐겨찾기가 변경됐습니다. 해제할 항목을 다시 선택하세요.";
+  function unpinAction(items = selected(true), action = "favorite") {
     if (readOnly || !items.length || !items.every(matches)) return null;
     const label = "즐겨찾기 해제 " + items.length + "개";
-    return ["favorite", label, () => change(removePins(model, items), label)];
+    const seen = pinRevision;
+    return [
+      action,
+      label,
+      () => {
+        if (pinRevision !== seen) return report(changedNotice);
+        change(removePins(model, items), label);
+      },
+    ];
   }
   function selected(graphOnly = false) {
     const { state, index, problems } = current();
@@ -156,6 +168,7 @@ export function installFavorites({
   const panel = installFavoriteList({
     get: () => ({ model, readOnly, ...current() }),
     change,
+    unpinAction,
     menu,
     list,
     graph,
@@ -315,6 +328,12 @@ export function installFavorites({
         message: "위치 유실 항목을 열어 새 위치를 지정하세요.",
       });
     } else if (data.type === "unpin") {
+      // A document revision can stay unchanged across an unpin and re-pin.
+      if (data.pinRevision !== pinRevision) {
+        sync(data.label);
+        channel.postMessage({ type: "error", label: data.label, message: changedNotice });
+        return;
+      }
       change(removePins(model, [target]), "즐겨찾기 해제 1개");
     } else toggle([target]);
     if (!current().writer)
@@ -329,6 +348,7 @@ export function installFavorites({
       clearTimeout(wake);
       project = data.project;
       model = data.personal?.pins || emptyPins();
+      pinRevision = crypto.randomUUID();
       readOnly = !!data.personal?.pinsReadOnly;
       if (readOnly)
         model = { ...model, folders: model.folders.map((f) => ({ ...f, collapsed: false })) };

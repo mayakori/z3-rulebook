@@ -101,12 +101,22 @@ test("Q14 deferred reader relocation updates the original pin without changing i
     find("#choose").disabled = false;
     await vi.waitFor(() => expect(pin("c").textContent).toContain("15행 4열"));
     expect(pin("c").closest("[data-section]").dataset.section).toBe("f");
+    const latest = () => calls.findLast((m) => m.type === "state").pinRevision;
+    const oldRequest = { type: "unpin", item: { ...item, point: moved }, pinRevision: latest() };
     send({ type: "toggle", item: { ...item, point: moved } });
     expect(ids()).toEqual([]);
-    send({ type: "unpin", item: { ...item, point: moved } });
+    send(oldRequest);
     expect(ids()).toEqual([]);
     key(board, "z");
     expect(pin("c").textContent).toContain("15행 4열");
+    send(oldRequest);
+    expect(ids()).toEqual(["c"]);
+    expect(pin("c").closest("[data-section]").dataset.section).toBe("f");
+    send({ ...oldRequest, pinRevision: latest() });
+    expect(ids()).toEqual([]);
+    send({ type: "toggle", item: oldRequest.item });
+    send(oldRequest);
+    expect(ids()).toEqual(["c"]);
   } finally {
     globalThis.BroadcastChannel = Previous;
   }
@@ -165,22 +175,34 @@ test("Q14 favorites follow active violations without marking related evidence or
     { ...doc("guide", "설명"), kind: "note" },
   ];
   const location = (origin, line) => ({
-    ...basic("guide", "position"), origin, point: { line, column: 1, left: "", right: "출력" },
+    ...basic("guide", "position"),
+    origin,
+    point: { line, column: 1, left: "", right: "출력" },
   });
   const pins = pinData([
-    basic("a"), basic("d"), basic("c", "relation"), basic("other", "relation"),
-    location("c", 8), location("other", 9), { ...location("c", 11), lost: true },
+    basic("a"),
+    basic("d"),
+    basic("c", "relation"),
+    basic("other", "relation"),
+    location("c", 8),
+    location("other", 9),
+    { ...location("c", 11), lost: true },
   ]);
   // Start with current metadata so opening the project needs no name/path repair.
   for (const entry of pins.items) {
     const doc = source.find((d) => d.id === entry.id);
     Object.assign(entry, { name: doc.name, file: doc.file });
   }
-  const report = { state: "complete", checks: {}, message: "제약 위반 1건",
-    issues: [{ kind: "violation", targets: ["c"], related: ["other"], message: "상한" }] };
+  const report = {
+    state: "complete",
+    checks: {},
+    message: "제약 위반 1건",
+    issues: [{ kind: "violation", targets: ["c"], related: ["other"], message: "상한" }],
+  };
   const data = await open(pins, source, false, report);
   fav();
-  const flags = () => all(".favorite-row .flag.bad").map((el) => el.closest("[data-pin-id]").dataset.pinId);
+  const flags = () =>
+    all(".favorite-row .flag.bad").map((el) => el.closest("[data-pin-id]").dataset.pinId);
   const before = ids();
   expect(flags()).toEqual(["a", "c", "guide"]);
   expect(pin("a").querySelector(".flag").title).toBe(button("a").querySelector(".flag").title);
@@ -188,7 +210,9 @@ test("Q14 favorites follow active violations without marking related evidence or
   expect(pin("guide").title).toContain("제약 위반");
   expect(pin("other").querySelector(".flag")).toBeNull();
   const refresh = (revision, next) => {
-    ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? { ...data, revision, report: next } : null);
+    ipc.mockImplementation(async (cmd) =>
+      cmd === "refresh_folder" ? { ...data, revision, report: next } : null,
+    );
     window.dispatchEvent(new Event("focus"));
   };
   refresh(2, { ...report, state: "pending", issues: [] });
@@ -198,11 +222,14 @@ test("Q14 favorites follow active violations without marking related evidence or
   await vi.waitFor(() => expect(flags()).toEqual(["d", "other", "guide"]));
   expect(pin("other").title).toContain("명제 자체 모순");
   expect(ids()).toEqual(before);
-  expect(ipc.mock.calls.filter(([cmd, args]) => cmd === "save_personal" && args.change.pins)).toHaveLength(0);
+  expect(
+    ipc.mock.calls.filter(([cmd, args]) => cmd === "save_personal" && args.change.pins),
+  ).toHaveLength(0);
 });
 
 test("Q14 lists and claims have no star or menu add and a shortcut can remove a focused position", async () => {
-  const menu = (el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  const menu = (el) =>
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   button("a").click();
   expect(find("#library .pin-star, #rg-inspect .pin-star, [data-star], #favorites-tab svg")).toBeNull();
   menu(button("a"));
@@ -218,7 +245,11 @@ test("Q14 lists and claims have no star or menu add and a shortcut can remove a 
   expect(ids()).toEqual([]);
   expect(find("#favorite-list .hint").textContent).toContain("Ctrl+D");
   expect(find("#favorite-list .hint").textContent).not.toContain("☆");
-  const item = { ...basic("c", "position"), origin: "c", point: { line: 7, column: 1, left: "", right: "조건" } };
+  const item = {
+    ...basic("c", "position"),
+    origin: "c",
+    point: { line: 7, column: 1, left: "", right: "조건" },
+  };
   await open(pinData([basic("a"), item]));
   fav();
   expect(find("#library .pin-star, [data-unpin]")).toBeNull();
@@ -233,7 +264,9 @@ test("Q14 narrow list labels keep full names and separate file paths in both tab
   const name = '석유 발전기 "증설" <예비> · 2호기';
   const category = "발전과 저장 설비";
   const source = ["a", "b"].map((id) => ({
-    ...doc(id, name), category, file: id + "/시설/세부 원문.md",
+    ...doc(id, name),
+    category,
+    file: id + "/시설/세부 원문.md",
   }));
   await open(pinData([basic("a")]), source);
   const checkLabel = (el) => {

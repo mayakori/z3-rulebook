@@ -47,6 +47,7 @@ export function installFavoriteReader() {
   const label = window.__TAURI__.window.getCurrentWindow().label;
   let data,
     channel,
+    pinRevision,
     synced = false,
     readOnly = false,
     retry,
@@ -105,7 +106,9 @@ export function installFavoriteReader() {
             (repair ? "새 위치를 확인하세요." : key + " · Esc로 커서 해제")
         : repair
           ? "위치 유실 · 본문에서 새 위치를 클릭하세요."
-          : key + (whole ? "로 문서 전체 고정 해제" : "로 문서 전체 고정") + " · 본문을 클릭해 위치 선택",
+          : key +
+            (whole ? "로 문서 전체 고정 해제" : "로 문서 전체 고정") +
+            " · 본문을 클릭해 위치 선택",
     );
   }
   function layout() {
@@ -247,7 +250,8 @@ export function installFavoriteReader() {
   }
   $("#body").addEventListener("click", pick);
   window.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || !active || repair || selected()) return;
+    if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || !active || repair || selected())
+      return;
     ev.preventDefault();
     active = range = null;
     paint();
@@ -292,7 +296,7 @@ export function installFavoriteReader() {
       }
       send({ type: "repair", item, key: pinKey(repair) });
     } else if (removeOnly) {
-      if (stars.has(pinKey(item))) send({ type: "unpin", item });
+      if (stars.has(pinKey(item))) send({ type: "unpin", item, pinRevision });
     } else send({ type: "toggle", item });
   }
   title.onclick = () => {
@@ -327,6 +331,7 @@ export function installFavoriteReader() {
       clearTimeout(retry);
       synced = true;
       readOnly = msg.readOnly;
+      pinRevision = msg.pinRevision;
       stars = new Set(msg.keys);
       paint();
       layout();

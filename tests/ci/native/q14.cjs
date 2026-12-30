@@ -35,12 +35,14 @@ single(
       const elements = ["footer", "#help", "#library", "#rg-board", "#rg-inspect"].map((s) =>
         document.querySelector(s),
       );
-      const measure = () => elements.flatMap((el) => {
-        const { x, y, width, height } = el.getBoundingClientRect();
-        return [x, y, width, height];
-      });
+      const measure = () =>
+        elements.flatMap((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return [x, y, width, height];
+        });
       const initial = measure();
-      let frame, maxShift = 0;
+      let frame,
+        maxShift = 0;
       function sample() {
         measure().forEach((value, i) => {
           maxShift = Math.max(maxShift, Math.abs(value - initial[i]));
@@ -82,7 +84,9 @@ single(
     row.mixed = await ids();
     assert.deepEqual(row.mixed, ["t", "c"]);
     const flags = p.locator("#favorite-list .flag.bad");
-    row.listStars = await p.locator("#library .pin-star, #favorites-tab svg, #rg-inspect .pin-star").count();
+    row.listStars = await p
+      .locator("#library .pin-star, #favorites-tab svg, #rg-inspect .pin-star")
+      .count();
     assert.equal(row.listStars, 0);
     row.badges = await flags.evaluateAll((items) => items.map((el) => el.title));
     assert.deepEqual(row.badges, ["연결된 명제의 제약 위반", "제약 위반"]);
@@ -108,15 +112,21 @@ single(
     await r.page.evaluate(() => {
       const body = document.body;
       body.dataset.toggleKeys = "0";
-      window.addEventListener("keydown", (event) => {
-        if (event.isTrusted && event.ctrlKey && event.code === "KeyD")
-          body.dataset.toggleKeys = String(Number(body.dataset.toggleKeys) + 1);
-      }, true);
+      window.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.isTrusted && event.ctrlKey && event.code === "KeyD")
+            body.dataset.toggleKeys = String(Number(body.dataset.toggleKeys) + 1);
+        },
+        true,
+      );
     });
     const paragraph = r.page.locator(".markdown p").first();
     try {
       await paragraph.click();
-      await r.page.waitForFunction(() => /^\d+행 \d+열/.test(document.querySelector("#position-state").textContent));
+      await r.page.waitForFunction(() =>
+        /^\d+행 \d+열/.test(document.querySelector("#position-state").textContent),
+      );
       assert.ok(await star.isHidden());
       row.chosen = await r.page.locator("#position-state").textContent();
       assert.match(row.chosen, /^\d+행 \d+열/);
@@ -124,7 +134,9 @@ single(
       row.toggleKeys = Number(await r.page.locator("body").getAttribute("data-toggle-keys"));
       assert.equal(row.toggleKeys, 1);
       await p.locator('[data-pin-kind="position"]').waitFor();
-      row.positionWarning = await p.locator('[data-pin-kind="position"] .flag.bad').getAttribute("title");
+      row.positionWarning = await p
+        .locator('[data-pin-kind="position"] .flag.bad')
+        .getAttribute("title");
       assert.equal(row.positionWarning, "제약 위반");
       await r.page.locator("#position-star[aria-pressed=true]").waitFor();
       assert.ok(
@@ -208,9 +220,15 @@ single(
           flagInset: row.getBoundingClientRect().right - flag.right,
           height: row.getBoundingClientRect().height,
           oneLine: box.height <= parseFloat(style.lineHeight) + 1 && box.height > 0,
-          ellipsis: style.whiteSpace === "nowrap" && style.textOverflow === "ellipsis" &&
-            style.overflowX === "hidden" && el.scrollWidth > el.clientWidth,
-          inside: box.width > 0 && box.right <= flag.left && flag.width > 0 &&
+          ellipsis:
+            style.whiteSpace === "nowrap" &&
+            style.textOverflow === "ellipsis" &&
+            style.overflowX === "hidden" &&
+            el.scrollWidth > el.clientWidth,
+          inside:
+            box.width > 0 &&
+            box.right <= flag.left &&
+            flag.width > 0 &&
             flag.right <= row.getBoundingClientRect().right,
         };
       });
@@ -223,6 +241,17 @@ single(
       const narrow = await measureLabel(selector, "Home");
       if (tab === "elements") {
         await p.locator("[data-list=o]").click();
+        // Both generators share the same claim. Select it explicitly, then
+        // clear only the claim to exercise a single-node shortcut as well.
+        const claim = p.locator("[data-rule=c]");
+        await claim.click();
+        assert.equal(await claim.getAttribute("aria-pressed"), "true");
+        await p.keyboard.press("Control+d");
+        assert.equal(await p.locator("#favorite-count").textContent(), "4");
+        await p.keyboard.press("Control+d");
+        assert.equal(await p.locator("#favorite-count").textContent(), "2");
+        await claim.click({ modifiers: ["Control"] });
+        assert.equal(await claim.getAttribute("aria-pressed"), "false");
         await p.keyboard.press("Control+d");
         assert.equal(await p.locator("#favorite-count").textContent(), "3");
         await p.keyboard.press("Control+d");
