@@ -170,6 +170,27 @@ test("F18 rejected deletion keeps stored workspace links and a failed close stil
   expect(await flushPersonal()).toBe(true);
   expect((await latest("workspace")).selected).toBe("o");
   expect((await latest("canvases")).items).toHaveLength(0);
+  for (const slot of ["canvases","workspace"]) {
+    let once=false;
+    await open({},change=>{
+      if (once && change[slot]) { once=false; throw Error("one transient failure"); }
+      return {};
+    });
+    click("[data-list=t]");click("#sheet-new");click("[data-list=s]");
+    await flushPersonal();
+    once=true;
+    aux(tabs()[1]);click("[data-answer=save]");
+    await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(false));
+    await flushPersonal();
+    if (slot==="canvases") {
+      menu(rows()[0],"delete");click("#canvas-delete-confirm");
+    }
+    aux(tabs()[1]);click("[data-answer=discard]");
+    click("[data-list=o]");
+    expect(await flushPersonal(),slot).toBe(true);
+    expect((await latest("workspace")).selected).toBe("o");
+    expect((await latest("canvases")).items).toHaveLength(slot==="workspace"?1:0);
+  }
 });
 
 test("F18 saved sheets restore by ID without copying visits or linked edits",async()=>{
