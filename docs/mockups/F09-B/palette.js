@@ -15,7 +15,7 @@
   let pages, tab, sheet, scene, palette, preview, drag, ask, preferred = "keep";
   let recent, visits, stars, removed, folded, caller, detailId, lastFocus, composing, revision = 0;
   const sceneText = {
-    supply: "타이틀바 중앙에서 ‘공급망’을 찾았습니다. 돋보기를 누르면 같은 자리에서 고급 검색으로 바뀝니다.",
+    supply: "노드 뷰 위에서 ‘공급망’을 찾았습니다. 돋보기를 누르면 같은 자리에서 고급 검색으로 바뀝니다.",
     advanced: "돋보기로 현재 창의 일치 위치를 찾습니다. 왼쪽 명령 아이콘을 누르면 폴더 전체에서 다시 찾습니다.",
     escape: "검색 전에는 증기터빈을 130%로 보고 있었습니다. Esc로 시점과 선택을 복원하세요.",
     detail: "탭 A에서 연 ‘출력 상한’입니다. Ctrl+P로 탭 B에서 검색한 뒤 Esc를 눌러 보세요.",
@@ -340,6 +340,10 @@
     $("#enterHint").textContent = find ? "위치 확인" : "확정";
     list.setAttribute("aria-label",find ? "현재 창의 결과" : "현재 폴더의 후보");
     $("#popup").hidden = !palette || !!palette.collapsed;
+    // 결과 목록을 펼쳐도 시트 경로와 작업 탭은 같은 줄에서 조작한다.
+    const nav = $("#sheet-nav");
+    const slot = palette && !palette.win && !palette.collapsed ? $(".result-tools") : $(".sheet-slot");
+    if (nav.parentElement !== slot) slot.append(nav);
     $("#cancel").hidden = !palette;
     $("#hint").hidden = !!palette;
     query.setAttribute("aria-expanded", !$("#popup").hidden);
