@@ -789,6 +789,19 @@ cases = [
 ]
 
 [[behavior]]
+id = "F13_RESTORE"
+scope = "F13"
+runner = "vitest"
+source = "tests/frontend/f13-restore.test.js"
+dependencies = ["src/app-zoom.js","src/workspace.js","src/workspace.css","src/board.js","src/titlebar.js","src/titlebar.css"]
+decisions = ["F13-001","B00-006","Q28-012"]
+given = "개발판에서 200% 배율을 복원하기 전에 원래 폴더가 먼저 도착"
+keep = "앱 배율과 시트 카메라를 독립적으로 유지한다."
+cases = [
+  { key="ZOOM", test="F13 waits for startup zoom before laying out the restored sheet", input="첫 배율 적용을 보류하고 프로젝트를 복원", expected="배율 확정 뒤에만 작업 영역 표시, 노드 뷰 배치와 제목 표시줄에 같은 배율 사용" },
+]
+
+[[behavior]]
 id = "DEV_TITLE"
 scope = "D02"
 decisions = ["B00-006","Q28-012"]
@@ -933,7 +946,7 @@ decisions = ["Q09-001","Q09-004","Q10-024","Q10-030","Q11-009"]
 given = "비활성 데스크톱의 독립 발전 설비 사본과 메인 WebView"
 keep = "조작은 지정된 WebView에만 보내며 사용자 화면과 입력을 유지한다."
 cases = [
-  { key="MULTI", test="F07.MULTI", input="앱 200%에서 Shift 클릭, 묶음 이동, Ctrl 해제, 명제에서 Shift를 떼고 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z, 라벨 간 밀기와 노드 위로 라벨 이동, 목록 복수 선택·정렬·드롭·배치 및 노드 이동 도중 Ctrl 전환", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 라벨끼리만 밀고 카드 좌표 유지, 한 단계 복귀, 목록 두 행 순서 유지, 두 카드만 배치, 점 격자 표시와 (16,32) 맞춤, 해제 시 단색 복귀와 실행 취소, 종료 후 잔존 0", repeats=3 },
+  { key="MULTI", test="F07.MULTI", input="앱 200%에서 Shift 클릭, 묶음 이동, Ctrl 해제, 명제 가장자리에서 Shift를 떼고 옆 카드에 닿지 않게 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z, 라벨 간 밀기와 노드 위로 라벨 이동, 목록 복수 선택·정렬·드롭·배치 및 노드 이동 도중 Ctrl 전환", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 라벨끼리만 밀고 카드 좌표 유지, 한 단계 복귀, 목록 두 행 순서 유지, 두 카드만 배치, 점 격자 표시와 (16,32) 맞춤, 해제 시 단색 복귀와 실행 취소, 종료 후 잔존 0", repeats=3 },
 ]
 
 [[behavior]]

@@ -718,6 +718,9 @@ async function load(action) {
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
+    // During a dev reload the native folder may arrive before the saved
+    // WebView zoom. Fit the board only after the caption and viewport agree.
+    if (data && !catalog) await waitForZoom();
     if (data) apply(data, !choosing);
     else if (choosing) catalog ? normalNotice() : notice();
   } catch (err) {
