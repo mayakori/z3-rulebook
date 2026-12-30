@@ -32,10 +32,18 @@ const resetIcon = '<svg class="rg-i lucide lucide-rotate-ccw" aria-hidden="true"
   '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
 
 // The standalone window focuses its active sidebar tab, including in the catalog iframe.
-const markup = between(read("workspace.html"), '<section id="shortcut-panel"', "</dialog>")
-  .replace('<i data-rg-icon="undo"></i>전체 초기화<span>(꾹)</span>', resetIcon + '전체 초기화')
-  .replace("키 칸을 클릭하고 새 조합을 누르세요.", "조합 클릭으로 변경 · ⊕ 추가 · × 제거 ·")
-  .replace(" autofocus", "").trim();
+const panel = between(read("workspace.html"), '<section id="shortcut-panel"', "</dialog>");
+const markup = adapt(panel, [
+  [between(panel, '<div class="ks-legend">', '</div>') + '</div>', ''],
+  ['class="ks-toolbar"', 'class="ks-toolbar rg-tools"'],
+  ['class="ks-modes"', 'class="ks-modes rg-cluster"'],
+  ['<button data-mode="name"', '<button class="rg-tool" data-mode="name"'],
+  ['<button data-mode="key"', '<button class="rg-tool" data-mode="key"'],
+  ['<button data-reset-keys', '<button class="rg-tool" data-reset-keys'],
+  ['<i data-rg-icon="undo"></i>전체 초기화<span>(꾹)</span>', resetIcon + '전체 초기화'],
+  ["키 칸을 클릭하고 새 조합을 누르세요.", "조합 클릭으로 변경 · × 제거 ·"],
+  [" autofocus", ""],
+]).trim();
 const common = read("common.js");
 // The existing dispatcher, conflict groups, map and filters already support
 // aliases. Preserve an explicitly edited list (even []) in the in-memory writer.

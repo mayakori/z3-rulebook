@@ -8,9 +8,6 @@ function createCombinationEditor({ e, ic, resetIcon, normKey }) {
   const format = spec => spec.split("+").map(part =>
     Object.hasOwn(labels, part) ? labels[part] : part).join(" + ");
 
-  const addIcon = '<svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true">' +
-    '<circle cx="12" cy="12" r="9"/><path d="M8 12h8m-4-4v8"/></svg>';
-
   function aliases(key, extra) {
     const seen = new Set([normKey(key)]);
     return extra.filter(spec => {
@@ -47,9 +44,9 @@ function createCombinationEditor({ e, ic, resetIcon, normKey }) {
       '</div>' + scope + '<div class="ks-controls">' + chips +
       '<span class="ks-actions">' +
       (customized ? '<button data-restore-key title="기본값으로 복원" aria-label="' +
-        e(title) + ' 기본값으로 복원">' + resetIcon + '</button>' : '') +
+        e(title) + ' 기본값으로 복원">' + resetIcon + '복원</button>' : '') +
       '<button data-add-key data-capturing="false" title="단축키 추가" aria-label="' +
-      e(title) + ' 단축키 추가">' + addIcon + '</button></span></div></li>';
+      e(title) + ' 단축키 추가">' + ic("plus") + '추가</button></span></div></li>';
   }
 
   // Replacing or removing a shortcut changes just its slot. The next shortcut

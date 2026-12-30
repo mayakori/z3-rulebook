@@ -300,6 +300,60 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   stroke-width: 2;
 }
 #rg-workbench #shortcut-map .lucide { width: 1.3em; height: 1.3em; }
+/* Use the workbench tool strip and the node list's inset search field. */
+#rg-workbench #editor .ks-toolbar {
+  height: var(--bar);
+  padding: 0;
+  gap: 0;
+  background: var(--paper);
+}
+#rg-workbench #editor .ks-modes {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#rg-workbench #editor .ks-modes .rg-tool {
+  height: 100%;
+  min-width: 40px;
+  padding-inline: 12px;
+  border-left: 0;
+  border-right: var(--hair);
+  border-radius: 0;
+  font-size: 12.5px;
+  box-shadow: none;
+}
+#rg-workbench #editor .ks-modes [aria-pressed=true] {
+  color: var(--main);
+  background: var(--wash);
+  box-shadow: inset 0 -2px var(--main);
+}
+#editor .ks-field {
+  margin-inline: var(--pad);
+  height: var(--icon);
+  padding-inline: 7px;
+  border: var(--hair);
+  background: var(--surface);
+  gap: var(--step);
+}
+#editor .ks-field:focus-within { outline: 1px solid var(--main); }
+#rg-workbench #editor #shortcut-key { color: var(--ink); }
+#rg-workbench #editor #shortcut-clear { width: var(--tiny); height: var(--tiny); flex: none; }
+#rg-workbench #editor #shortcut-clear:hover { color: var(--main); background: var(--wash); }
+#editor #shortcut-count { display: inline; font: 12px var(--mono); }
+#rg-workbench #editor .ks-toolbar [data-reset-keys] {
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-left: var(--hair);
+  border-radius: 0;
+  font-size: 12.5px;
+}
+#rg-workbench #editor .ks-toolbar [data-reset-keys]:is(:hover, .holding) {
+  color: var(--hot);
+  background: var(--hotbg);
+}
+#rg-workbench #editor .ks-toolbar [data-reset-keys] .rg-i { display: inline-block; }
 /* Each complete shortcut is a single text label with its own removal action. */
 #shortcut-list li {
   min-height: 44px;
@@ -372,9 +426,35 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   color: white;
   outline-color: var(--ink);
 }
-.ks-actions { gap: 2px; margin-left: 2px; flex-wrap: wrap; justify-content: flex-end; }
-#rg-workbench #shortcut-list .ks-actions [data-add-key] .rg-i { width: 19px; height: 19px; }
-#rg-workbench #shortcut-list .ks-actions button:hover { color: var(--main); background: var(--wash); }
+.ks-actions { gap: 6px; margin-left: var(--step); flex-wrap: wrap; justify-content: flex-end; }
+#rg-workbench #shortcut-list .ks-actions button {
+  width: auto;
+  height: var(--icon);
+  gap: var(--step);
+  padding-inline: var(--pad);
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--soft) 60%, var(--line));
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+#rg-workbench #shortcut-list .ks-actions .rg-i { width: 15px; height: 15px; stroke-width: 2.2; }
+#rg-workbench #shortcut-list .ks-actions [data-add-key] {
+  color: color-mix(in srgb, var(--main) 75%, var(--ink));
+  border-color: color-mix(in srgb, var(--main) 70%, var(--line));
+  background: var(--wash);
+}
+#rg-workbench #shortcut-list .ks-actions button:is(:hover,:focus-visible) {
+  border-color: var(--main);
+  background: var(--wash);
+  color: var(--main);
+}
+#rg-workbench #shortcut-list .ks-actions [data-add-key][data-capturing=false]:is(:hover,:focus-visible) {
+  background: var(--brand);
+  color: white;
+  outline-color: var(--ink);
+}
 #rg-workbench #shortcut-list .ks-controls [data-bind]:is(:hover,[data-capturing=true]) { color: var(--main); }
 #key-tip {
   position: fixed;
@@ -461,8 +541,11 @@ aside .client { flex-direction: column; overflow: auto; }
   .swatch { height: 58px; }
   #rg-workbench .themes button { font-size: 11px; }
   .line { flex-wrap: wrap; }
-  .ks-toolbar { flex-wrap: wrap; }
-  .ks-field { min-width: 100px; }
+  #rg-workbench #editor .ks-modes .rg-tool { padding-inline: var(--pad); min-width: 36px; }
+  #rg-workbench #editor .ks-toolbar [data-reset-keys] { padding-inline: var(--pad); }
+}
+@container rg (max-width: 440px) {
+  .ks-map-head { display: none; }
 }
 @container rg (max-width: 346px) {
   .themes { grid-template-columns: 1fr; }
@@ -470,13 +553,22 @@ aside .client { flex-direction: column; overflow: auto; }
   .swatch { width: 50px; flex: none; height: 30px; }
   #rg-workbench #families button { font-size: 12px; padding: 0 7px; }
   .font-size .range { order: 3; flex-basis: 100%; }
-  .ks-legend, .ks-controls { flex-wrap: wrap; }
-  .ks-legend { gap: 4px; }
-  .ks-toolbar { gap: 4px; }
-  .ks-field { flex: 1 0 100%; order: 3; }
-  #rg-workbench #settings-sheet [data-reset-keys] { padding: 0 6px; }
+  #rg-workbench #editor .ks-toolbar { height: auto; flex-wrap: wrap; }
+  #rg-workbench #editor .ks-toolbar .ks-modes { height: var(--compact); }
+  #rg-workbench #editor .ks-toolbar [data-reset-keys] { height: var(--compact); margin-left: auto; }
+  #editor .ks-field { flex-basis: 100%; order: 3; margin-block: 6px; }
+  #editor #shortcut-count { display: none; }
   .stepper { order: 3; }
   #rg-workbench .stepper button { width: 26px; }
+}
+@container rg (max-width: 206px) {
+  #rg-workbench #editor .ks-toolbar .ks-modes { flex: 1; }
+  #rg-workbench #editor .ks-modes .rg-tool { flex: 1; }
+  #rg-workbench #editor .ks-modes .rg-tool:last-child { border-right: 0; }
+  #rg-workbench #editor .ks-toolbar [data-reset-keys] .rg-i { display: none; }
+  #rg-workbench #editor .ks-toolbar [data-reset-keys],
+  #rg-workbench #editor .ks-modes .rg-tool { font-size: 12px; min-width: 0; padding-inline: 6px; }
+  #rg-workbench #shortcut-list .ks-actions button { padding-inline: 6px; }
 }
 @container rg (max-height: 540px) {
   .scroll section { padding-block: 12px; }
