@@ -1,6 +1,6 @@
 import { $, root, shortcuts } from "./common.js";
 import { invoke } from "./project.js";
-import { findTargets, commandRows, emptySearch, recordSearch } from "./palette-model.js";
+import { findTargets, commandRows, emptySearch, recordSearch, singleInitial } from "./palette-model.js";
 import { mountPalette, clearMatches, highlightResult } from "./palette-view.js";
 
 // The reader may finish loading either before or after open_article resolves.
@@ -34,7 +34,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   const {host,input,tool,popup,list}=ui;
   const board=$("#rg-board");
   const {commands}=shortcuts;
-  let session, history=emptySearch(), project, channel, composing=false, draft="";
+  let session, history=emptySearch(), project, channel, composing=null, draft="";
   let grabbing, pending, callerFocus, lastPointer;
   let stopOpening;
   const mode = ()=>session?.mode;
@@ -170,7 +170,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     // Warning-only scans reuse the previous index, but return new JSON objects.
     // Keep the identity used for commit validation tied to the live index.
     const targets=findTargets({docs:reader ? [data.doc] : [...index.byId.values()], report:data.report,
-      hidden:state?.hidden,placed:state?.placed,mode:action},text);
+      hidden:state?.hidden,placed:state?.placed,mode:action,composing:!!composing},text);
     return action==="command" ? [...commandRows(history,options(),text),...targets] : targets;
   }
   function show() {
@@ -222,7 +222,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     session.collapsed=false;
     session.expanded.clear();
     list.scrollTop=0;
-    if (input.value!==text) input.value=text;
+    if (!composing && input.value!==text) input.value=text;
     show();preview();
   }
   function choose(index,scroll=false) {
@@ -243,7 +243,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     const old=session;
     session=null;
     grabbing=null;
-    composing=false;
+    composing=null;
     pending=null;
     if (dialog.open) dialog.close();
     restoreVisual();
@@ -474,12 +474,29 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     } else if (!session && !tool.contains(ev.target)) open(defaultMode);
   },true);
   input.onfocus=ev=>{if (!session) open(defaultMode,null,ev.relatedTarget);};
-  input.oninput=()=>update(input.value);
-  input.addEventListener("compositionstart",()=>{composing=true;});
-  input.addEventListener("compositionend",()=>{
-    composing=false;
-    if (session && (mode()==="codex" || input.value!==session.text)) update(input.value);
+  // WebView2 can expose the next consonant before it updates input.value.
+  // Project it onto the original selection without writing into the IME range.
+  input.addEventListener("compositionstart",()=>{
+    composing = {
+      left:input.value.slice(0,input.selectionStart),
+      right:input.value.slice(input.selectionEnd),
+    };
   });
+  input.addEventListener("compositionupdate",ev=>{
+    if (!composing || !session || mode()==="codex" || ev.data==null) return;
+    const text=composing.left+ev.data+composing.right;
+    if (text!==session.text) update(text);
+  });
+  input.oninput=()=>{
+    if (mode()==="codex" || input.value!==session?.text) update(input.value);
+  };
+  function endComposition() {
+    if (!composing) return;
+    composing=null;
+    if (session && (mode()==="codex" || input.value!==session.text || singleInitial(input.value)))
+      update(input.value);
+  }
+  input.addEventListener("compositionend",endComposition);
   input.onkeydown=ev=>{
     if (!session || pending) return;
     const plain=!ev.metaKey && !ev.altKey && !ev.shiftKey && !ev.ctrlKey;
@@ -546,7 +563,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   window.addEventListener("blur",()=>{
     host.classList.add("inactive");
     endPress();
-    composing=false;
+    endComposition();
     cancelDrag();
   });
   windowFocus();

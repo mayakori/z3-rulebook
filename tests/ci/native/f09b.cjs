@@ -70,6 +70,28 @@ single("F09B.PALETTE",async(app,row)=>{
   const bar=await page.locator("#command-palette").boundingBox();
   row.aligned=Math.abs(rect.x-bar.x)<1 && Math.abs(rect.width-bar.width)<1;
   await capture(page,"commands");
+  // Deliver provisional text to this isolated WebView without sending OS keys.
+  await q.press("Tab");
+  assert.equal(await mode(),"find");
+  const ime=await page.context().newCDPSession(page);
+  try {
+    for (const text of ["ㅈ","ㅈㄱ","ㅈㄱㅌ","ㅈㄱㅌㅂ"]) {
+      await ime.send("Input.imeSetComposition",{text,selectionStart:text.length,selectionEnd:text.length});
+      assert.equal(await q.inputValue(),text);
+      assert.equal(await page.locator("[data-result=t]").count(),1);
+      assert.deepEqual(await visible(),[]);
+    }
+    row.initials=await page.locator("[data-result]").evaluateAll(rows=>rows.map(r=>r.dataset.result));
+    assert.deepEqual(row.initials,["t","def-t"]);
+    await capture(page,"find-initials");
+    await ime.send("Input.insertText",{text:"ㅈㄱㅌㅂ"});
+    assert.equal(await q.inputValue(),"ㅈㄱㅌㅂ");
+  } finally {
+    await ime.detach();
+  }
+  await q.press("Escape");
+  await page.keyboard.press("Control+p");
+  await focus(page);
   await q.fill("공급망");
   await q.press("End");
   const editing=await q.boundingBox();

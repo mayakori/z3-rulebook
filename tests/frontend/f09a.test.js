@@ -135,3 +135,60 @@ test("F09A a vanished phrase is not a confirmed empty search",async()=>{
   await flushPersonal();
   expect(searches().at(-1)[1].change.search.items.map(r=>r.text)).toEqual(["다른 검색어"]);
 });
+
+const compose = (phase, data="") => field.dispatchEvent(
+  new CompositionEvent("composition"+phase,{data,bubbles:true}));
+const results = () => [...document.querySelectorAll("#palette-results [data-result]")].map(r=>r.dataset.result);
+
+test("F09A previews an uncommitted first consonant without changing the IME selection",async()=>{
+  await open();
+  press("f",true);
+  type("130kW");
+  field.select();
+  compose("start");
+  compose("update","ㅈ");
+  // 증기터빈 starts with ㅈ, 석유 발전기 has a later match in 전.
+  expect(results()).toEqual(["t","def","o"]);
+  expect(find("[data-result=o] mark").textContent).toBe("전");
+  expect(field.value).toBe("130kW");
+  expect([field.selectionStart,field.selectionEnd]).toEqual([0,5]);
+  compose("update","ㅈㄱㅌㅂ");
+  expect(results()).toEqual(["t","def"]);
+  expect(find("[data-result=t] .palette-name mark").textContent).toBe("증");
+  expect(find("[data-result=t] .palette-name").textContent).toContain("증기터빈");
+  press("Enter");
+  press("Tab");
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(document.activeElement).toBe(field);
+  compose("end");
+  expect(results()).toEqual([]);
+  await flushPersonal();
+  expect(searches()).toEqual([]);
+});
+
+test("F09A replaces only the composing range and ignores duplicate input notifications",async()=>{
+  await open();
+  press("p",true);
+  type("ㅈㅇㅌㅂ");
+  field.setSelectionRange(1,2);
+  compose("start");
+  compose("update","ㄱ");
+  expect(results()).toEqual(["t","def"]);
+  expect(field.value).toBe("ㅈㅇㅌㅂ");
+  const row=find("[data-result=t]");
+  type("ㅈㄱㅌㅂ");
+  expect(find("[data-result=t]")).toBe(row);
+  compose("end","ㄱ");
+  expect(field.value).toBe("ㅈㄱㅌㅂ");
+  expect(find("[data-result=t]")).toBe(row);
+  press("Escape");
+  expect((await control({command:"state",project:catalog.project})).placed).toEqual([]);
+});
+
+test("F09A Korean IME jamo forms match titles at their original syllables",()=>{
+  const docs=[node("t","증기터빈"),node("g","가속"),{...node("o","설비"),intro:{definition:"증기터빈"}}];
+  const matches=q=>findTargets({docs,mode:"find"},q).map(r=>[r.id,r.hits[0].indices]);
+  expect(matches("ᄌᄀᄐᄇ")).toEqual([["t",[0,1,2,3]]]);
+  expect(matches("ㄳ")).toEqual([["g",[0,1]]]);
+  expect(matches("ㅈ")).toEqual([]);
+});

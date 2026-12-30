@@ -1,15 +1,25 @@
 // The title bar is shared. A reader supplies just its current document.
 // Each matched offset is relative to the original, unmodified string.
 const initials = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const clusters = {
+  ㄳ:"ㄱㅅ", ㄵ:"ㄴㅈ", ㄶ:"ㄴㅎ", ㄺ:"ㄹㄱ", ㄻ:"ㄹㅁ", ㄼ:"ㄹㅂ",
+  ㄽ:"ㄹㅅ", ㄾ:"ㄹㅌ", ㄿ:"ㄹㅍ", ㅀ:"ㄹㅎ", ㅄ:"ㅂㅅ",
+};
+// Normalize only a query made of consonants. Keep the field and history
+// exactly as typed, and preserve tense initials such as ㄲ and ㅆ.
+function initialKey(text) {
+  if (!/^[ㄱ-ㅎᄀ-ᄒ]+$/u.test(text)) return "";
+  return text.replace(/[ㄱ-ㅎᄀ-ᄒ]/gu, c => clusters[c] || initials[c.charCodeAt(0)-0x1100] || c);
+}
+export const singleInitial = text => initialKey(normalize(text)).length===1;
 const syllable = c => /[가-힣]/.test(c)
   ? initials[Math.floor((c.charCodeAt(0)-44032)/588)] : c;
 export const normalize = text => text.toLowerCase().replace(/\s+/gu, "");
 const collator = new Intl.Collator("ko");
 
-function match(text, field, needle) {
+function match(text, field, needle, initial) {
   if (!text) return [];
   const title = field === "name";
-  const initial = /^[ㄱ-ㅎ]{2,}$/.test(needle);
   if (initial && !title) return [];
   const chars = [...text];
   const offsets = [];
@@ -47,8 +57,11 @@ function match(text, field, needle) {
   return rows;
 }
 
-export function findTargets({docs, report, mode, hidden=new Set(), placed=new Set()}, text) {
-  const needle = normalize(text);
+export function findTargets({docs, report, mode, hidden=new Set(), placed=new Set(), composing=false}, text) {
+  const raw = normalize(text);
+  const key = initialKey(raw);
+  const initial = key.length >= 2 || (composing && key.length===1);
+  const needle = initial ? key : raw;
   if (!needle && !["add","remove"].includes(mode)) return [];
   const byId = new Map(docs.filter(d=>!d.conflict).map(d=>[d.id,d]));
   const equations = new Map();
@@ -68,9 +81,9 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
         ids.some(id=>hidden.has(id) || byId.get(id)?.kind!=="node"))) continue;
     if (mode==="remove" && (!node || !placed.has(d.id))) continue;
     const hits = !needle ? [] : [
-      ...match(d.name,"name",needle),
-      ...match(node ? (mode==="find" ? d.intro?.definition : "") : d.text,"text",needle),
-      ...[...(equations.get(d.id)||[])].flatMap(t=>match(t,"formula",needle)),
+      ...match(d.name,"name",needle,initial),
+      ...match(node ? (mode==="find" ? d.intro?.definition : "") : d.text,"text",needle,initial),
+      ...[...(equations.get(d.id)||[])].flatMap(t=>match(t,"formula",needle,initial)),
     ].sort((a,b)=>a.rank-b.rank);
     if (needle && !hits.length) continue;
     const kind=node ? "노드" : d.kind==="relation" ? "관계 명제" : "정의 명제";
