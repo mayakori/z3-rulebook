@@ -278,6 +278,7 @@ fn main() {
             workspace::open_article,
             workspace::navigation::navigate_article,
             workspace::navigation::return_to_origin,
+            workspace::navigation::palette_window,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {

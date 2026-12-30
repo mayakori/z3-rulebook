@@ -41,19 +41,19 @@ test("F13 settings open uses live zoom and accepts only current reader requests"
   expect(shortcutSettings.isOpen()).toBe(true);
 });
 
-test("F13 settings sync preserves F07 search and undo until the sheet is replaced", async () => {
+test("F13 settings sync preserves F07 folded groups and undo until the sheet is replaced", async () => {
   const project = "sheet-sync";
   const data = { ...catalog(project), docs:[{id:"t",kind:"node",name:"증기",nodes:[]}] };
   ipc.mockImplementation(cmd => ["choose_folder","refresh_folder"].includes(cmd) ? data : null);
   await choose();
   find("[data-list=t]").click();
   expect(find("[data-el=t]")).toBeTruthy();
-  const query = find("#find");
-  query.value = "증";
-  query.dispatchEvent(new Event("input"));
+  const folded = () => find("#rg-lib [data-group]").ariaExpanded==="false";
+  find("#rg-lib [data-group]").click();
+  expect(folded()).toBe(true);
   data.personal.appearance = {theme:"dark"};
   await control({command:"sync", project, args:{personal:true,replaceSheet:false}});
-  expect(query.value).toBe("증");
+  expect(folded()).toBe(true);
   expect(find("[data-el=t]")).toBeTruthy();
   data.personal.pins = {version:1, folders:[], items:[{kind:"node",id:"t",name:"증기",folder:""}]};
   await control({command:"sync", project, args:{personal:true,replacePins:true}});
@@ -64,7 +64,7 @@ test("F13 settings sync preserves F07 search and undo until the sheet is replace
   find("#recent-tab").click();
   expect(find('[data-visit-id="t"]')).toBeTruthy();
   find("#elements-tab").click();
-  expect(query.value).toBe("증");
+  expect(folded()).toBe(true);
   const board = find("#rg-board");
   board.focus();
   const undo = () => !board.dispatchEvent(new KeyboardEvent("keydown", {
@@ -73,7 +73,7 @@ test("F13 settings sync preserves F07 search and undo until the sheet is replace
   expect(undo()).toBe(true);
   expect(find("[data-el=t]")).toBeNull();
   await control({command:"sync", project, args:{personal:true,replaceSheet:true}});
-  expect(query.value).toBe("");
+  expect(folded()).toBe(false);
   expect(undo()).toBe(false);
 });
 

@@ -5,7 +5,6 @@
   const all = selector => [...document.querySelectorAll(selector)];
   const board = $("#rg-board");
   const trail = $("#sheet-path");
-  const filter = $("#find");
   const definitions = Object.entries(nodes).map(([id,n]) =>
     ({id:"def-"+id, name:n.name+" 정의", body:n.definition, a:id}));
   const claims = [...rules, ...definitions];
@@ -80,7 +79,7 @@
   // may be linked for trial 2B, but neither trial mutates the saved snapshot.
   function saveCanvas(folder, name, target = tab) {
     const pages = included(target);
-    const record = tree.add(structuredClone(snapshot(pages)),name,folder);
+    const record = tree.add(structuredClone(snapshot(pages)),name,folder,target.draftName);
     // A fresh name starts its own layout, even if the source came from a linked pair.
     if (target.canvas && choices[2] === "B") {
       for (const page of pages) page.layout = structuredClone(page.layout);
@@ -167,11 +166,11 @@
       return;
     }
     const folder = saved?.parent ?? tree.folder;
-    const name = saved?.name || "새 캔버스";
+    const name = saved?.name || target.draftName;
     pendingClose = {target,keyboard,folder,name,pending};
     $("#unsaved-title").textContent = pending.length>1 || pending[0]!==target.page
-      ? "이 탭에 남은 미저장 시트를 각각 저장할까요?" : saved
-      ? `‘${saved.name}’의 변경 사항을 저장할까요?` : "새 캔버스를 저장할까요?";
+      ? "이 탭에 남은 미저장 시트를 각각 저장할까요?"
+      : `‘${name}’의 변경 사항을 저장할까요?`;
     confirmClose.showModal();
   }
   confirmClose.addEventListener("cancel", () => { pendingClose = null; });
@@ -186,7 +185,8 @@
     const additions = answer !== "save" ? [] : choices[1]==="B" ? [saveCanvas(folder,name,target)] :
       pending.map(sheet => {
         const source = tree.find(sheet.origin?.id);
-        return tree.add(structuredClone(snapshot([sheet])),source?.name || "새 캔버스",source?.parent ?? folder);
+        const draft=sheet===target.page ? target.draftName : null;
+        return tree.add(structuredClone(snapshot([sheet])),source?.name || draft || "새 캔버스",source?.parent ?? folder,draft);
       });
     removeTab(target,keyboard);
     if (additions.length) { tree.setCurrent(additions[0]); nameSaved(additions[0]); }
@@ -269,7 +269,7 @@
     cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${tree.path(record)}’를 누르면 새 탭에 열립니다.`,
       "새 탭에서 열기", () => { if (tree.find(record.id)) openSaved(record); });
   }
-  function saveCurrent(suggestion = tab.canvas?.name || "새 캔버스") {
+  function saveCurrent(suggestion = tab.canvas?.name || tab.draftName) {
     const record = saveCanvas(tree.folder,suggestion);
     renderTabs();
     nameSaved(record);
@@ -298,8 +298,9 @@
   }
 
   function renderTabs() {
+    tree.nameDrafts(tabs);
     $("#sheet-tabs").innerHTML = tabs.map(t => {
-      const name = escape(t.canvas?.name || "새 캔버스");
+      const name = escape(t.canvas?.name || t.draftName);
       return `<div class="canvas-tab" role="presentation">
         <button role="tab" data-tab="${t.number}" aria-selected="${tab === t}" title="${name}">
           <span>${name}</span></button>
@@ -328,9 +329,9 @@
   function renderLibrary() {
     for (const b of all("[data-list]")) b.setAttribute("aria-selected", b.dataset.list === library);
     const selectMode = library === "elements" && !!picks;
-    $(".filter").hidden = library !== "elements";
+    $("#list-select").hidden = library !== "elements";
     $("#list-select").setAttribute("aria-pressed",selectMode);
-    $("#list-select").textContent = selectMode ? "취소" : "선택";
+    $("#list-select").setAttribute("aria-label",selectMode ? "목록 선택 취소" : "여러 노드 선택");
     $("#list-place").hidden = !selectMode;
     $("#list-place").disabled = !picks?.size;
     $("#list-place").textContent = (picks?.size || 0) + "개 배치";
@@ -348,26 +349,20 @@
     const group = (name, ids) => section(name,!folded.has(name),`data-group="${name}"`,ids.map(row).join(""));
     const items = $("#rg-lib");
     if (library === "elements") {
-      const query = filter.value.trim().replaceAll(" ","");
       const groups = new Map();
       for (const [id,n] of Object.entries(nodes)) {
-        if (!n.name.replaceAll(" ","").includes(query)) continue;
         if (!groups.has(n.kind)) groups.set(n.kind,[]);
         groups.get(n.kind).push(id);
       }
       items.innerHTML = [...groups.keys()].sort((a,b) => a.localeCompare(b,"ko"))
         .map(name => group(name,groups.get(name).sort((a,b) => nodes[a].name.localeCompare(nodes[b].name,"ko"))))
-        .join("") || '<p class="hint">일치하는 노드가 없습니다.</p>';
+        .join("") || '<p class="hint">등록된 노드가 없습니다.</p>';
     }
     if (library === "favorites") items.innerHTML = pinned.size ? group("고정",[...pinned]) :
       '<p class="hint">노드나 명제를 선택하고 Ctrl+D로 추가하세요.</p>';
     if (library === "recent") items.innerHTML = recent.map(row).join("") ||
       '<p class="hint">직접 연 세부 문서가 여기에 표시됩니다.</p>';
   }
-  filter.oninput = () => { stop(); renderLibrary(); };
-  filter.onkeydown = event => {
-    if (event.key === "Enter" && !event.isComposing) $("#rg-lib [data-add]")?.click();
-  };
   function renderSide() {
     const {selected,mark} = tab.page, n = nodes[selected], side = $("#rg-inspect-body");
     if (side.dataset.selected !== (selected || "")) side.scrollTop = 0;
@@ -498,7 +493,6 @@
     tree.bind({version:1,items:[],folders:[folderName,'공급 조건'].map((name,i)=>({id:'group'+i,parent:'',name,collapsed:false}))});
     dismiss(false);
     review(false);
-    filter.value = "";
     picks = null;
     pinned = new Set(["t","c"]);
     sort = "status";
@@ -553,7 +547,7 @@
         tree.setCurrent(record);
         tree.chosen=new Set(tree.model.items.filter(i=>i.parent==="group0").map(i=>i.id));
         explorer(true);
-        cue("여러 캔버스 정리","선택한 두 항목을 ‘검토 완료’로 끌어 놓거나 이동·삭제를 누르세요. Ctrl과 Shift로 선택을 바꿉니다.");
+        cue("여러 캔버스 정리","선택한 두 항목을 ‘검토 완료’로 끌어 놓거나 우클릭해서 이동·삭제하세요. Ctrl과 Shift로 선택을 바꿉니다.");
       } else if (number === 4) {
         explorer(true);
         findCue();
@@ -683,7 +677,6 @@
       library = "elements";
       explorer(false);
       picks = null;
-      filter.value = "";
       render();
       cue("새 작업 탭", "왼쪽에서 증기터빈을 눌러 배치한 뒤, 카드를 더블클릭해 하위 시트로 들어가 보세요.");
     } else if (d.closeTab) {

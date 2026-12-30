@@ -58,16 +58,19 @@
 
       <div id="work" class="rg-main">
           <nav id="library" class="rg-library" aria-label="노드 리스트">
-            <div id="library-nav">
-              <div id="library-tabs" role="tablist" aria-label="노드 리스트">
-                <button data-list="elements" role="tab" aria-label="요소" title="요소"><span>요소</span></button>
-                <button data-list="favorites" role="tab" aria-label="즐겨찾기" title="즐겨찾기"><span>즐겨찾기</span></button>
-                <button data-list="recent" role="tab" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+            <div class="library-toolbar">
+              <div id="library-nav">
+                <div id="library-tabs" role="tablist" aria-label="노드 리스트">
+                  <button data-list="elements" role="tab" aria-label="요소" title="요소"><span>요소</span></button>
+                  <button data-list="favorites" role="tab" aria-label="즐겨찾기" title="즐겨찾기"><span>즐겨찾기</span></button>
+                  <button data-list="recent" role="tab" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+                </div>
               </div>
-            </div>
-            <div class="filter">
-              <input id="find" type="search" placeholder="노드 검색" aria-label="노드 이름 검색" autocomplete="off">
-              <button id="list-select" aria-pressed="false" title="여러 항목 선택 · Ctrl+클릭">선택</button>
+              <button id="list-select" aria-label="여러 노드 선택" aria-pressed="false" title="여러 항목 선택 · Ctrl+클릭">
+                <svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 3h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 8v11a2 2 0 0 0 2 2h11M11 10l2 2 4-4"></path>
+                </svg>
+              </button>
             </div>
             <button id="list-place" hidden disabled>0개 배치</button>
             <div id="rg-lib" role="tabpanel"></div>

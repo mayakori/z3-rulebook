@@ -237,6 +237,8 @@ impl Folder {
         if let Some(store)=&self.personal {
             personal["visits"] = store.visits();
             personal["visitsReadOnly"] = json!(store.visits_read_only());
+            personal["search"] = store.search();
+            personal["searchReadOnly"] = json!(store.search_read_only());
             personal["pins"]=store.pins();
             personal["pinsReadOnly"]=json!(store.pins_read_only());
             let wanted: std::collections::HashSet<_> = personal["pins"]["items"]

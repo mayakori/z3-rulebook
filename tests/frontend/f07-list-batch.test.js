@@ -16,8 +16,13 @@ const click = (id, flags = ctrl) => btn(id).dispatchEvent(new MouseEvent("click"
 const key = (el, key, flags = {}) => el.dispatchEvent(new KeyboardEvent("keydown",
   { bubbles:true, cancelable:true, key, ...flags }));
 const query = (text) => {
-  find("#find").value = text;
-  find("#find").dispatchEvent(new Event("input"));
+  key(board,"f",ctrl);
+  const field=find("#palette-query");
+  field.value = text;
+  field.dispatchEvent(new Event("input"));
+  expect(field.value).toBe(text);
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  key(field,"Escape",{});
 };
 const nodes = [..."abcde"].map((id,i) => ({
   id, name:["가","나","다","라","마"][i], category:i < 3 ? "설비" : "자원",
@@ -196,7 +201,7 @@ test("F07 a batch drop anchors the grabbed row and cancels without partial place
   expect(cards()).toEqual([]);
 });
 
-test("F07 list multi mode skips folded or conflicting rows and keeps valid picks across a filter", async () => {
+test("F07 list multi mode skips folded or conflicting rows and preserves picks across advanced search", async () => {
   const conflict = {...nodes[1],conflict:true};
   await choose(data(null,[nodes[0],conflict,{...conflict,file:"duplicate.md"},...docs.slice(2)]));
   find("#list-select").click();
@@ -210,7 +215,8 @@ test("F07 list multi mode skips folded or conflicting rows and keeps valid picks
   expect(find("#list-place").textContent).toContain("2");
   key(btn("e"),"Enter");
   expect(cards()).toEqual(["d","e"]);
-  expect(find("#find").value).toBe("마");
+  expect(find("#palette-query").value).toBe("");
+  expect(rows("자원")).toEqual(["d","e"]);
   expect(all("[data-list=b]:enabled")).toHaveLength(0);
 });
 

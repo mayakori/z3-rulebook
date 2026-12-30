@@ -14,6 +14,7 @@ import { readerAppearance } from "./appearance.js";
 import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
 import { installReaderNavigation, readerScrollHost } from "./reader-navigation.js";
+import { installPalette } from "./palette.js";
 const bindFavorites = installFavoriteReader();
 
 let project = "",
@@ -157,7 +158,14 @@ function claimFacts({ doc, nodes, report, related }) {
 const bindAppearance = readerAppearance(shortcuts);
 let current;
 const navigation=installReaderNavigation({current:()=>current, display, status});
+const palette=installPalette({
+  reader:true, current:()=>({data:current}),
+  blocked:()=>!revision || navigation.pending() || !!$("dialog[open]"),
+  notify:message=>{ status.textContent=status.title=message; },
+});
 function display(data, position) {
+  if (current?.doc.id!==data.doc.id) palette.close();
+  else palette.suspend();
   if(position)bindFavorites(null);
   current = data;
   bindFolderZoom(data.project, data.appZoom);
@@ -211,6 +219,8 @@ function display(data, position) {
   project = data.project;
   revision = data.revision;
   navigation.bind(data);
+  palette.bind();
+  palette.refresh();
   // Restore the final scroll range first, including the bottom pin toolbar.
   bindFavorites(data);
   body.querySelector(".reading").scrollTop = oldScroll;
@@ -236,6 +246,8 @@ async function reload() {
     if (data && generation===navigation.generation()) display(data);
   } catch (err) {
     if(generation!==navigation.generation())return;
+    palette.close();
+    $("#command-palette").hidden=true;
     bindFavorites(null);
     status.title = status.textContent = "원본 확인 불가";
     body.textContent = String(err);

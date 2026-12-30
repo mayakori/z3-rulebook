@@ -18,10 +18,16 @@
 }
 #rg-workbench .canvas-tools .rg-i { width: 16px; height: 16px }
 #rg-workbench #explore[aria-expanded=true] { color: var(--main); background: var(--wash) }
+/* The explorer occupies the inspector's existing rectangle. Its contents
+   must never affect the workbench grid or either pane's preferred size. */
 #rg-workbench #explorer {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  height: 100%;
   background: var(--paper);
 }
 #rg-workbench #explorer h2 {
@@ -38,13 +44,14 @@
 #rg-workbench #explorer h2 button { width: 26px; height: 26px; color: var(--soft); border-radius: 3px }
 #rg-workbench #explorer h2 button:hover { color: var(--main); background: var(--wash) }
 #rg-workbench #explorer #add-folder { margin-left: auto }
-#rg-workbench #tree { min-height: 0; flex: 1; overflow: auto }
+#rg-workbench #tree { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; user-select: none }
 
 
 #rg-workbench #tree .rg-folder { padding: 0 6px 0 min(32%, calc(6px + 12px * var(--depth))); justify-content: flex-start; cursor: pointer }
 #rg-workbench #tree .rg-folder .rg-i:nth-child(2) { width: 14px }
 #rg-workbench #tree .rg-lib-item { padding: 0 7px 0 min(32%, calc(11px + 12px * var(--depth))); gap: 6px; white-space: nowrap; min-width: 0; cursor: pointer; justify-content: flex-start; font-size: 12.5px }
-#tree .rg-lib-item span,#tree .rg-folder span,.canvas-tabs button span {
+#rg-workbench #tree :is(.rg-lib-item,.rg-folder) span,
+#rg-workbench .canvas-tabs button span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -150,25 +157,38 @@
 #rg-workbench #sheet-path button .rg-i { width: 16px; color: inherit }
 #rg-workbench #sheet-path button:not([aria-current]):hover { color: var(--main) }
 #rg-workbench #sheet-path [aria-current] { cursor: default }
-#rg-workbench #tree { user-select: none; overscroll-behavior: contain }
 #rg-workbench #tree [data-entry] { touch-action: none }
 #rg-workbench #tree .rg-folder .rg-qty { display: inline; margin-left: auto }
 #rg-workbench #tree .canvas-empty { padding: 10px; color: var(--soft); font-size: 12px }
 #rg-workbench #tree :is(.drop-target),#rg-workbench #tree.drop-root { box-shadow: inset 0 0 0 2px var(--main) }
-#rg-workbench #canvas-selection {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 6px 3px 10px;
-  border-bottom: var(--hair);
-  color: var(--main);
-  background: var(--wash);
-  font-size: 12px;
+#rg-workbench.workspace #canvas-menu {
+  position: fixed;
+  z-index: 100;
+  display: grid;
+  min-width: min(188px, 94vw);
+  max-width: min(320px, 94vw);
+  max-height: min(96vh, 100dvh - var(--bar) - 4px);
+  overflow: auto;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 4px 16px var(--shadow);
 }
-#canvas-selection span { margin-right: auto }
-#rg-workbench #canvas-selection button { min-height: 24px; padding-inline: 5px; border-radius: 3px }
-#rg-workbench #canvas-selection button:hover { background: var(--paper) }
-#rg-workbench :is([data-tree-action=delete],[data-manage-canvas=delete]) { color: var(--hot) }
+#rg-workbench.workspace #canvas-menu button {
+  padding: 6px 9px;
+  min-height: 30px;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#rg-workbench.workspace #canvas-menu button:is(:hover, :focus-visible) {
+  background: var(--subtle);
+  color: var(--main);
+}
+#rg-workbench #canvas-menu [data-tree-action=delete] { color: var(--hot) }
 #rg-workbench .canvas-dialog { width: min(374px,92vw); overflow-wrap: anywhere; word-break: keep-all }
 #rg-workbench .canvas-dialog h2 { padding: 16px; font-size: 15px; font-weight: 680 }
 #rg-workbench .canvas-actions {

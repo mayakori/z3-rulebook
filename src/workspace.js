@@ -14,6 +14,7 @@ import {
 } from "./project.js";
 import { installLibrary, listOrder } from "./library.js";
 import { createBoard } from "./board.js";
+import { installPalette } from "./palette.js";
 import {
   isClaim, modeOf, orderedClaims, relatedSelection, restoredSelection, selectedItems,
   selectionFields, selectionSnapshot, selectCard, selectClaim, selectNodes,
@@ -33,7 +34,6 @@ import { issueDropdown } from "./issue-dropdown.js";
 import { installShortcutSettings } from "./shortcut-settings.js";
 
 const side = $("#rg-inspect-body"),
-  filter = $("#find"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
@@ -196,8 +196,10 @@ const sheets = installSheets({
   get: () => ({index, writer:canvasWriter}), blocked: interactionBlocked,
   save: remember, capture, showContentDialog, closeIssues:dropdown.close,
   show(page) {
+    palette.close();
     history.endWheel();
     const libraryState = state.library;
+    const previousSort = state.sort;
     state = initial();
     sheet = page.view;
     if (sheet) Object.assign(state, restoreSheet(sheet,index));
@@ -206,12 +208,71 @@ const sheets = installSheets({
       selectNodes(state,index,[page.center],page.center);
     }
     state.library = libraryState;
+    state.sort = page.panelSort ?? previousSort;
     inspectedId = null;
-    filter.value = page.filter || "";
     list.clearPicks();
     dropdown.close();
-    draw(true,true,sheet?.board);
+    draw(false,true,sheet?.board);
+    $("#rg-lib").scrollTop = page.listTop ?? 0;
+    side.scrollTop = page.inspectorTop ?? 0;
+    remember();
     graph.focusBoard();
+  },
+});
+const palette = installPalette({
+  graph,menu,notify:notice,
+  current:()=>({data:catalog,index,state,writer}),
+  // A scan started before Enter can invalidate the currently highlighted row.
+  checkSource() {
+    const project=catalog.project;
+    const verify=()=>{
+      if (busy || stale || catalog.project!==project || $("#choose").disabled) return false;
+      void load("palette");
+      return polling;
+    };
+    // A poll that began before the gesture can return an unchanged revision.
+    // A CLI replacement has no poll promise: never use its cached predecessor.
+    return polling ? polling.then(verify) : verify();
+  },
+  blocked:()=>interactionBlocked() || !panel.hidden || $("#work").inert,
+  favorite(id,ev,resume) {
+    const doc=index.byId.get(id);
+    if (!doc) return;
+    const actions=[["detail","세부 설명 열기",()=>{
+      resume();
+      if (index.byId.get(id)===doc) void commands.run("document.open",{id,node:true});
+    }]];
+    const unpin=favorites.previewUnpin(doc);
+    if (unpin) actions.push([unpin[0],unpin[1],()=>{unpin[2]();resume();}]);
+    menu.open({x:ev.clientX,y:ev.clientY,previous:document.activeElement,previewNode:doc},doc.name,actions);
+  },
+  apply({ids,operation,layout,direct,manual}) {
+    const before=history.snapshot();
+    const camera=graph.snapshot().camera;
+    const removing=operation==="remove";
+    const changed=removing || manual || ids.some(id=>!state.placed.has(id)) ||
+      ids.length!==before.selection.nodes.length ||
+      ids.some(id=>!before.selection.nodes.includes(id)) ||
+      ["x","y","z"].some(k=>camera[k]!==layout.camera[k]);
+    if (!changed) return false;
+    if (removing) {
+      const id=ids[0];
+      state.placed.delete(id);
+      state.companions.delete(id);
+      state.expanded.delete(id);
+      const attached=new Set((index.links.get(id)||[]).map(r=>r.id));
+      layout.labels=layout.labels.filter(([key])=>!attached.has(key));
+      selectNodes(state,index,before.selection.nodes.filter(n=>n!==id),before.selection.direct);
+    } else {
+      for (const id of ids) {
+        state.placed.add(id);
+        state.companions.delete(id);
+      }
+      selectNodes(state,index,ids,direct || (ids.length===1 ? ids[0] : before.selection.direct));
+    }
+    draw(true,true,layout);
+    history.record(before);
+    return true;
   },
 });
 shortcuts.setContext((target) => ({
@@ -407,10 +468,15 @@ side.addEventListener("change", (ev) => {
   $("#claim-sort").focus({ preventScroll: true });
 });
 function capture() {
-  if (!catalog || stale || !sheets.page()) return;
+  const page = sheets.page();
+  if (!catalog || stale || !page) return;
   sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
-  sheets.page().view = sheet;
-  sheets.page().filter = filter.value;
+  page.view = sheet;
+  // Transient panel positions belong to the working sheet, never to the
+  // stored canvas. Hidden panes report a zero scroll offset.
+  page.panelSort = state.sort;
+  if (!$("#library").hidden && $("#elements-tab").getAttribute("aria-selected")==="true") page.listTop = $("#rg-lib").scrollTop;
+  if (!side.hidden) page.inspectorTop = side.scrollTop;
 }
 function remember() {
   capture();
@@ -510,7 +576,7 @@ function warningContent() {
 function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
-function apply(data, background = false, { personal, replaceSheet, replacePins, replaceVisits } = {}) {
+function apply(data, background = false, { personal, replaceSheet, replacePins, replaceVisits, replaceSearch } = {}) {
   const reset = replaceSheet || catalog?.project !== data.project;
   // A watcher revision can advance without any change to the rendered
   // documents. Keep the live pointer/focus targets in that case, including
@@ -534,15 +600,19 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
     return;
   }
   pendingScan = null;
+  if (reset) palette.close();
+  else if (!sameView) palette.suspend();
   const menuChanged = menu.visible() && !reset &&
     [...selectedItems(state).nodes, ...selectedItems(state).claims]
       .some((id) => index.byId.get(id)?.kind !== next.byId.get(id)?.kind);
-  if (!preserveGesture) menu.close(true);
+  // The temporary card's menu is bound to the old index, even on a
+  // report-only refresh. Return focus to the query before repainting it.
+  if (!preserveGesture || (!sameView && menu.previewNode())) menu.close(true);
   if (!preserveGesture) favorites.cancel();
   if (changedIds) history.clear();
   else if (replacePins) history.clearPins();
   // F14 refreshes the writer after a personal edit. A setting change
-  // must keep the active sheet, query and undo stack intact.
+  // must keep the active sheet and undo stack intact.
   if (reset || personal) {
     storageNotice = data.personal?.notice || "";
     storageFailed = false;
@@ -566,7 +636,6 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
     sheet = sheets.bind(data.personal);
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
     inspectedId = null;
-    filter.value = "";
     dropdown.close();
     if (warnings.open) warnings.close();
   } else if (!sameView) {
@@ -644,6 +713,8 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   $("#library-toggle").hidden = $("#work").hidden = false;
   if (reset) panes.layout();
   if (!sameView) draw(false, reset, reset ? sheet?.board : graph.snapshot());
+  palette.bind(replaceSearch);
+  if (!sameView || replaceSearch) palette.refresh();
   if (!sameView) {
     if (!panel.hidden) reportContent();
     else $("#entries").replaceChildren();
@@ -704,6 +775,7 @@ function finishLoad() {
 async function load(action) {
   const choosing = action === "choose";
   if (choosing) {
+    palette.close();
     list.cancel();
     favorites.cancel();
     // A background refresh can delay the picker. Lock editing as soon as
@@ -728,7 +800,7 @@ async function load(action) {
     const data = choosing
       ? await invoke("choose_folder")
       : await invoke("refresh_folder", {
-          force: catalog?.watching === false && Date.now() >= nextScan,
+          force: action==="palette" || (catalog?.watching === false && Date.now() >= nextScan),
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
@@ -744,6 +816,8 @@ async function load(action) {
       list.cancel();
       favorites.cancel();
       stale = true;
+      palette.close();
+      $("#command-palette").hidden = true;
       dropdown.close();
       $("#entries").replaceChildren();
       if (warnings.open) warnings.close();
@@ -868,9 +942,6 @@ $("#warnings").onclick = () => {
   showContentDialog(warnings);
 };
 $("#dismiss").onclick = () => warnings.close();
-filter.oninput = () => {
-  if (catalog) library();
-};
 root.addEventListener("click", (ev) => {
   const btn = ev.target.closest("button");
   if (!btn) return;
@@ -938,7 +1009,6 @@ if (restore?.opened) {
         library: state.library,
         expanded: [...state.expanded],
         companions: [...state.companions],
-        filter: filter.value,
         board: graph.snapshot(),
       }),
     );
@@ -958,11 +1028,9 @@ if (restore?.opened) {
       state.expanded = new Set(view.expanded);
       state.companions = new Set(view.companions);
       Object.assign(state, restoredSelection(view, index, state.placed));
-      filter.value = view.filter;
       draw(false, true, view.board);
     } catch {
       state = initial();
-      filter.value = "";
       draw(false, true);
     }
   });
@@ -988,11 +1056,12 @@ export async function control({command, args, project}) {
     sheetId: "main", project, selected: [...selectedItems(state).nodes],
     representative: state.selected, marks: [...selectedItems(state).claims],
     placed: [...state.placed], hidden: [...state.hidden], mark: state.mark,
-    folded: [...state.folded], query: filter.value, board: graph.snapshot(),
+    folded: [...state.folded], query: palette.findQuery(), board: graph.snapshot(),
     appZoom: currentZoom(), dragging:graph.dragging() || list.dragging() || favorites.dragging(), verificationVisible:!panel.hidden,
     dialogOpen: shortcutSettings.isOpen() || !!document.querySelector("dialog[open]"),
   });
   if (command === "state") return snapshot();
+  if (command !== "flush") palette.close();
   if (command === "dialog.close") {
     if (args.dialog === "settings" && shortcutSettings.isOpen()) await shortcutSettings.close();
     else if (args.dialog === "help" && $("#help-sheet").open) $("#help-sheet").close();
@@ -1070,8 +1139,7 @@ export async function control({command, args, project}) {
       break;
     }
     case "search.set":
-      filter.value = args.query;
-      library();
+      if (args.query && !palette.find(args.query)) throw Error("BUSY");
       break;
     case "category.set":
       if (!index.nodes.some(n => (n.category || "미분류") === args.category))

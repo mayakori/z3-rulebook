@@ -465,6 +465,19 @@ async function cleanup() {
     }
   }
 }
+async function checkWorkspaceSearch(page) {
+  const nodes = page.locator("#rg-lib [data-list]");
+  const before = await nodes.count();
+  assert.equal(await page.locator("#find, #library input[type=search]").count(), 0);
+  await page.keyboard.press("Control+f");
+  const field = page.locator('#command-palette[data-mode="find"] #palette-query');
+  await field.fill("증기");
+  assert.equal(await field.inputValue(), "증기");
+  assert.equal(await nodes.count(), before);
+  await field.press("Escape");
+  await page.locator("#command-palette:not([data-open])").waitFor({state:"attached"});
+  assert.equal(await page.locator("#palette-query").inputValue(), "");
+}
 async function state(s) {
   return s.page.evaluate(() => ({
     folder: document.querySelector("#folder").textContent,
@@ -480,7 +493,8 @@ async function state(s) {
       n.style.top,
     ]),
     camera: document.querySelector("#rg-world").style.transform,
-    filter: document.querySelector("#find").value,
+    query: document.querySelector("#palette-query").value,
+    folded: [...document.querySelectorAll('#rg-lib [data-group][aria-expanded="false"]')].map(el=>el.dataset.group),
   }));
 }
 function fixture(n, example = "발전 설비 예시") {
@@ -507,6 +521,7 @@ module.exports = {
   ps,
   selectFolder,
   state,
+  checkWorkspaceSearch,
   snapshot,
   note,
   fmt,

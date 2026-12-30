@@ -62,8 +62,8 @@ test("Q14 deferred reader relocation updates the original pin without changing i
   const calls = [];
   const Previous = globalThis.BroadcastChannel;
   globalThis.BroadcastChannel = class {
-    constructor() {
-      channel = this;
+    constructor(name) {
+      if (name.startsWith("rulegraph.favorites.")) channel = this;
     }
     close() {}
     postMessage(msg) {
@@ -146,7 +146,7 @@ test("Q14 a slow favorites redraw cannot turn a library drag into a click", () =
     clock.mockRestore();
   }
 });
-test("Q14 compact tabs retain a single element heading and keep both source controls accessible", async () => {
+test("Q14 compact tabs retain a single heading and selection without a local search row", async () => {
   await open(pinData([basic("a", "node", "f")], [
     { id: "p", parent: "", name: "설비", collapsed: false },
     { id: "f", parent: "p", name: "발전", collapsed: false },
@@ -156,8 +156,8 @@ test("Q14 compact tabs retain a single element heading and keep both source cont
   expect(find("#elements-tab").textContent).toBe("요소");
   expect(find("#favorites-tab").textContent).toBe("즐겨찾기");
   expect(find("#library .rg-qty, #count, #favorite-count")).toBeNull();
-  expect(find("#library .filter #list-select")).toBeTruthy();
-  expect(find("#library .filter #find")).toBeTruthy();
+  expect(find("#library .library-toolbar #list-select")).toBeTruthy();
+  expect(find("#library .filter, #find, #library input[type=search]")).toBeNull();
   find("#favorites-tab").click();
   expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
   expect(find("#favorite-panel > h2")).toBeNull();
@@ -461,7 +461,7 @@ test("Q14 mixed selection adds only missing pins then removes all with one undo 
   expect(ids()).toEqual(["a"]);
   key(board, "y");
   expect(ids()).toEqual(["a", "c"]);
-  expect(key(find("#find"), "d")).toBe(true);
+  expect(key(find("#palette-query"), "d")).toBe(true);
   expect(key(board, "d", { ctrlKey: true, repeat: true })).toBe(true);
   expect(ids()).toEqual(["a", "c"]);
   await flushPersonal();
@@ -605,8 +605,8 @@ test("Q14 a lost point cannot be erased by a normal toggle and can be repaired i
   vi.stubGlobal(
     "BroadcastChannel",
     class {
-      constructor() {
-        bridge = this;
+      constructor(name) {
+        if (name.startsWith("rulegraph.favorites.")) bridge = this;
       }
       close() {}
       postMessage() {}

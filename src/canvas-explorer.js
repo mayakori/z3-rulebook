@@ -9,12 +9,6 @@ class CanvasExplorer extends HTMLElement {
         <button id="add-folder" title="새 폴더" aria-label="새 폴더">${icon("folderPlus")}</button>
         <button id="hide-explorer" title="명제 패널로 돌아가기" aria-label="탐색기 닫기">${icon("close")}</button>
       </h2>
-      <div id="canvas-selection" hidden>
-        <span role="status"></span>
-        <button data-manage-canvas="move" title="폴더로 이동">이동</button>
-        <button data-manage-canvas="delete" title="선택 삭제">삭제</button>
-        <button data-manage-canvas="clear" aria-label="선택 해제">${icon("close")}</button>
-      </div>
       <div id="tree" tabindex="0" aria-label="저장한 캔버스와 폴더" aria-haspopup="menu"></div>
       <p id="tree-error" role="alert"></p>`;
     const frame = this.closest(".rg-window");
@@ -40,7 +34,6 @@ class CanvasExplorer extends HTMLElement {
     this.tree = $("#tree");
     this.menu = $("#canvas-menu");
     this.error = $("#tree-error");
-    this.summary = $("#canvas-selection");
     this.moveDialog = $("#canvas-move");
     this.deleteDialog = $("#canvas-delete");
     this.destination = $("#canvas-destination");
@@ -48,11 +41,6 @@ class CanvasExplorer extends HTMLElement {
     this.addButton = $("#add-folder");
     this.addButton.onclick = () => this.action("folder");
     $("#hide-explorer").onclick = host.close;
-    this.summary.onclick = ev => {
-      const action = ev.target.closest("button")?.dataset.manageCanvas;
-      if (action === "clear") this.clear();
-      else if (action) this.action(action);
-    };
     this.tree.onclick = ev => this.clickRow(ev);
     this.oncontextmenu = ev => {
       if (ev.target.closest("input")) return;
@@ -110,6 +98,7 @@ class CanvasExplorer extends HTMLElement {
     this.folder = "";
     this.current = null;
     this.chosen = new Set();
+    this.drafts = new Set();
     this.anchor = null;
     this.error.textContent = readOnly ? "캔버스를 저장할 수 없습니다. 개인 저장 상태를 확인하세요." : "";
     this.render();
@@ -126,8 +115,36 @@ class CanvasExplorer extends HTMLElement {
   expand(parent) {
     for (const node of this.ancestors(parent)) node.collapsed = false;
   }
-  unique(parent, base) {
-    const taken = new Set(this.entries().filter(item=>item.parent===parent).map(item=>item.name.toLowerCase()));
+  // Reserve the existing titles first, so closing or reordering a tab never
+  // renumbers another draft. Both the preview and the app use the same names.
+  nameDrafts(tabs) {
+    const used = new Set(this.entries().map(item=>item.name.toLowerCase()));
+    this.drafts.clear();
+    for (const tab of tabs) {
+      if (tab.canvas || used.has(tab.draftName)) tab.draftName = null;
+      if (tab.draftName) used.add(tab.draftName);
+    }
+    let serial = 1;
+    for (const tab of tabs) {
+      if (tab.canvas) continue;
+      if (!tab.draftName) {
+        let candidate;
+        do {
+          candidate = serial === 1 ? "새 캔버스" : "새 캔버스 (" + serial + ")";
+          serial++;
+        } while (used.has(candidate));
+        tab.draftName = candidate;
+        used.add(candidate);
+      }
+      this.drafts.add(tab.draftName);
+    }
+  }
+  unique(parent, base, canvas = false, ownDraft) {
+    const taken = new Set(this.entries().filter(item=>canvas || item.parent===parent).map(item=>item.name.toLowerCase()));
+    if (canvas) {
+      for (const draft of this.drafts) if (draft!==ownDraft) taken.add(draft);
+      if (taken.has(base) && /^새 캔버스 \(\d+\)$/.test(base)) base = "새 캔버스";
+    }
     let value = base;
     for (let i=2; taken.has(value.toLowerCase()); i++) {
       const suffix = " ("+i+")";
@@ -136,8 +153,8 @@ class CanvasExplorer extends HTMLElement {
     }
     return value;
   }
-  add(view, base, parent=this.folder) {
-    const item = {id:crypto.randomUUID(),parent,name:this.unique(parent,base),view};
+  add(view, base, parent=this.folder, ownDraft) {
+    const item = {id:crypto.randomUUID(),parent,name:this.unique(parent,base,true,ownDraft),view};
     this.model.items.push(item);
     this.index.set(item.id,item);
     this.expand(parent);
@@ -185,8 +202,6 @@ class CanvasExplorer extends HTMLElement {
       const row = button.closest(".rg-lib-row") || button;
       row.classList.toggle("is-active",active);
     }
-    this.summary.hidden = !this.chosen.size;
-    this.summary.querySelector("span").textContent = `${this.chosen.size}개 선택`;
   }
   clear() {
     this.chosen.clear();
@@ -479,13 +494,20 @@ class CanvasExplorer extends HTMLElement {
     const tree=this.tree;
     tree.addEventListener("pointerdown",ev=>{
       this.dragClick=false;
-      if (ev.button || this.edit || this.readOnly || this.host.blocked() || ev.ctrlKey || ev.shiftKey) return;
+      this.cancelDrag();
+      if (ev.button || this.readOnly || this.host.blocked() || ev.ctrlKey || ev.shiftKey || ev.metaKey) return;
       const id=ev.target.closest("[data-entry]")?.dataset.entry;
-      if (id) this.drag={id, pointer:ev.pointerId, x:ev.clientX, y:ev.clientY};
+      if (id) {
+        // Dragging a different row can be the gesture that finishes naming
+        // the new destination. Keep that very first pointerdown.
+        this.edit?.blur();
+        this.error.textContent="";
+        this.drag={id, pointer:ev.pointerId, x:ev.clientX, y:ev.clientY};
+      }
     });
     tree.addEventListener("pointermove",ev=>{
       const drag=this.drag;
-      if (!drag || drag.pointer!==ev.pointerId || !ev.buttons) return;
+      if (!drag || drag.pointer!==ev.pointerId || !(ev.buttons & 1)) return;
       if (!drag.active) {
         if (Math.hypot(ev.clientX-drag.x, ev.clientY-drag.y)<5) return;
         drag.active=true;
@@ -506,8 +528,9 @@ class CanvasExplorer extends HTMLElement {
     });
     tree.addEventListener("pointerup",ev=>{
       const drag=this.drag;
+      if (!drag || drag.pointer!==ev.pointerId) return;
       this.cancelDrag();
-      if (!drag?.active || drag.pointer!==ev.pointerId) return;
+      if (!drag.active) return;
       this.dragClick=true;
       const hit=document.elementFromPoint(ev.clientX,ev.clientY);
       if (!tree.contains(hit) || this.host.blocked()) return;

@@ -75,7 +75,9 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 9)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 11)).toEqual([
+    { command: "commandPalette.open", key: "Ctrl+P" },
+    { command: "rule.find", key: "Ctrl+F" },
     { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
     { command: "settings.open", key: "Ctrl+," },
     { command: "graph.fit", key: "F" },
@@ -130,7 +132,8 @@ const defaults = [
 ];
 
 test("F13 preserves personal and alternate keys when adding settings and fit defaults", () => {
-  for (const [command, key] of [["settings.open", "Ctrl+,"], ["graph.fit", "F"]]) {
+  for (const [command, key] of [["settings.open", "Ctrl+,"], ["graph.fit", "F"],
+    ["commandPalette.open","Ctrl+P"], ["rule.find","Ctrl+F"]]) {
     const alias = { command:"app.zoomIn", key:"Ctrl+Plus", aliases:[key] };
     for (const explicit of [false, true]) {
       const prior = explicit ? [alias, {command, key}] : [alias];

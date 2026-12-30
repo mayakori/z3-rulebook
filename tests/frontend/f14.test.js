@@ -76,20 +76,27 @@ test("F14 opening a document requires a concrete reader receipt",async()=>{
   expect((await call("state")).placed).toEqual([]);
 });
 
-test("F14 list filtering and graph position use public state without changing the selected ID",async()=>{
+test("F14 advanced search and graph position use public state without changing the selected ID",async()=>{
   const call=await start();
   await call("node.show",{ids:["t","o"]});
   await call("selection.set",{id:"t"});
   await call("node.move",{id:"o",x:370,y:120});
   await call("graph.zoomSet",{percent:135});
-  await call("search.set",{query:"석유"});
+  const result=await call("search.set",{query:"석유"});
+  expect(result.query).toBe("석유");
+  expect(find("#palette-query").value).toBe("석유");
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(find("#find")).toBeNull();
+  expect(find("[data-list=t]")).toBeTruthy();
   await call("category.set",{category:"설비",folded:true});
   const data=await call("state");
   expect(data.folded).toContain("설비");
   expect(data.selected).toEqual(["t"]);
   expect(data.board.positions).toContainEqual(["o",{x:370,y:120}]);
   expect(data.board.camera.z).toBeCloseTo(1.35);
-  expect(find("#find").value).toBe("석유");
+  expect(data.query).toBe("");
+  await call("search.set",{query:"증기"});
+  expect((await call("search.set",{query:""})).query).toBe("");
 });
 test("F14 settings use the normal command and modal exclusion",async()=>{
   const call=await start(), dialog=find("#settings-sheet");

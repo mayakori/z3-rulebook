@@ -52,6 +52,66 @@ afterEach(async()=>{
   window.dispatchEvent(new Event("blur"));
 });
 
+test("F18 default names distinguish drafts and saved canvases across folders",async()=>{
+  await open();
+  const names=()=>tabs().map(el=>el.textContent.trim());
+  click("#sheet-new");click("#sheet-new");
+  expect(names()).toEqual(["새 캔버스","새 캔버스 (2)","새 캔버스 (3)"]);
+  click(tabs()[1]);addFolder("저장 위치");
+  click("#save");
+  expect(find("#tree-name").value).toBe("새 캔버스 (2)");
+  key(find("#tree-name"),"Enter");
+  menu(find("#tree"),"new");
+  expect(find("#tree-name").value).toBe("새 캔버스 (4)");
+  key(find("#tree-name"),"Enter");
+  click("#save");
+  expect(find("#tree-name").value).toBe("새 캔버스 (5)");
+  key(find("#tree-name"),"Enter");
+  aux(tabs()[0]);click("[data-answer=discard]");
+  expect(names()).toEqual(["새 캔버스 (2)","새 캔버스 (3)","새 캔버스 (5)"]);
+  const workspace=await latest("workspace"), canvases=await latest("canvases");
+  await open({workspace,canvases});
+  click("#sheet-new");
+  expect(new Set(names()).size).toBe(names().length);
+  expect(names().filter(n=>["새 캔버스 (2)","새 캔버스 (4)","새 캔버스 (5)"].includes(n))).toHaveLength(2);
+});
+
+test("F18 folder moves never insert a selection row or change the node library",async()=>{
+  await open();
+  click("[data-list=t]");
+  const sidebar=find("#library").innerHTML;
+  const details=find("#rg-inspect-body").innerHTML;
+  addFolder("작업");addFolder("보관");
+  expect(document.querySelector("#canvas-selection,[data-manage-canvas]")).toBeNull();
+  click(branch("작업"),{ctrlKey:true});
+  menu(branch("작업"),"move");
+  find("#canvas-destination").value=branch("보관").dataset.branch;
+  click("#canvas-move-confirm");
+  expect(branch("보관").closest("section").contains(branch("작업"))).toBe(true);
+  expect(find("#tree").textContent).not.toMatch(/개 선택/);
+  expect(find("#library").innerHTML).toBe(sidebar);
+  click("#hide-explorer");
+  expect(find("#rg-inspect-body").innerHTML).toBe(details);
+  expect(find("#issues").closest(".rg-verification").hidden).toBe(false);
+});
+
+test("F18 switching tabs preserves the side panels for the current sheet",async()=>{
+  await open();
+  click("[data-list=t]");
+  const sort=find("#claim-sort");
+  sort.value="name";sort.dispatchEvent(new Event("change",{bubbles:true}));
+  expect(find("#library input[type=search], #find, #library .filter")).toBeNull();
+  expect(find("#palette-query")).toBeTruthy();
+  find("#rg-lib").scrollTop=18;
+  find("#rg-inspect-body").scrollTop=52;
+  click("#sheet-new");
+  click(tabs()[0]);
+  expect(all("#rg-lib [data-list]")).toHaveLength(3);
+  expect(find("#claim-sort").value).toBe("name");
+  expect(find("#rg-lib").scrollTop).toBe(18);
+  expect(find("#rg-inspect-body").scrollTop).toBe(52);
+});
+
 test("F18 explorer menu blocks sidebar toggle without losing selection",async()=>{
   await open();
   save("출력 비교");

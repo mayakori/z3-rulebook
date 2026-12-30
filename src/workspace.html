@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="favorites.css" />
     <link rel="stylesheet" href="visits.css" />
     <link rel="stylesheet" href="canvases.css" />
+    <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="shortcut-settings.css" />
     <link rel="stylesheet" href="window-settings.css" />
   </head>
@@ -25,6 +26,7 @@
             </button>
           </div>
         </header>
+        <div id="command-palette" role="group" aria-label="명령, 고급 검색, Codex 입력" hidden></div>
         <section id="welcome" class="rg-board">
           <div class="opening">
             <svg class="opening-art" viewBox="0 0 300 100" aria-hidden="true">
@@ -56,21 +58,19 @@
         </section>
         <section id="work" class="rg-main" hidden>
           <nav id="library" class="rg-library" aria-label="노드 리스트">
-            <div id="library-nav">
-              <div id="library-tabs" role="tablist" aria-label="노드 리스트">
-                <button id="elements-tab" role="tab" aria-selected="true" aria-controls="rg-lib" aria-label="요소" title="요소"><span>요소</span></button>
-                <button id="favorites-tab" role="tab" aria-selected="false" aria-controls="favorite-panel" aria-haspopup="menu" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="즐겨찾기" title="즐겨찾기"><span>즐겨찾기</span></button>
-                <button id="recent-tab" role="tab" aria-selected="false" aria-controls="recent-panel" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+            <div class="library-toolbar">
+              <div id="library-nav">
+                <div id="library-tabs" role="tablist" aria-label="노드 리스트">
+                  <button id="elements-tab" role="tab" aria-selected="true" aria-controls="rg-lib" aria-label="요소" title="요소"><span>요소</span></button>
+                  <button id="favorites-tab" role="tab" aria-selected="false" aria-controls="favorite-panel" aria-haspopup="menu" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="즐겨찾기" title="즐겨찾기"><span>즐겨찾기</span></button>
+                  <button id="recent-tab" role="tab" aria-selected="false" aria-controls="recent-panel" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+                </div>
               </div>
-            </div>
-            <div class="filter">
-              <input
-                id="find"
-                type="search"
-                aria-label="노드 이름 검색"
-                placeholder="노드 검색"
-              />
-              <button id="list-select" aria-pressed="false" title="여러 항목 선택 · Ctrl+클릭">선택</button>
+              <button id="list-select" aria-label="여러 노드 선택" aria-pressed="false" title="여러 항목 선택 · Ctrl+클릭">
+                <svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 3h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 8v11a2 2 0 0 0 2 2h11M11 10l2 2 4-4"></path>
+                </svg>
+              </button>
             </div>
             <button id="list-place" hidden disabled title="선택한 노드만 함께 배치 · Enter">0개 배치</button>
             <div id="rg-lib"></div>
@@ -370,6 +370,9 @@
             <dt>오른쪽 드래그</dt><dd>화면 이동</dd>
             <dt>패널 경계 드래그</dt><dd>크기 조절 · 더블클릭으로 초기화</dd>
             <dt>마우스 휠</dt><dd>포인터 위치에서 노드 뷰 확대·축소</dd>
+            <dt data-help-command="commandPalette.open"></dt><dd>커맨드 팔레트 · 후보 한 건 미리보기 · Enter로 현재 시트에 적용</dd>
+            <dt data-help-command="rule.find"></dt><dd>현재 창에서 찾기 · 배치 유지</dd>
+            <dt>타이틀바 입력 중 Tab</dt><dd>명령 → 고급 검색 → Codex 초안 · Esc로 닫기</dd>
             <dt id="help-fit-key" data-help-command="graph.fit"></dt><dd>노드 뷰를 화면에 맞추기</dd>
             <dt data-help-command="app.zoomIn"></dt><dd>앱 확대</dd>
             <dt data-help-command="app.zoomOut"></dt><dd>앱 축소</dd>

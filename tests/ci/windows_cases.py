@@ -270,6 +270,17 @@ def validate(name, row):
         if not expected.keys() <= row.keys():
             return "BLOCKED"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
+    if name == "WIN.F09B.PALETTE":
+        expected = {
+            "closedAfterDrag": True, "textSelection": "공급망",
+            "matches": ["d", "m", "def-f"], "first": ["f", "o"], "second": ["s", "t"],
+            "readable": True,
+            "modes": ["find", "codex", "command"], "cancel": [], "aligned": True,
+            "restored": True, "committed": ["f", "o"], "undone": [], "remaining": 0,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.Q15.NAV":
         expected = {
             "appZoom": 200, "sheets": True, "link": True, "remaining": 0,

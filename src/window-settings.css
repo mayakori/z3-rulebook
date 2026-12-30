@@ -298,18 +298,26 @@
 .ks-chip {
   background: color-mix(in srgb, var(--ink) 7%, var(--paper));
   border-radius: 1em;
-  padding-right: 3px;
+  padding-inline: 3px;
 }
 .ks-chip:has([data-bind]:hover, [data-capturing=true]) {
   background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--main);
 }
 .ks-chip.collision { box-shadow: inset 0 0 0 1px var(--hotline); background: var(--hotpill); }
+/* Keep the binding ring on the whole chip. The remove button has its own focus state. */
+.ks-chip:has([data-bind]:focus-visible) {
+  outline: 2px solid var(--main);
+  outline-offset: -1px;
+}
+.ks-chip.collision:has([data-bind]:focus-visible) { outline-offset: 1px; }
+#rg-workbench #shortcut-list .ks-chip [data-bind]:focus-visible { outline: none; }
 #rg-workbench #shortcut-list .ks-controls [data-bind],
 #rg-workbench #shortcut-list .ks-controls [data-add-key][data-capturing=true] {
-  padding: .24em .25em .24em .72em;
+  padding: .24em .5em;
   font-size: inherit;
   width: auto;
+  min-width: 24px;
   height: auto;
   min-height: 26px;
   white-space: normal;

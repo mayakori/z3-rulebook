@@ -53,6 +53,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   }
   function paint() {
     if (!active) return;
+    explorer.nameDrafts(tabs);
     path.innerHTML = chain(page())
       .map(
         (p, i) =>
@@ -62,7 +63,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     path.scrollLeft = path.scrollWidth;
     bar.innerHTML = tabs
       .map((t,i) => {
-        const name = e(t.canvas?.name || "새 캔버스");
+        const name = e(t.canvas?.name || t.draftName);
         return `<div class="canvas-tab" role="presentation">
           <button data-work-tab="${i}" role="tab" aria-selected="${t === active}" title="${name}"><span>${name}</span></button>
           <button data-close-tab="${i}" aria-label="${name} 탭 닫기" title="탭 닫기" ${tabs.length===1?"disabled":""}>${ic("close")}</button>
@@ -97,7 +98,10 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   }
   function setExplorer(open) {
     const restore = explorer.contains(document.activeElement);
-    if (open) closeIssues();
+    if (open) {
+      if (explorer.hidden) capture();
+      closeIssues();
+    }
     explorer.hidden = !open;
     $(".rg-verification").hidden = open;
     $("#rg-inspect-body").hidden = open;
@@ -144,7 +148,8 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   function saveAs(target, parent) {
     if (explorer.readOnly || !get().writer) return;
     capture();
-    const record = explorer.add(canvasView(target.current.view), target.canvas?.name || "새 캔버스", parent);
+    const record = explorer.add(canvasView(target.current.view), target.canvas?.name || target.draftName,
+      parent, target.draftName);
     target.current.canvasId = record.id;
     target.canvas = record;
     changed();
@@ -185,7 +190,8 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       for (const folder of explorer.ancestors(parent)) {
         if (folder.collapsed) (target.autoExpanded ??= new Set()).add(folder.id);
       }
-      const record=explorer.add(canvasView(sheet.view),old?.name || "새 캔버스",parent);
+      const draft=sheet===target.current ? target.draftName : null;
+      const record=explorer.add(canvasView(sheet.view),old?.name || draft || "새 캔버스",parent,draft);
       sheet.canvasId=record.id;
       if (sheet===target.current) target.canvas=record;
       added.push(record);
@@ -234,8 +240,8 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     pendingClose={target,focus};
     $("#unsaved-title").textContent=!pending.length ? "저장을 다시 시도할까요?" :
       pending.length>1 || pending[0]!==target.current
-      ? "이 탭에 남은 미저장 시트를 각각 저장할까요?" : target.canvas
-      ? "‘"+target.canvas.name+"’의 변경 사항을 저장할까요?" : "새 캔버스를 저장할까요?";
+      ? "이 탭에 남은 미저장 시트를 각각 저장할까요?"
+      : "‘"+(target.canvas?.name || target.draftName)+"’의 변경 사항을 저장할까요?";
     confirm.querySelector('[data-answer="save"]').disabled=explorer.readOnly;
     showContentDialog(confirm);
   }

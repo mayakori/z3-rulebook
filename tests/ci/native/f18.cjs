@@ -8,6 +8,14 @@ single("F18.CANVASES", async (app,row) => {
   const errors=[];
   p.on("pageerror", error=>errors.push(error.name));
   const dir=await example(app,"캔버스");
+  assert.equal(await at("#library input[type=search], #library .filter").count(),0);
+  assert.equal(await at("#palette-query").isVisible(),true);
+  const useFullWidth=()=>p.evaluate(()=>["#rg-lib","#rg-inspect-body","#tree"].every(selector=>{
+    const el=document.querySelector(selector);
+    return !el.clientHeight || el.scrollHeight>el.clientHeight ||
+      Math.abs(el.clientWidth-el.getBoundingClientRect().width)<1;
+  }));
+  assert.ok(await useFullWidth());
   const name=async text=>{
     await at("#tree-name").fill(text);
     await at("#tree-name").press("Enter");
@@ -65,5 +73,55 @@ single("F18.CANVASES", async (app,row) => {
   await at("#explore").click();
   row.after=await at("#tree [data-canvas]").count();
   assert.equal(row.after,0);
+  // Reproduce the original pointer path, using the destination's centre
+  // before dragging. Relocating it after pointerdown would hide a layout jump.
+  const panes=()=>p.evaluate(()=>["#library",".rg-scene","#rg-inspect"].map(s=>{
+    const {x,y,width,height}=document.querySelector(s).getBoundingClientRect();
+    return [x,y,width,height];
+  }));
+  const before=await panes();
+  for (const label of ["이동할 폴더","목적지"]) {
+    await at("#add-folder").click();
+    await name(label);
+  }
+  const source=at("#tree [data-branch]").filter({hasText:"이동할 폴더"});
+  const target=at("#tree [data-branch]").filter({hasText:"목적지"});
+  const start=await source.boundingBox(), end=await target.boundingBox();
+  await p.mouse.move(start.x+50,start.y+start.height/2);
+  await p.mouse.down();
+  try {
+    await p.mouse.move(start.x+62,start.y+start.height/2,{steps:3});
+    assert.equal(await at("#canvas-selection").count(),0);
+    assert.deepEqual(await target.boundingBox(),end);
+    await p.mouse.move(end.x+50,end.y+end.height/2,{steps:5});
+  } finally {
+    await p.mouse.up();
+  }
+  await p.waitForFunction(()=>document.querySelector("#tree [data-branch] .rg-qty")?.textContent==="1");
+  assert.equal(await target.locator(".rg-qty").innerText(),"1");
+  assert.equal(await at("#tree-error").innerText(),"");
+  assert.ok(await useFullWidth());
+  // Grab the canvas before pressing Enter in the new folder's name field.
+  // The pointerdown must both commit the name and start the move.
+  await save("보낼 배치");
+  await at("#add-folder").click();
+  await at("#tree-name").fill("검토 완료");
+  const from=await entry("보낼 배치").boundingBox(), to=await at("#tree-name").boundingBox();
+  await p.mouse.move(from.x+50,from.y+from.height/2);
+  await p.mouse.down();
+  try {
+    await p.mouse.move(to.x+20,to.y+to.height/2,{steps:8});
+  } finally {
+    await p.mouse.up();
+  }
+  const destination=at("#tree [data-branch]").filter({hasText:"검토 완료"});
+  await destination.waitFor();
+  assert.equal(await entry("보낼 배치").getAttribute("data-folder"),await destination.getAttribute("data-branch"));
+  await at("#hide-explorer").click();
+  assert.deepEqual(await panes(),before);
+  for (let i=0;i<3;i++) await at("#sheet-new").click();
+  const drafts=(await at("[data-work-tab]").allTextContents()).slice(-3);
+  assert.equal(new Set(drafts).size,3);
+  assert.deepEqual(await panes(),before);
   assert.deepEqual(errors,[]);
 });

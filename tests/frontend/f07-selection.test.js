@@ -112,7 +112,7 @@ test("F07 legacy sheets preserve graph travel at four percent beyond the viewpor
 test("F07 wire context uses four screen pixels and does not leak hover or text focus", async () => {
   const call = await start();
   await call("graph.zoomSet", {percent:200});
-  find("#find").focus();
+  find("#palette-query").focus();
   move(-170,4);
   expect(label("c").classList.contains("hot")).toBe(true);
   point("over", 0, 0, {}, label("c"));
@@ -127,14 +127,14 @@ test("F07 wire context uses four screen pixels and does not leak hover or text f
   up(-170, 5, right);
   expect(find("[data-graph-action=fit]")).toBeTruthy();
   key("Escape");
-  expect(document.activeElement).toBe(find("#find"));
+  expect(document.activeElement).toBe(find("#palette-query"));
   down(board, -170, 4, right);
   up(-170, 4, right);
   expect(marked("mark")).toEqual(["c"]);
   expect(active()).toEqual([]);
   key("Escape");
   expect(marked("mark")).toEqual(["c"]);
-  expect(document.activeElement).toBe(find("#find"));
+  expect(document.activeElement).toBe(find("#palette-query"));
   await workspace.flushPersonal();
   await start(saved().at(-1));
   expect(marked("mark")).toEqual(["c"]);

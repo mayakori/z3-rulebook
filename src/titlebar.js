@@ -3,6 +3,8 @@
 function trackLayout(bar, toolbar) {
   const controls = [...bar.querySelectorAll(":scope > [data-action]")].reverse();
   const toolButtons = [...toolbar.querySelectorAll("button")];
+  const palette = bar.querySelector("#command-palette");
+  if (palette) toolButtons.push(palette);
   let previous, revision = 0;
   function measure() {
     const bounds = bar.getBoundingClientRect();
@@ -36,6 +38,7 @@ function trackLayout(bar, toolbar) {
     observer.observe(el);
   const changes = new MutationObserver(measure);
   changes.observe(toolbar, {subtree:true, childList:true, attributes:true, attributeFilter:["hidden"]});
+  if (palette) changes.observe(palette, {attributes:true,attributeFilter:["hidden","style"]});
   // A monitor change can alter the pixel ratio without resizing any CSS box.
   let resolution;
   function watchResolution() {
@@ -74,6 +77,8 @@ export function installTitlebar(icon) {
   document.title = window.__RULEGRAPH_DEV_TITLE__ || window.__RULEGRAPH_CAPTION__;
   toolbar.replaceWith(bar);
   bar.prepend(toolbar);
+  const palette = document.getElementById("command-palette");
+  if (palette) bar.append(palette);
   html.classList.add("rg-framed");
   const stopLayout = trackLayout(bar, toolbar);
   const invoke = action => window.__TAURI__.core.invoke("caption_action", { action });
@@ -89,7 +94,7 @@ export function installTitlebar(icon) {
     bar.classList.toggle("active", document.hasFocus());
     void invoke("state").then(update);
   }
-  const ignoreControl = event => event.target.closest("button, input, a, select, textarea, [role=tablist], .rg-menu, .rg-reading-info");
+  const ignoreControl = event => event.target.closest("button, input, a, select, textarea, [role=tablist], .rg-menu, .rg-reading-info, #command-palette");
   bar.onmousedown = event => {
     if (event.button !== 0 || ignoreControl(event)) return;
     event.preventDefault();

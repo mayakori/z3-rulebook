@@ -3,7 +3,7 @@
   font-size: var(--body-size);
   line-height: 1.45;
 }
-#rg-workbench :is(.reading, .facts, #rg-lib, #rg-inspect-body) {
+#rg-workbench :is(.reading, .facts) {
   scrollbar-gutter: stable;
 }
 #rg-workbench.workspace .rg-window {
@@ -291,27 +291,6 @@
   min-height: 0;
   overflow: hidden;
 }
-#rg-workbench .filter {
-  padding: 6px 8px;
-  border-bottom: var(--hair);
-}
-#rg-workbench #find {
-  width: 100%;
-  font-size: 12.5px;
-  background: var(--surface);
-  padding: 5px 7px;
-  border: var(--hair);
-  border-radius: 3px;
-}
-#rg-workbench #find:focus-visible {
-  outline: 1px solid var(--main);
-}
-#rg-workbench #find::placeholder {
-  color: var(--soft);
-}
-#rg-workbench #find:placeholder-shown {
-  text-overflow: ellipsis;
-}
 #rg-workbench.workspace #rg-lib {
   flex: 1;
   min-height: 0;
@@ -322,7 +301,6 @@
   gap: 4px;
   padding-inline: 7px;
 }
-#rg-workbench.workspace #list-select,
 #rg-workbench.workspace #list-place {
   padding: 3px 6px;
   font-size: 12px;
@@ -330,13 +308,15 @@
   border-radius: 4px;
 }
 #rg-workbench.workspace #list-select {
-  margin-left: auto;
-  background: var(--wash);
-  color: var(--main);
-}
-#rg-workbench.workspace #list-select[aria-pressed="true"] {
-  background: var(--subtle);
+  flex: 0 0 26px;
+  align-self: stretch;
+  padding: 0;
   color: var(--soft);
+}
+#rg-workbench.workspace #list-select .rg-i { width: 16px; height: 16px }
+#rg-workbench.workspace #list-select:is(:hover,[aria-pressed="true"]) {
+  color: var(--main);
+  background: var(--wash);
 }
 #rg-workbench.workspace #list-place {
   flex: none;
@@ -523,7 +503,7 @@
   background: color-mix(in srgb, var(--main) 12%, transparent);
   box-shadow: inset 0 0 0 1px var(--main);
 }
-#rg-workbench.workspace :is(.rg-graph-menu, #canvas-menu) {
+#rg-workbench.workspace .rg-graph-menu {
   position: fixed;
   z-index: 100;
   display: grid;
@@ -544,7 +524,7 @@
   border-bottom: 1px solid var(--line);
   margin-bottom: 3px;
 }
-#rg-workbench.workspace :is(.rg-graph-menu, #canvas-menu) button {
+#rg-workbench.workspace .rg-graph-menu button {
   padding: 6px 9px;
   min-height: 30px;
   justify-content: flex-start;
@@ -553,7 +533,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-#rg-workbench.workspace :is(.rg-graph-menu, #canvas-menu) button:is(:hover, :focus-visible) {
+#rg-workbench.workspace .rg-graph-menu button:is(:hover, :focus-visible) {
   background: var(--subtle);
   color: var(--main);
 }

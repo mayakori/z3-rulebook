@@ -1,0 +1,487 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+
+const ipc = mount("workspace.html", "main");
+const { control, flushPersonal } = await import("../../src/workspace.js");
+const all = s => [...document.querySelectorAll(s)];
+const node = (id, name) => ({id, name, kind:"node", category:"설비", nodes:[], notes:[], file:id+".md"});
+const claim = (id, name, nodes) => ({ ...node(id,name),kind:"relation",nodes,text:name+" 원문" });
+const docs = [node("t","증기터빈"),node("o","석유 발전기"),node("s","증기"),node("f","석유"),
+  claim("oil","석유 공급 조건",["f","o"]),claim("steam","증기 공급 조건",["s","t"]),
+  claim("cap","출력 상한",["t","o"])];
+let data;
+const field = () => find("#palette-query");
+const resultIds = () => all("#palette-results [data-result]").map(el=>el.dataset.result);
+const press = (key, more = {}, el = document.activeElement) => el.dispatchEvent(
+  new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true,...more}));
+const input = (value) => {
+  field().value = value;
+  field().dispatchEvent(new Event("input",{bubbles:true}));
+};
+const snapshot = () => control({command:"state",project:data.project});
+const stateKeys = () => ipc.mock.calls.filter(([c])=>c==="save_personal").map(([,args])=>Object.keys(args.change)[0]);
+async function open(personal = {}) {
+  data = { project:crypto.randomUUID(),folder:"발전",docs,watching:true,revision:1,warnings:[],
+    report:{issues:[],checks:{},state:"none",message:"없음"},personal:{appZoom:100,...personal} };
+  ipc.mockImplementation(async c=>c==="choose_folder" ? data : null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  find("#rg-board").focus();
+  expect(field()).toBeTruthy();
+  // jsdom does not register dispatched pointer events as active hardware.
+  for (const el of [field(),find("#palette-tool")]) {
+    const captured=new Set();
+    vi.spyOn(el,"setPointerCapture").mockImplementation(id=>captured.add(id));
+    vi.spyOn(el,"hasPointerCapture").mockImplementation(id=>captured.has(id));
+    vi.spyOn(el,"releasePointerCapture").mockImplementation(id=>captured.delete(id));
+  }
+}
+afterEach(async()=>{
+  press("Escape");
+  await flushPersonal();
+  window.dispatchEvent(new Event("blur"));
+  vi.restoreAllMocks();
+});
+
+test("F09B favorites a temporary card by shortcut without committing the preview",async()=>{
+  await open();
+  find("#favorites-tab").click();
+  find("#rg-board").focus();
+  press("p",{ctrlKey:true});input("공급망");
+  const context=()=>find("[data-el=f]").dispatchEvent(new PointerEvent("pointerdown",{
+    button:2,bubbles:true,cancelable:true,isPrimary:true,pointerId:9,clientX:215,clientY:200,
+  }));
+  context();
+  expect(find("[data-graph-action=detail]")).toBe(document.activeElement);
+  expect(find("[data-graph-action=favorite]")).toBeNull();
+  press("Escape");
+  expect(document.activeElement).toBe(field());
+  context();
+  const board=find("#rg-board");
+  const capture=vi.spyOn(board,"setPointerCapture").mockImplementation(()=>{});
+  pointer("pointerdown",find("[data-el=o]"),330,208);
+  pointer("pointerup",board,330,208);
+  expect(capture).not.toHaveBeenCalled();
+  expect(find(".rg-graph-menu")).toBeNull();
+  expect(document.activeElement).toBe(field());
+  expect((await snapshot()).placed).toEqual([]);
+  expect(stateKeys()).not.toContain("search");
+  context();
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? {
+    ...structuredClone(data),revision:2,report:{...data.report,message:"보고서 갱신"},
+  } : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find(".rg-graph-menu")).toBeNull());
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe("공급망");
+  context();
+  press("d",{ctrlKey:true});
+  expect(document.activeElement).toBe(field());
+  expect(all("[data-pin-id]").map(el=>el.dataset.pinId)).toEqual(["f"]);
+  expect((await snapshot()).placed).toEqual([]);
+  context();
+  expect(find("[data-graph-action=favorite]").textContent).toContain("해제");
+  find("[data-graph-action=favorite]").click();
+  expect(find("[data-pin-id]")).toBeNull();
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe("공급망");
+  expect(all("[data-temporary]")).toHaveLength(2);
+  press("Escape");
+  expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B previews just one relation without writing and undoes the committed pair",async()=>{
+  await open();
+  const before = await snapshot();
+  press("p",{ctrlKey:true});
+  expect(document.activeElement).toBe(field());
+  input("공급망");
+  expect(resultIds()).toEqual(["oil","steam"]);
+  expect(all("[data-el]").map(el=>el.dataset.el).sort()).toEqual(["f","o"]);
+  expect(find("[data-mark=oil]")).toBeTruthy();
+  press("ArrowDown");
+  expect(find("[data-el=o]")).toBeNull();
+  expect(find("[data-mark=steam]")).toBeTruthy();
+  press("Enter",{shiftKey:true});press("Enter",{ctrlKey:true});
+  expect(await snapshot()).toEqual(before);
+  expect(stateKeys()).toEqual([]);
+  press("Enter");
+  expect((await snapshot()).selected.sort()).toEqual(["s","t"]);
+  expect(document.activeElement).toBe(find("#rg-board"));
+  await flushPersonal();
+  expect(stateKeys()).toEqual(expect.arrayContaining(["workspace","search"]));
+  expect(stateKeys()).not.toContain("visits");
+  press("z",{ctrlKey:true});
+  expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B drags a closed prompt as a caption and opens only on click",async()=>{
+  await open();
+  const host=find("#command-palette"), tool=find("#palette-tool");
+  const dragCalls=()=>ipc.mock.calls.filter(([cmd,a])=>cmd==="caption_action" && a.action==="drag");
+  const send=(el,type,x,options={})=>el.dispatchEvent(new PointerEvent(type,{
+    bubbles:true,cancelable:true,pointerId:6,isPrimary:true,clientX:x,clientY:20,
+    buttons:type==="pointerup" ? 0 : 1,...options,
+  }));
+  const click=el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,detail:1}));
+  const isOpen=()=>host.hasAttribute("data-open");
+  for (const target of [field(),tool]) {
+    const before=dragCalls().length;
+    expect(send(target,"pointerdown",100)).toBe(false);
+    expect(target.hasPointerCapture(6)).toBe(true);
+    expect(isOpen()).toBe(false);
+    send(target,"pointermove",104);
+    expect(dragCalls()).toHaveLength(before);
+    send(target,"pointermove",105);
+    expect(target.hasPointerCapture(6)).toBe(false);
+    send(target,"pointermove",130);
+    send(target,"pointerup",100);
+    click(target);
+    expect(dragCalls()).toHaveLength(before+1);
+    expect(isOpen()).toBe(false);
+  }
+  find("#list-select").focus();
+  send(field(),"pointerdown",80);
+  send(field(),"pointerup",83);
+  expect(isOpen()).toBe(false);
+  click(field());
+  expect(isOpen()).toBe(true);
+  expect(document.activeElement).toBe(field());
+  input("공급망");
+  expect(send(field(),"pointerdown",80)).toBe(true);
+  send(field(),"pointermove",108);
+  send(field(),"pointerup",108);
+  expect(dragCalls()).toHaveLength(2);
+  expect(field().value).toBe("공급망");
+  press("Escape");
+  expect(document.activeElement).toBe(find("#list-select"));
+  for (const cancel of ["pointercancel","lostpointercapture","blur"]) {
+    send(field(),"pointerdown",80);
+    if (cancel==="blur") window.dispatchEvent(new Event("blur"));
+    else send(field(),cancel,80);
+    send(field(),"pointermove",110);
+    send(field(),"pointerup",110);
+    click(field());
+    expect(isOpen()).toBe(false);
+  }
+  expect(dragCalls()).toHaveLength(2);
+  send(tool,"pointerdown",40);
+  send(tool,"pointerup",40);
+  click(tool);
+  expect(host.dataset.mode).toBe("find");
+  expect(document.activeElement).toBe(field());
+});
+
+test("F09B fits two new cards above the zoom tools on a short stacked canvas",async()=>{
+  await open();
+  const board=find("#rg-board"), popup=find("#palette-popup");
+  const w=vi.spyOn(board,"clientWidth","get").mockReturnValue(480);
+  const h=vi.spyOn(board,"clientHeight","get").mockReturnValue(146);
+  const box=vi.spyOn(popup,"getBoundingClientRect").mockReturnValue({bottom:32});
+  try {
+    press("p",{ctrlKey:true});input("공급망");
+    expect(parseInt(find(".rg-ratio").textContent)).toBeGreaterThanOrEqual(90);
+    const cards=all("[data-el]");
+    expect(cards[0].style.top).toBe(cards[1].style.top);
+    expect(cards[0].style.left).not.toBe(cards[1].style.left);
+    press("Escape");
+  } finally {
+    for (const mock of [w,h,box]) mock.mockRestore();
+  }
+});
+
+test("F09B unplaced find results show the original sentence once and leave the sheet alone",async()=>{
+  await open();
+  press("f",{ctrlKey:true});input("공급망");
+  const match=find("#palette-evidence");
+  expect(match.querySelector("strong").textContent).toBe("석유 공급 조건");
+  expect(match.querySelector("div").textContent).toBe("석유 공급 조건 원문");
+  expect(match.querySelector("[data-open]").dataset.open).toBe("oil");
+  expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B shows unplaced search evidence while the library stays folded",async()=>{
+  await open();
+  const search=async()=>{
+    press("f",{ctrlKey:true});input("석유 발전기");press("Enter");
+    await vi.waitFor(()=>expect(find("#palette-popup").hidden).toBe(true));
+    expect(find("#library .palette-hit")).toBeNull();
+    expect(find("#palette-evidence strong").textContent).toBe("석유 발전기");
+    expect((await snapshot()).placed).toEqual([]);
+    press("Escape");
+  };
+  for (const id of ["#favorites-tab","#recent-tab"]) {
+    find(id).click();
+    await search();
+    expect(find(id).getAttribute("aria-selected")).toBe("true");
+  }
+  find("#elements-tab").click();
+  find("#rg-board").focus();
+  press("b",{ctrlKey:true});
+  try {
+    expect(find("#library").hidden).toBe(true);
+    expect(find("[data-list=o]")).toBeTruthy();
+    await search();
+    expect(find("#library").hidden).toBe(true);
+    vi.spyOn(find(".rg-window"),"getBoundingClientRect").mockReturnValue({left:0,width:1200,right:1200});
+    vi.spyOn(find(".project-slot"),"getBoundingClientRect").mockReturnValue({right:180});
+    vi.spyOn(find(".rg-scene"),"getBoundingClientRect").mockReturnValue({left:0,right:240,height:580});
+    press("p",{ctrlKey:true});
+    expect(find("#command-palette").style.left).toBe("180px");
+    expect(parseFloat(find("#command-palette").style.width)).toBeGreaterThanOrEqual(90);
+  } finally {
+    press("Escape");
+    if (find("#library").hidden) find("#library-toggle").click();
+  }
+});
+
+test("F09B cycles one input and never records IME or Codex drafts",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  field().dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));
+  press("Enter");press("Tab");
+  expect(find("#command-palette").dataset.mode).toBe("command");
+  field().dispatchEvent(new CompositionEvent("compositionend",{bubbles:true}));
+  press("Tab");
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(resultIds()).toEqual(["oil","steam"]);
+  expect(all("[data-el]")).toHaveLength(0);
+  press("Tab");
+  expect(find("#command-palette").dataset.mode).toBe("codex");
+  expect(field().value).toBe("");
+  input("임시 문장");press("Enter");press("Enter",{ctrlKey:true});press("Tab");
+  expect(field().value).toBe("공급망");
+  expect(document.activeElement).toBe(field());
+  press("Tab");press("Tab");
+  expect(field().value).toBe("임시 문장");
+  press("Escape");
+  expect((await snapshot()).placed).toEqual([]);
+  expect(stateKeys()).toEqual([]);
+});
+
+test("F09B scopes hidden results and changes only the active sheet",async()=>{
+  await open();
+  await control({command:"node.show",project:data.project,args:{ids:["o"]}});
+  await control({command:"node.hide",project:data.project,args:{ids:["o"]}});
+  press("p",{ctrlKey:true});input("공급망");
+  expect(resultIds()).toEqual(["steam"]);
+  press("Escape");find("#sheet-new").click();
+  press("p",{ctrlKey:true});input("공급망");
+  expect(resultIds()).toEqual(["oil","steam"]);
+  find("[data-result=oil]").click();
+  expect((await snapshot()).placed.sort()).toEqual(["f","o"]);
+  all("[data-work-tab]")[0].click();
+  expect((await snapshot()).placed).toEqual([]);
+  expect((await snapshot()).hidden).toEqual(["o"]);
+});
+
+test("F09B Esc restores the caller and a no-op does not steal focus",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const before=await snapshot();
+  const request=()=>window.dispatchEvent(new CustomEvent("rulegraph-palette",{detail:{project:data.project,reader:"reader-a"}}));
+  request();input("석유");press("Escape");
+  expect(ipc).toHaveBeenCalledWith("palette_window",{project:data.project,reader:"reader-a"});
+  expect(await snapshot()).toEqual(before);
+  ipc.mockClear();request();input("증기터빈");press("Enter");
+  expect((await snapshot()).selected).toEqual(["t"]);
+  expect(ipc).toHaveBeenCalledWith("palette_window",{project:data.project,reader:"reader-a"});
+  ipc.mockClear();request();input("석유");press("Enter");
+  expect((await snapshot()).selected).toEqual(["f"]);
+  expect(ipc).not.toHaveBeenCalledWith("palette_window",expect.anything());
+});
+
+test("F09B handles recent commands, zero hits, preview card clicks and safe removal",async()=>{
+  await open();
+  press("p",{ctrlKey:true});
+  expect(find("[data-operation=add]")).toBeTruthy();
+  input("일치없는검색");press("Enter");press("Escape");
+  press("p",{ctrlKey:true});press("Enter");
+  expect(field().value).toBe("일치없는검색");
+  input("공급망");find("[data-el=o] button").click();
+  expect((await snapshot()).placed).toEqual(["o"]);
+  press("p",{ctrlKey:true});input("제거");press("Enter");
+  expect(resultIds()).toEqual(["o"]);
+  press("Enter");
+  expect((await snapshot()).hidden).toEqual([]);
+  expect((await snapshot()).placed).toEqual([]);
+  press("p",{ctrlKey:true});input("석유 발전기");
+  expect(resultIds()).toContain("o");
+});
+
+function pointer(type,target,x,y,options={}) {
+  target.dispatchEvent(new PointerEvent(type,{
+    clientX:x,clientY:y,bubbles:true,cancelable:true,isPrimary:true,button:0,pointerId:5,...options,
+  }));
+}
+test("F09B temporary drags preserve card spacing and undo with their displaced neighbors",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const board=find("#rg-board"), before=await snapshot();
+  board.setPointerCapture=()=>{};
+  board.hasPointerCapture=()=>false;
+  press("p",{ctrlKey:true},board);
+  input("석유 발전기");
+  const source=find("[data-el=o]"), target=find("[data-el=t]");
+  const delta=axis=>parseFloat(target.style[axis])-parseFloat(source.style[axis]);
+  const z=parseInt(find(".rg-ratio").textContent)/100;
+  const [dx,dy]=[delta("left")*z,delta("top")*z];
+  pointer("pointerdown",source,0,0);
+  pointer("pointermove",board,dx,dy);
+  expect((await snapshot()).board).toEqual(before.board);
+  pointer("pointerup",board,dx,dy);
+  const result=await snapshot(), points=new Map(result.board.positions);
+  expect(result.selected).toEqual(["o"]);
+  expect(Math.abs(points.get("o").x-points.get("t").x)>=160 ||
+    Math.abs(points.get("o").y-points.get("t").y)>=64).toBe(true);
+  press("z",{ctrlKey:true},board);
+  expect((await snapshot()).board.positions).toEqual(before.board.positions);
+});
+
+test("F09B only saves final label positions when a preview drag returns home",async()=>{
+  await open();
+  const board=find("#rg-board");
+  board.setPointerCapture=()=>{};
+  board.hasPointerCapture=()=>false;
+  press("p",{ctrlKey:true},board);input("공급망");
+  pointer("pointerdown",find("[data-mark=oil]"),340,200);
+  pointer("pointermove",board,390,200);
+  pointer("pointermove",board,340,200);
+  pointer("pointerup",board,340,200);
+  const result=await snapshot();
+  expect(result.selected.sort()).toEqual(["f","o"]);
+  expect(result.board.labels).toEqual([]);
+});
+
+test("F09B modified card drags select the restored sheet without committing previews",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const board=find("#rg-board"), before=await snapshot();
+  board.setPointerCapture=()=>{};
+  board.hasPointerCapture=()=>false;
+  for (const modifier of [{shiftKey:true},{ctrlKey:true}]) {
+    press("p",{ctrlKey:true},board);input("석유 발전기");
+    pointer("pointerdown",find("[data-el=t]"),360,233,modifier);
+    pointer("pointermove",board,390,263,modifier);
+    expect(find(".rg-marquee")).toBeTruthy();
+    expect(find("[data-el=o]")).toBeNull();
+    pointer("pointerup",board,390,263,modifier);
+    expect((await snapshot()).board.positions).toEqual(before.board.positions);
+  }
+});
+
+test("F09B accepts the same IDs after a metadata-only folder refresh",async()=>{
+  await open();
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? {
+    ...structuredClone(data),revision:2,warnings:["원본 외 경고"],
+  } : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find("#warnings").hidden).toBe(false));
+  press("p",{ctrlKey:true});input("공급망");press("Enter");
+  expect((await snapshot()).selected.sort()).toEqual(["f","o"]);
+});
+
+test("F09B removes transient cards on zero hits but keeps the last camera until Escape",async()=>{
+  await open();
+  await control({command:"node.show",project:data.project,args:{ids:["t","o"]}});
+  await control({command:"node.move",project:data.project,args:{id:"o",x:4000,y:0}});
+  find("[data-camera=reset]").click();
+  find("#rg-board").focus();
+  const world=find("#rg-world"), start=world.style.transform;
+  press("p",{ctrlKey:true});input("석유 발전기");
+  const moved=world.style.transform;
+  expect(moved).not.toBe(start);
+  input("결과없음");
+  expect(world.style.transform).toBe(moved);
+  expect(all(".palette-preview")).toHaveLength(0);
+  press("Escape");
+  expect(world.style.transform).toBe(start);
+});
+
+test("F09B asks once before connecting to an existing node",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const original=await snapshot(), dialog=find("#palette-confirm");
+  dialog.showModal=()=>{dialog.open=true;};
+  dialog.close=()=>{dialog.open=false;};
+  press("p",{ctrlKey:true});input("증기 공급 조건");press("Enter");
+  await vi.waitFor(()=>expect(dialog.open).toBe(true));
+  find("#palette-confirm [data-no]").click();
+  expect(await snapshot()).toEqual(original);
+  expect(document.activeElement).toBe(field());
+  press("Enter");
+  await vi.waitFor(()=>expect(dialog.open).toBe(true));
+  find("#palette-confirm [data-yes]").click();
+  expect((await snapshot()).placed.sort()).toEqual(["s","t"]);
+});
+
+test("F09B checks for source removal even before the next periodic refresh",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  ipc.mockImplementation(async(cmd,args)=>cmd==="refresh_folder" && args.force
+    ? {...data,revision:2,docs:docs.filter(d=>d.id!=="oil")} : null);
+  press("Enter");
+  expect((await snapshot()).placed).toEqual([]);
+  expect(find("[data-result=oil]")?.getAttribute("aria-disabled")).toBe("true");
+  expect(stateKeys()).toEqual([]);
+});
+
+test("F09B forbids commit while a CLI catalog replacement is pending",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  const sync=Promise.withResolvers();
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? sync.promise : null);
+  const applying=control({command:"sync",args:{},project:data.project});
+  press("Enter");
+  const edits=stateKeys();
+  sync.resolve({...data,revision:2,docs:docs.filter(d=>d.id!=="oil")});
+  await applying;
+  expect(edits).toEqual([]);
+  expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B pending refresh prevents stale and superseded commits",async()=>{
+  await open();
+  const deferred=Promise.withResolvers();
+  ipc.mockImplementation(async name=>name==="refresh_folder" ? deferred.promise : null);
+  press("p",{ctrlKey:true});input("공급망");
+  window.dispatchEvent(new Event("focus"));
+  press("Enter");
+  expect(stateKeys()).toEqual([]);
+  deferred.resolve({...data,revision:2,docs:docs.filter(x=>x.id!=="oil")});
+  await vi.waitFor(()=>expect(find("[data-result=oil]")?.getAttribute("aria-disabled")).toBe("true"));
+  expect((await snapshot()).placed).toEqual([]);
+  expect(stateKeys()).toEqual([]);
+  const later=Promise.withResolvers();
+  ipc.mockImplementation(async name=>name==="refresh_folder" ? later.promise : null);
+  input("증기 공급 조건");
+  window.dispatchEvent(new Event("focus"));
+  press("Enter");input("증기");later.resolve(null);
+  expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B restores the actual card or mark after replacing preview elements",async()=>{
+  await open();
+  await control({command:"node.show",project:data.project,args:{ids:["t","o"]}});
+  for (const target of ["[data-el=t] button","[data-mark=cap]"]) {
+    find(target).focus();
+    press("p",{ctrlKey:true});input("공급망");press("Escape");
+    expect(document.activeElement).toBe(find(target));
+  }
+  find("#list-select").focus();
+  pointer("pointerdown",field(),110,10);
+  field().focus();input("석유");press("Escape");
+  expect(document.activeElement).toBe(find("#list-select"));
+});
+
+test("F09B revalidates external deletions before committing",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? {...data,revision:2,docs:docs.filter(d=>d.id!=="oil")} : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find("[data-result=oil]")?.getAttribute("aria-disabled")).toBe("true"));
+  press("Enter");
+  expect((await snapshot()).placed).toEqual([]);
+  input("공급");
+  expect(resultIds()).toEqual(["steam"]);
+});

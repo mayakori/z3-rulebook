@@ -45,8 +45,13 @@ function click(el, opts = {}) {
   el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, ...opts }));
 }
 function search(value) {
-  find("#find").value = value;
-  find("#find").dispatchEvent(new Event("input"));
+  const field=find("#palette-query");
+  press(board,"f",{ctrlKey:true});
+  field.value=value;
+  field.dispatchEvent(new Event("input"));
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(field.value).toBe(value);
+  press(field,"Escape");
 }
 function point(type, x, y, el = window, opts = {}) {
   el.dispatchEvent(new PointerEvent(type, {
@@ -60,7 +65,7 @@ function start(el, x = 60, y = 150) {
 const move = (x, y, opts) => point("pointermove", x, y, window, opts);
 const end = (x, y, opts) => point("pointerup", x, y, window, opts);
 const captured = new Set();
-// jsdom has neither layout nor pointer capture. The list starts below the search box.
+// jsdom has neither layout nor pointer capture. The list starts below its toolbar.
 function layout() {
   let top = 80;
   for (const section of all(".rg-group")) {
@@ -319,7 +324,8 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   expect(position("t")).toEqual([70, 40]);
   expect(position("u")).toEqual([-180, -85]);
   expect(find(".rg-active").dataset.el).toBe("t");
-  expect(find("#find").value).toBe("증 기 터");
+  expect(find("#palette-query").value).toBe("");
+  expect(item("u")).toBeTruthy();
   expect(document.activeElement).toBe(board);
   start(item("t"));
   move(500, 153);
@@ -328,7 +334,6 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   expect(position("t")).toEqual([-70, -50]);
   await flushPersonal();
   expect(saves().at(-1).change.workspace.board).toMatchObject({ camera, fitted: false });
-  search("");
   start(item("s"));
   move(900, 513);
   end(900, 513);
@@ -465,7 +470,7 @@ test("F07 only the primary pointer can commit a move and a same slot is inert", 
   expect(saves()).toHaveLength(0);
 });
 
-test("F07 filtered sorting preserves hidden rows and arbitrary IDs and cannot leak into a new scan", async () => {
+test("F07 sorting after advanced search preserves unrelated rows and arbitrary IDs and rejects a cancelled drop", async () => {
   const id = '특수"] <b>', category = '개인" <script>';
   const nodes = [node(id, "<b>증기</b>", category), node("u", "출력 강화", category),
     node("a", "증기터빈", category), node("b", "석유", "자원")];
@@ -474,13 +479,13 @@ test("F07 filtered sorting preserves hidden rows and arbitrary IDs and cannot le
   const [first, second] = rows(category);
   expect(first).toBe(id);
   press(item(id), "ArrowDown", { altKey: true });
-  expect(rows(category)).toEqual([second, first]);
+  expect(rows(category)).toEqual([second, first, "u"]);
   expect(document.activeElement).toBe(item(id));
   start(item(id));
   move(600, 255);
   expect(find(".rg-ghost").textContent).toBe("<b>증기</b>");
   expect(find(".rg-ghost b, #rg-lib b, #rg-lib script")).toBeNull();
-  search("");
+  point("pointercancel",600,255);
   end(600, 255);
   expect(cards()).toEqual([]);
   expect(rows(category)).toEqual(["a", id, "u"]);
@@ -546,11 +551,10 @@ test("F07 personal order survives search rename missing IDs conflicts and switch
   group("자원").click();
   expect(all("#rg-lib [data-list]")).toHaveLength(4);
   search("증기");
-  expect(all("#rg-lib [data-list]")).toHaveLength(2);
+  expect(all("#rg-lib [data-list]")).toHaveLength(4);
   expect(find("#elements-tab").textContent).toBe("요소");
-  expect(group("자원").disabled).toBe(true);
+  expect(group("자원").disabled).toBe(false);
   expect(rows("자원")).toEqual(["t", "s"]);
-  search("");
   expect(group("자원").ariaExpanded).toBe("false");
   await flushPersonal();
   const saved = saves().at(-1);
