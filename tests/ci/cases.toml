@@ -98,6 +98,9 @@ cases = [
   { key="SHEET", test="F09B scopes hidden results and changes only the active sheet", input="숨김과 새 탭 전환", expected="현재 시트에만 확정" },
   { key="CALLER", test="F09B Esc restores the caller and a no-op does not steal focus", input="상세에서 호출·취소·무변화", expected="호출 창에만 복귀" },
   { key="COMMAND", test="F09B handles recent commands, zero hits, preview card clicks and safe removal", input="0건·기록·임시 카드·제거", expected="질의 복원, 한 카드만 선택·원본 유지" },
+  { key="IDENTITY", test="F09B accepts the same IDs after a metadata-only folder refresh", input="설계와 같은 ID·내용, 경고만 갱신", expected="동일 원문에 대한 검색·확정 유지" },
+  { key="EMPTY", test="F09B removes transient cards on zero hits but keeps the last camera until Escape", input="멀리 놓인 카드 미리보기 뒤 오타·취소", expected="0건일 때 시점 유지, 취소하면 원래 시점" },
+  { key="ASK", test="F09B asks once before connecting to an existing node", input="한쪽 노드가 있을 때 연결 거절·승인", expected="거절은 배치 유지, 승인하면 기존 노드에 한 번 연결" },
   { key="POLL", test="F09B revalidates external deletions before committing", input="원본 삭제 직후 Enter", expected="삭제됨으로 표시, 확정 중단" },
 ]
 

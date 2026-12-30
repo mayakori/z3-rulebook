@@ -91,10 +91,12 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   }
 
   function matches(text) {
-    const {data,state}=current();
+    const {data,state,index}=current();
     const action=mode();
     if (action==="find" && !text.trim()) return history.items.map(r=>({...r,previous:true}));
-    const targets=findTargets({docs:reader ? [data.doc] : data.docs, report:data.report,
+    // Warning-only scans reuse the previous index, but return new JSON objects.
+    // Keep the identity used for commit validation tied to the live index.
+    const targets=findTargets({docs:reader ? [data.doc] : [...index.byId.values()], report:data.report,
       hidden:state?.hidden,placed:state?.placed,mode:action},text);
     return action==="command" ? [...commandRows(history,options(),text),...targets] : targets;
   }
@@ -111,7 +113,10 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (!session || mode()==="codex") return;
     const item=active();
     if (!item?.doc || item.disabled) {
-      graph?.clearPreview();
+      if (graph && !session.rows.length && session.text.trim()) {
+        const {state,index}=current();
+        graph.preview(state,index,[],null,()=>close());
+      } else graph?.clearPreview();
       return;
     }
     const {state,index}=current();

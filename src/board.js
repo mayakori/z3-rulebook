@@ -186,6 +186,8 @@ export function createBoard({
       buttons = "";
     for (const edge of docs.values()) {
       if (edge.kind !== "relation") continue;
+      if (projection && edge.id!==projection.relation &&
+          edge.nodes.some(id=>positions.has(id) && !projection.source.placed.has(id))) continue;
       const endpoints = edge.nodes.filter((id) => positions.has(id));
       if (endpoints.length < 2) continue;
       const pair = edge.nodes.length === 2;
@@ -844,7 +846,7 @@ export function createBoard({
       const base = near.length ? {x:mean("x"), y:mean("y")} : centre;
       points.set(id, locate(base,[...points.values()],w<560));
     }
-    projection = {source,index,saved,dismiss};
+    projection = {source,index,saved,dismiss,relation};
     const s = {...source,placed:new Set([...source.placed,...visible])};
     render(s,index,issues,true,{...saved,positions:[...points],camera:view,fitted:false});
     const targets = visible.map(id=>points.get(id)).filter(Boolean);

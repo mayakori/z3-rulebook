@@ -82,7 +82,9 @@ single("F09B.PALETTE",async(app,row)=>{
   await q.fill("공급망");await q.press("Enter");
   row.committed=await selected();
   await capture(page,"confirmed");
+  assert.deepEqual(row.committed,["f","o"]);
   await page.keyboard.press("Control+z");
   row.undone=await visible();
+  assert.deepEqual(row.undone,[]);
   await closeReader(app,reader);
 });

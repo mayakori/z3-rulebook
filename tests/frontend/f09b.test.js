@@ -151,6 +151,49 @@ test("F09B handles recent commands, zero hits, preview card clicks and safe remo
   expect(resultIds()).toContain("o");
 });
 
+test("F09B accepts the same IDs after a metadata-only folder refresh",async()=>{
+  await open();
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? {
+    ...structuredClone(data),revision:2,warnings:["원본 외 경고"],
+  } : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find("#warnings").hidden).toBe(false));
+  press("p",{ctrlKey:true});input("공급망");press("Enter");
+  expect((await snapshot()).selected.sort()).toEqual(["f","o"]);
+});
+
+test("F09B removes transient cards on zero hits but keeps the last camera until Escape",async()=>{
+  await open();
+  await control({command:"node.show",project:data.project,args:{ids:["t","o"]}});
+  await control({command:"node.move",project:data.project,args:{id:"o",x:4000,y:0}});
+  find("[data-camera=reset]").click();
+  find("#rg-board").focus();
+  const world=find("#rg-world"), start=world.style.transform;
+  press("p",{ctrlKey:true});input("석유 발전기");
+  const moved=world.style.transform;
+  expect(moved).not.toBe(start);
+  input("결과없음");
+  expect(world.style.transform).toBe(moved);
+  expect(all(".palette-preview")).toHaveLength(0);
+  press("Escape");
+  expect(world.style.transform).toBe(start);
+});
+
+test("F09B asks once before connecting to an existing node",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const original=await snapshot(), dialog=find("#palette-confirm");
+  dialog.showModal=()=>{dialog.open=true;};
+  dialog.close=()=>{dialog.open=false;};
+  press("p",{ctrlKey:true});input("증기 공급 조건");press("Enter");
+  expect(dialog.open).toBe(true);
+  find("#palette-confirm [data-no]").click();
+  expect(await snapshot()).toEqual(original);
+  expect(document.activeElement).toBe(field());
+  press("Enter");find("#palette-confirm [data-yes]").click();
+  expect((await snapshot()).placed.sort()).toEqual(["s","t"]);
+});
+
 test("F09B revalidates external deletions before committing",async()=>{
   await open();
   press("p",{ctrlKey:true});input("공급망");
