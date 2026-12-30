@@ -263,6 +263,30 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   expect(cards()).toEqual(["o", "s", "t", "u"]);
 });
 
+test("F07 an unchanged scan preserves the scroll target before pointer down", async () => {
+  const turbine = item("t");
+  const heading = group("효과");
+  heading.click();
+  const poll = async (data) => {
+    ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? data : null);
+    window.dispatchEvent(new Event("focus"));
+    await control({ command: "state", args: {}, project: folder.project });
+  };
+  await poll({ ...structuredClone(folder), revision: 2 });
+  expect(turbine.isConnected).toBe(true);
+  expect(document.activeElement).toBe(heading);
+  expect(heading.ariaExpanded).toBe("false");
+  start(turbine);
+  move(660, 240);
+  end(660, 240);
+  expect(position("t")).toEqual([100, -33]);
+  await poll({ ...structuredClone(folder), revision: 3, report: {
+    ...folder.report, issues: [{ targets: ["c"], related: [], message: "수정 필요" }],
+  } });
+  expect(item("t").querySelector(".flag")).toBeTruthy();
+  expect(position("t")).toEqual([100, -33]);
+});
+
 test("F07 a late unchanged scan keeps the current drag but a removed source cancels it", async () => {
   const scan = Promise.withResolvers();
   ipc.mockImplementation(async (cmd, args) =>

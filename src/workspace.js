@@ -313,9 +313,16 @@ function warningContent() {
 function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
-function apply(data) {
+function apply(data, { poll = false } = {}) {
   const reset = catalog?.project !== data.project;
-  const next = indexDocs(data.docs);
+  // A watcher may advance the revision without changing the documents.
+  // Keep the current scroll target, focus and pointer capture on a no-op scan.
+  const sameDocs = poll && !reset && !stale &&
+    JSON.stringify(catalog.docs) === JSON.stringify(data.docs);
+  const sameView = sameDocs && JSON.stringify(catalog.report) === JSON.stringify(data.report);
+  // Leave a report-only update pending until the next poll after the drop.
+  if (sameDocs && !sameView && list.dragging()) return;
+  const next = sameView ? index : indexDocs(data.docs);
   if (reset) {
     state = initial();
     sheet = data.personal?.workspace;
@@ -333,7 +340,7 @@ function apply(data) {
     filter.value = "";
     dropdown.close();
     if (warnings.open) warnings.close();
-  } else {
+  } else if (!sameView) {
     if (sheet) {
       const restored = restoreSheet(sheet, next);
       for (const id of restored.placed) state.placed.add(id);
@@ -392,7 +399,7 @@ function apply(data) {
   $("#welcome").hidden = true;
   $("#work").hidden = false;
   if (reset) layoutPanes();
-  draw(false, reset, reset ? sheet?.board : graph.snapshot());
+  if (!sameView) draw(false, reset, reset ? sheet?.board : graph.snapshot());
   if (!panel.hidden) reportContent();
   else $("#entries").replaceChildren();
   if (warnings.open) warningContent();
@@ -440,12 +447,7 @@ async function load(action) {
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
-    // A watcher notification can advance the revision without changing any
-    // documents. Rebuilding the list would release its pointer capture. Keep
-    // the old revision so the next poll still receives any pending updates.
-    if (!choosing && data && list.dragging() && catalog?.project === data.project &&
-        JSON.stringify(catalog.docs) === JSON.stringify(data.docs)) return;
-    if (data) apply(data);
+    if (data) apply(data, { poll: !choosing });
     else if (choosing) catalog ? normalNotice() : notice();
   } catch (err) {
     if (!choosing && catalog) {

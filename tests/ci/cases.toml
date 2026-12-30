@@ -252,6 +252,7 @@ cases = [
   { key = "DROP", test = "F07 drop uses the release point in a panned zoomed sheet and reuses an existing card", input = "앱 배율 200%에서 노드 뷰 이동·확대 후 검색 결과와 기존·숨긴 노드 배치", expected = "드래그 중 하단 문구 없이 유령과 드롭 영역 표시, 놓은 지점으로 한 번 배치, 이웃 1단계, 시점·숨긴 이웃 보존" },
   { key = "CANVAS", test = "F07 the node canvas stays plain when empty zoomed and fitted", input = "빈 노드 뷰에 증기터빈을 열고 확대 후 F로 맞춤", expected = "모든 단계에서 점 격자 없이 선택 노드와 연결선 유지" },
   { key = "RESCAN", test = "F07 a late unchanged scan keeps the current drag but a removed source cancels it", input = "목록 드래그 도중 먼저 시작한 갱신이 같은 문서로 완료되고 다음 드래그의 원본은 사라짐", expected = "첫 드래그는 유령과 포인터 캡처를 유지한 채 한 번 배치, 둘째는 추가 저장 없이 취소" },
+  { key = "SCROLL", test = "F07 an unchanged scan preserves the scroll target before pointer down", input = "분류 접기와 드래그 사이에 같은 문서와 보고서를 재수신하고, 드롭 후 보고서만 변경", expected = "스크롤 대상과 분류 포커스 보존, 드롭 좌표와 새 문제 표시 반영" },
   { key = "CANCEL", test = "F07 cancel blur lost capture outside drops and project changes leave no edits", input = "Esc·취소·캡처 해제·창 이탈·외부·폴더 변경 후 늦은 포인터 해제", expected = "표시와 캡처 해제, 클릭·저장 없음" },
   { key = "POINTER", test = "F07 only the primary pointer can commit a move and a same slot is inert", input = "우클릭, 보조 포인터, 다른 포인터 해제와 제자리 이동", expected = "기본 포인터만 유효, 이동 없으면 저장 없음" },
   { key = "FILTER", test = "F07 filtered sorting preserves hidden rows and arbitrary IDs and cannot leak into a new scan", input = "특수 문자가 있는 분류·ID 검색 후 이동, 드래그 도중 검색 해제", expected = "검색 외 항목 유지, 안전한 텍스트와 포커스, 뒤늦은 드롭 무효" },
