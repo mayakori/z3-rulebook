@@ -133,6 +133,8 @@
   }
   function explorer(open) {
     const returnFocus = $("#explorer").contains(document.activeElement);
+    if (open) review(false);
+    $(".rg-actions").hidden = open;
     $("#explorer").hidden = !open;
     $("#rg-inspect").hidden = open;
     $("#explore").setAttribute("aria-expanded",open);

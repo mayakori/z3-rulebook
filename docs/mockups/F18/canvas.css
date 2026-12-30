@@ -77,15 +77,23 @@
   padding-inline: 4px;
 }
 #rg-workbench .canvas-tools .rg-tool {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 3px;
 }
-#rg-workbench .canvas-tools .rg-i { width: 17px; height: 17px }
+#rg-workbench .canvas-tools .rg-i { width: 16px; height: 16px }
 #rg-workbench #explore[aria-expanded=true] { color: var(--main); background: var(--wash) }
 #rg-workbench #right-pane { overflow: hidden }
+@container rg (width > 645px) {
+  #rg-workbench #right-pane:has(#explorer:not([hidden])) {
+    margin-top: calc(-1 * var(--bar));
+    z-index: 7;
+  }
+  #rg-workbench #work:has(#explorer:not([hidden])) #inspector-divider { top: calc(-1 * var(--bar)) }
+}
 #rg-workbench #rg-inspect { height: 100%; overflow-y: auto }
 #rg-workbench .rg-library :is(.rg-lib-item,.rg-folder) { cursor: pointer }
 #rg-workbench #explorer {
@@ -97,7 +105,7 @@
 #rg-workbench #explorer h2 {
   flex: none;
   display: flex;
-  height: 40px;
+  height: var(--bar);
   align-items: center;
   padding: 0 6px 0 10px;
   gap: 4px;
@@ -121,6 +129,7 @@
 }
 #rg-workbench #tree .rg-tally { margin-left: auto; font-size: 10.5px; flex-shrink: 0 }
 #rg-workbench .canvas-tabs {
+  container: tab-row / inline-size;
   flex: 0 0 32px;
   display: flex;
   align-items: stretch;
@@ -170,6 +179,13 @@
 #rg-workbench #sheet-tabs [data-close-tab]:enabled:hover {
   color: var(--ink);
   background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+@container tab-row (width < 290px) {
+  #rg-workbench .canvas-tabs #sheet-nav { padding: 0 }
+  #rg-workbench #sheet-nav button,#rg-workbench #sheet-new { min-width: 23px; padding: 0 3px }
+  #rg-workbench .canvas-tools { gap: 0; padding: 0 4px 0 0 }
+  #rg-workbench #sheet-tabs [data-tab] { padding-inline: 5px 23px }
+  #rg-workbench #sheet-tabs [data-close-tab] { right: 1px }
 }
 #rg-workbench #sheet-path {
   position: absolute;
@@ -255,7 +271,7 @@
 @container rg (width <= 645px) {
   #rg-workbench.workspace .rg-header { grid-template-columns: minmax(0, 1fr) min(33%, 156px) }
   #rg-workbench.workspace .rg-header .rg-worktop { grid-column: 1 }
-  #rg-workbench .canvas-tools .rg-tool { width: 28px }
+  #rg-workbench.workspace .rg-header:has(.rg-actions[hidden]) .rg-worktop { grid-column: 1 / -1 }
   #rg-workbench #folder-parent,#rg-workbench #folder-separator { display: none }
   #rg-workbench #theme,#rg-workbench #guide #reset .rg-i { display: none }
   .cue { flex-wrap: wrap }

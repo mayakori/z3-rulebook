@@ -46,10 +46,6 @@
         <div class="rg-worktop">
           <strong id="folder-path" title="examples\발전 설비 예시"><span id="folder-parent">examples</span><span id="folder-separator">\</span><span id="folder">발전 설비 예시</span></strong>
           <button id="choose" class="rg-tool" title="데이터 폴더 변경" aria-label="데이터 폴더 변경"><i data-rg-icon="folderOpen"></i><span>폴더 변경</span></button>
-          <div class="canvas-tools" role="group" aria-label="캔버스">
-            <button id="save" class="rg-tool" aria-label="캔버스 저장" title="캔버스 저장" aria-controls="editor" aria-haspopup="dialog"><i data-rg-icon="save"></i></button>
-            <button id="explore" class="rg-tool" aria-label="캔버스 탐색기" title="캔버스 탐색기" aria-controls="explorer" aria-expanded="false"><i data-rg-icon="canvases"></i></button>
-          </div>
         </div>
         <div class="rg-actions">
           <button class="rg-viol bad" id="issues" aria-expanded="false" aria-controls="review" title="Z3 · 제약 위반 1건">
@@ -85,6 +81,10 @@
             </div>
             <div id="sheet-tabs" role="tablist" aria-label="작업 탭"></div>
             <button id="sheet-new" title="새 캔버스 탭" aria-label="새 캔버스 탭"><i data-rg-icon="plus"></i></button>
+            <div class="canvas-tools" role="group" aria-label="캔버스">
+              <button id="save" class="rg-tool" aria-label="캔버스 저장" title="캔버스 저장" aria-controls="editor" aria-haspopup="dialog"><i data-rg-icon="save"></i></button>
+              <button id="explore" class="rg-tool" aria-label="캔버스 탐색기" title="캔버스 탐색기" aria-controls="explorer" aria-expanded="false"><i data-rg-icon="canvases"></i></button>
+            </div>
           </nav>
           <div class="rg-board" id="rg-board" data-dots="false" tabindex="0" aria-label="노드 캔버스">
             <nav id="sheet-path" aria-label="시트 경로"></nav>
