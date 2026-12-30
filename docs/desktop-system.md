@@ -106,6 +106,8 @@ AI CLI → 대상·버전 확인 ┬→ 공통 명령 → 동일한 화면 동�
 
 모니터 배율을 반영한 논리 높이는 32px다. 왼쪽 10px 여백 다음에 앱 아이콘 16px, 간격 8px, 제목 12px가 온다. 오른쪽 세 버튼은 각각 44×32px이고 선 아이콘은 15px다. 앱 배율·본문 글꼴·노드 배율은 이 치수와 입력 영역을 바꾸지 않는다. 밝은 테마와 어두운 테마 모두 배경은 `--paper`, 활성 글자는 `--ink`, 비활성 글자는 `--soft`를 쓴다. 닫기 버튼 위에 포인터를 두면 빨간 배경에 흰색으로 표시한다.
 
+창이 활성화되어도 1px 외곽선은 구분선과 같은 `--stroke` 색을 유지한다. Windows 11에서는 [DWM 테두리](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)의 강조색이 겹치지 않도록 한다. 고대비 환경에서는 시스템 색을 우선한다.
+
 [Tauri의 창 장식 설정](https://v2.tauri.app/learn/window-customization/)으로 기본 표시줄을 숨기고 창 이동·크기 조절·시스템 메뉴·최소화·최대화와 복원·닫기를 유지한다. [Windows 11 스냅 지침](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-snap-layout-menu)에 따라 최대화·복원 버튼에서 `WM_NCHITTEST`에 `HTMAXBUTTON`으로 응답한다. 최상단 크기 조절 경계는 Windows와 Tauri가 처리한다.
 
 ### 키 해석과 저장

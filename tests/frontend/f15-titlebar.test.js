@@ -1,4 +1,6 @@
 import { expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { mount, find } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
@@ -14,6 +16,23 @@ vi.stubGlobal("BroadcastChannel", class {
 const { control, shortcutSettings } = await import("../../src/workspace.js");
 const { changeZoom } = await import("../../src/app-zoom.js");
 const { shortcuts } = await import("../../src/common.js");
+
+test("F15 the outer frame uses the quiet divider in both activation states", () => {
+  const style = document.createElement("style");
+  style.textContent = readFileSync(resolve(import.meta.dirname, "../../src/titlebar.css"), "utf8");
+  document.head.append(style);
+  try {
+    // jsdom does not render pseudo-elements. Check their cascade here and
+    // verify the actual light and dark colors in the native window suite.
+    const frame = [...style.sheet.cssRules].filter(rule =>
+      rule.selectorText?.includes(".titlebar") && rule.selectorText.includes("::before"));
+    expect(frame.map(rule => rule.style.getPropertyValue("box-shadow")).filter(Boolean)).toEqual([
+      "inset 0 0 0 1px var(--stroke)",
+    ]);
+  } finally {
+    style.remove();
+  }
+});
 
 test("F15 caption follows the native task and routes only local controls", async () => {
   const bar = find(".titlebar");

@@ -7,6 +7,9 @@ const { base, wait, fmt, children, post, note, fixture, selectFolder } = require
 const openSettings = require("./settings.cjs");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll");
+const getDwmAttribute = ffi.load("dwmapi.dll").func(
+  "int32 __stdcall DwmGetWindowAttribute(void*,uint32,void*,uint32)",
+);
 const dpi = user.func("uint32 __stdcall GetDpiForWindow(void*)");
 const client = user.func("int __stdcall GetClientRect(void*,void*)");
 const outer = user.func("int __stdcall GetWindowRect(void*,void*)");
@@ -25,6 +28,11 @@ function bounds(h) {
 function native(h) {
   const r = Buffer.alloc(16), origin = Buffer.alloc(8);
   assert.ok(client(h, r) && screen(h, origin));
+  // Some DWM versions only support setting DWMWA_BORDER_COLOR.
+  const border = Buffer.alloc(4);
+  const result = getDwmAttribute(h, 34, border, border.length);
+  note("DWMWA_BORDER_COLOR", result, border.readUInt32LE());
+  if (result === 0) assert.equal(border.readUInt32LE(), 0xfffffffe);
   const scale = dpi(h) / 96, width = r.readInt32LE(8);
   const left = origin.readInt32LE(), top = origin.readInt32LE(4);
   const [x,y] = bounds(h);
@@ -163,10 +171,32 @@ single("F15.CAPTION",async (app,row) => {
         } finally {
           await session.detach();
         }
-        const color = () => view.page.locator(".titlebar").evaluate(el=>getComputedStyle(el).backgroundColor);
-        assert.equal(await color(), "rgb(32, 35, 44)");
+        const colors = () => view.page.locator(".titlebar").evaluate(el => {
+          const active = el.classList.contains("active");
+          const background = getComputedStyle(el).backgroundColor;
+          const divider = getComputedStyle(el, "::after").backgroundColor;
+          try {
+            const frames = [false, true].map(focused => {
+              el.classList.toggle("active", focused);
+              return getComputedStyle(el, "::before").boxShadow;
+            });
+            return {background, divider, frames};
+          } finally {
+            el.classList.toggle("active", active);
+          }
+        });
+        const dark = await colors();
         await view.page.emulateMedia({colorScheme:"light"});
-        assert.equal(await color(), "rgb(255, 255, 255)");
+        const light = await colors();
+        note("frame",view.name,{dark,light});
+        assert.equal(dark.background, "rgb(32, 35, 44)");
+        assert.equal(light.background, "rgb(255, 255, 255)");
+        assert.equal(dark.divider, "rgb(53, 59, 73)");
+        assert.equal(light.divider, "rgb(227, 230, 237)");
+        for (const {divider, frames} of [dark, light]) {
+          assert.equal(frames[0], frames[1]);
+          assert.ok(frames[0].includes(divider));
+        }
       }
     }
     await main.locator("[data-camera=in]").evaluate(el=>el.click());

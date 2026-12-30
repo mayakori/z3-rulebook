@@ -137,7 +137,10 @@ fn colors(dark: bool, high_contrast: bool) -> [u32; 2] {
 #[cfg(all(windows, feature = "desktop", not(test)))]
 pub fn sync(window: &tauri::Window, theme: Option<tauri::Theme>) {
     use windows::Win32::{
-        Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR},
+        Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT,
+            DWMWA_COLOR_NONE, DWMWA_TEXT_COLOR,
+        },
         UI::{
             Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
             WindowsAndMessaging::{SystemParametersInfoW, SPI_GETHIGHCONTRAST},
@@ -162,7 +165,14 @@ pub fn sync(window: &tauri::Window, theme: Option<tauri::Theme>) {
     };
     let system = queried.is_err() || theme.is_none() || hc.dwFlags.contains(HCF_HIGHCONTRASTON);
     let [bg, fg] = colors(theme == Some(tauri::Theme::Dark), system);
-    for (key, value) in [(DWMWA_CAPTION_COLOR, bg), (DWMWA_TEXT_COLOR, fg)] {
+    // The WebView paints one subtle frame. Keep Windows from adding an
+    // accent-colored outline around it, except when system colors take priority.
+    let border = if system { DWMWA_COLOR_DEFAULT } else { DWMWA_COLOR_NONE };
+    for (key, value) in [
+        (DWMWA_BORDER_COLOR, border),
+        (DWMWA_CAPTION_COLOR, bg),
+        (DWMWA_TEXT_COLOR, fg),
+    ] {
         // SAFETY: these attributes each take one COLORREF by pointer. The HWND
         // belongs to this Tauri window. Unsupported systems keep their own frame.
         let result = unsafe {
