@@ -604,7 +604,7 @@ keep = "곡선 한 개와 오류 점선, 라벨 선택 상태 유지"
 cases = [
   { key = "AXES", test = "one curve exits the facing card edges for diagonal and aligned pairs", input = "대각선과 수평·수직에 카드 배치", expected = "카드 경계에서 시작하는 곡선 한 개가 라벨 중심을 지남" },
   { key = "OCCLUDED", test = "a card at the midpoint moves the label without breaking the curve", input = "두 카드 정중앙에 세 번째 카드 배치", expected = "라벨이 40px보다 멀리 비키고 곡선은 연속" },
-  { key = "GAP", test = "a short label stays on the chord when the gap between cards fits it", input = "91px 간격에 66px와 142px 라벨 대입, 확장 가능한 시트와 양 끝이 막힌 시트", expected = "짧은 라벨은 두 제어점 x=122.5, 긴 라벨은 밀어서 x=154, 양 끝이 막힌 경우만 기존 x=122.5 우회" },
+  { key = "GAP", test = "a short label stays on the chord when the gap between cards fits it", input = "91px 간격에 66px와 142px 라벨 대입, 확장 가능한 시트와 양 끝이 막힌 시트", expected = "시트 너비와 무관하게 두 제어점 x=122.5, 짧은 라벨만 중앙 유지, 긴 라벨은 우회" },
 ]
 
 [[behavior]]
@@ -631,12 +631,14 @@ given = "발전 설비 네 카드와 관계 네 건, 증기터빈을 선택한 �
 keep = "원본 ID와 검증 결과, 창 밖에서 마친 조작과 취소한 조작을 구분한다."
 cases = [
   { key="SAMEVIEW", test="F07 a same-content poll after Escape preserves the measured card and list focus", input="드래그 취소 뒤 동일 문서로 자동 갱신한 다음 이름 변경", expected="변경이 없으면 실제 카드와 목록 포커스 유지, 이름 변경 시 카드와 목록 모두 갱신" },
-  { key="SPACEMANUAL", test="F07 opening space pushes the next manual label clear of the displaced card", input="표시한 자동 명제가 카드를 밀고 같은 줄의 수동 명제와 충돌", expected="카드와 수동 명제도 6px 간격을 확보하며 다시 그릴 때 좌표 유지" },
-  { key="ROOMRESIZE", test="F07 a wider automatic label opens space on resize and gives it back on shrink", input="두 카드 사이의 자동 라벨 폭을 70→90→70px로 변경", expected="중심을 유지하고 간격이 240→256→240px로 복귀, 자동 저장 없음" },
-  { key="GROUPROOM", test="F07 a moving group preserves the space needed by both intervening labels", input="두 노드를 함께 오른쪽으로 옮겨 같은 줄의 이웃에 접근", expected="끼인 두 라벨을 각각 가운데 유지하고 각 이웃을 308px 간격으로 밀고 취소" },
-  { key="OPENSPACE", test="F07 a narrow horizontal gap opens on placement with the centre kept in place", input="중심과 이웃이 200px 떨어진 기존 시트에서 142px 라벨 표시", expected="중심 좌표를 유지하고 이웃과의 거리를 308px로 넓혀 라벨을 중앙에 표시, 자동 쓰기 없음" },
-  { key="ROOM", test="F07 closing the gap between connected cards pushes the other endpoint instead of dropping the label", input="가로 및 세로로 연결된 카드를 서로 가까이 끌고 되돌리기", expected="양 끝 카드가 자동 라벨의 실제 치수와 양쪽 간격을 확보하고 라벨 중심은 선 위에 유지" },
-  { key="LABELNODE", test="F07 a label pushes cards and other labels as one reversible displacement", input="출력 상한을 오른쪽으로 64px 끌어 석유 발전기를 밀고 취소·확정·다시 열기", expected="라벨과 발전기가 6px 간격으로 함께 이동, 선택과 강조 유지, 한 번에 복원" },
+  { key="SPACEMANUAL", test="F07 a crowded automatic label cannot move a nearby card or a manual label", input="좁은 두 카드 사이 자동 명제와 같은 줄의 수동 명제를 열고 갱신", expected="카드 x=200과 수동 라벨 x=400 그대로, 자동 라벨만 우회" },
+  { key="ROOMRESIZE", test="F07 changing label width on resize never moves the cards", input="자동 라벨 폭을 70→90→70px로 변경", expected="카드 중심 간격 240px 유지, 라벨 우회와 중앙 복원, 저장 없음" },
+  { key="GROUPROOM", test="F07 a moving group keeps card clearance independent of intervening labels", input="같은 줄의 두 이웃에 두 카드를 함께 밀어 붙이기", expected="카드 중심 간격 160px, 두 라벨만 비켜 표시, 한 번에 취소" },
+  { key="LINKS", test="F07 adjoining narrow links never move cards or drift on redraw", input="카드 세 개와 연결 두 개의 순서를 바꿔 재표시", expected="두 관계의 라벨이 모두 비켜도 카드 좌표와 간격 그대로" },
+  { key="TIGHT", test="F07 a detoured label allows parallel group travel even on a tight sheet", input="너비가 제한되어 라벨이 비켜 있는 두 카드 동시 세로 이동", expected="가로 간격을 유지하고 세로로 10px 함께 이동" },
+  { key="OPENSPACE", test="F07 narrow saved gaps detour labels without changing restored card positions", input="간격이 좁은 기존 두 카드 사이에 142px 라벨 표시", expected="두 카드 좌표 0·200 유지, 라벨은 x=100에서 비켜 표시, 자동 쓰기 없음" },
+  { key="ROOM", test="F07 closing the gap between connected cards detours the label instead of moving the opposite card", input="가로·세로로 카드를 가까이 끌고 되돌리기", expected="맞은편 카드 위치 유지, 자동 라벨만 비켰다가 간격 복구 시 중앙 복귀" },
+  { key="LABELNODE", test="F07 dragging a label never displaces a card even across undo and reload", input="출력 상한을 석유 발전기에 닿도록 64px 끌고 취소·확정·다시 열기", expected="라벨 위치와 선택을 복원하고 카드 좌표는 이동 중과 확정 후에도 불변" },
   { key="MENUPOLL", test="F07 a poll between right press and release preserves the new menu for the same objects", input="선택 안에서 짧은 우클릭을 누른 동안과 메뉴가 열린 뒤 같은 자료가 도착", expected="선택과 메뉴를 유지하고 Esc로 닫음" },
   { key="LABELPOLL", test="F07 a same-project refresh cannot drop a captured rectangle or label gesture", input="라벨에서 Shift 영역을 그릴 때 자동 갱신, 라벨 밀기 중 명칭 변경·취소·원본 삭제", expected="같은 ID면 캡처 유지, 마친 후 최신 명칭 표시, 대상이 사라지면 확정 없이 취소" },
   { key="LABELRESIZE", test="F07 a panel resize remeasures labels without changing saved locations", input="패널 폭에 따라 라벨 너비 72→88→72로 변화, 끄는 중 다시 넓히고 취소", expected="실제 폭에 맞춰 간격을 확보하고 원래 크기에서 복귀, 저장 위치와 쓰기 횟수 유지" },
@@ -676,8 +678,6 @@ decisions = ["Q11-002","Q11-003","Q11-008","Q11-009"]
 given = "600×360 또는 474×84 시트와 실제 144×84 카드의 중심 좌표"
 keep = "배치 범위는 그대로 유지하며 직접 조작한 축만 이동한다."
 cases = [
-  { key="TIGHT", test="F07 an infeasible label gap still allows parallel group travel", input="너비가 제한되어 라벨이 비켜 있는 두 카드 동시 세로 이동", expected="가로 간격을 유지하고 세로로 10px 함께 이동" },
-  { key="LINKS", test="F07 opening one label gap cannot close an adjoining gap or drift on redraw", input="카드 세 개와 연결 두 개의 순서를 바꾸며 두 차례 배치", expected="두 관계가 모두 간격 308px로 고정, 문서 순서와 재표시 횟수 무관" },
   { key="CHAIN", test="F07 pushing follows contact, restores free neighbours and never tunnels", input="세 노드를 한 줄로 밀고 지나가거나 한 번에 900px 이동", expected="연쇄 218·368·518, 분리하면 복원, 경계 228·378·528" },
   { key="CORNER", test="F07 the four pixel preference is inclusive and locks until separation", input="모서리의 방향별 거리 차이 4px와 5px, 계속 밀기", expected="4px 포함 오른쪽을 유지하고 5px면 아래로 이동" },
   { key="BOUNDS", test="F07 group movement limits only blocked axes and preserves six pixels", input="묶음 둘의 다른 축이 막히거나 가로 한 줄이 가득 참", expected="막히지 않은 축은 모두 이동, 6px 간격 확보" },
@@ -706,7 +706,7 @@ decisions = ["Q09-001","Q09-004","Q10-024","Q10-030","Q11-009"]
 given = "비활성 데스크톱의 독립 발전 설비 사본과 메인 WebView"
 keep = "조작은 지정된 WebView에만 보내며 사용자 화면과 입력을 유지한다."
 cases = [
-  { key="MULTI", test="F07.MULTI", input="앱 200%에서 Shift 클릭, 묶음 이동, Ctrl 해제, 명제에서 Shift를 떼고 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z, 라벨로 라벨과 노드 밀기, 목록 복수 선택·정렬·드롭·배치", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 라벨 충돌 해소와 한 단계 복귀, 목록 두 행 순서 유지, 두 카드만 배치, 종료 후 잔존 0", repeats=3 },
+  { key="MULTI", test="F07.MULTI", input="앱 200%에서 Shift 클릭, 묶음 이동, Ctrl 해제, 명제에서 Shift를 떼고 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z, 라벨 간 밀기와 노드 위로 라벨 이동, 목록 복수 선택·정렬·드롭·배치", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 라벨끼리만 밀고 카드 좌표 유지, 한 단계 복귀, 목록 두 행 순서 유지, 두 카드만 배치, 종료 후 잔존 0", repeats=3 },
 ]
 
 [[behavior]]

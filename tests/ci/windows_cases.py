@@ -217,7 +217,7 @@ def validate(name, row):
             "appZoom": 200,
             "labelPush": True,
             "labelUndo": True,
-            "nodePush": True,
+            "cardsStationary": True,
             "listOrder": ["u", "o", "t"],
             "listDrop": ["o", "t"],
             "selected": ["o", "t"],

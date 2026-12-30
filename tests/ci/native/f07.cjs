@@ -120,9 +120,6 @@ single("F07.MULTI", async (app, row, attempt) => {
   const original = await layout();
   const start = await centre(source), end = await centre(other);
   await pressLabel("b", start, false);
-  // Approach along the open gap, keeping this label-only check clear of
-  // the card at the inside corner. Test direct card contact separately.
-  await p.mouse.move(end[0], start[1], { steps: 8 });
   await p.mouse.move(...end, { steps: 12 });
   await p.mouse.up();
   const displaced = await centre(other);
@@ -149,11 +146,12 @@ single("F07.MULTI", async (app, row, attempt) => {
   await p.mouse.up();
   const nodeAfter = await centre(t);
   const labelAfter = await centre(other);
-  row.nodePush = nodeAfter[0] > nodeBefore[0] + 5 &&
+  row.cardsStationary = nodeAfter.every((n,i) => n === nodeBefore[i]) &&
     labelAfter.every((n,i) => Math.abs(n - nodeBefore[i]) <= 1);
-  assert.ok(row.nodePush, JSON.stringify({nodeBefore,nodeAfter,labelAfter}));
+  assert.ok(row.cardsStationary, JSON.stringify({nodeBefore,nodeAfter,labelAfter}));
   assert.deepEqual(await active(), ["o","t"]);
-  await shot("label-node.png");
+  assert.deepEqual((await layout()).cards, original.cards);
+  await shot("label-over-card.png");
   await p.keyboard.press("Control+z");
   assert.deepEqual(await layout(), original);
 

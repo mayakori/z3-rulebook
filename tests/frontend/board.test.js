@@ -65,11 +65,11 @@ test("a short label stays on the chord when the gap between cards fits it", () =
     expect([cx, dx]).toEqual([122.5, 122.5]);
     expect(find('[data-mark="c"]').style.top).toBe("-22.5px");
     labelWidth = 142;
-    // With room, the wider label separates the endpoints. A full sheet
-    // must retain the original detour instead of moving a card out of bounds.
-    const [, , pushedCx, , pushedDx] = renderPair(245, -45);
-    expect([pushedCx, pushedDx]).toEqual([154, 154]);
-    expect(find('[data-mark="c"]').style.top).toBe("-22.5px");
+    // A wider label detours even when there is spare room on the sheet.
+    const [, , longCx, , longDx] = renderPair(245, -45);
+    expect([longCx, longDx]).toEqual([122.5, 122.5]);
+    expect(find('[data-el="b"]').style.left).toBe("245px");
+    expect(find('[data-mark="c"]').style.top).not.toBe("-22.5px");
     const [, , wideCx, , wideDx] = renderPair(245, -45, [],
       {left:-77, right:322, top:-100, bottom:100});
     expect([wideCx, wideDx]).toEqual([122.5, 122.5]);
