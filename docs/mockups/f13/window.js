@@ -349,6 +349,16 @@
     tell("‘출력 상한’을 누르면 상세 창을 다시 엽니다.");
   };
 
+  // The icon, result count and padding are also part of the search target.
+  $(".ks-field").addEventListener("mousedown", ev => {
+    if (ev.button !== 0 || ev.target.closest("input, button")) return;
+    ev.preventDefault();
+    const field = $("#shortcut-name").hidden ? $("#shortcut-key") : $("#shortcut-name");
+    // Pointer-down outside the key button releases capture even when focus stays put.
+    if (field === document.activeElement && field.id === "shortcut-key") field.click();
+    else field.focus();
+  });
+
   // Keep the removal hint outside the scroll clip, including on the last row.
   const keyTip = $("#key-tip");
   function hideKeyTip() {
