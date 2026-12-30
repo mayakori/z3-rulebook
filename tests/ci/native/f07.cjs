@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const { single, example } = require("./windows.cjs");
+const { fixture, selectFolder } = require("./native.cjs");
 
 // All pointer and key events go to the runner's verified WebView only.
 single("F07.MULTI", async (app, row, attempt) => {
@@ -119,6 +120,9 @@ single("F07.MULTI", async (app, row, attempt) => {
   const original = await layout();
   const start = await centre(source), end = await centre(other);
   await pressLabel("b", start, false);
+  // Approach along the open gap, keeping this label-only check clear of
+  // the card at the inside corner. Test direct card contact separately.
+  await p.mouse.move(end[0], start[1], { steps: 8 });
   await p.mouse.move(...end, { steps: 12 });
   await p.mouse.up();
   const displaced = await centre(other);
@@ -138,4 +142,56 @@ single("F07.MULTI", async (app, row, attempt) => {
   await p.keyboard.press("Control+z");
   row.labelUndo = JSON.stringify(await layout()) === JSON.stringify(original);
   assert.equal(row.labelUndo, true);
+
+  const nodeBefore = await centre(t);
+  await pressLabel("c", await centre(other), false);
+  await p.mouse.move(...nodeBefore, {steps:12});
+  await p.mouse.up();
+  const nodeAfter = await centre(t);
+  const labelAfter = await centre(other);
+  row.nodePush = nodeAfter[0] > nodeBefore[0] + 5 &&
+    labelAfter.every((n,i) => Math.abs(n - nodeBefore[i]) <= 1);
+  assert.ok(row.nodePush, JSON.stringify({nodeBefore,nodeAfter,labelAfter}));
+  assert.deepEqual(await active(), ["o","t"]);
+  await shot("label-node.png");
+  await p.keyboard.press("Control+z");
+  assert.deepEqual(await layout(), original);
+
+  await selectFolder(app, fixture("F07-batch-" + app.pid + "-" + attempt));
+  const turbine = p.locator("[data-list=t]");
+  const oil = p.locator("[data-list=o]");
+  const rows = (group) => p.locator(".rg-group")
+    .filter({has:p.locator('[data-group="' + group + '"]')})
+    .locator("[data-list]").evaluateAll(els => els.map(el => el.dataset.list));
+  await turbine.click({modifiers:["Control"]});
+  await oil.click({modifiers:["Shift"]});
+  assert.equal(await p.locator(".is-picked").count(), 2);
+  assert.equal(await p.locator("[data-el]").count(), 0);
+  await turbine.press("Alt+ArrowUp");
+  row.listOrder = await rows("강화");
+  assert.deepEqual(row.listOrder, ["u","o","t"]);
+  await turbine.press("Control+z");
+  assert.deepEqual(await rows("설비"), ["o","t"]);
+  await turbine.scrollIntoViewIfNeeded();
+  await shot("list-selection.png");
+  await turbine.hover();
+  await p.mouse.down();
+  const canvas = await centre("#rg-board");
+  await p.mouse.move(...canvas, {steps:10});
+  await p.locator(".rg-ghost:visible").waitFor();
+  assert.match(await p.locator(".rg-ghost").innerText(), /2개/);
+  await p.mouse.up();
+  row.listDrop = await active();
+  assert.deepEqual(row.listDrop, ["o","t"]);
+  assert.equal(await p.locator("[data-el]").count(), 2);
+  assert.ok((await centre(t)).every((n,i) => Math.abs(n-canvas[i]) <= 1));
+  await p.keyboard.press("Control+z");
+  assert.equal(await p.locator("[data-el]").count(), 0);
+  await p.locator("#list-select").click();
+  await turbine.click();
+  await oil.click();
+  await p.locator("#list-place").click();
+  assert.deepEqual(await active(), ["o","t"]);
+  assert.equal(await p.locator("[data-el]").count(), 2);
+  await shot("list-placed.png");
 }, 3);

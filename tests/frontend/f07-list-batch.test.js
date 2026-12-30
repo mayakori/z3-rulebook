@@ -79,6 +79,42 @@ afterEach(async () => {
   await flushPersonal();
 });
 
+test("F07 a background refresh during a short list press keeps its click", async () => {
+  const old = btn("c");
+  point("pointerdown",50,143,old,ctrl);
+  ipc.mockImplementation(async cmd => cmd === "refresh_folder" ? {...data(),project,revision:2} : null);
+  window.dispatchEvent(new Event("focus"));
+  expect((await call()).dragging).toBe(true);
+  release(51,143);
+  await Promise.resolve();
+  old.dispatchEvent(new MouseEvent("click", { bubbles:true, detail:1, ...ctrl }));
+  await vi.waitFor(() => expect(chosen()).toEqual(["c"]));
+  expect(cards()).toEqual([]);
+});
+
+test("F07 placing an existing companion independently is a reversible batch", async () => {
+  click("b",{});
+  click("e");
+  find("#list-place").click();
+  expect(cards()).toEqual(["b","e"]);
+  key(board,"z",ctrl);
+  expect(cards()).toEqual(["b","e"]);
+  await flushPersonal();
+  expect(saves().at(-1).companions).toEqual(["e"]);
+  click("b",shift);
+  expect(cards()).toEqual([]);
+});
+
+test("F07 list translation preserves existing six pixel card gaps", async () => {
+  await choose(data({version:1,placed:["a","b"],hidden:[],selected:null,mark:null,folded:[],
+    board:{positions:[["a",{x:0,y:0}],["b",{x:160,y:0}]],camera:{x:0,y:0,z:1},fitted:false}}));
+  click("a");
+  click("b");
+  drag("a",610,273);
+  release(610,273);
+  expect((await call()).board.positions).toEqual([["a",{x:50,y:0}],["b",{x:210,y:0}]]);
+});
+
 test("F07 list range picks visible rows without placing until one batch commit", async () => {
   click("b");
   click("d",shift);
@@ -192,4 +228,45 @@ test("F07 list selection does not leak across projects or survive a deleted drag
   await choose(data());
   expect(chosen()).toHaveLength(0);
   expect(saves()).toHaveLength(0);
+});
+
+test("F07 a repeated batch drop moves existing cards and leaves the rest untouched", async () => {
+  await call("node.show", {ids:["a","b","d"]});
+  const before = (await call()).board;
+  const old = new Map(before.positions);
+  click("b");
+  click("a");
+  drag("a",770,413);
+  release(770,413);
+  const after = new Map((await call()).board.positions);
+  expect(after.get("b")).not.toEqual(old.get("b"));
+  expect(after.get("d")).toEqual(old.get("d"));
+  expect(cards()).toEqual(["a","b","d"]);
+  key(board,"z",ctrl);
+  expect((await call()).board.positions).toEqual(before.positions);
+});
+
+test("F07 Ctrl extends a single list highlight without adding neighbours to the batch", async () => {
+  click("a",{});
+  click("c");
+  expect(chosen()).toEqual(["a","c"]);
+  expect(cards()).toEqual(["a"]);
+  key(btn("c"),"Escape");
+  expect(chosen()).toEqual([]);
+  expect((await call()).selected).toEqual(["a"]);
+});
+
+test("F07 a restored area selection respects the custom list order on every scan", async () => {
+  const sheet = {
+    version:1, placed:["a","c"], hidden:[], folded:[], selected:"c", mark:null,
+    selection:{ nodes:["a","c"], direct:null, claims:[], anchor:null },
+    board:{positions:[["a",{x:0,y:0}],["c",{x:300,y:0}]],camera:{x:0,y:0,z:1},fitted:false},
+    library:{groups:["설비","자원"], order:["c","a","b","d","e"],moved:[]},
+  };
+  const folder = data(sheet);
+  await choose(folder);
+  expect((await call()).representative).toBe("c");
+  ipc.mockImplementation(async cmd => cmd === "refresh_folder" ? {...folder,revision:2} : null);
+  await call("sync");
+  expect((await call()).representative).toBe("c");
 });

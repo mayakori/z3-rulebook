@@ -38,7 +38,38 @@ struct Sheet {
     mark: Option<String>,
     selection: Option<Selection>,
     folded: Vec<String>,
+    #[serde(default)]
+    library: Library,
+    #[serde(default)]
+    expanded: Vec<String>,
+    #[serde(default)]
+    companions: Vec<String>,
     board: Board,
+}
+
+// Older v1 sheets have no custom order. Entries may be dormant while a
+// document is missing or its ID conflicts, independently of the canvas.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Library {
+    groups: Vec<String>,
+    order: Vec<String>,
+    moved: Vec<(String, String)>,
+}
+
+impl Library {
+    fn valid(&self) -> bool {
+        let groups: HashSet<_> = self.groups.iter().collect();
+        let ids: HashSet<_> = self.order.iter().collect();
+        let mut moved = HashSet::new();
+        groups.len() == self.groups.len()
+            && ids.len() == self.order.len()
+            && self.groups.iter().chain(&self.order).all(|s| !s.is_empty())
+            && self
+                .moved
+                .iter()
+                .all(|(id, key)| ids.contains(id) && groups.contains(key) && moved.insert(id))
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +141,7 @@ struct Camera {
 impl Sheet {
     fn valid(&self) -> bool {
         let placed: HashSet<_> = self.placed.iter().collect();
+        let mut origins = HashSet::new();
         let all: HashSet<_> = self.placed.iter().chain(&self.hidden).collect();
         let positions: HashSet<_> = self.board.positions.iter().map(|(id, _)| id).collect();
         let camera = &self.board.camera;
@@ -141,6 +173,12 @@ impl Sheet {
                     && valid_point(b.right, b.bottom)
             })
             && self.folded.iter().all(|s| !s.is_empty())
+            && self.library.valid()
+            && self
+                .expanded
+                .iter()
+                .chain(&self.companions)
+                .all(|id| placed.contains(id) && origins.insert(id))
             && self
                 .board
                 .positions

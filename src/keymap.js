@@ -4,8 +4,8 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },
-  { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && boardFocused && !inputFocused" },
-  { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && boardFocused && !inputFocused" },
+  { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && !inputFocused" },
+  { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && !inputFocused" },
   {
     command: "node.hide",
     key: "Delete",

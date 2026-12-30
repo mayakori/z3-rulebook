@@ -1,7 +1,7 @@
 import { $, e, ic, cap, shortcuts } from "./common.js";
 import { art } from "./project.js";
 import { combine, modeOf, selectedItems } from "./selection.js";
-import { createMovement, placementBounds } from "./graph-movement.js";
+import { createMovement, placementBounds, linkSpacing, openLabelGaps } from "./graph-movement.js";
 import { nearestWires } from "./graph-menu.js";
 
 const width = 154,
@@ -105,7 +105,7 @@ function curve(from, to, label) {
 
 export function createBoard({
   select, highlight, clearSelection, selectArea, openMenu, moved, hoverWires,
-  changed = () => {}, settled,
+  changed = () => {}, settled, listDragging = () => false,
 }) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
@@ -115,6 +115,7 @@ export function createBoard({
   let state,
     docs,
     bounds,
+    resizeOrigin,
     edges = [],
     issues,
     drag = null,
@@ -183,7 +184,7 @@ export function createBoard({
       cameraView();
     }
   }
-  function renderEdges() {
+  function renderEdges(anchor) {
     edges = [];
     let svg = "",
       buttons = "";
@@ -241,7 +242,22 @@ export function createBoard({
       labelObserver.observe(edge.label);
     });
     measureLabels();
-    wires();
+    makeRoom(anchor);
+  }
+  function makeRoom(anchor) {
+    const points = new Map(positions);
+    const dimensions = new Map(sizes);
+    for (const [id, size] of labelSizes) {
+      if (!labels.has(id)) continue;
+      points.set(id, labels.get(id));
+      dimensions.set(id, size);
+    }
+    openLabelGaps(points, dimensions, bounds, linkSpacing(edges, labelSizes, labels), anchor);
+    for (const [id, p] of points) {
+      if (positions.has(id)) positions.set(id, p);
+      else labels.set(id, p);
+    }
+    updatePositions();
   }
   // Container queries, loaded fonts and the hidden-node counter can all
   // change the visual box. Keep layout reads out of pointermove.
@@ -256,7 +272,7 @@ export function createBoard({
     }
     return changed;
   }
-  function wires() {
+  function wires(pointsById = positions) {
     marks.clear();
     // Reserve every manual label before generating automatic midpoints,
     // independent of the order in which their documents were scanned.
@@ -268,19 +284,19 @@ export function createBoard({
       marks.set(id, hub);
       boxes.push({ ...hub, ...size });
     }
-    for (const point of positions.values()) boxes.push(point);
+    for (const point of pointsById.values()) boxes.push(point);
     for (const { id, endpoints, pair } of edges) {
       if (marks.has(id)) continue;
       const size = labelSizes.get(id);
-      const hub = wireLabel(endpoints.map((key) => positions.get(key)), boxes, size, pair);
+      const hub = wireLabel(endpoints.map((key) => pointsById.get(key)), boxes, size, pair);
       marks.set(id, hub);
       boxes.push({ ...hub, ...size });
     }
-    drawWires();
+    drawWires(pointsById);
   }
-  function drawWires() {
+  function drawWires(pointsById = positions) {
     for (const { id, endpoints, pair, paths, label } of edges) {
-      const points = endpoints.map((key) => positions.get(key));
+      const points = endpoints.map((key) => pointsById.get(key));
       const hub = marks.get(id);
       label.style.left = hub.x + "px";
       label.style.top = hub.y + "px";
@@ -306,8 +322,103 @@ export function createBoard({
       label.setAttribute("aria-pressed", chosen);
     }
   }
-  function render(s, idx, problemIds, reset = false, saved, remembered) {
+  // A list gesture previews only the cards it touches. The snapshot writer
+  // must still see the committed coordinates until the pointer is released.
+  function listDrop(id, ids = [id]) {
+    const batch = new Set(ids);
+    const preview = new Map(positions);
+    const displaced = new Map();
+    let previous;
+    function paint(active) {
+      if (!displaced.size) return;
+      const points = active ? preview : positions;
+      for (const el of vertices.children) {
+        const key = el.dataset.el;
+        if (!displaced.has(key)) continue;
+        const p = points.get(key);
+        el.style.left = p.x + "px";
+        el.style.top = p.y + "px";
+        el.classList.toggle("rg-displaced", active);
+      }
+      wires(points);
+    }
+    function push(point) {
+      const start = previous || point;
+      const dx = point.x - start.x, dy = point.y - start.y;
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 6));
+      for (let i = 1; i <= steps; i++) {
+        const at = { x: start.x + dx * i / steps, y: start.y + dy * i / steps };
+        for (const [key, p] of preview) {
+          if (batch.has(key) || !overlap(at, p)) continue;
+          const rest = [...preview].filter(([k]) => !batch.has(k) && k !== key).map(([, pos]) => pos);
+          const choices = [
+            { x: p.x, y: at.y - height - gap }, { x: p.x, y: at.y + height + gap },
+            { x: at.x - width - gap, y: p.y }, { x: at.x + width + gap, y: p.y },
+          ];
+          const cost = (q) => Math.hypot(q.x - p.x, q.y - p.y);
+          const next = choices.sort((a, b) => cost(a) - cost(b)).find((q) => vacant(q, rest))
+            ?? locate(p, [...rest, at], true);
+          preview.set(key, next);
+          displaced.set(key, next);
+        }
+      }
+      previous = point;
+    }
+    function update(ev) {
+      const r = board.getBoundingClientRect();
+      if (!r.width || !r.height || ev.clientX < r.left || ev.clientX > r.right ||
+          ev.clientY < r.top || ev.clientY > r.bottom) {
+        cancel();
+        return null;
+      }
+      const { w, h } = limits();
+      const point = {
+        x: ((ev.clientX - r.left) * w / r.width - w / 2 - camera.x) / camera.z,
+        y: ((ev.clientY - r.top) * h / r.height - (h - 34) / 2 - camera.y) / camera.z,
+      };
+      $("#work").classList.toggle("is-pushing", ev.ctrlKey);
+      if (ev.ctrlKey) {
+        push(point);
+        paint(true);
+      } else {
+        previous = null;
+        for (const el of vertices.querySelectorAll(".rg-displaced")) el.classList.remove("rg-displaced");
+      }
+      const others = [...preview].filter(([key]) => !batch.has(key)).map(([, p]) => p);
+      const origin = ids.length === 1 ? point : locate(point, others, true);
+      const targets = new Map([[id, origin]]);
+      if (ids.length > 1) {
+        const original = positions.get(id);
+        const used = [...others, origin];
+        // Translate existing cards together. New rows fill the closest
+        // available positions around the grabbed row in library order.
+        for (const key of ids) {
+          if (key === id) continue;
+          const p = positions.get(key);
+          const near = original && p
+            ? { x: origin.x + p.x - original.x, y: origin.y + p.y - original.y }
+            : origin;
+          const canTranslate = original && p &&
+            !used.some(other => overlap(near, other, width + 6, height + 6));
+          const target = canTranslate ? near : locate(near, used, true);
+          targets.set(key, target);
+          used.push(target);
+        }
+      }
+      return { id, targets, displaced: new Map(displaced) };
+    }
+    function cancel() {
+      $("#work").classList.remove("is-pushing");
+      paint(false);
+      for (const key of displaced.keys()) preview.set(key, positions.get(key));
+      displaced.clear();
+      previous = null;
+    }
+    return { update, cancel };
+  }
+  function render(s, idx, problemIds, reset = false, saved, remembered, drop) {
     if (drag) cancel();
+    if (reset || drop) resizeOrigin = null;
     state = s;
     docs = idx.byId;
     issues = problemIds;
@@ -328,6 +439,11 @@ export function createBoard({
           fitted = false;
         }
       }
+    }
+    if (drop) {
+      fitted = false;
+      for (const [key, pos] of drop.displaced) positions.set(key, pos);
+      for (const [key, p] of drop.targets) positions.set(key, p);
     }
     for (const id of positions.keys())
       if (!s.placed.has(id)) positions.delete(id);
@@ -390,22 +506,49 @@ export function createBoard({
       sizes.set(id, { width: el.offsetWidth || width, height: el.offsetHeight || height });
     }
     bounds = placementBounds(positions, sizes, limits(), bounds);
-    renderEdges();
+    if (added || (resizeOrigin && resizeOrigin.positions.size !== positions.size)) resizeOrigin = null;
+    renderEdges(drop?.id ?? state.selected);
     paint();
-    if (added || fitted) fit();
+    if (!drop && (added || fitted)) fit();
     else cameraView();
-    if (!saved) reveal(s.mark || s.selected);
+    if (!drop && !saved) reveal(s.mark || s.selected);
   }
   function focusBoard() {
     board.focus({ preventScroll: true });
   }
-  function updatePositions() {
+  function updatePositions(keepLabels = false) {
     for (const [id, el] of cards) {
       const p = positions.get(id);
       el.style.left = p.x + "px";
       el.style.top = p.y + "px";
     }
-    wires();
+    if (keepLabels) drawWires();
+    else wires();
+  }
+
+  function beginMovement(kind, moving, claim) {
+    // For label drags all visible boxes participate in the same chain.
+    // For card drags, automatic pair labels follow their endpoints while
+    // manual labels can be pushed as independent objects.
+    const combined = new Map(positions);
+    const dimensions = new Map(sizes);
+    for (const [id, p] of marks) {
+      if (kind === "node" && !labels.has(id)) continue;
+      combined.set(id, p);
+      dimensions.set(id, labelSizes.get(id));
+    }
+    const advance = createMovement(combined, dimensions,
+      kind === "node" ? moving : new Set([claim]), bounds,
+      kind === "node" ? linkSpacing(edges, labelSizes, labels) : undefined);
+    return (dx, dy) => {
+      advance(dx, dy);
+      for (const [id, p] of combined) {
+        if (positions.has(id)) positions.set(id, p);
+        else if (kind === "label") marks.set(id, p);
+        else labels.set(id, p);
+      }
+      updatePositions(kind === "label");
+    };
   }
 
   function viewport() {
@@ -489,8 +632,6 @@ export function createBoard({
       drag.advance((dx - drag.dx) / camera.z, (dy - drag.dy) / camera.z);
       drag.dx = dx;
       drag.dy = dy;
-      if (kind === "label") drawWires();
-      else updatePositions();
     }
   }
   function finish() {
@@ -518,7 +659,7 @@ export function createBoard({
     if (resizePending) resize();
   }
   board.addEventListener("pointerdown", (ev) => {
-    if (drag || !state || !ev.isPrimary || ev.target.closest(".rg-zoom")) return;
+    if (drag || listDragging() || !state || !ev.isPrimary || ev.target.closest(".rg-zoom")) return;
     if (ev.button !== 0 && ev.button !== 2) return;
     const node = ev.target.closest("[data-el]")?.dataset.el;
     const claim = ev.target.closest("[data-mark]")?.dataset.mark;
@@ -540,11 +681,8 @@ export function createBoard({
       before: snapshot(),
       wires: kind === "pan" && !node && !claim ? nearestWires(edges, start, camera.z) : [],
     };
-    if (kind === "node") drag.advance = createMovement(positions, sizes, moving, bounds);
-    if (kind === "label") {
-      drag.initialMarks = new Map(marks);
-      drag.advance = createMovement(marks, labelSizes, new Set([claim]), bounds);
-    }
+    if (kind === "label") drag.initialMarks = new Map(marks);
+    if (kind === "label" || kind === "node") drag.advance = beginMovement(kind, moving, claim);
   });
   board.addEventListener("pointermove", move);
   board.addEventListener("pointerleave", () => hoverWires?.([]));
@@ -565,6 +703,7 @@ export function createBoard({
     } else if (kind === "pan") {
       changed();
     } else {
+      resizeOrigin = null;
       if (kind === "label") {
         // Persist any repaired manual positions with this gesture. An
         // automatic label that returned to its midpoint stays automatic.
@@ -594,7 +733,7 @@ export function createBoard({
     cameras.set(tool, id);
     shortcuts.commands.register({
       id, title, repeat: true,
-      enabled: (ctx) => ctx.rulesView && !drag && !ctx.menuOpen,
+      enabled: (ctx) => ctx.rulesView && !drag && !listDragging() && !ctx.menuOpen,
       run() {
         changeCamera();
         changed();
@@ -618,7 +757,7 @@ export function createBoard({
       if (!ev.deltaY) return;
       ev.preventDefault();
       ev.stopPropagation();
-      if (drag) return;
+      if (drag || listDragging()) return;
       const r = board.getBoundingClientRect();
       zoom(
         camera.z * (ev.deltaY < 0 ? 1.1 : 1 / 1.1),
@@ -642,22 +781,32 @@ export function createBoard({
   function resize() {
     resizePending = !!drag;
     if (resizePending) return;
-    if (measureLabels()) wires();
+    if (measureLabels()) {
+      resizeOrigin ??= { positions: new Map(positions), labels: new Map(labels) };
+      for (const [id,p] of resizeOrigin.positions) positions.set(id,p);
+      for (const [id,p] of resizeOrigin.labels) labels.set(id,p);
+      makeRoom(state.selected);
+    }
     if (fitted) fit();
     else cameraView();
   }
   const labelObserver = new ResizeObserver(resize);
   new ResizeObserver(resize).observe(board);
-  function snapshot() {
+  function snapshot(forStorage = false) {
     // A folder write or reload may happen before pointerup. Persist only
     // committed state. The renderer can still show the temporary placement.
-    return drag?.before ?? { positions: [...positions], labels: [...labels], bounds, camera: { ...camera }, fitted };
+    const original = forStorage ? resizeOrigin : null;
+    return drag?.before ?? {
+      positions: [...(original?.positions ?? positions)], labels: [...(original?.labels ?? labels)],
+      bounds, camera: { ...camera }, fitted,
+    };
   }
   function moveNode(id, x, y) {
     if (!positions.has(id) || drag || ![x,y].every(n => Number.isFinite(n) && Math.abs(n) <= 1e8))
       throw Error("TARGET_CHANGED");
     positions.set(id, {x,y});
+    resizeOrigin = null;
     fitted = false;
   }
-  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, cancel, dragging: () => !!drag };
+  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, listDrop, cancel, dragging: () => !!drag };
 }

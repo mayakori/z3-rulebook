@@ -10,6 +10,9 @@ export function restoreSheet(view, index) {
     placed,
     hidden: new Set(view.hidden),
     folded: new Set(view.folded),
+    library: view.library,
+    expanded: new Set(view.expanded),
+    companions: new Set(view.companions),
     ...restoredSelection(view, index, placed),
   };
 }
@@ -25,6 +28,8 @@ export function snapshotSheet(state, board, previous, index) {
     if (!positions.has(id) && (state.hidden.has(id) || placed.has(id)))
       positions.set(id, point);
   }
+  const expanded = [...state.expanded].filter((id) => placed.has(id));
+  const companions = [...state.companions].filter((id) => placed.has(id));
   return {
     version: 1,
     selected: state.selected,
@@ -33,6 +38,9 @@ export function snapshotSheet(state, board, previous, index) {
     placed: [...placed],
     hidden: [...state.hidden],
     folded: [...state.folded],
+    ...(state.library && { library: state.library }),
+    ...(expanded.length && { expanded }),
+    ...(companions.length && { companions }),
     board: { ...board, positions: [...positions] },
   };
 }

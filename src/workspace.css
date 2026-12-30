@@ -244,8 +244,56 @@
   min-height: 0;
   overflow: auto;
 }
+#rg-workbench.workspace .rg-library h2 {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-inline: 7px;
+}
+#rg-workbench.workspace #list-select,
+#rg-workbench.workspace #list-place {
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+}
+#rg-workbench.workspace #list-select {
+  margin-left: auto;
+  background: var(--wash);
+  color: var(--main);
+}
+#rg-workbench.workspace #list-select[aria-pressed="true"] {
+  background: var(--subtle);
+  color: var(--soft);
+}
+#rg-workbench.workspace #list-place {
+  flex: none;
+  margin: 4px 7px;
+  background: var(--main);
+  color: var(--paper);
+}
+#rg-workbench.workspace #list-place:disabled {
+  opacity: 0.55;
+}
+#rg-workbench.workspace #rg-lib.is-picking .rg-lib-item:enabled::before {
+  content: "";
+  display: inline-grid;
+  place-content: center;
+  flex: 0 0 13px;
+  height: 13px;
+  border: 1px solid var(--soft);
+  border-radius: 3px;
+  font-size: 11px;
+}
+#rg-workbench.workspace #rg-lib.is-picking .is-picked .rg-lib-item:enabled::before {
+  content: "✓";
+  background: var(--main);
+  color: var(--paper);
+  border-color: var(--main);
+}
+#rg-workbench.workspace #rg-lib.is-picking .rg-lib-item .rg-art {
+  display: none;
+}
 #rg-workbench.workspace .rg-folder {
-  cursor: pointer;
   padding: 0 9px 0 6px;
   gap: 4px;
   justify-content: flex-start;
@@ -258,11 +306,30 @@
   margin-left: auto;
 }
 #rg-workbench.workspace .rg-lib-item {
-  cursor: pointer;
   justify-content: flex-start;
   white-space: normal;
   width: 100%;
   word-break: keep-all;
+}
+#rg-workbench.workspace .rg-lib-item:disabled,
+#rg-workbench.workspace .rg-folder:disabled {
+  cursor: default;
+}
+#rg-workbench.workspace .rg-lib-item .rg-kind {
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+#rg-workbench.workspace .rg-ghost {
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-ghost div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-board:has(.rg-dropzone:not([hidden])) #empty-graph {
+  visibility: hidden;
 }
 #rg-workbench .entry-name {
   min-width: 0;

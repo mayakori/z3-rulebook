@@ -21,6 +21,8 @@ export function combine(start, hits, mode) {
 function firstNode(nodes, index) {
   if (nodes.size <= 1) return nodes.values().next().value ?? null;
   // Use the full list, independent of folding and the current filter.
+  const first = index.listOrder?.find((id) => nodes.has(id));
+  if (first) return first;
   const ordered = index.nodes.filter((n) => !n.conflict && nodes.has(n.id));
   ordered.sort((a, b) =>
     (a.category || "미분류").localeCompare(b.category || "미분류", "ko") ||

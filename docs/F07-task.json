@@ -1,6 +1,6 @@
 {
   "task_id": "F07-canvas",
-  "objective": "Review changes since 4e6ba2a in the single-sheet Rulegraph workspace. Implement node-view multi-selection. List gestures, other windows, favorites, navigation, general visibility management and deployment are separate.",
+  "objective": "Implement multi-selection on the canvas and in the node list, including batch placement, ordering and pushing cards with labels in the single-sheet Rulegraph workspace. Other windows, favorites, navigation and deployment remain separate.",
   "scope": {
     "allowed_paths": [
       "src/",
@@ -9,10 +9,14 @@
       "tests/frontend/",
       "docs/F07-task.json",
       "docs/F07.md",
+      "docs/node-view.md",
+      "docs/barebone.md",
       "docs/F14-guide.md"
     ]
   },
   "acceptance_criteria": [
+    "Select rows across groups and reorder or place the chosen nodes in one action. Preserve personal order and the single-row shortcuts from F07-P01.",
+    "Claim labels push other labels and cards. Reserve room between connected endpoints and undo the entire displacement together.",
     "Apply docs/node-view.md and Q03, Q09, Q10 and Q11 to left click, Ctrl toggle, Shift add, positive-area rectangles over cards and labels, pointerdown modifiers and the inclusive Euclidean 5px boundary.",
     "Preserve representative, ordered ranges, consistent claim highlights, camera and cancellation. Right clicks retain or replace mixed selections as specified. Right drags only pan.",
     "Move and hide the selected nodes together. Check the documented chain and axis examples, label-only movement, graph undo and redo, and protection of original data.",

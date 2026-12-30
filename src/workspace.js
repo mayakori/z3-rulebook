@@ -5,11 +5,13 @@ import {
   registerArticleCommand,
   indexDocs,
   pickNode,
+  togglePlacement,
   art,
   evidence,
   badge,
   tint,
 } from "./project.js";
+import { installLibrary, listOrder } from "./library.js";
 import { createBoard } from "./board.js";
 import {
   isClaim, modeOf, orderedClaims, relatedSelection, restoredSelection, selectedItems,
@@ -25,8 +27,7 @@ import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
 import { installShortcutSettings } from "./shortcut-settings.js";
 
-const lib = $("#rg-lib"),
-  side = $("#rg-inspect"),
+const side = $("#rg-inspect"),
   filter = $("#find"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
@@ -50,6 +51,8 @@ const initial = () => ({
   sort: "status",
   between: false,
   folded: new Set(),
+  expanded: new Set(),
+  companions: new Set(),
 });
 let state = initial();
 let inspectedId = null;
@@ -68,10 +71,9 @@ function normalNotice() {
   );
 }
 const graph = createBoard({
+  listDragging: () => list.dragging(),
   changed: remember,
-  settled() {
-    if (pendingScan && !graph.dragging()) apply(pendingScan, true);
-  },
+  settled: finishGestures,
   select(id, mode = "replace") {
     selectCard(state, index, id, mode);
     updateSelection();
@@ -95,16 +97,51 @@ const graph = createBoard({
     updateSelection();
   },
 });
+const list = installLibrary({
+  graph, remember, settled: finishGestures, history: () => history,
+  blocked: (foldOnly = false) => stale || $("#choose").disabled ||
+    (!foldOnly && graph.dragging()) || !!$("dialog[open]"),
+  place(ids, drop) {
+    if (!ids.length || ids.some(id => index.byId.get(id)?.kind !== "node")) return;
+    const before = history.snapshot();
+    for (const id of ids) {
+      state.hidden.delete(id);
+      state.placed.add(id);
+      state.companions.delete(id);
+    }
+    selectNodes(state, index, ids, drop?.id ?? ids.at(-1));
+    draw(true, false, undefined, drop);
+    history.record(before);
+    graph.focusBoard();
+  },
+  open(id, ev, drop) {
+    const before = history.snapshot();
+    const old = { selected: state.selected, mark: state.mark };
+    if (drop) pickNode(state, index, id, { place: true });
+    else if (ev.shiftKey && !ev.altKey) togglePlacement(state, index, id);
+    else pickNode(state, index, id, { fromList: true, single: ev.altKey });
+    const next = state.selected;
+    Object.assign(state, old);
+    selectNodes(state, index, next ? [next] : [], next);
+    draw(true, false, undefined, drop);
+    history.record(before);
+    graph.focusBoard();
+  },
+});
+function finishGestures() {
+  if (pendingScan && !graph.dragging() && !list.dragging()) apply(pendingScan, true);
+}
 
 const { commands } = shortcuts;
 const menu = graphMenu(graph.focusBoard);
-const history = graphHistory({ commands, graph, current: () => ({ state, index }), render: draw });
+const history = graphHistory({ commands, graph, list, current: () => ({ state, index }), render: draw });
 shortcuts.setContext((target) => ({
   rulesView: !!catalog && !stale,
   detailView: false,
   dataFolderOpen: !!catalog && !stale,
   hasSelection: !!state.selected,
   boardFocused: !!target?.closest?.("#rg-board"),
+  listFocused: !!target?.closest?.("#rg-lib"),
   menuOpen: !panel.hidden || menu.visible(),
   // The native folder dialog is outside the WebView. Its entire transaction
   // owns the input until the new writer is installed or the user cancels.
@@ -115,7 +152,7 @@ commands.register({
   id: "node.hide",
   title: "선택한 노드를 화면에서 숨기기",
   enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
-    !ctx.inputFocused && !ctx.menuOpen && !graph.dragging(),
+    !ctx.inputFocused && !ctx.menuOpen && !graph.dragging() && !list.dragging(),
   run: () => remove([...selectedItems(state).nodes]),
 });
 registerArticleCommand({
@@ -132,83 +169,7 @@ registerArticleCommand({
 });
 
 function library() {
-  const q = filter.value.trim().replace(/\s/g, "").toLocaleLowerCase();
-  const groups = new Map();
-  let count = 0;
-  for (const doc of index.nodes) {
-    if (q && !doc.name.replace(/\s/g, "").toLocaleLowerCase().includes(q))
-      continue;
-    const section = doc.category || "미분류";
-    if (!groups.has(section)) groups.set(section, []);
-    groups.get(section).push(doc);
-    count++;
-  }
-  $("#count").textContent = q ? count + " / " + index.nodes.length : count;
-  const list = [...groups.entries()].sort((a, b) =>
-    a[0].localeCompare(b[0], "ko"),
-  );
-  lib.innerHTML =
-    list
-      .map(([section, docs]) => {
-        const closed = !q && state.folded.has(section);
-        const rows = closed
-          ? ""
-          : docs
-              .sort((a, b) => a.name.localeCompare(b.name, "ko"))
-              .map((doc) => {
-                const sameName = index.names.get(doc.name) > 1 || doc.conflict;
-                const active = !doc.conflict && selectedItems(state).nodes.has(doc.id);
-                const warning = doc.conflict
-                  ? '<span class="badge warn">ID 충돌</span>'
-                  : problemNodes.has(doc.id)
-                    ? '<span class="flag bad" aria-label="문제 명제와 연결">' +
-                      ic("warn") +
-                      "</span>"
-                    : "";
-                return (
-                  '<div class="rg-lib-row ' +
-                  (active ? "is-active" : "") +
-                  '"><button class="rg-lib-item" data-list="' +
-                  e(doc.id) +
-                  '" aria-pressed="' +
-                  active +
-                  '" title="' +
-                  e(doc.file) +
-                  '" ' +
-                  (doc.conflict ? "disabled" : "") +
-                  ">" +
-                  art(doc) +
-                  '<span class="entry-name">' +
-                  e(doc.name) +
-                  (sameName ? "<small>" + e(doc.file) + "</small>" : "") +
-                  "</span>" +
-                  warning +
-                  "</button></div>"
-                );
-              })
-              .join("");
-        return (
-          '<section class="rg-group"><h3><button class="rg-folder" data-group="' +
-          e(section) +
-          '" aria-expanded="' +
-          !closed +
-          '" ' +
-          (q ? "disabled" : "") +
-          ">" +
-          ic("right") +
-          "<span>" +
-          e(section) +
-          '</span><span class="rg-qty">' +
-          docs.length +
-          "</span></button></h3>" +
-          rows +
-          "</section>"
-        );
-      })
-      .join("") ||
-    '<p class="hint">' +
-      (q ? "일치하는 노드가 없습니다." : "등록된 노드가 없습니다.") +
-      "</p>";
+  list.render(state, index, problemNodes);
 }
 
 function row(r) {
@@ -352,36 +313,20 @@ side.addEventListener("change", (ev) => {
 });
 function remember() {
   if (!writer || stale) return;
-  sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
+  sheet = snapshotSheet(state, graph.snapshot(true), sheet, index);
   writer.edit("workspace", sheet);
 }
-function draw(edit = true, reset = false, saved) {
+function draw(edit = true, reset = false, saved, drop) {
   library();
   inspect();
-  graph.render(state, index, problems, reset, saved, sheet?.board.positions);
+  graph.render(state, index, problems, reset, saved, sheet?.board.positions, drop);
   if (edit) remember();
 }
 function updateSelection() {
   graph.paint();
-  const { nodes } = selectedItems(state);
-  for (const btn of $$("[data-list]")) {
-    const active = !btn.disabled && nodes.has(btn.dataset.list);
-    btn.setAttribute("aria-pressed", active);
-    btn.closest(".rg-lib-row").classList.toggle("is-active", active);
-  }
+  list.paintSelection();
   inspect();
   remember();
-}
-function select(id, fromList = false, only = false) {
-  const before = history.snapshot();
-  // pickNode places neighbours. Canvas selection and inspector state have a
-  // single owner even when initiated from the library.
-  pickNode({ ...state }, index, id, fromList, only);
-  if (!state.placed.has(id)) return;
-  selectCard(state, index, id, "replace");
-  draw();
-  history.record(before);
-  graph.focusBoard();
 }
 function remove(ids) {
   if (!ids.length) return;
@@ -389,6 +334,8 @@ function remove(ids) {
   const { nodes, direct } = selectedItems(state);
   for (const id of ids) {
     state.placed.delete(id);
+    state.companions.delete(id);
+    state.expanded.delete(id);
     state.hidden.add(id);
     state.missing.delete(id);
   }
@@ -462,14 +409,16 @@ function reportContent() {
 function apply(data, background = false) {
   const reset = catalog?.project !== data.project;
   const next = indexDocs(data.docs);
+  next.listOrder = listOrder(next.nodes, reset ? data.personal?.workspace?.library : state.library);
   const changedIds = reset || index.byId.size !== next.byId.size ||
     [...index.byId].some(([id, d]) => next.byId.get(id)?.kind !== d.kind);
   // A same-sheet poll can finish between pointerdown and the first move.
   // Keep only its latest result. Losing an ID or a connection still cancels.
-  const preserveGesture = background && !changedIds && (graph.dragging() || menu.visible()) &&
+  const dragging = graph.dragging() || list.dragging();
+  const preserveGesture = background && !changedIds && (dragging || menu.visible()) &&
     [...index.byId].every(([id, d]) => d.kind !== "relation" ||
       JSON.stringify(next.byId.get(id).nodes) === JSON.stringify(d.nodes));
-  if (preserveGesture && graph.dragging()) {
+  if (preserveGesture && dragging) {
     pendingScan = data;
     return;
   }
@@ -588,6 +537,7 @@ function finishLoad() {
 async function load(action) {
   const choosing = action === "choose";
   if (choosing) {
+    list.cancel();
     // A background refresh can delay the picker. Lock editing as soon as
     // the request is queued, before the current project starts to flush.
     $("#start").disabled = $("#choose").disabled = $("#settings").disabled = true;
@@ -617,6 +567,7 @@ async function load(action) {
     if (!choosing && catalog) {
       pendingScan = null;
       graph.cancel();
+      list.cancel();
       stale = true;
       dropdown.close();
       $("#entries").replaceChildren();
@@ -670,14 +621,6 @@ root.addEventListener("click", (ev) => {
   const btn = ev.target.closest("button");
   if (!btn) return;
   const d = btn.dataset;
-  if (d.group !== undefined) {
-    state.folded.has(d.group)
-      ? state.folded.delete(d.group)
-      : state.folded.add(d.group);
-    library();
-    remember();
-  }
-  if (d.list) select(d.list, true, ev.altKey);
   if (d.rule) highlight(d.rule, ev.altKey, modeOf(ev));
   if (d.restore) {
     const before = history.snapshot();
@@ -738,6 +681,9 @@ if (restore?.opened) {
         placed: [...state.placed],
         hidden: [...state.hidden],
         folded: [...state.folded],
+        library: state.library,
+        expanded: [...state.expanded],
+        companions: [...state.companions],
         filter: filter.value,
         board: graph.snapshot(),
       }),
@@ -754,6 +700,9 @@ if (restore?.opened) {
       state.placed = new Set(view.placed.filter(isNode));
       state.hidden = new Set(view.hidden.filter(isNode));
       state.folded = new Set(view.folded);
+      state.library = view.library ?? state.library;
+      state.expanded = new Set(view.expanded);
+      state.companions = new Set(view.companions);
       Object.assign(state, restoredSelection(view, index, state.placed));
       filter.value = view.filter;
       draw(false, true, view.board);
@@ -787,7 +736,7 @@ export async function control({command, args, project}) {
     representative: state.selected, marks: [...selectedItems(state).claims],
     placed: [...state.placed], hidden: [...state.hidden], mark: state.mark,
     folded: [...state.folded], query: filter.value, board: graph.snapshot(),
-    appZoom: currentZoom(), dragging:graph.dragging(), verificationVisible:!panel.hidden,
+    appZoom: currentZoom(), dragging:graph.dragging() || list.dragging(), verificationVisible:!panel.hidden,
     dialogOpen: !!document.querySelector("dialog[open]"),
   });
   if (command === "state") return snapshot();
@@ -797,7 +746,7 @@ export async function control({command, args, project}) {
     $(name).close();
     return snapshot();
   }
-  if (busy || graph.dragging() || menu.visible() || queuedChoose || $("#choose").disabled ||
+  if (busy || graph.dragging() || list.dragging() || menu.visible() || queuedChoose || $("#choose").disabled ||
       document.querySelector("dialog[open]")) throw Error("BUSY");
   if (command === "flush") {
     if (!(await flushPersonal())) throw Error("EXECUTION_ERROR");

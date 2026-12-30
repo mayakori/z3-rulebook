@@ -465,6 +465,63 @@ test("F07 closing the gap between connected cards pushes the other endpoint inst
   expect(labelPoint("b")).toEqual({x:-180,y:24.5});
 });
 
+test("F07 a narrow horizontal gap opens on placement with the centre kept in place", async () => {
+  const close = { ...view, placed:["t","o"], board:{ ...view.board,
+    positions:[["t",{x:0,y:0}],["o",{x:200,y:0}]] } };
+  await start(close);
+  expect(card("t").style.left).toBe("0px");
+  expect(card("o").style.left).toBe("308px");
+  expect(labelPoint("c")).toEqual({x:154,y:0});
+  expect(saved()).toHaveLength(0);
+});
+
+test("F07 a moving group preserves the space needed by both intervening labels", async () => {
+  const call = await start();
+  click(card("u"), shift);
+  down(card("t"), -180,0);
+  up(52,0);
+  expect((await call()).board.positions.map(([,p]) => p.x)).toEqual([52,360,52,360]);
+  expect(labelPoint("c")).toEqual({x:206,y:0});
+  expect(labelPoint("d")).toEqual({x:206,y:150});
+  expect(active()).toEqual(["t","u"]);
+  key("z",ctrl);
+  expect((await call()).board.positions).toEqual(positions);
+});
+
+test("F07 a wider automatic label opens space on resize and gives it back on shrink", async () => {
+  let width = 70;
+  const size = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
+    return this.dataset.mark ? width : 0;
+  });
+  try {
+    await start({...view,placed:["t","o"],board:{...view.board,
+      positions:[["t",{x:0,y:0}],["o",{x:240,y:0}]]}});
+    expect(labelPoint("c")).toEqual({x:120,y:0});
+    width = 90;
+    resizeBoard();
+    expect(card("o").style.left).toBe("256px");
+    expect(labelPoint("c")).toEqual({x:128,y:0});
+    width = 70;
+    resizeBoard();
+    expect(card("o").style.left).toBe("240px");
+    expect(labelPoint("c")).toEqual({x:120,y:0});
+    expect(saved()).toHaveLength(0);
+  } finally {
+    size.mockRestore();
+  }
+});
+
+test("F07 opening space pushes the next manual label clear of the displaced card", async () => {
+  const call = await start({...view,placed:["t","o","u"],board:{...view.board,
+    positions:[["t",{x:0,y:0}],["o",{x:200,y:0}],["u",{x:0,y:200}]],
+    labels:[["b",{x:400,y:0}]]}});
+  expect(card("o").style.left).toBe("308px");
+  expect(labelPoint("b")).toEqual({x:462,y:0});
+  await call.refresh(docs);
+  expect(labelPoint("b")).toEqual({x:462,y:0});
+  expect(saved()).toHaveLength(0);
+});
+
 test("F07 canvas clicks freeze modifiers and count nodes only", async () => {
   await start();
   down(card("o"), 180, 0, shift);
@@ -595,7 +652,9 @@ test("F07 rows and labels share ordered ranges and retain only relevant claims o
 });
 
 test("F07 plain drag moves a group once and undo also restores displaced neighbours", async () => {
-  const call = await start();
+  // Keep the original card-only 160px clearance check with labels manually
+  // out of the way. GROUPROOM covers the same drag with intervening labels.
+  const call = await start(withLabels([["c",{x:0,y:-100}],["d",{x:0,y:250}]]));
   click(card("u"), shift);
   down(card("t"), -180, 0);
   move(52, 0, ctrl);

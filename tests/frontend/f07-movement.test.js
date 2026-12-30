@@ -13,6 +13,34 @@ async function scene(points, selected = "t", width = 600, height = 360) {
 const line = [[110,180],[300,180],[467,180]];
 const corner = [[146,100],[300,186],[456,186]];
 
+test("F07 opening one label gap cannot close an adjoining gap or drift on redraw", async () => {
+  const { linkSpacing, openLabelGaps } = await import("../../src/graph-movement.js");
+  const sizes = new Map([..."abc"].map(id => [id,{width:154,height:58}]));
+  const labelSizes = new Map([..."xy"].map(id => [id,{width:142,height:23}]));
+  const bounds = { left:-960, right:960, top:-640, bottom:640 };
+  for (const pairs of [["bc","ab"],["ab","bc"],["cb","ba"]]) {
+    const positions = new Map([..."abc"].map((id,i) => [id,{x:i*200,y:0}]));
+    const links = linkSpacing(pairs.map((ids,i)=>({id:"xy"[i], pair:true, endpoints:[...ids]})),
+      labelSizes,new Map());
+    for (let n=0; n<2; n++) {
+      openLabelGaps(positions,sizes,bounds,links,"a");
+      expect([...positions.values()]).toEqual([{x:0,y:0},{x:308,y:0},{x:616,y:0}]);
+    }
+  }
+});
+
+test("F07 an infeasible label gap still allows parallel group travel", async () => {
+  const { linkSpacing, createMovement } = await import("../../src/graph-movement.js");
+  const points = new Map([["a",{x:0,y:0}],["b",{x:245,y:-45}]]);
+  const sizes = new Map([..."ab"].map(id=>[id,{width:154,height:58}]));
+  const links = linkSpacing([{id:"c",pair:true,endpoints:["a","b"]}],
+    new Map([["c",{width:142,height:23}]]), new Map());
+  const move = createMovement(points, sizes, new Set(["a","b"]),
+    {left:-77,right:322,top:-100,bottom:100}, links);
+  move(0,10);
+  expect([...points.values()]).toEqual([{x:0,y:10},{x:245,y:-35}]);
+});
+
 test("F07 pushing follows contact, restores free neighbours and never tunnels", async () => {
   const move = await scene(line);
   expect(move(108,0)).toEqual([[218,180],[368,180],[518,180]]);

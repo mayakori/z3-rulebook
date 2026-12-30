@@ -2,20 +2,23 @@ import { selectionSnapshot, restoredSelection } from "./selection.js";
 
 // Only sheet layout transactions belong here. A drag's previews, selection,
 // view transform, and document refreshes must never consume an undo step.
-export function graphHistory({ commands, graph, current, render }) {
+export function graphHistory({ commands, graph, list, current, render }) {
   const past = [], future = [];
   function snapshot(board = graph.snapshot()) {
     const { state } = current();
     return {
       placed: [...state.placed], hidden: [...state.hidden], missing: new Map(state.missing),
       selected: state.selected, mark: state.mark, selection: selectionSnapshot(state),
+      library: state.library, folded: [...state.folded],
+      expanded: [...state.expanded], companions: [...state.companions],
       board: { positions: board.positions, labels: board.labels, bounds: board.bounds },
     };
   }
   function record(before) {
     const after = snapshot();
-    if (JSON.stringify([before.placed, before.hidden, before.board]) ===
-        JSON.stringify([after.placed, after.hidden, after.board])) return;
+    if (before.library === after.library &&
+        JSON.stringify([before.placed, before.hidden, before.expanded, before.companions, before.board]) ===
+        JSON.stringify([after.placed, after.hidden, after.expanded, after.companions, after.board])) return;
     past.push({ before, after });
     if (past.length > 100) past.shift();
     future.length = 0;
@@ -26,15 +29,25 @@ export function graphHistory({ commands, graph, current, render }) {
   ]) {
     commands.register({
       id: "graph." + action, title,
-      enabled: (ctx) => ctx.rulesView && ctx.boardFocused && !ctx.inputFocused &&
-        !ctx.menuOpen && !graph.dragging() && stack.length > 0,
+      enabled: (ctx) => ctx.rulesView && (ctx.boardFocused || ctx.listFocused) && !ctx.inputFocused &&
+        !ctx.menuOpen && !graph.dragging() && !list.dragging() && stack.length > 0,
       run() {
         const step = stack.pop(), view = step[edge];
         other.push(step);
         const { state, index } = current();
+        if (step.before.library !== step.after.library) {
+          const focus = document.activeElement?.closest("#rg-lib button")?.dataset;
+          state.library = view.library;
+          state.folded = new Set(view.folded);
+          render(true, false, graph.snapshot());
+          if (focus) list.focus(focus);
+          return;
+        }
         state.placed = new Set(view.placed);
         state.hidden = new Set(view.hidden);
         state.missing = new Map(view.missing);
+        state.expanded = new Set(view.expanded);
+        state.companions = new Set(view.companions);
         Object.assign(state, restoredSelection(view, index, state.placed));
         render(true, true, { ...graph.snapshot(), ...view.board });
         graph.focusBoard();
