@@ -998,7 +998,7 @@
     if (!s.detail && !drag && !s.pending && $('#help').hidden && ['delete','backspace'].includes(key) && tab().pick.length) {
       event.preventDefault();
       stop();
-      return apply('conceal');
+      return apply('unplace');
     }
     if (!event.ctrlKey || !['z','y','d'].includes(key) || event.altKey) return;
     event.preventDefault();

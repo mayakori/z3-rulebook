@@ -228,13 +228,17 @@ shortcuts.setContext((target) => ({
   dialogOpen: $("#choose").disabled,
   busy,
 }));
-commands.register({
-  id: "node.hide",
-  title: "선택한 노드를 화면에서 숨기기",
-  enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
-    !ctx.inputFocused && !ctx.menuOpen && !graph.dragging() && !list.dragging() && !favorites.dragging(),
-  run: () => remove([...selectedItems(state).nodes]),
-});
+for (const [id, title, hide] of [
+  ["node.unplace", "선택 노드 배치 삭제", false],
+  ["node.hide", "선택한 노드를 화면에서 숨기기", true],
+]) {
+  commands.register({
+    id, title,
+    enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
+      !ctx.inputFocused && !ctx.menuOpen && !graph.dragging() && !list.dragging() && !favorites.dragging(),
+    run: () => remove([...selectedItems(state).nodes], hide),
+  });
+}
 registerArticleCommand({
   project: () => !stale && catalog?.project,
   opener: sheets.opener,

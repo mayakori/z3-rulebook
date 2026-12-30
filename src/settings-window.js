@@ -44,6 +44,9 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     if (open) send({type:"appearance-status", appearanceStatus});
   }
   window.addEventListener("app-zoom-save", updateStatus);
+  window.addEventListener("app-zoom-changed", ({detail:percent}) => {
+    if (connected && !locked) send({type:"zoom-value", percent});
+  });
   function show(text, failed = false) {
     saveStatus = {text, failed};
     updateStatus();
@@ -274,6 +277,7 @@ export function settingsClient(installEditor) {
       lockEditor(data.locked);
     } else if (data.project === project) {
       if (data.type === "appearance-status") ui.feedback(data.appearanceStatus);
+      if (data.type === "zoom-value") ui.zoom(data.percent);
       if (data.type === "zoom-error") {
         ui.zoom(data.percent);
         ui.feedback({text:"앱 배율을 변경하지 못했습니다.",failed:false});

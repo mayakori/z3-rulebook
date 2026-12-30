@@ -237,7 +237,12 @@ export function installSettingsUI(editor, send) {
     previewZoom(delta ? Math.max(50, Math.min(200, n + delta)) : 100);
   }
   if (window.__RULEGRAPH_SETTINGS__) {
-    setZoomEditor(step);
+    // A shortcut outside the stepper has no pointerleave or focusout to
+    // commit it. Only direct number, button and wheel edits are staged.
+    setZoomEditor(delta => {
+      step(delta);
+      finishZoom();
+    });
     const layout = sheet.querySelector(".settings-layout");
     shortcuts.setContext(target => ({ dialogOpen: layout.inert || !!target.closest("#editor") }));
   }

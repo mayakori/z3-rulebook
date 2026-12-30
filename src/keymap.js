@@ -2,6 +2,12 @@
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
+  {
+    command: "node.unplace",
+    key: "Delete",
+    aliases: ["Backspace"],
+    when: "rulesView && boardFocused && hasSelection && !inputFocused",
+  },
   { command: "settings.open", key: "Ctrl+,", fallback: true },
   { command: "graph.fit", key: "F", fallback: true },
   { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
@@ -12,12 +18,6 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },
-  {
-    command: "node.hide",
-    key: "Delete",
-    aliases: ["Backspace"],
-    when: "rulesView && boardFocused && hasSelection && !inputFocused",
-  },
   { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
 ];
 
