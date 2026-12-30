@@ -63,7 +63,7 @@ const demoSearch = (() => {
       }
       const hits = [
         ...fieldHits(term.name, needle, true),
-        ...fieldHits(term.body, needle, false),
+        ...fieldHits(term.body ?? (mode==="find" ? example.items[term.id]?.definition : ""), needle, false),
         ...fieldHits(term.result, needle, false),
       ].sort((a,b) => a.score - b.score);
       if (hits.length) rows.push({ ...term, hits });

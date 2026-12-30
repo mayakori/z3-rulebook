@@ -87,7 +87,7 @@ id = "F09B_MAIN"
 scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b.test.js"
-dependencies = ["src/palette.js","src/palette-model.js","src/palette.css","src/workspace.js","src/board.js","src/graph-history.js","src/titlebar.js","src/selection.js","src/navigation.js","src/personal.js"]
+dependencies = ["src/palette.js","src/palette-model.js","src/palette.css","src/palette-view.js","src/workspace.js","src/board.js","src/graph-movement.js","src/graph-history.js","src/titlebar.js","src/selection.js","src/navigation.js","src/personal.js"]
 decisions = ["Q02-026","Q07-022","Q07-029","Q07-033","Q07-052","Q08-003"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
@@ -98,9 +98,14 @@ cases = [
   { key="SHEET", test="F09B scopes hidden results and changes only the active sheet", input="숨김과 새 탭 전환", expected="현재 시트에만 확정" },
   { key="CALLER", test="F09B Esc restores the caller and a no-op does not steal focus", input="상세에서 호출·취소·무변화", expected="호출 창에만 복귀" },
   { key="COMMAND", test="F09B handles recent commands, zero hits, preview card clicks and safe removal", input="0건·기록·임시 카드·제거", expected="질의 복원, 한 카드만 선택·원본 유지" },
+  { key="PUSH", test="F09B temporary drags preserve card spacing and undo with their displaced neighbors", input="임시 카드를 기존 카드 위로 드래그", expected="카드 간격과 한 단계 실행 취소 유지" },
+  { key="AREA", test="F09B modified card drags select the restored sheet without committing previews", input="검색 중 카드 위에서 Ctrl·Shift 드래그", expected="원래 시트에서 영역 선택, 임시 배치 없음" },
   { key="IDENTITY", test="F09B accepts the same IDs after a metadata-only folder refresh", input="설계와 같은 ID·내용, 경고만 갱신", expected="동일 원문에 대한 검색·확정 유지" },
   { key="EMPTY", test="F09B removes transient cards on zero hits but keeps the last camera until Escape", input="멀리 놓인 카드 미리보기 뒤 오타·취소", expected="0건일 때 시점 유지, 취소하면 원래 시점" },
   { key="ASK", test="F09B asks once before connecting to an existing node", input="한쪽 노드가 있을 때 연결 거절·승인", expected="거절은 배치 유지, 승인하면 기존 노드에 한 번 연결" },
+  { key="BEFORE", test="F09B checks for source removal even before the next periodic refresh", input="폴링 전 삭제·확정", expected="현재 원본 재확인, 배치와 검색 기록 유지" },
+  { key="PENDING", test="F09B pending refresh prevents stale and superseded commits", input="스캔 중 Enter 후 명제 삭제 또는 검색어 수정", expected="삭제·교체한 후보 배치 및 기록 없음" },
+  { key="ORIGIN", test="F09B restores the actual card or mark after replacing preview elements", input="카드·라벨 및 입력란 클릭으로 팔레트 호출 후 Esc", expected="동일 ID의 실제 버튼 또는 이전 입력란으로 복귀" },
   { key="POLL", test="F09B revalidates external deletions before committing", input="원본 삭제 직후 Enter", expected="삭제됨으로 표시, 확정 중단" },
 ]
 
@@ -109,7 +114,7 @@ id = "F09B_READER"
 scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b-reader.test.js"
-dependencies = ["src/article.js","src/palette.js","src/palette-model.js","src/titlebar.js","src-tauri/src/workspace/navigation.rs"]
+dependencies = ["src/article.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/palette.css","src/titlebar.js","src-tauri/src/workspace/navigation.rs"]
 decisions = ["Q02-004","Q02-005","Q05-009"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
@@ -726,7 +731,7 @@ id = "WIN.F09B"
 scope = "F09B"
 runner = "windows"
 source = "tests/ci/native/f09b.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/workspace.html","src/article.html","src/keymap.js","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs"]
 decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"

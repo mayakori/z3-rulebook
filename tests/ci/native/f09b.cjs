@@ -80,6 +80,7 @@ single("F09B.PALETTE",async(app,row)=>{
   await page.keyboard.press("Control+p");
   await focus(page);
   await q.fill("공급망");await q.press("Enter");
+  await page.locator("[data-el=o].rg-active").waitFor();
   row.committed=await selected();
   await capture(page,"confirmed");
   assert.deepEqual(row.committed,["f","o"]);

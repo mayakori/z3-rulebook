@@ -11,10 +11,17 @@ test("F09B ranks title initials and arithmetic without matching descriptions",()
   ];
   const lookup=(q,mode="command")=>findTargets({docs,mode,report:{issues:[{targets:["c"],evidence:"130 kW > 120 kW"}]}},q);
   expect(lookup("ㅈㄱㅌㅂ").map(r=>r.id)).toEqual(["t","d"]);
+  expect(lookup("ㅅㅇㅂㅈㄱ").map(r=>r.id)).toEqual(["o"]);
   expect(lookup("공급망")).toEqual([]);
   expect(lookup("130kW").map(r=>r.id)).toEqual(["c"]);
   expect(lookup("13kW")[0].hits[0].indices).toEqual([0,1,4,5]);
   expect(lookup("증기로","find").map(r=>r.id)).toEqual(["t","d"]);
+  expect(lookup("구동","find").map(r=>r.id)).toEqual(["t","d"]);
+  for (const mode of ["command","add"]) {
+    // '증기로' also matches the prefix '증기' of the node name under Q05.
+    expect(lookup("증기로",mode).find(r=>r.id==="t").hits.map(h=>h.field)).toEqual(["name"]);
+    expect(lookup("구동",mode).map(r=>r.id)).toEqual(["d"]);
+  }
 });
 test("F09B deduplicates confirmed queries and retains one hundred independently of commands",()=>{
   let history={version:1,paused:false,items:[],commands:[]};

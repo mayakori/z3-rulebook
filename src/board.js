@@ -690,7 +690,10 @@ export function createBoard({
     move(ev);
     const gesture = finish();
     const { kind, node, claim, before, mode, initial } = gesture;
-    if (projection && kind === "area") projection.dismiss();
+    if (projection && kind === "area") {
+      projection.dismiss();
+      if (node && !state.placed.has(node)) return;
+    }
     released = !gesture.moved && kind === "node"
       ? { node, state, mark: state.mark, selection: selectionSnapshot(state) } : null;
     if (!gesture.moved) {
@@ -874,13 +877,31 @@ export function createBoard({
       edge?.paths[0]?.parentElement.classList.add("palette-preview");
     }
   }
-  function previewPoint(id, label, point) {
-    if (!projection) return;
-    if (point) {
-      (label ? labels : positions).set(id,point);
-      updatePositions();
-    }
-    return (label ? marks : positions).get(id);
+  function previewMove(id, label) {
+    const points = label ? marks : positions;
+    if (!projection || !points.has(id)) return;
+    const original = new Map(points);
+    const selected = selectedItems(projection.source);
+    const moving = !label && selected.nodes.has(id) ? selected.nodes : new Set([id]);
+    const advance = createMovement(points,label ? labelSizes : sizes,moving,bounds);
+    let lastX=0, lastY=0;
+    return (dx,dy,snap,release)=>{
+      advance((dx-lastX)/camera.z,(dy-lastY)/camera.z);
+      lastX=dx;
+      lastY=dy;
+      if (label) {
+        for (const [key,p] of marks) {
+          const start=original.get(key);
+          if (start && (p.x!==start.x || p.y!==start.y)) labels.set(key,p);
+        }
+        drawWires();
+      } else {
+        const centre=positions.get(id);
+        const shown=snap ? advance.preview(gridPoint(centre.x)-centre.x,gridPoint(centre.y)-centre.y) : positions;
+        if (release && snap) for (const [key,p] of shown) positions.set(key,p);
+        updatePositions(shown);
+      }
+    };
   }
   function previewSnapshot() {
     return {positions:[...positions],labels:[...labels],bounds,camera:{...camera},fitted};
@@ -902,5 +923,5 @@ export function createBoard({
     cameraView();
   }
   return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, restoreCamera, listDrop, cancel, dragging: () => !!drag,
-    preview, clearPreview, previewPoint, previewSnapshot };
+    preview, clearPreview, previewMove, previewSnapshot };
 }

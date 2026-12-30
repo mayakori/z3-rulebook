@@ -3,16 +3,25 @@ import { invoke } from "./project.js";
 import { findTargets, commandRows, emptySearch, recordSearch } from "./palette-model.js";
 import { mountPalette, clearMatches, highlightResult } from "./palette-view.js";
 
-export function installPalette({reader=false, current, blocked, graph, apply, menu, favorite, notify}) {
+export function installPalette({reader=false, current, blocked, graph, apply, menu, favorite, notify, checkSource}) {
   const ui = mountPalette(reader);
   const {host,input,tool,popup,list}=ui;
   const board=$("#rg-board");
   const {commands}=shortcuts;
   let session, history=emptySearch(), project, channel, composing=false, draft="";
-  let grabbing, pending, callerFocus, lastPointer;
+  let grabbing, pending, callerFocus, lastPointer, clickedFrom;
   const mode = ()=>session?.mode;
   const active = ()=>session?.rows[session.index];
   const focus = el=>el?.isConnected && el.focus({preventScroll:true});
+  function origin(el) {
+    const card=el?.closest?.("[data-el]")?.dataset.el;
+    const mark=el?.closest?.("[data-mark]")?.dataset.mark;
+    return ()=>{
+      if (el?.isConnected) return el;
+      if (card) return [...board.querySelectorAll("[data-el]")].find(b=>b.dataset.el===card)?.querySelector("button");
+      if (mark) return [...board.querySelectorAll("[data-mark]")].find(b=>b.dataset.mark===mark);
+    };
+  }
   const say = text=>{ $("#palette-feedback").textContent=text; };
   const ready = ()=>!!current().data?.project && !blocked();
   const shortcut = id=>shortcuts.localKeys(id)[0] || "";
@@ -171,7 +180,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     input.value="";
     show();
     if (!changed && restore) {
-      focus(old.previous===input || !old.previous?.isConnected ? board || $(".reading") : old.previous);
+      focus(old.previous() || board || $(".reading"));
       if (old.caller && project===current().data?.project) {
         void invoke("palette_window",{project,reader:old.caller}).catch(()=>focus(board));
       }
@@ -181,8 +190,10 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (!ready()) return;
     if (!session) {
       const el=document.activeElement;
-      session={text:"",rows:[],index:0,expanded:new Set(),caller,previous:host.contains(el) || el===document.body ?
-        board || $(".reading") : el};
+      const previous = clickedFrom || el;
+      clickedFrom=null;
+      session={text:"",rows:[],index:0,expanded:new Set(),caller,previous:origin(host.contains(previous) || previous===document.body ?
+        board || $(".reading") : previous)};
     } else if (caller) session.caller=caller;
     if (mode()!==action) {
       restoreVisual();
@@ -204,7 +215,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   }
   function requestCommand() {
     if (!reader) return open("command");
-    const origin=session?.previous || document.activeElement;
+    const origin=session?.previous() || document.activeElement;
     close();
     callerFocus=origin;
     void invoke("palette_window",{project}).catch(err=>{
@@ -268,7 +279,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (id==="help") $("#help").click();
     else void commands.run(id==="settings" ? "settings.open" : "verification.toggle");
   }
-  function confirm(pick={}) {
+  function confirm(pick={},verified=false) {
     if (!session || pending || composing || mode()==="codex" || !ready()) return;
     const item=active();
     if (item?.previous) {update(item.text); focus(input);return;}
@@ -278,6 +289,18 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       return;
     }
     if (item.disabled) return;
+    if (!verified && checkSource) {
+      const bound=session, text=bound.text, action=bound.mode;
+      const waiting=checkSource();
+      if (waiting) {
+        const token=bound.check={};
+        waiting.then(()=>{
+          if (session===bound && token===bound.check && active()===item &&
+              bound.mode===action && bound.text===text) confirm(pick,true);
+        });
+        return;
+      }
+    }
     if (mode()==="find") {
       remember(session.text);
       session.collapsed=true;
@@ -324,6 +347,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     show();preview();
     if (changed) say("원본이 바뀌었습니다. 결과를 다시 선택하세요.");
   }
+  input.onpointerdown=()=>{if (!session) clickedFrom=document.activeElement;};
   input.onfocus=()=>{if (!session) open(reader ? "find" : "command");};
   input.oninput=()=>update(input.value);
   input.addEventListener("compositionstart",()=>{composing=true;});
@@ -420,6 +444,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       return;
     }
     const {node,label}=canvasTarget(ev);
+    if (ev.button===0 && (ev.ctrlKey || ev.shiftKey)) return;
     if (!node && !label && ev.button===0 && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) return;
     if (ev.button===2 && node && !current().state.placed.has(node)) {
       ev.preventDefault();ev.stopPropagation();
@@ -430,20 +455,20 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       close();
       return;
     }
-    const start=graph.previewPoint(node||label,!!label);
-    if (!start) return;
+    const advance=graph.previewMove(node||label,!!label);
+    if (!advance) return;
     ev.preventDefault();ev.stopPropagation();
-    grabbing={node,label,start,x:ev.clientX,y:ev.clientY,z:graph.previewSnapshot().camera.z,pointer:ev.pointerId};
+    grabbing={node,advance,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId};
     board.setPointerCapture?.(ev.pointerId);
   }
   function move(ev) {
     if (!grabbing || grabbing.pointer!==ev.pointerId) return;
     ev.stopPropagation();
-    const {x,y,start,z,node,label}=grabbing;
+    const {x,y,advance}=grabbing;
     const dx=ev.clientX-x, dy=ev.clientY-y;
     if (!grabbing.moved && Math.hypot(dx,dy)<5) return;
     grabbing.moved=true;
-    graph.previewPoint(node||label,!!label,{x:start.x+dx/z,y:start.y+dy/z});
+    advance(dx,dy,ev.ctrlKey,ev.type==="pointerup");
   }
   document.addEventListener("pointerdown",pointerDown,true);
   if (board) {

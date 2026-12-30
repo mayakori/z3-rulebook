@@ -217,6 +217,11 @@ const sheets = installSheets({
 const palette = installPalette({
   graph,menu,notify:notice,
   current:()=>({data:catalog,index,state,writer}),
+  // A scan started before Enter can invalidate the currently highlighted row.
+  checkSource() {
+    if (!busy) void load("palette");
+    return polling;
+  },
   blocked:()=>interactionBlocked() || !panel.hidden || $("#work").inert,
   favorite(id,ev,resume) {
     const doc=index.byId.get(id);
@@ -763,7 +768,7 @@ async function load(action) {
     const data = choosing
       ? await invoke("choose_folder")
       : await invoke("refresh_folder", {
-          force: catalog?.watching === false && Date.now() >= nextScan,
+          force: action==="palette" || (catalog?.watching === false && Date.now() >= nextScan),
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });

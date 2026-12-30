@@ -15,7 +15,7 @@ function match(text, field, needle) {
   const offsets = [];
   let folded = "";
   for (const [i, c] of chars.entries()) {
-    const part = initial ? syllable(c) : normalize(c);
+    const part = normalize(initial ? syllable(c) : c);
     folded += part;
     for (let j=0; j<part.length; j++) offsets.push(i);
   }
@@ -64,7 +64,7 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
     if (mode==="remove" && (!node || !placed.has(d.id))) continue;
     const hits = !needle ? [] : [
       ...match(d.name,"name",needle),
-      ...match(node ? d.intro?.definition : d.text,"text",needle),
+      ...match(node ? (mode==="find" ? d.intro?.definition : "") : d.text,"text",needle),
       ...[...(equations.get(d.id)||[])].flatMap(t=>match(t,"formula",needle)),
     ].sort((a,b)=>a.rank-b.rank);
     if (needle && !hits.length) continue;

@@ -127,10 +127,11 @@ test("F09B Esc restores the caller and a no-op does not steal focus",async()=>{
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:data.project,reader:"reader-a"});
   expect(await snapshot()).toEqual(before);
   ipc.mockClear();request();input("증기터빈");press("Enter");
+  expect((await snapshot()).selected).toEqual(["t"]);
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:data.project,reader:"reader-a"});
   ipc.mockClear();request();input("석유");press("Enter");
-  expect(ipc).not.toHaveBeenCalledWith("palette_window",expect.anything());
   expect((await snapshot()).selected).toEqual(["f"]);
+  expect(ipc).not.toHaveBeenCalledWith("palette_window",expect.anything());
 });
 
 test("F09B handles recent commands, zero hits, preview card clicks and safe removal",async()=>{
@@ -149,6 +150,52 @@ test("F09B handles recent commands, zero hits, preview card clicks and safe remo
   expect((await snapshot()).placed).toEqual([]);
   press("p",{ctrlKey:true});input("석유 발전기");
   expect(resultIds()).toContain("o");
+});
+
+function pointer(type,target,x,y,options={}) {
+  target.dispatchEvent(new PointerEvent(type,{
+    clientX:x,clientY:y,bubbles:true,cancelable:true,isPrimary:true,button:0,pointerId:5,...options,
+  }));
+}
+test("F09B temporary drags preserve card spacing and undo with their displaced neighbors",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const board=find("#rg-board"), before=await snapshot();
+  board.setPointerCapture=()=>{};
+  board.hasPointerCapture=()=>false;
+  press("p",{ctrlKey:true},board);
+  input("석유 발전기");
+  const source=find("[data-el=o]"), target=find("[data-el=t]");
+  const delta=axis=>parseFloat(target.style[axis])-parseFloat(source.style[axis]);
+  const z=parseInt(find(".rg-ratio").textContent)/100;
+  const [dx,dy]=[delta("left")*z,delta("top")*z];
+  pointer("pointerdown",source,0,0);
+  pointer("pointermove",board,dx,dy);
+  expect((await snapshot()).board).toEqual(before.board);
+  pointer("pointerup",board,dx,dy);
+  const result=await snapshot(), points=new Map(result.board.positions);
+  expect(result.selected).toEqual(["o"]);
+  expect(Math.abs(points.get("o").x-points.get("t").x)>=160 ||
+    Math.abs(points.get("o").y-points.get("t").y)>=64).toBe(true);
+  press("z",{ctrlKey:true},board);
+  expect((await snapshot()).board.positions).toEqual(before.board.positions);
+});
+
+test("F09B modified card drags select the restored sheet without committing previews",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const board=find("#rg-board"), before=await snapshot();
+  board.setPointerCapture=()=>{};
+  board.hasPointerCapture=()=>false;
+  for (const modifier of [{shiftKey:true},{ctrlKey:true}]) {
+    press("p",{ctrlKey:true},board);input("석유 발전기");
+    pointer("pointerdown",find("[data-el=t]"),360,233,modifier);
+    pointer("pointermove",board,390,263,modifier);
+    expect(find(".rg-marquee")).toBeTruthy();
+    expect(find("[data-el=o]")).toBeNull();
+    pointer("pointerup",board,390,263,modifier);
+    expect((await snapshot()).board.positions).toEqual(before.board.positions);
+  }
 });
 
 test("F09B accepts the same IDs after a metadata-only folder refresh",async()=>{
@@ -186,12 +233,59 @@ test("F09B asks once before connecting to an existing node",async()=>{
   dialog.showModal=()=>{dialog.open=true;};
   dialog.close=()=>{dialog.open=false;};
   press("p",{ctrlKey:true});input("증기 공급 조건");press("Enter");
-  expect(dialog.open).toBe(true);
+  await vi.waitFor(()=>expect(dialog.open).toBe(true));
   find("#palette-confirm [data-no]").click();
   expect(await snapshot()).toEqual(original);
   expect(document.activeElement).toBe(field());
-  press("Enter");find("#palette-confirm [data-yes]").click();
+  press("Enter");
+  await vi.waitFor(()=>expect(dialog.open).toBe(true));
+  find("#palette-confirm [data-yes]").click();
   expect((await snapshot()).placed.sort()).toEqual(["s","t"]);
+});
+
+test("F09B checks for source removal even before the next periodic refresh",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  ipc.mockImplementation(async(cmd,args)=>cmd==="refresh_folder" && args.force
+    ? {...data,revision:2,docs:docs.filter(d=>d.id!=="oil")} : null);
+  press("Enter");
+  expect((await snapshot()).placed).toEqual([]);
+  expect(find("[data-result=oil]")?.getAttribute("aria-disabled")).toBe("true");
+  expect(stateKeys()).toEqual([]);
+});
+
+test("F09B pending refresh prevents stale and superseded commits",async()=>{
+  await open();
+  const deferred=Promise.withResolvers();
+  ipc.mockImplementation(async name=>name==="refresh_folder" ? deferred.promise : null);
+  press("p",{ctrlKey:true});input("공급망");
+  window.dispatchEvent(new Event("focus"));
+  press("Enter");
+  expect(stateKeys()).toEqual([]);
+  deferred.resolve({...data,revision:2,docs:docs.filter(x=>x.id!=="oil")});
+  await vi.waitFor(()=>expect(find("[data-result=oil]")?.getAttribute("aria-disabled")).toBe("true"));
+  expect((await snapshot()).placed).toEqual([]);
+  expect(stateKeys()).toEqual([]);
+  const later=Promise.withResolvers();
+  ipc.mockImplementation(async name=>name==="refresh_folder" ? later.promise : null);
+  input("증기 공급 조건");
+  window.dispatchEvent(new Event("focus"));
+  press("Enter");input("증기");later.resolve(null);
+  expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B restores the actual card or mark after replacing preview elements",async()=>{
+  await open();
+  await control({command:"node.show",project:data.project,args:{ids:["t","o"]}});
+  for (const target of ["[data-el=t] button","[data-mark=cap]"]) {
+    find(target).focus();
+    press("p",{ctrlKey:true});input("공급망");press("Escape");
+    expect(document.activeElement).toBe(find(target));
+  }
+  find("#find").focus();
+  pointer("pointerdown",field(),110,10);
+  field().focus();input("석유");press("Escape");
+  expect(document.activeElement).toBe(find("#find"));
 });
 
 test("F09B revalidates external deletions before committing",async()=>{

@@ -222,12 +222,11 @@
     $("#rg-marks").innerHTML = marks;
   }
 
-  // 두 모드는 같은 입력 요소를 쓴다. 고급 검색은 현재 창에 이미 있는 대상만 읽는다.
+  // 메인 고급 검색에는 미배치 명제와 노드 정의도 포함한다. 상세는 현재 문서만 읽는다.
   function windowResults(text) {
     const rows = demoSearch.find(text, {hidden:[]}, "find", removed);
     if (palette.win) return rows.filter(r => r.id===palette.win.dataset.docId);
-    return rows.filter(r => items[r.id] || r.nodes.includes(selectedRep()) ||
-      (r.nodes.every(shown) && !sheet.hidden.includes(r.id)));
+    return rows;
   }
   function clearMatches() {
     for (const el of $$(".found")) el.classList.remove("found");
