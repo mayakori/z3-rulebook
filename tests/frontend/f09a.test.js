@@ -1,0 +1,119 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { find, mount } from "./fixture.js";
+import { findTargets } from "../../src/palette-model.js";
+
+const ipc = mount("workspace.html", "main");
+const { control, flushPersonal } = await import("../../src/workspace.js");
+const field = find("#palette-query");
+const press = (key, ctrlKey=false) => document.activeElement.dispatchEvent(
+  new KeyboardEvent("keydown", {key, ctrlKey, cancelable:true, bubbles:true}));
+function type(text) {
+  field.value = text;
+  field.dispatchEvent(new Event("input",{bubbles:true}));
+}
+const searches = () => ipc.mock.calls.filter(([cmd,a])=>cmd==="save_personal" && a.change.search);
+const node = (id, name) => ({id, name, kind:"node", category:"설비", nodes:[], notes:[], file:id+".md"});
+let catalog;
+async function open(issues=[]) {
+  catalog = {
+    project:crypto.randomUUID(), folder:"발전", revision:1, warnings:[], watching:true,
+    personal:{appZoom:100}, report:{issues,checks:{},state:"none",message:"검사 완료"},
+    docs:[
+      {...node("t","증기터빈"),intro:{definition:"팽창하는 증기로 회전축을 돌린다."}},
+      node("o","석유 발전기"),
+      {...node("c","출력 상한"),kind:"relation",nodes:["t","o"],
+        text:"증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다."},
+      {...node("def","증기터빈 정의"),kind:"definition",nodes:["t"],text:"팽창하는 증기로 발전한다."},
+    ],
+  };
+  ipc.mockImplementation(async cmd=>cmd==="choose_folder" ? catalog : cmd==="open_article" ? "reader-cap" : null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  find("#rg-board").focus();
+}
+async function confirmed(text) {
+  press("f",true);
+  type(text);
+  press("Enter");
+  await vi.waitFor(()=>expect(find("#palette-popup").hidden).toBe(true));
+}
+async function launch() {
+  const button=find("#palette-evidence [data-open=c]");
+  button.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}));
+  button.focus();
+  button.click();
+  await vi.waitFor(()=>expect(ipc).toHaveBeenCalledWith("open_article", {id:"c",project:catalog.project}));
+  await flushPersonal();
+}
+const returned = () => window.dispatchEvent(new CustomEvent("rulegraph-return",{detail:"reader-cap"}));
+afterEach(async()=>{
+  press("Escape");
+  await flushPersonal();
+  window.dispatchEvent(new CustomEvent("rulegraph-released",{detail:"reader-cap"}));
+});
+
+test("F09A returns to the exact confirmed search without a second history write",async()=>{
+  await open();
+  await confirmed("출력 상한");
+  await launch();
+  const saved=searches().length;
+  expect(saved).toBeGreaterThan(0);
+  returned();
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("출력 상한");
+  expect(find("#palette-popup").hidden).toBe(false);
+  expect(find("[data-result=c]").ariaSelected).toBe("true");
+  expect((await control({command:"state",project:catalog.project})).placed).toEqual([]);
+  await flushPersonal();
+  expect(searches()).toHaveLength(saved);
+});
+
+test("F09A a newer query survives an older reader returning",async()=>{
+  await open();
+  await confirmed("출력 상한");
+  await launch();
+  press("f",true);
+  type("ㅈㄱㅌㅂ");
+  returned();
+  expect(field.value).toBe("ㅈㄱㅌㅂ");
+  expect(document.activeElement).toBe(field);
+  expect([...document.querySelectorAll("[data-result]")].map(b=>b.dataset.result)).toEqual(["t","def"]);
+  expect(find("[data-temporary]")).toBeNull();
+});
+
+test("F09A expanded definition hits show the chosen source even for a placed node",async()=>{
+  await open();
+  find("[data-list=t]").click();
+  const before = await control({command:"state",project:catalog.project});
+  press("f",true);
+  type("증기");
+  find("[data-result=t] [data-more]").click();
+  find("[data-result=t] .palette-snippet").click();
+  await vi.waitFor(()=>expect(find("#palette-popup").hidden).toBe(true));
+  expect(find("#palette-evidence div")?.textContent).toBe("팽창하는 증기로 회전축을 돌린다.");
+  expect(find("#palette-evidence [data-node-open=t]")).toBeTruthy();
+  expect((await control({command:"state",project:catalog.project})).placed).toEqual(before.placed);
+});
+
+test("F09A fuzzy unit hits stay within the closest matching occurrence",()=>{
+  const docs=[{id:"b",name:"강화 효과",kind:"relation",nodes:["t","u"],text:"강화 후 출력"}];
+  const report={issues:[{targets:["b"],evidence:"100 kW × 1.3 = 130 kW"}]};
+  const [row]=findTargets({docs, report, mode:"find"},"13kW");
+  expect(row.hits[0].indices).toEqual([15,16,19,20]);
+});
+
+test("F09A a changed comparison cannot be confirmed as its old occurrence",async()=>{
+  const issue=evidence=>({targets:["c"],related:[],message:"출력 초과",kind:"violation",evidence});
+  await open([issue("130 kW > 125 kW")]);
+  press("f",true);
+  type("130kW");
+  expect(find("[data-result=c]")).toBeTruthy();
+  const next={...catalog,revision:2,report:{...catalog.report,issues:[issue("130 kW > 127 kW")]}};
+  ipc.mockImplementation(async name=>name==="refresh_folder" ? next : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find("[data-result=c]")?.textContent).toContain("127"));
+  expect(find("[data-result=c]").ariaSelected).toBe("false");
+  press("Enter");
+  await flushPersonal();
+  expect(searches()).toEqual([]);
+});

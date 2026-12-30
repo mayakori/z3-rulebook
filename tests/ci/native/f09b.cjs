@@ -144,5 +144,27 @@ single("F09B.PALETTE",async(app,row)=>{
   await page.keyboard.press("Control+z");
   row.undone=await visible();
   assert.deepEqual(row.undone,[]);
+  // Follow a confirmed read-only result on the empty sheet. The first
+  // reader already has the same document and must not receive the match.
+  await page.keyboard.press("Control+f");
+  await focus(page);
+  await q.fill("130kW");
+  await page.locator("[data-result=c]").waitFor();
+  await q.press("Enter");
+  await page.locator("#palette-popup[hidden]").waitFor({state:"attached"});
+  const matched=await openReader(app,"#palette-evidence [data-open=c]");
+  await matched.page.locator(".facts .palette-hit").first().waitFor({timeout:8000});
+  row.found=(await matched.page.locator(".facts .palette-hit").allTextContents()).join("");
+  assert.equal(row.found,"130kW");
+  assert.equal(await other.locator(".facts .palette-hit").count(),0);
+  await capture(matched.page,"find-reader");
+  await closeReader(app,matched);
+  await focus(page);
+  await page.locator("#palette-popup [data-result=c][aria-selected=true]").waitFor();
+  row.returnedQuery=await q.inputValue();
+  assert.equal(row.returnedQuery,"130kW");
+  assert.deepEqual(await visible(),[]);
+  await capture(page,"find-return");
+  await q.press("Escape");
   await closeReader(app,reader);
 });

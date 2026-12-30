@@ -36,8 +36,13 @@ function match(text, field, needle) {
     const found=[];
     for (let i=0; i<folded.length && found.length<needle.length; i++)
       if (folded[i]===needle[found.length]) found.push(i);
-    if (found.length===needle.length)
+    if (found.length===needle.length) {
+      // Keep the earliest end, then tighten the span backwards. In
+      // "100 kW × 1.3 = 130 kW", 13kW belongs to the final number.
+      for (let i=found.length-2; i>=0; i--)
+        found[i]=folded.lastIndexOf(needle[i],found[i+1]-1);
       add(6 + found.at(-1)-found[0]-found.length+1 + found[0]/folded.length, found);
+    }
   }
   return rows;
 }

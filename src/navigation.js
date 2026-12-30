@@ -113,7 +113,7 @@ export function installSheets({ get, show, save, blocked }) {
     select(tabs[(tabs.indexOf(active) + (ev.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
   });
   const pending = new Map();
-  function opener() {
+  function opener(onReader) {
     const tab = active,
       origin = page(),
       target = document.activeElement;
@@ -125,6 +125,7 @@ export function installSheets({ get, show, save, blocked }) {
         origin: new WeakRef(origin),
         target: target && new WeakRef(target),
         visit: row?.dataset.visitId,
+        resumeSearch: onReader?.(label),
       });
     };
   }
@@ -135,6 +136,10 @@ export function installSheets({ get, show, save, blocked }) {
     if (!tabs.includes(tab)) return;
     select(tab);
     if (entry.origin.deref() !== page()) return;
+    if (entry.resumeSearch) {
+      entry.resumeSearch();
+      return;
+    }
     if (entry.visit && !$("#recent-panel").hidden) {
       const row = Array.from($("#recent-rows").querySelectorAll("[data-visit-id]:enabled")).find(
         (button) => button.dataset.visitId === entry.visit,

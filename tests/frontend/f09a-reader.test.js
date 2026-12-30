@@ -1,0 +1,45 @@
+import { expect, test, vi } from "vitest";
+import { find, mount } from "./fixture.js";
+
+const ipc=mount("article.html","reader-repeated");
+test("F09A a second occurrence scrolls to the chosen phrase and Escape restores the reader",async()=>{
+  const text="증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다.";
+  ipc.mockImplementation(async (cmd,a)=>cmd==="read_article" && !a.revision ? {
+    revision:1, project:"reader-test", appZoom:100,
+    doc:{id:"c",kind:"relation",name:"출력 상한",file:"c.md",nodes:[],notes:[],text},
+    report:{state:"none",issues:[],checks:{}},related:[],nodes:[],extras:[],html:"<p>총출력</p>",
+  } : null);
+  await import("../../src/article.js");
+  await vi.waitFor(()=>expect(find(".facts .original")).toBeTruthy());
+  const facts=find(".facts"), reading=find(".reading");
+  facts.scrollTop=65;
+  reading.scrollTop=90;
+  reading.focus();
+  const press=(key,ctrlKey=false)=>document.activeElement.dispatchEvent(
+    new KeyboardEvent("keydown",{key,ctrlKey,bubbles:true,cancelable:true}));
+  const scrolled=[];
+  const old=Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView=function(){scrolled.push(this);facts.scrollTop=120;};
+  try {
+    press("f",true);
+    const input=find("#palette-query");
+    input.value="총출력";input.dispatchEvent(new Event("input"));
+    expect(find("#palette-count").textContent).toContain("1건");
+    find("[data-more]").click();
+    const snippets=document.querySelectorAll(".palette-snippet");
+    expect(snippets).toHaveLength(2);
+    snippets[1].click();
+    const words=[...facts.querySelectorAll(".original mark")];
+    expect(words.map(m=>m.textContent)).toEqual(["총출력","총출력"]);
+    expect(scrolled.at(-1)).toBe(words[1]);
+    expect(find(".reading mark")).toBeNull();
+    press("Escape");
+    expect(facts.scrollTop).toBe(65);
+    expect(reading.scrollTop).toBe(90);
+    expect(document.activeElement).toBe(reading);
+    expect(find(".palette-hit")).toBeNull();
+  } finally {
+    if (old) Element.prototype.scrollIntoView=old;
+    else delete Element.prototype.scrollIntoView;
+  }
+});

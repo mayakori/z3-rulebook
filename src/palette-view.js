@@ -122,8 +122,8 @@ export function mountPalette(reader) {
       return `<div ${attr} data-result="${e(r.id)}" class="palette-option">
         <span class="palette-group">${mode==="remove" ? "시트에서 제거" : r.kind}</span>
         <span class="palette-name" title="${e(r.doc.file)}">${title}<small>${e(r.context)}</small></span>${extra}
-        ${first && first.field!=="name" ? '<span class="palette-snippet">'+snippet(first)+'</span>' : ""}
-        ${opened ? others.map(hit=>'<span class="palette-snippet">'+snippet(hit)+'</span>').join("") : ""}
+        ${first && first.field!=="name" ? '<span class="palette-snippet" data-hit="0">'+snippet(first)+'</span>' : ""}
+        ${opened ? others.map((hit,i)=>'<span class="palette-snippet" data-hit="'+(i+1)+'">'+snippet(hit)+'</span>').join("") : ""}
         </div>`;
     }).join("") || '<div class="palette-none">'+(text.trim() ? "결과 없음" : "검색어를 입력하세요")+"</div>";
     list.scrollTop=offset;
@@ -154,36 +154,42 @@ export function clearMatches() {
   $("#palette-evidence")?.remove();
 }
 
-function highlightText(container,hits) {
+function highlightText(container,hits,chosen) {
+  let destination;
   const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT);
   const parts=[];
   while (walker.nextNode()) parts.push(walker.currentNode);
   for (const node of parts) {
     const targets=new Set();
+    let start;
     for (const hit of hits) {
       const at=node.data.indexOf(hit.text);
       if (at<0) continue;
       const offset=[...node.data.slice(0,at)].length;
       for(const i of hit.indices) targets.add(offset+i);
+      if (hit===chosen) start=offset+hit.indices[0];
     }
     if (!targets.size) continue;
     const fragment=document.createDocumentFragment();
     let child;
     for (const [i,ch] of [...node.data].entries()) {
       const tag=targets.has(i);
-      if (!child || tag!==(child.nodeType===Node.ELEMENT_NODE)) {
+      if (!child || i===start || tag!==(child.nodeType===Node.ELEMENT_NODE)) {
         child = tag ? document.createElement("mark") : document.createTextNode("");
         if (tag) child.className="palette-hit";
         fragment.append(child);
       }
+      if (i===start) destination=child;
       child.textContent+=ch;
     }
     node.replaceWith(fragment);
   }
+  return destination;
 }
 
-export function highlightResult(row,reader,scroll) {
+export function highlightResult(row,reader,scroll,spot=0) {
   const {id,doc,hits}=row;
+  const chosen=hits[spot] || hits[0];
   const target = (selector,key)=>$$(selector).find(el=>el.dataset[key]===id);
   const destinations=[];
   if (reader) {
@@ -197,23 +203,39 @@ export function highlightResult(row,reader,scroll) {
   }
   // A folded library keeps its buttons in the DOM. They cannot show a hit.
   const found=destinations.filter(el=>el && !el.closest("[hidden]"));
-  for(const el of found) {
-    el.classList.add("palette-found");
-    if (el instanceof HTMLElement) highlightText(el,hits);
+  for(const el of found) el.classList.add("palette-found");
+  // Never treat a repeated card value, a graph label or a table cell as
+  // the source of a match. Offsets belong to one indexed field.
+  let destination;
+  function paint(el,field) {
+    if (!el) return;
+    const local=hits.filter(hit=>hit.field===field);
+    if (local.length) destination=highlightText(el,local,chosen) || destination;
+  }
+  if (reader) {
+    paint($("#document-title"),"name");
+    paint($(".facts .original"),"text");
+    for (const el of $$(".facts .incident > p, .facts .line > p:not(.original)")) paint(el,"formula");
+  } else if (doc.kind==="node") {
+    for (const el of found) paint(el.querySelector(".rg-node-name,.entry-name"),"name");
+  } else {
+    const rule=found.find(el=>el.hasAttribute("data-rule"));
+    paint(rule?.querySelector(".rg-rule-line"),"name");
+    paint(rule?.querySelector(".rg-rule-caption"),"text");
   }
   const panel=reader ? $(".facts") : $("#rg-inspect-body");
   // A match can belong to an unplaced node or to another representative.
   // Render the original excerpt without changing the selection.
-  if (panel && !found.some(el=>el.querySelector(".palette-hit"))) {
+  if (panel && !destination) {
     const box=document.createElement("div");
     box.id="palette-evidence";
     const title=hits.find(hit=>hit.field==="name");
-    const match=hits.find(hit=>hit.field!=="name");
+    const match=chosen.field==="name" ? hits.find(hit=>hit.field!=="name") : chosen;
     const detail=match ? snippet(match) : e(doc.kind==="node" ? doc.intro?.definition || doc.file : doc.text);
     box.innerHTML=`<strong>${title ? snippet(title) : e(doc.name)}</strong><div>${detail}</div>`;
     if (!reader) box.innerHTML+=`<button type="button" ${doc.kind==="node"?"data-node-open":"data-open"}="${e(id)}" aria-label="상세 창 열기">${ic("pop")}</button>`;
     panel.prepend(box);
   }
-  if (scroll) ($("#palette-evidence") || panel?.querySelector(".palette-hit") || found.at(-1))
+  if (scroll) ($("#palette-evidence") || destination || found.at(-1))
     ?.scrollIntoView?.({block:"nearest"});
 }
