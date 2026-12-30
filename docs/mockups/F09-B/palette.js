@@ -2,6 +2,9 @@
   "use strict";
   const { $, $$, e, ic, ids, items, name, art, rule, linked, relations, subjects, cap, panelContent, includePhoto } = example;
   const board = $("#rg-board"), query = $("#query"), list = $("#results"), dialog = $("#connectDialog");
+  const dock = $("#palette"), header = $(".rg-header");
+  const finding = () => palette?.mode==="find";
+  const frontWindow = () => $("#windows").hidden ? null : $("#windows .front");
   const clone = structuredClone;
   const unique = values => [...new Set(values)];
   const pct = z => `${Math.round(z * 100)}%`;
@@ -12,7 +15,8 @@
   let pages, tab, sheet, scene, palette, preview, drag, ask, preferred = "keep";
   let recent, visits, stars, removed, folded, caller, detailId, lastFocus, composing, revision = 0;
   const sceneText = {
-    supply: "발전 설비 폴더에서 ‘공급망’을 찾았습니다. ↓로 후보를 바꾸거나 Enter로 현재 시트에 한 건만 추가하세요.",
+    supply: "타이틀바 중앙에서 ‘공급망’을 찾았습니다. 돋보기를 누르면 같은 자리에서 고급 검색으로 바뀝니다.",
+    advanced: "돋보기로 현재 창의 일치 위치를 찾습니다. 왼쪽 명령 아이콘을 누르면 폴더 전체에서 다시 찾습니다.",
     escape: "검색 전에는 증기터빈을 130%로 보고 있었습니다. Esc로 시점과 선택을 복원하세요.",
     detail: "탭 A에서 연 ‘출력 상한’입니다. Ctrl+P로 탭 B에서 검색한 뒤 Esc를 눌러 보세요.",
     empty: "빈 시트입니다. 첫 행을 확정한 뒤 ‘공급망’을 다시 찾아 둘째 행을 확정하세요.",
@@ -32,12 +36,12 @@
     switch: "탭 B에서 ‘공급망’을 미리 보고 있습니다. 아래에서 탭 A로 옮길 때의 동작을 시험합니다.",
   };
   function basePoints() {
-    const distance = cap(width() * .19, 103, 155);
+    const distance = Math.min(cap(width() * .19, 103, 155), Math.max(72, width()/2 - 77));
     const slope = cap((width() - 170) / 2 - distance, 0, 46);
-    const y = cap(height() / 2 - 92, 110, 165);
-    const compact = width() < 610;
-    const row = compact ? 29 : 22;
-    const top = compact ? Math.max(row - y, 139 - height()/2) : row - y;
+    const y = cap(height() / 2 - 74, 110, 165);
+    const row = 26;
+    const clearance = width() >= 600 && innerHeight > 750 ? 153 : 115;
+    const top = Math.max(row - y, clearance - height()/2);
     return { t: [distance, row], u: [distance + slope, y], o: [-distance, row],
       f: [-distance - slope, y], s: [distance + slope, top] };
   }
@@ -97,11 +101,14 @@
   function evidence() {
     const reading = !$("#windows").hidden && $("#windows .front");
     const stage = reading ? "read" : palette ? "search" : shown("o") && shown("f") ? "apply" : "before";
-    for (const btn of $$("[data-stage]")) btn.setAttribute("aria-pressed",scene==="supply" && btn.dataset.stage===stage);
+    const demo = ["advanced","supply"].includes(scene) && palette && !reading
+      ? finding() ? "advanced" : "supply" : scene;
+    for (const btn of $$("[data-scene]")) btn.setAttribute("aria-pressed",btn.dataset.scene===demo);
+    for (const btn of $$("[data-stage]")) btn.setAttribute("aria-pressed",demo==="supply" && btn.dataset.stage===stage);
     const focused = document.activeElement;
     const win = focused?.closest("[data-win]");
-    const focus = win ? `상세 창 ${win.dataset.win} · ${win.dataset.place}` :
-      focused === query ? "팔레트" : focused === board ? "노드 뷰" :
+    const focus = focused === query ? (finding() ? "고급 검색" : "팔레트") :
+      win ? `상세 창 ${win.dataset.win} · ${win.dataset.place}` : focused === board ? "노드 뷰" :
       focused === $("#find") ? "노드 리스트" : focused === $("#rg-input") ? "요청 초안" :
       dialog.open ? "연결 확인" : "시연 조작";
     $("#evidence").innerHTML = [
@@ -127,7 +134,7 @@
       <section class="rg-rule-section"><div class="rg-between rg-rule-heading"><h3>관련 명제 <span class="rg-tally">${rows.length}</span></h3></div>
       <div class="rg-rules">${rows.map(r => `<div class="rg-rule-pair ${related(r) ? "" : "dim"}">
         <button class="rg-rule ${r.id === "c" ? "rg-bad" : ""}" aria-pressed="${sheet.mark===r.id}" data-highlight="${r.id}" style="--rg-state:var(--${r.hue})">
-        <span class="rg-rule-line">${ic(r.icon)}${r.name}${r.id==="c" ? '<span class="rg-pill rg-fail">위반</span>' : ""}</span>
+        <span class="rg-rule-line">${ic(r.icon)}<span class="rule-name">${r.name}</span>${r.id==="c" ? '<span class="rg-pill rg-fail">위반</span>' : ""}</span>
         <span class="rg-rule-caption">${r.body}</span>
         ${r.id==="c" ? `<span class="rg-rule-readout" style="color:var(--hot)">${e(r.result)}　·　10 kW 초과</span>` : ""}
         </button>${open(r)}</div>`).join("")}</div></section>`;
@@ -137,7 +144,7 @@
     $("#rg-lib").innerHTML = ["설비","자원","강화"].map(kind => {
       const rows = ids.filter(id => items[id].kind === kind && demoSearch.normalize(name(id)).includes(filter));
       if (!rows.length) return "";
-      const expanded = filter || !folded.has(kind);
+      const expanded = filter || !folded.has(kind) || (finding() && rows.includes(active()?.id));
       return `<section class="rg-group"><h3><button class="rg-folder" aria-expanded="${!!expanded}" data-fold="${kind}">${ic("right")}${kind}<span class="rg-qty">${rows.length}</span></button></h3>
         ${expanded ? rows.map(id => `<div class="rg-lib-row ${sheet.selected.includes(id) ? "is-active" : ""}">
           <button class="rg-lib-item" data-lib="${id}" title="${name(id)}${sheet.hidden.includes(id) ? " · 직접 숨김" : ""}">${art(id)}
@@ -194,7 +201,7 @@
       const [mx,my] = labels[r.id] ? screen(labels[r.id],view) : [(x1+x2)/2, (y1+y2)/2];
       const tone = r.id==="c" ? "hot" : hit ? "teal" : sheet.mark===r.id ? "main" : r.id==="b" ? "lilac" : "edge";
       const path = `M${x1} ${y1} Q${dx ? mx : x1} ${dy ? my : y1} ${mx} ${my} Q${dx ? mx : x2} ${dy ? my : y2} ${x2} ${y2}`;
-      paths += `<g style="color:var(--${tone})"><path d="${path}" fill="none" stroke="currentColor"
+      paths += `<g data-wire="${r.id}" style="color:var(--${tone})"><path d="${path}" fill="none" stroke="currentColor"
         stroke-width="${hit ? 2.5 : 1.6}" stroke-linecap="round" ${r.id==="c" || r.id==="b" ? 'stroke-dasharray="5 4"' : ""}/>
         <path fill="currentColor" d="M0 0L-7 -3L-7 3Z" transform="translate(${x2},${y2}) rotate(${Math.atan2(dy,dx)*180/Math.PI})"/></g>`;
       marks += `<button class="rg-mark ${r.id==="c" ? "rg-err" : r.id==="b" ? "rg-fx" : ""} ${hit ? "pending" : ""}"
@@ -205,10 +212,137 @@
     $("#rg-marks").innerHTML = marks;
   }
 
+  // 두 모드는 같은 입력 요소를 쓴다. 고급 검색은 현재 창에 이미 있는 대상만 읽는다.
+  function windowResults(text) {
+    const rows = demoSearch.find(text, {hidden:[]}, "find", removed);
+    if (palette.win) return rows.filter(r => r.id===palette.win.dataset.docId);
+    return rows.filter(r => items[r.id] || r.nodes.includes(selectedRep()) ||
+      (r.nodes.every(shown) && !sheet.hidden.includes(r.id)));
+  }
+  function clearMatches() {
+    for (const el of $$(".found")) el.classList.remove("found");
+    for (const el of $$(".found-text")) el.replaceWith(el.textContent);
+    $(".find-extra")?.remove();
+    for (const wire of $$("[data-wire] .find-wire")) wire.remove();
+  }
+  function resetFind() {
+    if (dock.parentElement!==header) {
+      header.append(dock);
+      header.querySelector(".idle-copy")?.remove();
+      for (const idle of $$(".detail-head .title-field")) idle.hidden=false;
+    }
+    if (finding()) {
+      clearMatches();
+      if (!palette.win) { library(); renderSide(); }
+    }
+  }
+  function markText(el, row, text) {
+    if (!el || !text) return;
+    const hits = row.hits.filter(hit=>hit.text===text);
+    if (!hits.length) return;
+    const indices = new Set(hits.flatMap(h=>h.indices));
+    el.innerHTML = [...text].map((ch,i)=>indices.has(i) ? `<mark class="found-text">${e(ch)}</mark>` : e(ch))
+      .join("").replaceAll("</mark><mark class=\"found-text\">","");
+  }
+  function showMatch(row) {
+    clearMatches();
+    const win = palette.win;
+    if (!win) {
+      palette.view = clone(sheet.view);
+      if (row?.nodes?.every(shown)) {
+        palette.view=framing(row.nodes,sheet.points,palette.view,false,sheet.labels[row.id]);
+      }
+      graph();
+      library();
+      renderSide();
+    }
+    $("#guide").textContent=win
+      ? "고급 검색은 이 상세 창의 명제와 식만 찾습니다. 명령 아이콘은 메인 윈도우에서 팔레트를 엽니다."
+      : "돋보기는 현재 창에서만 찾습니다. 명령 아이콘을 누르면 같은 검색어로 폴더 전체를 탐색합니다.";
+    if (!row || row.previous || removed.has(row.id)) {
+      note(!palette.text.trim() ? "고급 검색 · 현재 창에서 찾기" : "현재 창에서 일치하는 결과 없음 · 배치 유지");
+      return;
+    }
+    const id=row.id;
+    if (win) {
+      markText(win.querySelector(".detail-head h2"),row,row.name);
+      markText(win.querySelector(".rg-doc-copy p"),row,row.body);
+      markText(win.querySelector(".rg-doc-math strong"),row,row.result);
+      if (palette.collapsed) win.querySelector(".rg-doc-copy .found-text")?.scrollIntoView({block:"nearest"});
+    } else if (items[id]) {
+      const card=$(`[data-node="${id}"]`), entry=$(`[data-lib="${id}"]`);
+      const el=card || entry;
+      el?.parentElement.classList.add("found");
+      markText(card?.querySelector(".rg-node-name") || entry?.querySelector("span"),row,row.name);
+    } else {
+      const label=$(`[data-label="${id}"]`);
+      label?.classList.add("found");
+      const line=$(`[data-wire="${id}"] path`);
+      if (line) {
+        const glow=line.cloneNode();
+        glow.classList.add("find-wire");
+        glow.setAttribute("stroke","var(--teal)");
+        glow.setAttribute("stroke-width","6");
+        glow.setAttribute("opacity",".45");
+        line.before(glow);
+      }
+      const entry = row.owner && selectedRep()===row.owner ? $(".rg-identity") : $(`[data-highlight="${id}"]`)?.parentElement;
+      if (entry) {
+        entry.classList.add("found");
+        markText(entry.querySelector(".rule-name"),row,row.name);
+        markText(entry.querySelector(".rg-rule-caption"),row,row.body);
+      }
+      if (!entry || row.hits.some(hit=>hit.text===row.result || row.owner && hit.title)) {
+        const box=document.createElement("div");
+        box.className="find-extra";
+        box.innerHTML=`<b>${e(row.name)}</b><button data-doc="${id}" aria-label="${e(row.name)} 상세">${ic("pop")}</button><p>${e(row.result || row.body)}</p>`;
+        markText(box.querySelector("b"),row,row.name);
+        markText(box.querySelector("p"),row,row.result || row.body);
+        $("#rg-inspect").prepend(box);
+      }
+      const owner = row.owner && $(`[data-node="${row.owner}"]`);
+      if (owner) owner.parentElement.classList.add("found");
+    }
+    note(`${win ? `상세 창 ${win.dataset.win}` : "메인 윈도우"} · ${row.name} · 위치 강조 · 배치 유지`);
+  }
+  function chooseTool(tool) {
+    if (composing || dialog.open) return;
+    const find=tool==="find";
+    if (palette && finding()===find) {
+      palette.collapsed=false;
+      showRows();
+      return focus(query);
+    }
+    const text=palette?.text || "";
+    const origin=caller;
+    if (palette) end();
+    if (!find) $("#guide").textContent="명령 모드 · 데이터 폴더에서 찾은 후보 한 건을 현재 시트에 적용합니다.";
+    openPalette(text,find ? "find" : "add");
+    if (origin && !caller) caller=origin;
+    query.select();
+  }
+
   function showRows(reset = false) {
-    $("#popup").hidden = $("#cancel").hidden = !palette;
+    const find = finding();
+    dock.dataset.toolActive = find ? "find" : "command";
+    for (const btn of dock.querySelectorAll("[data-tool]")) {
+      btn.setAttribute("aria-pressed",!!palette && btn.dataset.tool===dock.dataset.toolActive);
+    }
+    $("#tool-state").textContent = !palette ? "" : find ? "검색 중" : "명령";
+    $(".modes").hidden = find;
+    $("#findScope").hidden = !find;
+    if (find) {
+      $("#findScope span").textContent = palette.win ? `고급 검색 · ${rule(palette.win.dataset.docId).name}` : "고급 검색 · 메인 윈도우";
+      $("#findScope b").textContent = palette.text.trim() ? `${palette.rows.filter(r=>!removed.has(r.id)).length}건` : "";
+    }
+    query.setAttribute("aria-label",find ? "고급 검색" : "커맨드 팔레트 검색");
+    query.placeholder = find ? "현재 창에서 찾기" : "노드 또는 명제 찾기";
+    $("#enterHint").textContent = find ? "위치 확인" : "확정";
+    list.setAttribute("aria-label",find ? "현재 창의 결과" : "현재 폴더의 후보");
+    $("#popup").hidden = !palette || !!palette.collapsed;
+    $("#cancel").hidden = !palette;
     $("#hint").hidden = !!palette;
-    query.setAttribute("aria-expanded", !!palette);
+    query.setAttribute("aria-expanded", !$("#popup").hidden);
     query.removeAttribute("aria-activedescendant");
     if (!palette) {
       query.value = "";
@@ -228,8 +362,9 @@
       const more = others.length && !disabled
         ? `<button data-more="${row.id}" aria-expanded="${expanded}">${expanded ? "접기" : `외 ${others.length}곳`}${ic("down")}</button>` : "";
       return `<div ${attrs} aria-disabled="${disabled}">
-        <div class="result-head">${icon}<small>${row.kind}</small><b>${first.title ? first.markup : row.name}</b>${disabled ? "삭제됨" : more}</div>
-        ${!first.title || !items[row.id] ? `<div class="snippet ${first.title ? "related-names" : ""}">${first.title ? desc : first.markup}</div>` : ""}
+        <div class="result-head">${icon}<small>${row.kind}</small><b>${first.title ? first.markup : row.name}</b>
+        ${first.title && !items[row.id] ? `<small class="related-names">${desc}</small>` : ""}${disabled ? "삭제됨" : more}</div>
+        ${!first.title ? `<div class="snippet">${first.markup}</div>` : ""}
         ${expanded ? others.map(hit=>`<div class="snippet">${hit.markup}</div>`).join("") : ""}
       </div>`;
     });
@@ -237,11 +372,12 @@
     list.innerHTML = (empty && rows.length ? '<p class="recent">최근 검색</p>' : "") +
       (rows.join("") || `<p class="empty-result">${empty ? "최근 검색 없음" : "결과 없음"}</p>`);
     list.scrollTop = offset;
-    if (active()) query.setAttribute("aria-activedescendant", `opt-${palette.index}`);
+    if (active() && !palette.collapsed) query.setAttribute("aria-activedescendant", `opt-${palette.index}`);
   }
   function inspect() {
     const row = active();
     preview = null;
+    if (finding()) return showMatch(row);
     if (row && !row.previous && !removed.has(row.id)) {
       const points = newPositions(row.nodes);
       preview = { ...row, points };
@@ -254,11 +390,12 @@
     note(`${sheetTitle()}　${what}`);
   }
   function refresh(text) {
+    palette.collapsed = false;
     palette.text = text;
     palette.index = 0;
     palette.expanded.clear();
     palette.version = ++revision;
-    palette.rows = text.trim() ? demoSearch.find(text,sheet,palette.mode,removed)
+    palette.rows = text.trim() ? (finding() ? windowResults(text) : demoSearch.find(text,sheet,palette.mode,removed))
       : recent.map(name=>({ name, previous: true }));
     if (query.value!==text) query.value = text;
     showRows(true);
@@ -272,13 +409,19 @@
   function openPalette(text, mode="add") {
     if (dialog.open) return;
     if (!palette) {
-      const front = !$("#windows").hidden && $("#windows .front");
+      const front = frontWindow();
       $(".rg-main").classList.remove("rg-show");
       if (scene==="supply") $("#guide").textContent="발전 설비 폴더 전체에서 찾고, 현재 후보 한 건만 캔버스에 미리 봅니다.";
       caller = front ? { win: front, element: front.querySelector("[data-reading]") } : null;
-      $("#windows").hidden = true;
+      const win = mode==="find" ? front : null;
+      if (win) {
+        header.insertAdjacentHTML("beforeend",`<div class="title-field idle-copy" aria-hidden="true">
+          <div class="bar"><div class="switcher">${ic("terminal")}${ic("search")}</div>노드 또는 명제 찾기</div></div>`);
+        win.querySelector(".title-field").hidden = true;
+        win.querySelector(".detail-head").append(dock);
+      } else $("#windows").hidden = true;
       const previous = lastFocus?.isConnected && lastFocus!==query && !lastFocus.closest("#windows") ? lastFocus : board;
-      palette = { mode, view: clone(sheet.view), expanded: new Set(), previous, sheet };
+      palette = { mode, view: clone(sheet.view), expanded: new Set(), previous, sheet, win };
       refresh(text ?? "");
     } else if (text!==undefined) refresh(text);
     if (document.activeElement!==query) focus(query);
@@ -297,6 +440,7 @@
     inspect();
   }
   function end() {
+    resetFind();
     palette = preview = caller = null;
     composing = false;
     revision++;
@@ -316,6 +460,7 @@
     else graph();
     if (!changed && origin?.win.isConnected) {
       bringFront(origin.win, origin.element);
+      $("#guide").textContent = "상세 창에서 Ctrl+F로 명제를 찾고, Ctrl+P로 메인 윈도우의 팔레트를 엽니다.";
       note(`${message} · 상세 창 ${origin.win.dataset.win}의 ${origin.win.dataset.place} 복귀`);
     } else {
       focus(changed ? board : previous);
@@ -323,6 +468,10 @@
     }
   }
   function cancel() {
+    if (finding()) {
+      $("#guide").textContent = "고급 검색을 닫았습니다. 타이틀바의 명령 아이콘과 돋보기로 모드를 전환합니다.";
+      return finish(false,"고급 검색 종료 · 배치 유지");
+    }
     if (palette) finish(false, `검색 취소 · ${sheetTitle()} 시점 ${pct(sheet.view.z)} 복원`);
   }
   function record() {
@@ -342,11 +491,19 @@
       }
       return;
     }
+    if (finding() && !removed.has(row.id)) {
+      record();
+      palette.collapsed = true;
+      showRows();
+      showMatch(row);
+      focus(query);
+      return;
+    }
     if (!preview || removed.has(row.id)) return note("삭제된 명제는 확정할 수 없습니다.");
     commit(row.nodes, { relation: row.a && row.id });
   }
   function commit(nodes, opts={}) {
-    if (!palette || palette.sheet!==sheet || palette.version!==revision) return;
+    if (!palette || finding() || palette.sheet!==sheet || palette.version!==revision) return;
     const { relation, node, pos, approved } = opts;
     if (relation && (!related(rule(relation)) || relation !== preview?.id)) return;
     const existing = nodes.filter(id=>sheet.points[id]);
@@ -432,9 +589,14 @@
     const number = ++detailId, r = rule(id);
     win.className = "sim-detail";
     win.dataset.win = number;
+    win.dataset.docId = id;
     win.dataset.place = intent ? "설계 의도" : "명제 설명";
-    win.innerHTML = `<header class="detail-head"><h2>${r.name}</h2><small>탭 ${from}에서 연 상세 창 ${number}</small>
-      <button data-call title="메인 윈도우에서 커맨드 팔레트 열기">${ic("search")} Ctrl+P</button>
+    win.innerHTML = `<header class="detail-head"><h2>${r.name}</h2>
+      <div class="title-field"><div class="bar"><div class="switcher">
+        <button data-call aria-label="메인 윈도우에서 커맨드 팔레트 열기" title="커맨드 팔레트 · Ctrl+P">${ic("terminal")}</button>
+        <button data-local-find title="고급 검색 · Ctrl+F" aria-label="상세 창 고급 검색">${ic("search")}</button>
+      </div><button class="launch-find" data-local-find>이 창에서 찾기</button><small>Ctrl F</small></div></div>
+      <small>탭 ${from} · 상세 창 ${number}</small>
       <button data-dismiss aria-label="상세 창 닫기">${ic("close")}</button></header>
       <div class="rg-panel">${panelContent({id})}</div>`;
     const reading = win.querySelector(intent ? ".rg-essay" : ".rg-doc-copy");
@@ -473,7 +635,7 @@
     const key = ev.key;
     if (dialog.open || ev.defaultPrevented) return;
     if (composing || ev.isComposing || ev.keyCode===229) {
-      if (ev.ctrlKey && key.toLowerCase()==="p") ev.preventDefault();
+      if (ev.ctrlKey && ["f","p"].includes(key.toLowerCase())) ev.preventDefault();
       if (key==="Enter") note("조합 중 · 배치와 기록은 그대로입니다.");
       return;
     }
@@ -490,12 +652,12 @@
       }
       return;
     }
-    if (ev.ctrlKey && !ev.altKey && !ev.shiftKey && key.toLowerCase()==="p") {
+    if (ev.ctrlKey && !ev.altKey && !ev.shiftKey && ["f","p"].includes(key.toLowerCase())) {
       ev.preventDefault();
-      if (!ev.repeat) openPalette();
+      if (!ev.repeat) chooseTool(key.toLowerCase()==="f" ? "find" : "command");
       return;
     }
-    if (key==="Escape" && !$("#windows").hidden && $("#windows .front")) {
+    if (key==="Escape" && !palette && frontWindow()) {
       ev.preventDefault();
       closeDetail($("#windows .front"));
       return;
@@ -515,6 +677,7 @@
     }
     if (["ArrowDown","ArrowUp"].includes(key)) {
       ev.preventDefault();
+      if (palette.collapsed) { palette.collapsed=false; showRows(); }
       pointAt(palette.index + (key==="ArrowDown" ? 1 : -1),true);
     }
   }
@@ -525,6 +688,7 @@
     evidence();
   });
   query.onfocus = () => { if (!palette) openPalette(); };
+  for (const b of $$("[data-tool]")) b.onclick=()=>chooseTool(b.dataset.tool);
   query.oninput = () => refresh(query.value);
   query.addEventListener("compositionstart", () => { composing = true; });
   query.addEventListener("compositionend", () => {
@@ -602,8 +766,10 @@
     }
   };
   $("#windows").onclick = ev => {
+    if (ev.target.closest("#palette")) return;
     const win = ev.target.closest("[data-win]");
     if (!win) return;
+    if (palette?.win) end();
     if (ev.target.closest("[data-dismiss]")) return closeDetail(win);
     const media = ev.target.closest("[data-act=media]");
     if (media) {
@@ -618,7 +784,8 @@
       win.dataset.place=reading.classList.contains("rg-essay") ? "설계 의도" : "명제 설명";
     }
     bringFront(win);
-    if (ev.target.closest("[data-call]")) openPalette();
+    if (ev.target.closest("[data-call]")) chooseTool("command");
+    if (ev.target.closest("[data-local-find]")) chooseTool("find");
   };
 
   // 카드·라벨과 빈 곳을 누른 지점을 구분한다. 영역 판정은 원래 카메라에서만 한다.
@@ -633,6 +800,7 @@
   const rect = $("#rectangle"), menu = $("#menu");
   board.onpointerdown = ev => {
     if (ev.button!==0 || drag || ev.target.closest(".rg-zoom,#all,#menu,#sideToggle")) return;
+    if (finding()) { ev.preventDefault(); return focus(query); }
     menu.hidden=true;
     ev.preventDefault();
     focus(board);
@@ -726,7 +894,7 @@
   board.onclick = ev => {
     if (ev.detail!==0) return;
     const {node,label}=ev.target.closest("button")?.dataset || {};
-    if (node || label) { drag={node,label}; stopDrag(false); }
+    if (!finding() && (node || label)) { drag={node,label}; stopDrag(false); }
   };
 
   const special = {
@@ -737,8 +905,11 @@
   function actions() {
     const front = !$("#windows").hidden && $("#windows .front");
     let controls;
-    if (front) {
+    if (finding()) {
+      controls=[["power","130 kW"],["supply","공급망"],["enter","위치 확인"],["esc","Esc 취소"]];
+    } else if (front) {
       controls=[["call","Ctrl+P 호출"],["return","호출 → Esc"]];
+      controls.push(["find-detail","Ctrl+F 검색"]);
       if (selectedRep()==="t" && sheet.selected.length===1) controls.push(["unchanged","변화 없이 확정"]);
       else controls.push(["back","노드 뷰로"]);
     } else if (palette) {
@@ -767,7 +938,8 @@
         byKey({key:"Enter",target:query,preventDefault(){}});
         break;
       case "esc": cancel(); break;
-      case "call": openPalette(); break;
+      case "call": chooseTool("command"); break;
+      case "find-detail": chooseTool("find"); openPalette("130kW"); break;
       case "back": closeDetail($("#windows .front")); break;
       case "return": openPalette("공급망"); cancel(); break;
       case "unchanged": openPalette("증기터빈"); confirmRow(); break;
@@ -811,6 +983,7 @@
     if (action) dispatch(action);
   };
   function start(key, trial) {
+    resetFind();
     scene=Object.hasOwn(sceneText,key) ? key : "supply";
     preferred=trial || "keep";
     drag=ask=caller=palette=preview=null;
@@ -860,7 +1033,6 @@
       A:{sub:false,root:alt(),child:makeSheet(["t","s"],["t"])},
       B:{sub:false,root:sheet,child:alt()},
     };
-    for (const b of $$("[data-scene]")) b.setAttribute("aria-pressed",scene===b.dataset.scene);
     for (const b of $$("[data-trial]")) b.setAttribute("aria-pressed",b.dataset.trial===trial);
     $("#trials").hidden=scene!=="switch";
     $("#flow").hidden=scene==="switch";
@@ -875,7 +1047,7 @@
       openDetail("c","A",true);
       if (scene==="unchanged") openPalette("증기터빈");
     } else {
-      openPalette(text,scene==="remove" ? "remove" : "add");
+      openPalette(text,scene==="advanced" ? "find" : scene==="remove" ? "remove" : "add");
       if (scene==="zero") refresh("공급망 없음");
       if (scene==="ime") {
         composing=true;

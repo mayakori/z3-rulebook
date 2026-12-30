@@ -22,7 +22,7 @@ const demoSearch = (() => {
       const selected = new Set(indices.map(i => positions[i]));
       const markup = [...text].map((c, i) => selected.has(i) ? `<mark>${e(c)}</mark>` : e(c))
         .join("").replaceAll("</mark><mark>", "");
-      matches.push({ markup, score, title });
+      matches.push({ markup, score, title, text, indices: [...selected] });
     }
     function continuous(q, near) {
       for (let i = str.indexOf(q); i >= 0; i = str.indexOf(q, i + q.length)) {

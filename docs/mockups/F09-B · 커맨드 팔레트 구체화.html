@@ -21,6 +21,7 @@
         <button data-scene="supply"><b>01</b> 한 건 확정</button>
         <button data-scene="escape"><b>02</b> Esc 복원</button>
         <button data-scene="detail"><b>03</b> 상세 창 복귀</button>
+        <button data-scene="advanced"><i data-rg-icon="search"></i>고급 검색</button>
       </nav>
       <label class="other"><select id="scene" aria-label="다른 장면">
         <option value="">다른 장면</option>
@@ -53,10 +54,14 @@
   <div class="rg-window" id="app" aria-label="메인 윈도우 · 발전 설비">
     <header class="rg-header">
       <div class="project" title="공장 자동화 › 발전 설비"><strong>발전 설비</strong><i data-rg-icon="folderOpen"></i></div>
-      <div id="palette" role="search" aria-label="커맨드 팔레트">
+      <div id="palette" class="title-field" role="search" aria-label="커맨드 팔레트와 고급 검색">
         <div class="bar">
-          <i data-rg-icon="search"></i>
-          <input id="query" role="combobox" type="text" placeholder="노드 또는 명제 찾기" aria-label="커맨드 팔레트 검색" aria-keyshortcuts="Control+P" aria-autocomplete="list" aria-expanded="false" aria-controls="results" autocomplete="off" spellcheck="false">
+          <div class="switcher" role="group" aria-label="입력 모드">
+            <button data-tool="command" aria-label="커맨드 팔레트" aria-keyshortcuts="Control+P" title="커맨드 팔레트 · Ctrl+P"><i data-rg-icon="terminal"></i></button>
+            <button data-tool="find" aria-label="고급 검색" aria-keyshortcuts="Control+F" title="고급 검색 · Ctrl+F"><i data-rg-icon="search"></i></button>
+          </div>
+          <input id="query" role="combobox" type="text" placeholder="노드 또는 명제 찾기" aria-label="커맨드 팔레트 검색" aria-keyshortcuts="Control+P Control+F" aria-autocomplete="list" aria-expanded="false" aria-controls="results" autocomplete="off" spellcheck="false">
+          <span id="tool-state" aria-live="polite"></span>
           <kbd id="hint">Ctrl P</kbd><button id="cancel" hidden aria-label="검색 취소" title="검색 취소 · Esc"><i data-rg-icon="close"></i></button>
         </div>
         <div id="popup" hidden>
@@ -65,16 +70,12 @@
             <button data-mode="remove"><i data-rg-icon="minus"></i>시트에서 제거</button>
             <span id="target"></span>
           </div>
+          <div id="findScope" hidden><span></span><b></b></div>
           <div id="results" role="listbox" aria-label="현재 폴더의 후보"></div>
-          <div id="keyhelp"><span><kbd>↑</kbd> <kbd>↓</kbd> 이동</span><span><kbd>Enter</kbd> 확정</span><span><kbd>Esc</kbd> 취소</span></div>
+          <div id="keyhelp"><span><kbd>↑</kbd> <kbd>↓</kbd> 이동</span><span><kbd>Enter</kbd> <span id="enterHint">확정</span></span><span><kbd>Esc</kbd> 취소</span></div>
         </div>
       </div>
       <div class="dragspace"></div>
-      <nav class="worktabs" aria-label="작업 탭">
-        <button data-tab="A" aria-label="탭 A">A</button>
-        <button data-tab="B" aria-label="탭 B">B</button>
-      </nav>
-      <button id="path" title="같은 탭의 기본 시트와 증기터빈 하위 시트 전환"></button>
       <div class="caption" aria-hidden="true"><span><i data-rg-icon="minimal"></i></span><span><i data-rg-icon="maximum"></i></span><span><i data-rg-icon="close"></i></span></div>
     </header>
     <div class="rg-main">
@@ -85,6 +86,13 @@
         <div class="lib-bottom" aria-label="도움말 및 설정 위치"><i data-rg-icon="help"></i><i data-rg-icon="settings"></i></div>
       </nav>
       <section class="rg-scene" aria-label="노드 뷰">
+        <nav id="sheet-nav" aria-label="시트 이동">
+          <button id="path" title="같은 탭의 기본 시트와 증기터빈 하위 시트 전환"></button>
+          <div class="worktabs" role="group" aria-label="작업 탭">
+            <button data-tab="A" aria-label="탭 A">A</button>
+            <button data-tab="B" aria-label="탭 B">B</button>
+          </div>
+        </nav>
         <div class="rg-board" id="rg-board" tabindex="0" aria-label="노드 캔버스">
           <div class="rg-world" id="rg-world">
             <svg id="rg-wires" aria-hidden="true"></svg>
