@@ -1,0 +1,41 @@
+import { expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+
+const ipc=mount("article.html","reader-q15");
+const make=(id,kind="note")=>({id,kind,name:id,file:id+".md",text:"출력",nodes:[],notes:[]});
+const detail=(id,kind)=>({project:"abc",revision:3,appZoom:200,keybindings:[],doc:make(id,kind),
+  nodes:[make("t","node")],related:[],extras:id==="c"?[{id:"sim",title:"강화",file:"sim.md",runs:[],html:"<p>공통 설명</p>"}]:[],
+  runs:[],html:'<p>설명 <a data-doc-link="other" href="#document">링크</a></p>',
+  report:{issues:[],checks:{},state:"none"}});
+test("Q15 readers follow document links in place and preserve position and the forward path on failure",async()=>{
+  let fail=false;
+  ipc.mockImplementation(async (cmd,args)=>{
+    if(cmd==="read_article")return args.revision?null:detail("c","relation");
+    if(cmd==="navigate_article"){
+      if(fail)throw Error("연결 끊김");
+      return args.id==="c"?detail("c","relation"):detail(args.id);
+    }
+    return null;
+  });
+  await import("../../src/article.js");
+  await vi.waitFor(()=>expect(find(".reading")).toBeTruthy());
+  const shown=async id=>vi.waitFor(()=>expect(find("#document-title").textContent).toBe(id));
+  const back=()=>find("#article-back").click();
+  const forward=()=>find("#article-forward").click();
+  expect(find("#article-back")?.disabled).toBe(true);
+  find(".reading").scrollTop=76;
+  find(".facts").scrollTop=12;
+  find("[data-doc-link=sim]").click();await shown("sim");
+  expect(find(".reading").scrollTop).toBe(0);
+  find("[data-doc-link=other]").click();await shown("other");
+  back();await shown("sim");back();await shown("c");
+  expect(find(".reading").scrollTop).toBe(76);
+  expect(find(".facts").scrollTop).toBe(12);
+  fail=true;find("[data-doc-link=sim]").click();
+  await vi.waitFor(()=>expect(find("#article-state").textContent).toContain("연결 끊김"));
+  expect(find("#article-forward").disabled).toBe(false);
+  fail=false;forward();await shown("sim");back();await shown("c");
+  find("[data-doc-link=other]").click();await shown("other");
+  expect(find("#article-forward").disabled).toBe(true);
+  expect(ipc.mock.calls.some(([c])=>c==="open_article")).toBe(false);
+});

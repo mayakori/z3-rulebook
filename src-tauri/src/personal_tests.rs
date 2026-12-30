@@ -47,6 +47,79 @@ fn personal(view: &View) -> Value {
 }
 
 #[test]
+fn q15_visits_survive_reopen_without_sharing_or_mutating_pin_files() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    let history = json!({"version":1,"paused":true,"items":[{"id":"t","at":151}]});
+    save(&app, &view, json!({"visits":history})).unwrap();
+    let dir = f.data().join(f.id.to_string());
+    let file = dir.join("visit-history.json");
+    let bytes = fs::read(&file).unwrap();
+    let pins = json!({"version":1,"folders":[],"items":[{"kind":"node","id":"t","name":"터빈","folder":""}]});
+    save(&app, &view, json!({"pins":pins})).unwrap();
+    assert_eq!(fs::read(&file).unwrap(),bytes);
+    let pins_before = fs::read(dir.join("favorites.json")).unwrap();
+    let next = f.open(&app);
+    assert_eq!(personal(&next)["visits"],history);
+    assert!(save(&app,&view,json!({"visits":history})).is_err());
+    let mut invalid=history.clone();
+    invalid["items"][0]["line"]=json!(1);
+    assert!(save(&app,&next,json!({"visits":invalid})).is_err());
+    invalid["items"]=json!(vec![json!({"id":"t","at":1});201]);
+    assert!(save(&app,&next,json!({"visits":invalid})).is_err());
+    let cleared=json!({"version":1,"paused":false,"items":[]});
+    save(&app,&next,json!({"visits":cleared})).unwrap();
+    assert_eq!(fs::read(dir.join("favorites.json")).unwrap(),pins_before);
+    fs::write(&file,"broken").unwrap();
+    let damaged=f.open(&app);
+    assert_eq!(personal(&damaged)["visitsReadOnly"],true);
+    assert!(save(&app,&damaged,json!({"visits":cleared})).is_err());
+    save(&app,&damaged,json!({"pins":pins})).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(),"broken");
+}
+
+#[test]
+fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
+    let f=Fixture::new();
+    for id in ["a","b"] {
+        fs::write(f.root.join(format!("{id}.md")),format!("---\n종류: 노드\n이름: {id}\nID: {id}\n---\n[연결](rulegraph:b) [외부](https://example.org)")).unwrap();
+    }
+    let app=Workspace::default();
+    let view=f.open(&app);
+    app.readers.lock().unwrap().insert("reader-a".into(), Reader{
+        project:view.project.clone(),id:"a".into(),kind:Kind::Node,origin:vec!["main".into()]
+    });
+    let browse=|project:&str,from:&str,id:&str|app.navigate("reader-a",project,from,id);
+    assert!(browse("other","a","b").is_err());
+    assert!(browse(&view.project,"a","gone").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"a");
+    let d=browse(&view.project,"a","b").unwrap();
+    assert!(d.html.contains("data-doc-link=\"b\""));
+    assert!(!d.html.contains("https://"));
+    assert!(browse(&view.project,"a","b").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"b");
+    f.open(&app);
+    assert!(browse(&view.project,"b","a").is_err());
+}
+
+#[test]
+fn q15_sheet_path_rejects_invalid_parents_and_keeps_legacy_shape() {
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    let mut value=sheet(5);
+    value["navigation"]=json!({"version":1,"active":0,"tabs":[[
+        {"center":null,"view":sheet(2)},{"center":"t","view":sheet(5)}
+    ]]});
+    save(&app,&view,json!({"workspace":value})).unwrap();
+    let next=f.open(&app);
+    assert_eq!(personal(&next)["workspace"],value);
+    value["navigation"]["active"]=json!(7);
+    assert!(save(&app,&next,json!({"workspace":value})).is_err());
+}
+
+#[test]
 fn q14_pins_survive_switch_and_reject_cycles_and_stale_projects() {
     let f = Fixture::new();
     let workspace = Workspace::default();

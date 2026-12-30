@@ -1,6 +1,7 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
 schema = 1
 [targets]
+Q15 = "Rulegraph Q15 / 시트·문서 이동과 최근 방문"
 Q14 = "Rulegraph Q14 / 즐겨찾기와 본문 위치"
 F07_CANVAS = "Rulegraph F07 / 캔버스 다중선택"
 F14 = "Rulegraph direct CLI v2"
@@ -78,6 +79,63 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "Q15_MAIN"
+scope = "Q15"
+runner = "vitest"
+source = "tests/frontend/q15.test.js"
+dependencies = ["src/workspace.js","src/workspace.html","src/visits.css","src/recent.js","src/navigation.js","src/graph-history.js","src/board.js","src/personal.js","src/favorite-list.js","src/keymap.js"]
+decisions = ["Q01-012","Q02-021","Q15-004","Q15-005","Q15-006","Q15-007","Q15-008","Q15-009","Q15-010","Q15-011","Q15-012","Q15-014","Q15-015","Q15-016","Q15-017"]
+given = "즐겨찾기와 최근 방문을 함께 연 폴더"
+keep = "단계 분리, 원본과 고정 순서 보존"
+cases = [
+  { key="RAIL", test="Q15 recent visits share tabs without mutating favorites or the graph", input="고정 목록과 최근 방문 전환·한 건 삭제", expected="고정과 노드 불변" },
+  { key="SHEET", test="Q15 tabs restore independent repeated sheets and leave single clicks out of history", input="세 단계 진입 후 경로·탭 전환", expected="상위 시트와 앞으로 가기 유지" },
+  { key="LIMIT", test="Q15 orders only direct reads, caps at 200 and respects paused and deleted history", input="201건·재방문·저장 중지", expected="한 문서 한 행, 최대 200건" },
+  { key="UNDO", test="Q15 pan and wheel use 256 undo steps independently of sheet navigation", input="300회 이동·연속 휠", expected="마지막 256단계, 휠 한 번 취소" },
+]
+
+[[behavior]]
+id = "Q15_READER"
+scope = "Q15"
+runner = "vitest"
+source = "tests/frontend/q15-reader.test.js"
+dependencies = ["src/article.js","src/article.html","src/reader-navigation.js","src/favorite-reader.js","src/navigation.js"]
+decisions = ["Q15-009","Q15-013"]
+given = "서로 연결된 문서와 누락된 대상"
+keep = "창별 독립 경로와 읽던 위치"
+cases = [
+  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="명제에서 링크를 거쳐 복귀하고 실패 후 재이동", expected="같은 창과 스크롤, 실패 시 앞뒤 경로 유지" },
+]
+
+[[behavior]]
+id = "Q15_STORE"
+scope = "Q15"
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/personal.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs"]
+decisions = ["Q15-010","Q15-012","Q15-013","Q02-022"]
+given = "임시 등록 프로필과 분리된 두 원본"
+keep = "등록·소유권·문서 ID 확인"
+cases = [
+  { key="STORE", test="workspace::personal_tests::q15_visits_survive_reopen_without_sharing_or_mutating_pin_files", input="저장 후 손상·재열기", expected="손상 보존, 고정 파일 독립" },
+  { key="TARGET", test="workspace::personal_tests::q15_reader_rebinds_only_after_a_successful_current_project_read", input="잘못된 토큰, 누락, 정상 이동", expected="현재 창의 유효한 대상만 변경" },
+  { key="PATH", test="workspace::personal_tests::q15_sheet_path_rejects_invalid_parents_and_keeps_legacy_shape", input="탭별 독립 경로 저장 검증", expected="범위를 벗어난 탭 거부" },
+]
+
+[[behavior]]
+id = "WIN.Q15"
+scope = "Q15"
+runner = "windows"
+source = "tests/ci/native/q15.cjs"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/recent.js","src/navigation.js","src/reader-navigation.js","src/article.js","src-tauri/src/workspace.rs","src/visits.css"]
+decisions = ["Q15-009","Q15-010","Q15-013","Q15-016"]
+given = "비활성 Win32 데스크톱의 발전 설비 사본"
+keep = "앱 200%, 입력 데스크톱과 원본 불변"
+cases = [
+  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 기록 저장 중지와 폴더 전환", expected="같은 창에서 이동, 최근 방문 순서와 중지 유지, 종료 잔존 0", repeats=1 },
+]
 
 [[behavior]]
 id = "Q14_MAIN"

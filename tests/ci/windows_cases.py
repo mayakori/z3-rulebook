@@ -212,6 +212,14 @@ def compatibility(row):
 
 
 def validate(name, row):
+    if name == "WIN.Q15.NAV":
+        expected = {
+            "appZoom": 200, "sheets": True, "link": True, "remaining": 0,
+            "visits": ["t", "c"], "restored": ["t", "c"], "after": ["t"],
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.Q14.PINS":
         expected = {
             "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
