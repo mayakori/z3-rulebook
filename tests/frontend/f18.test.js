@@ -110,6 +110,22 @@ test("F18 switching tabs preserves the side panels for the current sheet",async(
   expect(find("#claim-sort").value).toBe("name");
   expect(find("#rg-lib").scrollTop).toBe(18);
   expect(find("#rg-inspect-body").scrollTop).toBe(52);
+  for (const [hide,reveal,pane] of [
+    ["#explore","#hide-explorer","#rg-inspect-body"],
+    ["#library-toggle","#library-toggle","#rg-lib"],
+    ["#favorites-tab","#elements-tab","#rg-lib"],
+  ]) {
+    click(tabs()[1]);
+    click(hide);
+    click(tabs()[0]);
+    // A hidden WebView element has no layout box. Simulate the ignored
+    // scrollTop assignment in jsdom, which lacks that restriction.
+    find(pane).scrollTop=0;
+    click(reveal);
+    await Promise.resolve();
+    expect(find("#rg-lib").scrollTop,hide).toBe(18);
+    expect(find("#rg-inspect-body").scrollTop,hide).toBe(52);
+  }
 });
 
 test("F18 explorer menu blocks sidebar toggle without losing selection",async()=>{

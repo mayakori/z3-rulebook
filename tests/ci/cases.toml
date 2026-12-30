@@ -95,7 +95,7 @@ keep = "원본·열린 탭·시트별 방문 기록과 선택의 독립성"
 cases = [
   {key="NAMES",test="F18 default names distinguish drafts and saved canvases across folders",input="기본 탭·우클릭 생성·저장 사본·재열기",expected="열려 있는 임시 탭과 저장본의 이름 충돌 방지"},
   {key="FOLDERS",test="F18 folder moves never insert a selection row or change the node library",input="폴더 생성과 이동 메뉴",expected="선택 개수 행 없음, 폴더 이동과 패널 보존"},
-  {key="PANELS",test="F18 switching tabs preserves the side panels for the current sheet",input="양쪽 스크롤과 명제 정렬 설정 후 탭 전환",expected="목록 검색 제거, 기존 정렬과 읽던 위치 복원"},
+  {key="PANELS",test="F18 switching tabs preserves the side panels for the current sheet",input="양쪽 스크롤과 명제 정렬 설정 후 탐색기·목록 접기·즐겨찾기 뒤에서 탭 전환",expected="목록 검색 제거, 기존 정렬과 읽던 위치 복원"},
   {key="SIDEBAR",test="F18 explorer menu blocks sidebar toggle without losing selection",input="탐색기 메뉴와 Ctrl+B",expected="메뉴를 닫은 뒤에만 노드 리스트 접기, 탐색기 선택 유지"},
   {key="RANGE",test="F18 shift range excludes folder endpoints and collapsed descendants",input="접힌 폴더까지 Shift 선택 후 삭제",expected="보이는 캔버스만 삭제하고 폴더와 하위 저장본 보존"},
   {key="REFOLD",test="F18 discard restores only auto-expanded folders before settling a conflict",input="접힌 폴더 안의 저장본을 수정하고 닫기 저장 충돌 후 버리기",expected="임시 사본을 표시한 폴더만 다시 접고 작업 공간 저장 재개"},

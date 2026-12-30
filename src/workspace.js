@@ -192,6 +192,24 @@ const interactionBlocked = () => stale || !catalog || $("#choose").disabled ||
 const recent = installRecent({
   current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice, showContentDialog,
 });
+// A panel with display:none has no scroll box. Wait for the corresponding
+// tab or pane to become visible instead of writing and reading a zero offset.
+function sheetScroll(element, owner, field, visible) {
+  let pending = false;
+  function restore() {
+    if (!pending || !visible()) return;
+    pending = false;
+    element.scrollTop = sheets.page()?.[field] ?? 0;
+  }
+  new MutationObserver(restore).observe(owner,{attributes:true,attributeFilter:["class","hidden"]});
+  return {
+    show() { pending = true; restore(); },
+    capture(page) { if (!pending && visible()) page[field] = element.scrollTop; },
+  };
+}
+const listScroll = sheetScroll($("#rg-lib"),$("#library"),"listTop",() =>
+  !$("#library").hidden && $("#elements-tab").getAttribute("aria-selected")==="true");
+const inspectorScroll = sheetScroll(side,side,"inspectorTop",()=>!side.hidden);
 const sheets = installSheets({
   get: () => ({index, writer:canvasWriter}), blocked: interactionBlocked,
   save: remember, capture, showContentDialog, closeIssues:dropdown.close,
@@ -213,8 +231,8 @@ const sheets = installSheets({
     list.clearPicks();
     dropdown.close();
     draw(false,true,sheet?.board);
-    $("#rg-lib").scrollTop = page.listTop ?? 0;
-    side.scrollTop = page.inspectorTop ?? 0;
+    listScroll.show();
+    inspectorScroll.show();
     remember();
     graph.focusBoard();
   },
@@ -471,12 +489,11 @@ function capture() {
   const page = sheets.page();
   if (!catalog || stale || !page) return;
   sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
+  if (side.hidden && page.view?.selected !== sheet.selected) page.inspectorTop = 0;
   page.view = sheet;
-  // Transient panel positions belong to the working sheet, never to the
-  // stored canvas. Hidden panes report a zero scroll offset.
   page.panelSort = state.sort;
-  if (!$("#library").hidden && $("#elements-tab").getAttribute("aria-selected")==="true") page.listTop = $("#rg-lib").scrollTop;
-  if (!side.hidden) page.inspectorTop = side.scrollTop;
+  listScroll.capture(page);
+  inspectorScroll.capture(page);
 }
 function remember() {
   capture();

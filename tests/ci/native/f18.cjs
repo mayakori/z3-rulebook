@@ -97,7 +97,9 @@ single("F18.CANVASES", async (app,row) => {
   } finally {
     await p.mouse.up();
   }
-  await p.waitForFunction(()=>document.querySelector("#tree [data-branch] .rg-qty")?.textContent==="1");
+  // The earlier, now-empty archive is still the first folder in the tree.
+  // Check the actual drop target and its child, not the first counter.
+  await target.locator("xpath=../..").locator('.rg-entries [data-branch]').filter({hasText:"이동할 폴더"}).waitFor();
   assert.equal(await target.locator(".rg-qty").innerText(),"1");
   assert.equal(await at("#tree-error").innerText(),"");
   assert.ok(await useFullWidth());
