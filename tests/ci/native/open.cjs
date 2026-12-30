@@ -113,8 +113,10 @@ async function libraryGestures(s, other) {
         const { project } = await window.__TAURI__.core.invoke("refresh_folder", {
           project: "", revision: 0, force: true,
         });
+        const state = () => control({ command: "state", args: {}, project });
+        await state(); // Don't lose the focus event to an earlier poll.
         window.dispatchEvent(new Event("focus"));
-        return (await control({ command: "state", args: {}, project })).dragging;
+        return (await state()).dragging;
       });
       assert.equal(dragging, true);
       assert.ok(await page.locator(".rg-ghost").isVisible());
