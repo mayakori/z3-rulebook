@@ -245,7 +245,6 @@
   overflow: auto;
 }
 #rg-workbench.workspace .rg-folder {
-  cursor: pointer;
   padding: 0 9px 0 6px;
   gap: 4px;
   justify-content: flex-start;
@@ -258,11 +257,31 @@
   margin-left: auto;
 }
 #rg-workbench.workspace .rg-lib-item {
-  cursor: pointer;
   justify-content: flex-start;
   white-space: normal;
   width: 100%;
   word-break: keep-all;
+}
+#rg-workbench.workspace .rg-lib-item:disabled,
+#rg-workbench.workspace .rg-folder:disabled {
+  cursor: default;
+}
+#rg-workbench.workspace .rg-lib-item .rg-kind {
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+#rg-workbench.workspace .rg-ghost,
+#rg-workbench.workspace .rg-dropzone > span {
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-ghost div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-board:has(.rg-dropzone:not([hidden])) #empty-graph {
+  visibility: hidden;
 }
 #rg-workbench .entry-name {
   min-width: 0;

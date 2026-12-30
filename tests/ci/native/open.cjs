@@ -20,6 +20,59 @@ async function view(s) {
   );
 }
 
+async function libraryGestures(s, other) {
+  const page = s.page;
+  const dir = fixture("F07-" + s.pid);
+  const source = path.join(dir, "요소", "증기터빈.md");
+  const bytes = fs.readFileSync(source);
+  await selectFolder(s, dir);
+  const turbine = page.locator("[data-list=t]");
+  const resources = page.locator('[data-group="자원"]');
+  const order = () => page.locator("[data-group]").evaluateAll((els) => els.map((el) => el.dataset.group));
+  const rows = (key) => page.locator(".rg-group").filter({
+    has: page.locator('[data-group="' + key + '"]'),
+  }).locator("[data-list]").evaluateAll((els) => els.map((el) => el.dataset.list));
+  const centre = async (el) => {
+    const r = await el.boundingBox();
+    return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
+  };
+  const drag = async (from, to, marker) => {
+    await page.mouse.move(...await centre(from));
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 6 });
+    assert.ok(await page.locator(".rg-ghost").isVisible());
+    assert.ok(await page.locator(marker).isVisible(), marker);
+    await page.mouse.up();
+    assert.ok(await page.locator(".rg-ghost").isHidden());
+  };
+  await drag(turbine, await centre(page.locator("[data-list=o]")), '[data-insert="before"]');
+  assert.deepEqual(await rows("설비"), ["t", "o"]);
+  await resources.click();
+  await drag(turbine, await centre(resources), '[data-insert="inside"]');
+  assert.deepEqual(await rows("자원"), ["f", "s", "t"]);
+  await turbine.press("Alt+ArrowUp");
+  assert.ok(await turbine.evaluate((el) => document.activeElement === el));
+  await drag(resources, await centre(page.locator('[data-group="강화"]')), '[data-insert="before"]');
+  assert.deepEqual(await order(), ["자원", "강화", "설비"]);
+  await resources.press("Alt+ArrowDown");
+  assert.equal(await page.locator("[data-el]").count(), 0);
+  await page.locator("[data-camera=in]").click();
+  const [x, y] = await centre(page.locator("#rg-board"));
+  const target = [x + 43, y - 59];
+  await drag(turbine, target, ".rg-dropzone");
+  const actual = await centre(page.locator("[data-el=t].rg-active"));
+  assert.ok(actual.every((v, i) => Math.abs(v - target[i]) <= 1));
+  assert.equal(await page.locator("[data-el]").count(), 4);
+  await selectFolder(s, other);
+  await selectFolder(s, dir);
+  const sections = await order(), entries = await rows("자원");
+  assert.deepEqual(sections, ["강화", "자원", "설비"]);
+  assert.deepEqual(entries, ["f", "t", "s"]);
+  assert.deepEqual(await centre(page.locator("[data-el=t].rg-active")), actual);
+  assert.deepEqual(fs.readFileSync(source), bytes);
+  return { target, actual, sections, entries, sourceUnchanged: true };
+}
+
 single("OPEN", async (s, row) => {
   const dir = await example(s, "열기");
   const report = path.join(dir, ".gamerules/verification.json");
@@ -78,4 +131,5 @@ single("OPEN", async (s, row) => {
   assert.equal(reopened.folder, path.basename(other));
   assert.ok(reopened.docs.some((d) => d.id === "shaft"));
   row.pickerStartedInLastFolder = true;
+  row.library = await libraryGestures(s, other);
 });

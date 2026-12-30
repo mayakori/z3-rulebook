@@ -99,6 +99,42 @@ impl Fixture {
 }
 
 #[test]
+fn f07_library_layout_round_trips_without_changing_source_or_legacy_sheets() {
+    let f = Fixture::new();
+    let source = f.root.join("터빈.md");
+    let text = "---\n종류: 노드\n이름: 증기터빈\nID: t\n분류: 설비\n---\n";
+    fs::write(&source, text).unwrap();
+    let app = Workspace::default();
+    let v = f.open(&app);
+    save(&app, &v, json!({"workspace":sheet(6)})).unwrap();
+    assert_eq!(personal(&f.open(&app))["workspace"], sheet(6));
+    let v = f.open(&app);
+    let mut view = sheet(6);
+    view["library"] =
+        json!({"groups":["자원","설비"],"order":["o","t","s"],"moved":[["t","자원"]]});
+    view["expanded"] = json!(["t"]);
+    save(&app, &v, json!({"workspace":view})).unwrap();
+    for bad in [
+        json!({"groups":["설비","설비"],"order":[],"moved":[]}),
+        json!({"groups":["설비"],"order":["t","t"],"moved":[]}),
+        json!({"groups":["설비"],"order":["t"],"moved":[["t","설비"],["t","설비"]]}),
+        json!({"groups":["설비"],"order":["t"],"moved":[["t","자원"]]}),
+        json!({"groups":["설비"],"order":["t"],"moved":[["o","설비"]]}),
+        json!({"groups":[""],"order":[],"moved":[]}),
+        json!({"groups":[],"order":[],"moved":[],"file":"터빈.md"}),
+    ] {
+        let mut invalid = view.clone();
+        invalid["library"] = bad;
+        assert!(save(&app, &v, json!({"workspace":invalid})).is_err());
+    }
+    let mut invalid = view.clone();
+    invalid["companions"] = json!(["t"]);
+    assert!(save(&app, &v, json!({"workspace":invalid})).is_err());
+    assert_eq!(personal(&f.open(&app))["workspace"], view);
+    assert_eq!(fs::read_to_string(source).unwrap(), text);
+}
+
+#[test]
 fn development_is_per_folder_and_worktree_and_stale_projects_cannot_write() {
     let f = Fixture::new();
     let a = folder(f._temp.path(), "A/.harness/dev/appdata");

@@ -94,6 +94,7 @@
                 <div id="rg-vertices"></div>
               </div>
               <div id="empty-graph"></div>
+              <div hidden class="rg-dropzone"><span></span></div>
               <div class="rg-zoom">
                 <button class="rg-tool" data-camera="out" aria-label="축소">
                   −
@@ -124,6 +125,8 @@
             title="드래그로 너비 조절 · 더블클릭으로 초기화"></div>
           <aside class="rg-side" id="rg-inspect" aria-label="설명 패널"></aside>
         </section>
+        <div class="rg-ghost" aria-hidden="true" hidden></div>
+        <div class="rg-sr" id="rg-announcer" role="status" aria-live="polite"></div>
         <button id="help" class="corner-help" aria-label="도움말" aria-haspopup="dialog"
           aria-controls="help-sheet" title="도움말">
           <i data-rg-icon="help"></i>
@@ -189,6 +192,13 @@
           <dl>
             <dt>클릭</dt><dd>노드와 직접 연결된 이웃 열기</dd>
             <dt>Alt + 클릭</dt><dd>해당 노드만 열기</dd>
+            <dt>목록에서 Shift + 클릭</dt><dd>중심 노드와 이웃 추가·해제</dd>
+            <dt>목록 항목 드래그</dt><dd>순서·분류 변경 또는 노드 뷰에 배치</dd>
+            <dt>목록에서 Ctrl + 드래그</dt><dd>노드 뷰에서 겹치는 카드 밀기</dd>
+            <dt>분류 제목 드래그</dt><dd>분류 순서 변경</dd>
+            <dt>Alt + ↑ / ↓</dt><dd>목록 항목이나 분류를 한 칸 이동</dd>
+            <dt>분류 제목 클릭 또는 ← / →</dt><dd>분류 접기·펼치기</dd>
+            <dt>Esc</dt><dd>드래그 취소</dd>
             <dt>왼쪽 드래그</dt><dd>노드 이동</dd>
             <dt>오른쪽 드래그</dt><dd>화면 이동</dd>
             <dt>패널 경계 드래그</dt><dd>크기 조절 · 더블클릭으로 초기화</dd>
