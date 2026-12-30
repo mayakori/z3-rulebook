@@ -71,21 +71,34 @@
 #rg-workbench .rg-worktop .rg-tool {
   flex: none;
 }
-#rg-workbench #folder[hidden] + #choose {
+#rg-workbench #folder-path:has(#folder[hidden]) {
+  display: none;
+}
+#rg-workbench #folder-path:has(#folder[hidden]) + #choose {
   border-left: 0;
 }
 #rg-workbench #choose {
   color: var(--main);
   border-right: var(--hair);
 }
-#rg-workbench #folder {
-  flex: 0 1 var(--left);
+#rg-workbench #folder-path {
+  display: flex;
   min-width: 0;
+  overflow: hidden;
+  max-width: min(48cqi, 520px);
   padding: 0 11px;
   font-size: 13px;
   font-weight: 620;
 }
-#rg-workbench :is(#folder, #status, #summary, #article-state) {
+#rg-workbench :is(#folder-parent, #folder-separator) {
+  color: var(--soft);
+  font-weight: 500;
+}
+#rg-workbench #folder-parent {
+  flex: none;
+  max-width: min(20cqi, 210px);
+}
+#rg-workbench :is(#folder, #folder-parent, #status, #summary, #article-state) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -344,10 +357,13 @@
   margin-left: auto;
   display: flex;
 }
-#rg-workbench.workspace #help {
+#rg-workbench.workspace :is(#help, #settings) {
   grid-area: 2 / 1;
   place-self: end start;
   z-index: 5;
+}
+#rg-workbench.workspace #settings {
+  margin-inline-start: var(--help-slot);
 }
 #rg-workbench #help-sheet dl {
   display: grid;
@@ -361,6 +377,54 @@
 }
 #rg-workbench #help-sheet dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#rg-workbench #ai-guide {
+  padding: 0 16px;
+  border-bottom: var(--hair);
+  font-size: 13px;
+}
+#rg-workbench #ai-guide summary {
+  padding: 12px 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+#rg-workbench #ai-guide p {
+  margin: 0;
+  color: var(--soft);
+  line-height: 1.6;
+}
+#rg-workbench .guide-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+#rg-workbench #ai-guide-copy {
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: var(--brand);
+  color: white;
+  font-weight: 650;
+}
+#rg-workbench #ai-guide-copy:disabled {
+  opacity: 0.6;
+}
+#rg-workbench #ai-guide-source {
+  display: block;
+  width: 100%;
+  height: clamp(110px, 30dvh, 260px);
+  margin-bottom: 14px;
+  border: var(--hair);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 10px;
+  resize: vertical;
+  font: 12px/1.65 Consolas, monospace;
+  user-select: text;
 }
 #rg-workbench .hint {
   color: var(--soft);
@@ -946,7 +1010,7 @@
     --left: 145px;
     --right: 240px;
   }
-  #rg-workbench.workspace .rg-header #folder {
+  #rg-workbench.workspace .rg-header #folder-path {
     padding-inline: 7px;
     font-size: 12px;
   }
@@ -967,8 +1031,8 @@
   #rg-workbench.workspace .rg-header {
     grid-template-columns: 0 auto minmax(0, 1fr);
   }
-  #rg-workbench.workspace .rg-header #folder {
-    max-width: 110px;
+  #rg-workbench.workspace .rg-header #folder-path {
+    max-width: 42cqi;
   }
   #rg-workbench.workspace .rg-header .rg-tool {
     padding-inline: 6px;
@@ -1018,11 +1082,11 @@
   }
 }
 @container rg (max-width: 475px) {
-  #rg-workbench.workspace .rg-header #folder {
-    display: none;
+  #rg-workbench.workspace .rg-header #folder-path {
+    max-width: 50cqi;
   }
-  #rg-workbench.workspace #choose {
-    border-left: 0;
+  #rg-workbench.workspace .rg-header #choose span {
+    display: none;
   }
 }
 @container rg (max-width: 670px) {

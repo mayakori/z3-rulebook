@@ -223,13 +223,14 @@ single("F07.MULTI", async (app, row, attempt) => {
       const n = (v - parseFloat(offset)) / pitch - 0.5;
       return Math.abs(n - Math.round(n)) * pitch < 0.5;
     };
-    return board.classList.contains("rg-snapping") &&
+    return board.classList.contains("rg-snapping") && style.backgroundImage.includes("radial-gradient") &&
       onDot(card.x + card.width / 2 - r.x, style.backgroundPositionX) &&
       onDot(card.y + card.height / 2 - r.y, style.backgroundPositionY);
   });
   assert.ok(row.gridAligned);
   await shot("grid-snap.png");
   await p.keyboard.up("Control");
+  assert.equal(await p.locator("#rg-board").evaluate(el => getComputedStyle(el).backgroundImage), "none");
   row.snapReleased = JSON.stringify(await coords()) === JSON.stringify(free);
   assert.ok(row.snapReleased);
   await p.keyboard.down("Control");

@@ -12,6 +12,7 @@ const {
   state,
   selectFolder,
   fixture,
+  wait,
 } = require("./native.cjs");
 
 async function view(s) {
@@ -20,9 +21,51 @@ async function view(s) {
   );
 }
 
+async function workspaceControls(page, dir) {
+  const pathLabel = page.locator("#folder-path");
+  assert.ok(await pathLabel.isVisible());
+  assert.ok(await page.locator("#folder-parent").isVisible());
+  assert.ok(await page.locator("#folder").isVisible());
+  assert.equal(await pathLabel.textContent(), path.join(path.basename(path.dirname(dir)), path.basename(dir)));
+  const help = await page.locator("#help").boundingBox();
+  const settings = await page.locator("#settings").boundingBox();
+  const work = await page.locator("#work").boundingBox();
+  assert.ok(help.x < work.x + help.width && help.y + help.height > work.y + work.height - help.height);
+  assert.ok(settings.x >= help.x + help.width && settings.x < help.x + 2 * help.width);
+  assert.equal(settings.y, help.y);
+  assert.equal(settings.width, help.width);
+  assert.equal(settings.height, help.height);
+  const icon = (id) => page.locator(id + " svg").evaluate((svg) => {
+    const { width, height } = svg.getBoundingClientRect();
+    return [width, height];
+  });
+  const size = await icon("#settings");
+  assert.deepEqual(size, await icon("#help"));
+  assert.ok(size.every((n) => n > 0));
+  await page.locator("#settings").click();
+  await page.locator("#settings-sheet[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#settings-sheet").waitFor({ state: "hidden" });
+  const board = page.locator("#rg-board");
+  const ratio = page.locator(".rg-ratio");
+  const background = () => board.evaluate((el) => getComputedStyle(el).backgroundImage);
+  assert.equal(await ratio.innerText(), "115%");
+  assert.equal(await background(), "none");
+  await board.press("f");
+  const fitted = await ratio.innerText();
+  assert.equal(await background(), "none");
+  assert.ok(parseInt(fitted, 10) <= 100);
+  const transform = () => page.locator("#rg-world").evaluate((el) => el.style.transform);
+  const byKey = await transform();
+  await page.locator("[data-camera=fit]").click();
+  assert.equal(await transform(), byKey);
+  await page.screenshot({ path: path.join(global.runFolder, "workspace.png") });
+  return { help, settings, size, fitted };
+}
+
 async function libraryGestures(s, other) {
   const page = s.page;
-  const dir = fixture("F07-" + s.pid);
+  const dir = fixture("발전 설비 예시");
   const source = path.join(dir, "요소", "증기터빈.md");
   const bytes = fs.readFileSync(source);
   await selectFolder(s, dir);
@@ -39,9 +82,22 @@ async function libraryGestures(s, other) {
   const rows = (key) => page.locator(".rg-group").filter({
     has: page.locator('[data-group="' + key + '"]'),
   }).locator("[data-list]").evaluateAll((els) => els.map((el) => el.dataset.list));
-  const centre = async (el) => {
-    const r = await el.boundingBox();
-    return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
+  // A folder refresh can replace list buttons between separate CDP calls.
+  // Check the current element and its hit target together before sending input.
+  const centre = async (locator) => {
+    let previous;
+    return wait("stable centre of " + locator, async () => {
+      const point = await locator.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+        if (!el.isConnected || !r.width || !r.height || !el.contains(document.elementFromPoint(x, y)))
+          return null;
+        return [x, y];
+      }, null, { timeout: 500 });
+      const stable = point && previous && point[0] === previous[0] && point[1] === previous[1];
+      previous = point;
+      return stable && point;
+    }, 3000, 35);
   };
   const drag = async (from, to, marker) => {
     await page.mouse.move(...await centre(from));
@@ -49,7 +105,23 @@ async function libraryGestures(s, other) {
     await page.mouse.move(...to, { steps: 6 });
     assert.ok(await page.locator(".rg-ghost").isVisible());
     assert.ok(await page.locator(marker).isVisible(), marker);
-    if (marker === ".rg-dropzone") assert.equal(await page.locator(marker).innerText(), "");
+    if (marker === ".rg-dropzone") {
+      assert.equal(await page.locator(marker).innerText(), "");
+      // Deliver an unchanged rescan while the pointer is still held.
+      const dragging = await page.evaluate(async () => {
+        const { control } = await import(new URL("workspace.js", location.href).href);
+        const { project } = await window.__TAURI__.core.invoke("refresh_folder", {
+          project: "", revision: 0, force: true,
+        });
+        const state = () => control({ command: "state", args: {}, project });
+        await state(); // Don't lose the focus event to an earlier poll.
+        window.dispatchEvent(new Event("focus"));
+        return (await state()).dragging;
+      });
+      assert.equal(dragging, true);
+      assert.ok(await page.locator(".rg-ghost").isVisible());
+      assert.ok(await page.locator(marker).isVisible());
+    }
     await page.mouse.up();
     assert.ok(await page.locator(".rg-ghost").isHidden());
   };
@@ -84,8 +156,9 @@ async function libraryGestures(s, other) {
   assert.deepEqual(sections, ["강화", "자원", "설비"]);
   assert.deepEqual(entries, ["f", "t", "s"]);
   assert.deepEqual(await centre(page.locator("[data-el=t].rg-active")), actual);
+  const controls = await workspaceControls(page, dir);
   assert.deepEqual(fs.readFileSync(source), bytes);
-  return { appZoom, target, actual, sections, entries, sourceUnchanged: true };
+  return { appZoom, target, actual, sections, entries, controls, sourceUnchanged: true };
 }
 
 single("OPEN", async (s, row) => {

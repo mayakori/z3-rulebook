@@ -132,11 +132,7 @@ export function createBoard({
   }
   function cameraView() {
     const { x, y } = worldOrigin();
-    const pitch = grid * camera.z;
     world.style.transform = `translate(${x}px,${y}px) scale(${camera.z})`;
-    // Each background tile has its dot at its centre, not its corner.
-    board.style.backgroundSize = `${pitch}px ${pitch}px`;
-    board.style.backgroundPosition = `${x - pitch / 2}px ${y - pitch / 2}px`;
     $(".rg-ratio").textContent = Math.round(camera.z * 100) + "%";
   }
   function fit() {
@@ -514,8 +510,13 @@ export function createBoard({
       gridPoint(centre.x) - centre.x, gridPoint(centre.y) - centre.y,
     ) : null;
     board.classList.toggle("rg-snapping", snap);
+    board.dataset.dots = String(snap);
     if (snap) {
       const p = drag.preview.get(drag.node), origin = worldOrigin();
+      // Align the centre of a dot tile with the graph origin.
+      const pitch = grid * camera.z;
+      board.style.backgroundSize = `${pitch}px ${pitch}px`;
+      board.style.backgroundPosition = `${origin.x - pitch / 2}px ${origin.y - pitch / 2}px`;
       board.style.setProperty("--snap-x", origin.x + p.x * camera.z + "px");
       board.style.setProperty("--snap-y", origin.y + p.y * camera.z + "px");
     }
@@ -619,6 +620,7 @@ export function createBoard({
     drag = null;
     current.box?.remove();
     board.classList.remove("rg-snapping");
+    board.dataset.dots = "false";
     board.style.removeProperty("--snap-x");
     board.style.removeProperty("--snap-y");
     world.classList.remove("rg-panning");

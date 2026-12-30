@@ -162,6 +162,7 @@ test("F13 captures one full chord cancels with Escape and runs only after closin
 
 test("F13 shows both conflicting commands and supports clearing and restoring a binding", () => {
   open();
+  expect(slot("graph.fit").textContent.trim()).toBe("F");
   slot("graph.fit").click();
   press("0", { ctrlKey: true });
   const banner = find("#shortcut-conflicts");
@@ -178,6 +179,10 @@ test("F13 shows both conflicting commands and supports clearing and restoring a 
   expect(slot("app.zoomReset").textContent).toContain("키 추가");
   act("graph.fit", "clear-key");
   act("app.zoomReset", "restore-key");
+  expect(updates()).toEqual([{ command: "-graph.fit" }]);
+  expect(slot("graph.fit").textContent).toContain("키 추가");
+  act("graph.fit", "restore-key");
+  expect(slot("graph.fit").textContent.trim()).toBe("F");
   expect(updates()).toEqual([]);
   expect(banner.hidden).toBe(true);
 });

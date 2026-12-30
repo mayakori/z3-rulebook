@@ -6,6 +6,8 @@ use serde::{
 use serde_json::{json, Value as V};
 use uuid::Uuid;
 pub const MAX: usize = 65536;
+pub const DATA_GUIDE: &str = include_str!("../../docs/ai-data-guide.md");
+pub const GUIDE_HELP: &str = "gamerules help data --json";
 pub type Res<T> = Result<T, String>;
 
 pub fn uuid(s: &str) -> Res<Uuid> {
@@ -425,7 +427,15 @@ pub fn help(cmd: &str) -> Option<V> {
     )
 }
 pub fn index() -> V {
-    json!({"v":2,"maxBytes":MAX,"execution":"direct","commands":COMMANDS.iter().map(|x|x.0).collect::<Vec<_>>()})
+    json!({
+        "v":2, "maxBytes":MAX, "execution":"direct",
+        "dataGuide":{
+            "readFirst":"게임 데이터를 생성·변환·수정하기 전에 먼저 작성 안내의 markdown을 읽으세요.",
+            "command": GUIDE_HELP,
+            "requiresSession":false
+        },
+        "commands":COMMANDS.iter().map(|x|x.0).collect::<Vec<_>>()
+    })
 }
 fn multi_target(cmd: &str) -> bool {
     matches!(cmd, "selection.set" | "claim.highlight" | "node.hide")

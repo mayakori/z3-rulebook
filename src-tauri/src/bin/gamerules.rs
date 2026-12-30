@@ -27,12 +27,16 @@ fn run() -> Res<V> {
         [] | ["--help"] | ["help"] | ["help", "--json"] => {
             let mut h = api::index();
             h["usage"] = json!([
+                api::GUIDE_HELP,
                 "gamerules help document.open --json",
                 "gamerules sessions",
                 "gamerules app.state --session <UUID>",
                 "gamerules call --stdin"
             ]);
             return Ok(h);
+        }
+        ["help", "data"] | ["help", "data", "--json"] => {
+            return Ok(json!({"v":2, "markdown":api::DATA_GUIDE}));
         }
         ["help", cmd] | ["help", cmd, "--json"] | [cmd, "--help"] => {
             return api::help(cmd).ok_or("UNSUPPORTED_COMMAND".into())

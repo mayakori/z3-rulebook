@@ -75,7 +75,10 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset)[0].key).toBe("Ctrl+Plus");
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 2)).toEqual([
+    { command: "graph.fit", key: "F" },
+    { command: "app.zoomIn", key: "Ctrl+Plus" },
+  ]);
 });
 
 test("F05 compiles only the when grammar and warns once per unknown name", () => {
@@ -118,6 +121,24 @@ const defaults = [
   { command: "first", key: "Ctrl+1", when: "rulesView" },
   { command: "second", key: "Ctrl+2", global: true, when: "!busy" },
 ];
+
+test("F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", () => {
+  for (const [prior, want] of [
+    [[{ command: "graph.fit", key: "Delete" }], "graph.fit"],
+    [[{ command: "document.open", key: "J" }, { command: "graph.fit", key: "J" }], "graph.fit"],
+    [[{ command: "graph.fit", key: "J" }, { command: "document.open", key: "J" }], "document.open"],
+    [[{ command: "app.zoomIn", key: "F" }], "app.zoomIn"],
+    [[{ command: "app.zoomIn", key: "F" }, { command: "graph.fit", key: "F" }], "graph.fit"],
+  ]) {
+    const effective = resolveKeymap(DEFAULT_KEYBINDINGS, prior);
+    const winner = (bindings) => bindings.filter((b) => b.key === prior[0].key).at(-1).command;
+    expect(winner(effective)).toBe(want);
+    const desired = new Map(effective.map((b) => [b.command, { key: b.key, global: !!b.global }]));
+    desired.set("graph.zoomReset", { key: "F9", global: false });
+    const changes = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
+    expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, changes))).toBe(want);
+  }
+});
 
 test("F05 patches defaults in place and respects explicit fields and unbinds", () => {
   const warn = silence();
@@ -173,6 +194,10 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
     { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
   ]);
   expect(bindings.get("node.hide")).toBe("Delete");
+  expect(bindings.get("graph.fit")).toBe("F");
+  const overrides = [{ command: "app.zoomIn", key: "F" }];
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, overrides).filter((b) => b.key === "F")
+    .map((b) => b.command)).toEqual(["graph.fit", "app.zoomIn"]);
   for (const key of ["Ctrl+D", "Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
     expect([...bindings.values()]).not.toContain(key);
 });

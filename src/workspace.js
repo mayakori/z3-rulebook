@@ -411,18 +411,10 @@ function apply(data, background = false) {
   // A watcher revision can advance without any change to the rendered
   // documents. Keep the live pointer/focus targets in that case, including
   // when a scan finishes just after a drag has been cancelled.
-  if (background && !reset && !stale && data.folder === catalog.folder &&
-      data.watching === catalog.watching &&
-      ["docs", "report", "warnings"].every(key =>
-        JSON.stringify(data[key]) === JSON.stringify(catalog[key]))) {
-    pendingScan = null;
-    shortcutSettings.bindProject(data, writer);
-    catalog = data;
-    nextScan = Date.now() + 5000;
-    return;
-  }
-  const next = indexDocs(data.docs);
-  next.listOrder = listOrder(next.nodes, reset ? data.personal?.workspace?.library : state.library);
+  const sameView = background && !reset && !stale &&
+    ["docs", "report"].every(key => JSON.stringify(data[key]) === JSON.stringify(catalog[key]));
+  const next = sameView ? index : indexDocs(data.docs);
+  if (!sameView) next.listOrder = listOrder(next.nodes, reset ? data.personal?.workspace?.library : state.library);
   const changedIds = reset || index.byId.size !== next.byId.size ||
     [...index.byId].some(([id, d]) => next.byId.get(id)?.kind !== d.kind);
   // A same-sheet poll can finish between pointerdown and the first move.
@@ -431,7 +423,7 @@ function apply(data, background = false) {
   const preserveGesture = background && !changedIds && (dragging || menu.visible()) &&
     [...index.byId].every(([id, d]) => d.kind !== "relation" ||
       JSON.stringify(next.byId.get(id).nodes) === JSON.stringify(d.nodes));
-  if (preserveGesture && dragging) {
+  if (preserveGesture && dragging && !sameView) {
     pendingScan = data;
     return;
   }
@@ -458,7 +450,7 @@ function apply(data, background = false) {
     filter.value = "";
     dropdown.close();
     if (warnings.open) warnings.close();
-  } else {
+  } else if (!sameView) {
     const previousRepresentative = state.selected;
     if (sheet) {
       const restored = restoreSheet(sheet, next);
@@ -504,11 +496,14 @@ function apply(data, background = false) {
   problemNodes = new Set(
     [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
   );
+  $("#folder-parent").textContent = data.folderParent || "";
+  $("#folder-separator").textContent = data.folderParent ? "\\" : "";
   $("#folder").textContent = data.folder;
   $("#folder").hidden = false;
-  $("#folder").title = data.folder;
+  const folderPath = $("#folder-path").textContent;
+  $("#folder-path").title = folderPath;
   $("#choose span").textContent = "폴더 변경";
-  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + data.folder;
+  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + folderPath;
   if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Rulegraph";
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
@@ -525,7 +520,7 @@ function apply(data, background = false) {
   $("#welcome").hidden = true;
   $("#work").hidden = false;
   if (reset) layoutPanes();
-  draw(false, reset, reset ? sheet?.board : graph.snapshot());
+  if (!sameView) draw(false, reset, reset ? sheet?.board : graph.snapshot());
   if (!panel.hidden) reportContent();
   else $("#entries").replaceChildren();
   if (warnings.open) warningContent();
@@ -608,8 +603,46 @@ $("#start").onclick = $("#choose").onclick = () => load("choose");
 $("#retry-save").onclick = shortcutSettings.retry;
 $("#help").onclick = () => {
   dropdown.close();
+  const fit = shortcuts.keymap().effective.find((binding) => binding.command === "graph.fit");
+  $("#help-fit-key").textContent = fit?.key || "미지정";
   $("#help-sheet").showModal();
 };
+
+const guide = $("#ai-guide");
+const guideSource = $("#ai-guide-source");
+const guideCopy = $("#ai-guide-copy");
+const guideStatus = $("#ai-guide-status");
+guide.ontoggle = async () => {
+  if (!guide.open || guide.getAttribute("aria-busy") === "true") return;
+  guideStatus.textContent = "";
+  if (guideSource.value) return;
+  guide.setAttribute("aria-busy", "true");
+  try {
+    const text = await invoke("ai_data_guide");
+    if (typeof text !== "string" || !text.trim()) throw Error("empty guide");
+    guideSource.value = text;
+    guideCopy.disabled = false;
+  } catch {
+    guideStatus.textContent = "안내서를 불러오지 못했습니다. 접었다가 다시 열어 주세요.";
+  } finally {
+    guide.removeAttribute("aria-busy");
+  }
+};
+guideCopy.onclick = async () => {
+  guideCopy.disabled = true;
+  try {
+    await navigator.clipboard.writeText(guideSource.value);
+    guideStatus.textContent = "안내서를 복사했습니다.";
+  } catch {
+    guideSource.focus();
+    guideSource.select();
+    guideStatus.textContent = "선택된 안내서를 Ctrl+C로 복사하세요.";
+  } finally {
+    guideCopy.disabled = false;
+  }
+};
+$("#help-sheet").addEventListener("close", () => { guide.open = false; });
+
 commands.register({
   id: "verification.toggle",
   title: "검증 결과 열기·닫기",

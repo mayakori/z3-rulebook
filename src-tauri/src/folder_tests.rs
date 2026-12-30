@@ -38,6 +38,40 @@ fn minimal() -> TempDir {
 }
 
 #[test]
+fn ai_guide_examples_form_one_complete_unverified_folder() {
+    use crate::catalog::Kind;
+    let dir = tempdir().unwrap();
+    let guide = include_str!("../../docs/ai-data-guide.md").replace("\r\n", "\n");
+    let files = [
+        "요소/증기터빈.md", "요소/석유 발전기.md", "명제/증기터빈 정의.md",
+        "명제/출력 상한.md", "자료/석유 공급망 설계.md",
+    ];
+    let mut ids = BTreeSet::new();
+    for path in files {
+        let heading = format!("### `{path}`\n\n```markdown\n");
+        let (_, example) = guide.split_once(&heading).expect(path);
+        let (source, _) = example.split_once("\n```").unwrap();
+        let doc = crate::catalog::parse(Path::new(path), source).unwrap().unwrap();
+        assert!(crate::api::uuid(&doc.id).is_ok() && ids.insert(doc.id));
+        put(&dir, path, source);
+    }
+    let folder = scan(&dir);
+    assert_eq!(folder.docs.len(), files.len());
+    assert!(folder.warnings.is_empty(), "{:?}", folder.warnings);
+    assert_eq!(folder.report.state, "none");
+    let get = |name: &str, kind| folder.docs.iter()
+        .find(|d| d.name == name && d.kind == kind).unwrap();
+    let turbine = get("증기터빈", Kind::Node);
+    let oil = get("석유 발전기", Kind::Node);
+    let note = get("석유 공급망 설계", Kind::Note);
+    let cap = get("출력 상한", Kind::Relation);
+    assert_eq!(get("증기터빈 정의", Kind::Definition).nodes, [turbine.id.as_str()]);
+    assert_eq!(cap.nodes, [turbine.id.as_str(), oil.id.as_str()]);
+    assert_eq!(cap.notes, [note.id.as_str()]);
+    assert!(!note.body.trim().is_empty());
+}
+
+#[test]
 fn no_file_or_partial_report_is_implicitly_successful() {
     let d = minimal();
     assert_eq!(scan(&d).report.state, "complete");
