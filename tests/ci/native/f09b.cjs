@@ -3,6 +3,22 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const {single, example, openReader, closeReader} = require("./windows.cjs");
+const {PNG}=require(path.resolve("A/tests/frontend/node_modules/playwright-core/lib/utilsBundle.js"));
+
+async function outline(page) {
+  const png=PNG.sync.read(fs.readFileSync(path.join(global.runFolder,"supply.png")));
+  const {x,top,join,bottom}=await page.locator("#command-palette").evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    const seam=el.querySelector(".palette-line").getBoundingClientRect().bottom;
+    return {x:r.left+r.width*.34,top:r.top,join:seam,bottom:r.bottom};
+  });
+  const scale=png.width/await page.evaluate(()=>innerWidth);
+  const pixel=y=>png.data.readUInt32BE(4*(Math.round(y)*png.width+Math.round(x*scale)));
+  const border=pixel(bottom*scale-1);
+  assert.equal(pixel(top*scale),border,"top and bottom must share an outline");
+  assert.notEqual(pixel(join*scale-4*scale),border,"outline is distinct from input");
+  assert.equal(pixel(join*scale-1),pixel(join*scale-4*scale),"no horizontal rule above results");
+}
 
 async function capture(page,name) {
   const cdp=await page.context().newCDPSession(page);
@@ -43,6 +59,7 @@ single("F09B.PALETTE",async(app,row)=>{
   }
   assert.deepEqual(await selected(),[]);
   await capture(page,"supply");
+  await outline(page);
   await q.press("ArrowDown");
   row.second=await visible();
   await q.press("Shift+Enter");

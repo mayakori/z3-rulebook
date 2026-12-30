@@ -202,7 +202,10 @@ export function highlightResult(row,reader,scroll) {
   if (panel && !found.some(el=>el.querySelector(".palette-hit"))) {
     const box=document.createElement("div");
     box.id="palette-evidence";
-    box.innerHTML=`<strong>${e(doc.name)}</strong><div>${snippet(hits[0])}</div>`;
+    const title=hits.find(hit=>hit.field==="name");
+    const match=hits.find(hit=>hit.field!=="name");
+    const detail=match ? snippet(match) : e(doc.kind==="node" ? doc.intro?.definition || doc.file : doc.text);
+    box.innerHTML=`<strong>${title ? snippet(title) : e(doc.name)}</strong><div>${detail}</div>`;
     if (!reader) box.innerHTML+=`<button type="button" ${doc.kind==="node"?"data-node-open":"data-open"}="${e(id)}" aria-label="상세 창 열기">${ic("pop")}</button>`;
     panel.prepend(box);
   }

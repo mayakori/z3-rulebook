@@ -78,6 +78,16 @@ test("F09B fits two new cards above the zoom tools on a short stacked canvas",as
   }
 });
 
+test("F09B unplaced find results show the original sentence once and leave the sheet alone",async()=>{
+  await open();
+  press("f",{ctrlKey:true});input("공급망");
+  const match=find("#palette-evidence");
+  expect(match.querySelector("strong").textContent).toBe("석유 공급 조건");
+  expect(match.querySelector("div").textContent).toBe("석유 공급 조건 원문");
+  expect(match.querySelector("[data-open]").dataset.open).toBe("oil");
+  expect((await snapshot()).placed).toEqual([]);
+});
+
 test("F09B cycles one input and never records IME or Codex drafts",async()=>{
   await open();
   press("p",{ctrlKey:true});input("공급망");

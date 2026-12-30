@@ -19,7 +19,10 @@
 #rg-workbench #command-palette.keys-only { display: none; }
 #rg-workbench #command-palette[data-mode=find] { --accent: var(--teal); --tint: var(--tealbg); }
 #rg-workbench #command-palette[data-mode=codex] { --accent: var(--lilac); }
-#rg-workbench .titlebar:has(#command-palette) > [data-action] { position:relative; z-index:19; }
+/* The frame draws its normal title separator at layer 20. Only the open
+   palette spans that seam. Native caption controls remain clickable. */
+#rg-workbench #command-palette[data-open] { z-index:21; }
+#rg-workbench .titlebar:has(#command-palette) > [data-action] { position:relative; z-index:22; }
 #rg-workbench .palette-line {
   margin-right:var(--caption-reserve,0px);
   display: flex; align-items: center; gap: 0; height: var(--bar);
@@ -79,7 +82,9 @@
 #rg-workbench mark.palette-hit { color:var(--teal); background:var(--tealbg); text-decoration:underline; text-underline-offset:2px; }
 #rg-workbench .palette-option mark { color:var(--accent); background:none; font-weight:700; }
 #rg-workbench #palette-evidence { padding:8px 12px; overflow-wrap:anywhere; color:var(--ink); background:var(--tealbg); border-left:2px solid var(--teal); }
-#rg-workbench #palette-evidence button { padding:4px; }
+#rg-workbench #palette-evidence { position:relative; padding-right:36px; }
+#rg-workbench #palette-evidence button { position:absolute; top:5px; right:5px; padding:4px; }
+#rg-workbench #palette-evidence div { font-size:12.5px; margin-top:3px; }
 #rg-workbench :is(.rg-vertex,.rg-mark).palette-preview { outline:2px dashed var(--teal); outline-offset:3px; }
 #rg-workbench .rg-vertex[data-temporary]::before {
   content:"임시"; position:absolute; right:0; bottom:calc(100% + 5px);

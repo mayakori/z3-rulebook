@@ -94,6 +94,7 @@ keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
   { key="PAIR", test="F09B previews just one relation without writing and undoes the committed pair", input="한 관계 이동·확정·취소", expected="임시 저장 없음, 두 카드 한 단계" },
   { key="SHORT", test="F09B fits two new cards above the zoom tools on a short stacked canvas", input="폭 480 높이 146과 결과 목록", expected="양쪽 카드를 가로로 묶고 배율 90% 이상 유지" },
+  { key="EXCERPT", test="F09B unplaced find results show the original sentence once and leave the sheet alone", input="빈 시트에서 명제 제목 검색", expected="제목과 원문, 상세 창 열기, 배치 변화 없음" },
   { key="MODE", test="F09B cycles one input and never records IME or Codex drafts", input="조합·Tab·Enter", expected="초안과 검색 분리, 전송 없음" },
   { key="SHEET", test="F09B scopes hidden results and changes only the active sheet", input="숨김과 새 탭 전환", expected="현재 시트에만 확정" },
   { key="CALLER", test="F09B Esc restores the caller and a no-op does not steal focus", input="상세에서 호출·취소·무변화", expected="호출 창에만 복귀" },
