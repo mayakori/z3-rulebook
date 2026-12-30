@@ -12,6 +12,7 @@ const {
   state,
   selectFolder,
   fixture,
+  wait,
 } = require("./native.cjs");
 
 async function view(s) {
@@ -78,9 +79,22 @@ async function libraryGestures(s, other) {
   const rows = (key) => page.locator(".rg-group").filter({
     has: page.locator('[data-group="' + key + '"]'),
   }).locator("[data-list]").evaluateAll((els) => els.map((el) => el.dataset.list));
-  const centre = async (el) => {
-    const r = await el.boundingBox();
-    return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
+  // A folder refresh can replace list buttons between separate CDP calls.
+  // Check the current element and its hit target together before sending input.
+  const centre = async (locator) => {
+    let previous;
+    return wait("stable centre of " + locator, async () => {
+      const point = await locator.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+        if (!el.isConnected || !r.width || !r.height || !el.contains(document.elementFromPoint(x, y)))
+          return null;
+        return [x, y];
+      }, null, { timeout: 500 });
+      const stable = point && previous && point[0] === previous[0] && point[1] === previous[1];
+      previous = point;
+      return stable && point;
+    }, 3000, 35);
   };
   const drag = async (from, to, marker) => {
     await page.mouse.move(...await centre(from));
