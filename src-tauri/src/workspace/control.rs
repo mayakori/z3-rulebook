@@ -540,6 +540,9 @@ impl Service {
                 Change::Pins(_) => reload["replacePins"] = json!(true),
                 Change::Visits(_) => reload["replaceVisits"] = json!(true),
                 Change::Search(_) => reload["replaceSearch"] = json!(true),
+                Change::ReaderWidth(_, _) | Change::DocumentTheme(_) => {
+                    return Err("INVALID_REQUEST".into());
+                }
                 Change::AppZoom(_) | Change::Appearance(_) | Change::Keybindings(_) => {}
             }
             let result = ws.save(project.ok_or("TARGET_CHANGED")?, change)?;

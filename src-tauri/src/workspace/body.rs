@@ -93,8 +93,11 @@ impl Edit {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Applied {
     pub(super) ticket: String,
+    id: String,
+    content_version: Option<String>,
     pub(super) detail: Option<Detail>,
 }
 
@@ -152,12 +155,9 @@ impl Workspace {
             label,
             project,
             id,
-            |doc, raw, reader| {
-                if reader.id != id
-                    || reader.kind != doc.kind
-                    || navigation::content_version(doc) != version
-                {
-                    return Err(CHANGED.into());
+            |doc, raw| {
+                if doc.source_version != version {
+                    return Err(format!("원본 변경 · {}", doc.file));
                 }
                 let next = replace_body(doc, raw, body)?;
                 let edit = Edit::new(id, raw, &next);
@@ -188,7 +188,7 @@ impl Workspace {
             label,
             project,
             &id,
-            |_, raw, _| {
+            |_, raw| {
                 let edits = self.edits.lock().map_err(|_| LOCK_ERROR)?;
                 let edit = edits
                     .get(label)
@@ -205,7 +205,7 @@ impl Workspace {
         label: &str,
         project: &str,
         id: &str,
-        prepare: impl FnOnce(&Document, &str, &Reader) -> Result<(String, Option<Edit>), String>,
+        prepare: impl FnOnce(&Document, &str) -> Result<(String, Option<Edit>), String>,
         replay: Option<Uuid>,
     ) -> Result<Applied, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
@@ -225,17 +225,25 @@ impl Workspace {
         #[cfg(all(windows, feature = "desktop", not(test)))]
         control::data::recover_before_scan(&folder.root, &crate::pipe::directory()?)?;
         let fresh = Catalog::read_locked(&folder.root)?;
-        let doc = fresh.find(id).ok_or(CHANGED)?;
         if fresh.incomplete_scan {
-            return Err(CHANGED.into());
+            return Err(format!("일부 원본을 읽을 수 없습니다. · {id}"));
+        }
+        let doc = fresh.find(id).ok_or_else(|| {
+            if let Some(conflict) = fresh.docs.iter().find(|d| d.id == id) {
+                format!("ID 충돌 · {}", conflict.file)
+            } else {
+                format!("문서 삭제됨 · {id}")
+            }
+        })?;
+        if !reader.may_write(doc, &fresh) {
+            return Err(format!("문서의 종류나 연결이 변경되었습니다. · {}", doc.file));
         }
         let bytes = storage::read(&folder.root, &doc.path, storage::MAX_MD).map_err(|_| CHANGED)?;
         let raw = std::str::from_utf8(&bytes).map_err(|_| CHANGED)?;
-        let actual = crate::catalog::parse(&doc.path, raw)?.ok_or(CHANGED)?;
-        if navigation::content_version(&actual) != navigation::content_version(doc) {
+        if crate::catalog::digest(raw) != doc.source_version {
             return Err(CHANGED.into());
         }
-        let (next, new_edit) = prepare(doc, raw, &reader)?;
+        let (next, new_edit) = prepare(doc, raw)?;
         let ticket = {
             // Keep reader binding and edit log live until the guarded publication completes.
             let readers = self.readers.lock().map_err(|_| LOCK_ERROR)?;
@@ -275,10 +283,22 @@ impl Workspace {
         // A later read error must never turn a completed write into a failed
         // save or trigger publication of the same bytes a second time.
         folder.revision += 1;
+        let mut content_version = None;
         let detail = match Catalog::read_locked(&folder.root) {
             Ok(updated) => {
+                if !updated.incomplete_scan {
+                    content_version = updated.find(id)
+                        .filter(|saved| saved.kind == doc.kind && saved.source_version == crate::catalog::digest(&next))
+                        .map(navigation::content_version);
+                }
                 folder.catalog = updated;
-                folder.detail(&reader.id).ok()
+                if content_version.is_some()
+                    && folder.catalog.find(&reader.id).is_some_and(|d| d.kind == reader.kind)
+                {
+                    folder.detail(&reader.id).ok()
+                } else {
+                    None
+                }
             }
             Err(_) => {
                 folder.unavailable = true;
@@ -287,6 +307,8 @@ impl Workspace {
         };
         Ok(Applied {
             ticket: ticket.to_string(),
+            id: id.to_owned(),
+            content_version,
             detail,
         })
     }

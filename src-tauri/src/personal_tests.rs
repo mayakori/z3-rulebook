@@ -110,9 +110,9 @@ fn f08_body_save_is_bound_to_the_reader_and_exact_source_version() {
     let app = Workspace::default();
     let view = f.open(&app);
     for label in ["reader-a", "reader-b"] {
-        app.readers.lock().unwrap().insert(label.into(), Reader {
-            project: view.project.clone(), id: "a".into(), kind: Kind::Node, origin: vec!["main".into()]
-        });
+        app.readers.lock().unwrap().insert(label.into(), Reader::new(
+            view.project.clone(), "a".into(), Kind::Node, vec!["main".into()], None
+        ));
     }
     let version = &view.document_versions["a"];
     let save = |label, id, version, body| app.save_body(label, &view.project, id, version, body);
@@ -149,11 +149,11 @@ fn f08_replay_after_navigation_restores_the_exact_bytes_and_original_window() {
         fs::write(f.root.join("b.md"),"---\n종류: 노드\n이름: 증기\nID: b\n---\n증기").unwrap();
         let app=Workspace::default();
         let view=f.open(&app);
-        app.readers.lock().unwrap().insert("reader-a".into(), Reader{
-            project:view.project.clone(), id:"a".into(), kind:Kind::Node, origin:vec!["main".into()]
-        });
+        app.readers.lock().unwrap().insert("reader-a".into(), Reader::new(
+            view.project.clone(), "a".into(), Kind::Node, vec!["main".into()], None
+        ));
         let edited=app.save_body("reader-a",&view.project,"a",&view.document_versions["a"],"내용").unwrap();
-        app.navigate("reader-a",&view.project,"a","b").unwrap();
+        app.navigate("reader-a",&view.project,"a","b",None).unwrap();
         let result=app.travel_body("reader-a",&view.project,&edited.ticket,false).unwrap();
         assert_eq!(result.detail.unwrap().doc.id,"b");
         assert_eq!(fs::read_to_string(&path).unwrap(),original);
@@ -176,10 +176,10 @@ fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
     }
     let app=Workspace::default();
     let view=f.open(&app);
-    app.readers.lock().unwrap().insert("reader-a".into(), Reader{
-        project:view.project.clone(),id:"a".into(),kind:Kind::Node,origin:vec!["main".into()]
-    });
-    let browse=|project:&str,from:&str,id:&str|app.navigate("reader-a",project,from,id);
+    app.readers.lock().unwrap().insert("reader-a".into(), Reader::new(
+        view.project.clone(), "a".into(), Kind::Node, vec!["main".into()], None
+    ));
+    let browse=|project:&str,from:&str,id:&str|app.navigate("reader-a",project,from,id,None);
     assert!(browse("other","a","b").is_err());
     assert!(browse(&view.project,"a","gone").is_err());
     assert_eq!(app.binding("reader-a").unwrap().id,"a");

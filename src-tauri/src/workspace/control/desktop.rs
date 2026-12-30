@@ -120,7 +120,7 @@ fn web(win: &WebviewWindow, request: V) -> Res<V> {
 }
 // WebView2 normally puts keyboard focus on a child HWND. Observe the
 // target's GUI thread, not the foreground window of another desktop.
-fn focused(w: &WebviewWindow) -> bool {
+pub(crate) fn focused(w: &WebviewWindow) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetGUIThreadInfo, GetWindowThreadProcessId, IsChild, GUITHREADINFO,
     };
@@ -145,6 +145,9 @@ impl Ui for AppHandle {
         let mut guard = ws.current.lock().map_err(|_| "BUSY")?;
         if guard.as_ref().map(|f| f.id.as_str()) != expected {
             return Err("TARGET_CHANGED".into());
+        }
+        if ws.draft_owner(None).is_some() {
+            return Err("BUSY:세부 문서 편집을 먼저 마쳐 주세요.".into());
         }
         let mut folder = Folder::open(target.path.clone(), Some(target.clone()))?;
         if let Some(profile) = self.try_state::<crate::dev::Profile>() {

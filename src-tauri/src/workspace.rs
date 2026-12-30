@@ -1,9 +1,12 @@
 #[cfg(test)]
 #[path = "personal_tests.rs"]
 mod personal_tests;
+#[cfg(test)]
+mod f16_tests;
 pub(crate) mod control;
 pub(crate) mod body;
 pub(crate) mod navigation;
+pub(crate) mod reader;
 
 use crate::{
     catalog::{Catalog, Document, Kind},
@@ -80,6 +83,8 @@ pub struct Workspace {
     readers: Mutex<HashMap<String, Reader>>,
     edits: Mutex<HashMap<String, std::collections::VecDeque<body::Edit>>>,
     drafts: Mutex<std::collections::HashSet<String>>,
+    resolutions: Mutex<HashMap<String, reader::Pending>>,
+    pub(crate) app_zoom: std::sync::atomic::AtomicU16,
     pub(crate) flush_before_close: AtomicBool,
 }
 
@@ -89,6 +94,10 @@ struct Reader {
     id: String,
     kind: Kind,
     origin: Vec<String>,
+    explicit_close: bool,
+    fragment: Option<String>,
+    // Only sources actually shown in this window may be saved after navigation.
+    opened: HashMap<String, (Kind, Vec<String>)>,
 }
 
 #[derive(Serialize)]
@@ -107,9 +116,15 @@ pub struct View {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Article {
     id: String,
-    #[serde(rename = "contentVersion")]
+    kind: Kind,
+    body: String,
+    body_start: usize,
+    source_blocks: Vec<(usize, usize)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
     content_version: String,
     runs: Vec<markdown::TextRun>,
     title: String,
@@ -120,6 +135,15 @@ pub struct Article {
 #[derive(Serialize)]
 pub struct Detail {
     body: String,
+    #[serde(rename = "bodyStart")]
+    body_start: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fragment: Option<String>,
+    documents: Vec<reader::Target>,
+    #[serde(rename = "readerWidths")]
+    reader_widths: Value,
+    #[serde(rename = "documentTheme")]
+    document_theme: Value,
     #[serde(rename = "contentVersion")]
     content_version: String,
     runs: Vec<markdown::TextRun>,
@@ -264,7 +288,8 @@ impl Folder {
     }
 
     fn new(root: PathBuf) -> Result<Self, String> {
-        Self::open(root, None)
+        let binding = crate::sessions::FolderRef::capture(&root)?;
+        Self::open(root, Some(binding))
     }
 
     fn read_catalog(
@@ -329,34 +354,46 @@ impl Folder {
         if self.unavailable {
             return Err("원본 폴더를 확인할 수 없습니다.".into());
         }
-        let doc = self
-            .catalog
-            .find(id)
-            .ok_or("문서가 삭제됐거나 ID가 겹칩니다.")?;
+        let doc = self.source(id)?;
         let mut budget = 24 * 1024 * 1024;
         let html = markdown::render_links(&self.root, doc, &mut budget, &self.catalog);
         let extras = doc
             .notes
             .iter()
             .map(|key| {
-                if let Some(note) = self.catalog.find(key).filter(|n| n.kind == Kind::Note) {
+                let source = self.source(key).and_then(|note| {
+                    (note.kind == Kind::Note).then_some(note)
+                        .ok_or_else(|| format!("세부 문서 종류 변경 · {}", note.file))
+                });
+                match source {
+                    Ok(note) =>
                     Article {
                         id: note.id.clone(),
+                        kind: note.kind,
+                        body: note.body.clone(),
+                        body_start: note.body_start,
+                        source_blocks: markdown::blocks(&note.body),
+                        error: None,
                         content_version: navigation::content_version(note),
                         runs: markdown::runs(note),
                         title: note.name.clone(),
                         file: note.file.clone(),
                         html: markdown::render_links(&self.root, note, &mut budget, &self.catalog),
-                    }
-                } else {
+                    },
+                    Err(error) =>
                     Article {
                         id: key.clone(),
+                        kind: Kind::Note,
+                        body: String::new(),
+                        body_start: 0,
+                        source_blocks: vec![],
+                        error: Some(error),
                         content_version: String::new(),
                         runs: vec![],
                         title: format!("연결할 수 없는 세부 문서 · {key}"),
                         file: String::new(),
                         html: String::new(),
-                    }
+                    },
                 }
             })
             .collect();
@@ -371,12 +408,16 @@ impl Folder {
             })
             .collect();
         let mut related = vec![];
-        if doc.kind == Kind::Node {
+        if matches!(doc.kind, Kind::Node | Kind::Note) {
             related.extend(
                 self.catalog
                     .docs
                     .iter()
-                    .filter(|d| !d.conflict && d.claim() && d.nodes.contains(&doc.id))
+                    .filter(|d| !d.conflict && match doc.kind {
+                        Kind::Node => d.claim() && d.nodes.contains(&doc.id),
+                        Kind::Note => d.notes.contains(&doc.id),
+                        _ => false,
+                    })
                     .cloned(),
             );
         }
@@ -394,6 +435,11 @@ impl Folder {
         let personal = self.personal();
         Ok(Detail {
             body: doc.body.clone(),
+            body_start: doc.body_start,
+            fragment: None,
+            documents: self.catalog.docs.iter().map(reader::Target::from).collect(),
+            reader_widths: personal["readerWidths"].clone(),
+            document_theme: personal["documentTheme"].clone(),
             content_version: navigation::content_version(doc),
             runs: markdown::runs(doc),
             source_blocks: markdown::blocks(&doc.body),
@@ -813,7 +859,12 @@ impl Workspace {
             .filter(|f| f.id == project && !f.unavailable)
             .and_then(|f| f.personal.as_mut())
             .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
-        store.save(change)
+        let theme = matches!(&change, personal::Change::DocumentTheme(_));
+        let mut result = store.save(change)?;
+        if theme {
+            result["documentTheme"] = store.view()["documentTheme"].take();
+        }
+        Ok(result)
     }
     pub fn forget(&self, label: &str) {
         if let Ok(mut readers) = self.readers.lock() {
@@ -823,6 +874,9 @@ impl Workspace {
             edits.remove(label);
         }
         let _ = self.set_editing(label, false);
+        if let Ok(mut resolutions) = self.resolutions.lock() {
+            resolutions.remove(label);
+        }
     }
     fn binding(&self, label: &str) -> Result<Reader, String> {
         self.readers
@@ -981,6 +1035,9 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
             let Some(root) = pick_folder(scope.clone(), current)? else {
                 return Ok(None);
             };
+            if !reader::resolve_folder(window.app_handle())? {
+                return Ok(None);
+            }
             if let Some(dev) = dev {
                 let root = Workspace::scoped_root(root, scope.as_deref())?;
                 return state.select_development(root, dev.appdata()).map(Some);
@@ -1071,8 +1128,8 @@ pub async fn refresh_folder(
 pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option<Detail>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = window.state::<Workspace>();
-        let Reader { project, id, kind, .. } = app.binding(window.label())?;
         let mut state = app.current.lock().map_err(|_| LOCK_ERROR)?;
+        let Reader { project, id, kind, .. } = app.binding(window.label())?;
         let folder = state
             .as_mut()
             .filter(|f| f.id == project)
@@ -1084,10 +1141,15 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
         if !folder.unavailable && revision == folder.revision {
             return Ok(None);
         }
-        if folder.catalog.find(&id).map(|d| d.kind) != Some(kind) {
-            return Err("문서가 삭제됐거나 종류 또는 ID가 변경되었습니다.".into());
+        if folder.source(&id)?.kind != kind {
+            return Err("문서 종류가 변경되었습니다.".into());
         }
-        folder.detail(&id).map(Some)
+        let mut detail = folder.detail(&id)?;
+        let mut readers = app.readers.lock().map_err(|_| LOCK_ERROR)?;
+        let live = readers.get_mut(window.label()).ok_or("상세 창이 닫혔습니다.")?;
+        live.show(&detail);
+        detail.fragment = live.fragment.take();
+        Ok(Some(detail))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1189,6 +1251,7 @@ pub async fn open_article(
     project: String,
     id: String,
     node: Option<bool>,
+    fragment: Option<String>,
 ) -> Result<String, String> {
     let app: &AppHandle = window.app_handle();
     let state = app.state::<Workspace>();
@@ -1200,32 +1263,41 @@ pub async fn open_article(
         }
         origin.extend(parent.origin);
     }
-    let (name, kind) = {
-        let guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
+    let fragment = fragment.filter(|text| !text.is_empty());
+    if fragment.as_ref().is_some_and(|s| s.len() > 4096 || s.contains('\0')) {
+        return Err("올바른 문단을 지정해 주세요.".into());
+    }
+    let (name, kind, zoom) = {
+        let mut guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = guard
-            .as_ref()
+            .as_mut()
             .filter(|f| !f.unavailable && f.id == project)
             .ok_or("폴더를 다시 확인해 주세요.")?;
         validate_binding(folder)?;
-        let item = folder
-            .catalog
-            .find(&id)
-            .filter(|d| {
-                if node == Some(true) {
-                    d.kind == Kind::Node
-                } else {
-                    d.claim() || d.kind == Kind::Note
-                }
-            })
-            .ok_or("등록되지 않은 문서입니다.")?;
-        (item.name.clone(), item.kind)
+        folder.prepare_destination(&id)?;
+        let item = folder.source(&id)?;
+        if (item.kind == Kind::Node) != node.unwrap_or(false) {
+            return Err("등록되지 않은 문서 종류입니다.".into());
+        }
+        let zoom = match state.app_zoom.load(Ordering::Acquire) {
+            0 => crate::dev_zoom(window.clone())
+                .or_else(|| folder.personal()["appZoom"].as_u64().map(|z| z as u16))
+                .unwrap_or(100),
+            percent => percent,
+        };
+        (item.name.clone(), item.kind, zoom)
     };
+    let work = window.current_monitor().ok().flatten().map(|screen| {
+        let size = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+        (size.width, size.height)
+    });
+    let (width, height) = reader::reader_size(zoom, work);
     let key = format!("reader-{}", Uuid::new_v4());
     state
         .readers
         .lock()
         .map_err(|_| LOCK_ERROR)?
-        .insert(key.clone(), Reader { project, id, kind, origin });
+        .insert(key.clone(), Reader::new(project, id, kind, origin, fragment));
     let created = crate::dev::window(
         app,
         &key,
@@ -1233,7 +1305,7 @@ pub async fn open_article(
         &format!("{} — Rulegraph", name.chars().take(120).collect::<String>()),
     )
     .zoom_hotkeys_enabled(false)
-    .inner_size(932., 680.)
+    .inner_size(width, height)
     .min_inner_size(420., 320.)
     .resizable(true)
     .prevent_overflow()

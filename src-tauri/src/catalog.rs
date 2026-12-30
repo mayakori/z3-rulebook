@@ -49,6 +49,10 @@ pub struct Document {
     pub path: PathBuf,
     #[serde(skip)]
     pub hash: String,
+    // Verification hashes the normalized YAML. Editing must also detect
+    // changes to the BOM, delimiters, line endings and Markdown itself.
+    #[serde(skip)]
+    pub source_version: String,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct NodeIntro {
@@ -213,6 +217,7 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         body_start: rest[..len].lines().count() + 3,
         body,
         hash: digest(header),
+        source_version: digest(raw),
     }))
 }
 

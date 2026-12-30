@@ -562,6 +562,7 @@ fn control_can_open_a_note_and_identifies_source_lines() {
         p,
         "supply".into(),
         None,
+        None,
     ))
     .unwrap();
     let w = mock.get_webview_window(&key).unwrap();

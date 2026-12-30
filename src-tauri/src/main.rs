@@ -201,6 +201,9 @@ fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> R
     window
         .set_zoom(f64::from(percent) / 100.0)
         .map_err(|e| e.to_string())?;
+    if window.label() == "main" {
+        window.state::<Workspace>().app_zoom.store(percent, std::sync::atomic::Ordering::Release);
+    }
     // A failed write must not roll back a successfully applied WebView zoom.
     Ok(persist != Some(true) || save_dev_zoom(window, percent).is_ok())
 }
@@ -282,21 +285,25 @@ fn main() {
             workspace::body::travel_article_body,
             workspace::body::release_article_edit,
             workspace::body::set_article_editing,
+            workspace::reader::article_embed,
+            workspace::reader::article_image,
+            workspace::reader::save_reader_width,
+            workspace::reader::finish_article_edit,
             workspace::navigation::palette_window,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {
             #[cfg(windows)]
+            let explicit_close = matches!(event, tauri::WindowEvent::CloseRequested { .. })
+                && w.label().starts_with("reader-")
+                && w.state::<Workspace>().take_explicit_close(w.label());
+            #[cfg(windows)]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let target = (w.label() != "main").then_some(w.label());
                 if let Some(label) = w.state::<Workspace>().draft_owner(target) {
-                    if let Some(reader) = w.get_webview_window(&label) {
-                        api.prevent_close();
-                        let _ = reader.unminimize();
-                        let _ = reader.set_focus();
-                        let _ = reader.eval("window.dispatchEvent(new Event('finish-body-edit'))");
-                        return;
-                    }
+                    api.prevent_close();
+                    workspace::reader::request_close(w.app_handle(), w.label(), &label);
+                    return;
                 }
             }
             #[cfg(windows)]
@@ -323,7 +330,9 @@ fn main() {
                     }
                 }
                 tauri::WindowEvent::CloseRequested { .. } if w.label().starts_with("reader-") => {
-                    if w.is_focused().unwrap_or(false) {
+                    if explicit_close || w.is_focused().unwrap_or(false)
+                        || w.get_webview_window(w.label()).as_ref().is_some_and(desktop::focused)
+                    {
                         let _ = workspace::navigation::restore_origin(w.app_handle(), w.label());
                     }
                 }

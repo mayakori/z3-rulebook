@@ -62,20 +62,63 @@ pub(crate) fn image_path(doc: &Document, dest: &str) -> Option<std::path::PathBu
 
 fn image(root: &Path, doc: &Document, dest: &str, budget: &mut u64) -> Option<String> {
     let rel = image_path(doc, dest)?;
-    if storage::personal_path(&root.join(&rel)) {
+    image_data(root, &rel, budget)
+}
+
+fn hidden(path: &Path) -> bool {
+    path.iter().any(|part| matches!(part.to_string_lossy().to_ascii_lowercase().as_str(),
+        ".gamerules" | ".git" | ".obsidian" | ".lake" | "node_modules"))
+}
+
+fn image_data(root: &Path, rel: &Path, budget: &mut u64) -> Option<String> {
+    if hidden(rel) || storage::personal_path(&root.join(rel)) {
         return None;
     }
     let ext = rel.extension()?.to_str()?.to_ascii_lowercase();
+    let b = storage::read(root, rel, (*budget).min(12 * 1024 * 1024)).ok()?;
     let mime = match ext.as_str() {
-        "jpeg" | "jpg" => "jpeg",
-        "png" => "png",
-        "gif" => "gif",
-        "webp" => "webp",
+        "jpeg" | "jpg" if b.starts_with(b"\xff\xd8\xff") => "jpeg",
+        "png" if b.starts_with(b"\x89PNG\r\n\x1a\n") => "png",
+        "gif" if b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a") => "gif",
+        "webp" if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") => "webp",
         _ => return None,
     };
-    let b = storage::read(root, &rel, (*budget).min(12 * 1024 * 1024)).ok()?;
     *budget -= b.len() as u64;
     Some(format!("data:image/{mime};base64,{}", STANDARD.encode(b)))
+}
+
+pub(crate) fn reader_image(root: &Path, doc: &Document, src: &str, wiki: bool) -> Option<String> {
+    if src.is_empty() || src.len() > 4096 {
+        return None;
+    }
+    let local = image_path(doc, src)?;
+    let mut budget = 12 * 1024 * 1024;
+    if !wiki || !matches!(storage::checked_path(root, &local), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return image_data(root, &local, &mut budget);
+    }
+    // An unqualified ![[file.jpg]] may refer to a unique attachment in
+    // another directory. Never fall back to a namesake for an explicit path.
+    let file = percent_decode_str(src).decode_utf8().ok()?;
+    if file.contains(['/', '\\']) {
+        return None;
+    }
+    let mut found = None;
+    let entries = walkdir::WalkDir::new(root).follow_links(false).into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0 || (!hidden(Path::new(entry.file_name()))
+                && !storage::personal_path(entry.path())
+                && entry.path().symlink_metadata().is_ok_and(|m| !storage::is_link(&m)))
+        });
+    for entry in entries {
+        let entry = entry.ok()?;
+        if entry.file_type().is_file() && entry.file_name().eq_ignore_ascii_case(file.as_ref()) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(entry.into_path());
+        }
+    }
+    image_data(root, found?.strip_prefix(root).ok()?, &mut budget)
 }
 
 #[cfg(test)]
