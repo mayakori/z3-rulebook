@@ -30,6 +30,51 @@ fn offset(mut rect: Rect, insets: Rect, direction: i32) -> Rect {
     rect
 }
 
+fn initial_frame(outer: Rect, visible: Rect, proposal: Option<Rect>) -> (Rect, Rect) {
+    // During a DPI transition the applied HWND still trails the current pointer.
+    // Use its frame only to measure the new borders, then rebase on WM_MOVING.
+    let insets = offset(visible, outer, -1);
+    (offset(proposal.unwrap_or(outer), insets, 1), insets)
+}
+
+// A nested cancel, destroy, or new drag can run while Win32 measures the frame.
+// Reserve a generation before making synchronous calls and check it on return.
+struct DragSlot<H, S> {
+    owner: Option<H>,
+    generation: u64,
+    session: Option<S>,
+}
+
+impl<H: Eq, S> DragSlot<H, S> {
+    const fn new() -> Self {
+        Self {
+            owner: None,
+            generation: 0,
+            session: None,
+        }
+    }
+
+    fn reserve(&mut self, owner: H) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        self.owner = Some(owner);
+        self.session = None;
+        self.generation
+    }
+
+    fn install(&mut self, generation: u64, session: Option<S>) {
+        if self.owner.is_some() && generation == self.generation {
+            self.session = session;
+        }
+    }
+
+    fn cancel(&mut self, owner: H) {
+        if self.owner == Some(owner) {
+            self.session = None;
+            self.owner = None;
+        }
+    }
+}
+
 struct Edge {
     segment: Span,
     // Desired coordinate of the dragged low or high side respectively.
@@ -108,16 +153,15 @@ impl Drag {
         }
     }
 
-    fn adjustment(&self, rect: Rect, axis: usize, side: usize) -> Option<i32> {
+    fn adjustments(&self, rect: Rect, axis: usize, side: usize) -> impl Iterator<Item = i32> + '_ {
         let [low, high] = rect[1 - axis];
         let pos = rect[axis][side];
         self.edges[axis]
             .iter()
-            .filter(|e| low < e.segment[1] + 30 && high > e.segment[0] - 30)
-            .filter_map(|e| e.target[side])
-            .map(|target| target - pos)
+            .filter(move |e| low < e.segment[1] + 30 && high > e.segment[0] - 30)
+            .filter_map(move |e| e.target[side])
+            .map(move |target| target - pos)
             .filter(|delta| delta.abs() <= self.distance)
-            .min_by_key(|delta| delta.abs())
     }
 
     fn moving(&mut self, start: Rect, origin: [i32; 2], cursor: [i32; 2], alt: bool) -> Rect {
@@ -136,7 +180,7 @@ impl Drag {
                 .filter(|d| d.abs() <= self.distance.max(33))
                 .or_else(|| {
                     (0..2)
-                        .filter_map(|side| self.adjustment(raw, axis, side))
+                        .flat_map(|side| self.adjustments(raw, axis, side))
                         .min_by_key(|d| d.abs())
                 });
             self.held[axis] = delta.map(|d| low + d);
@@ -149,12 +193,14 @@ impl Drag {
         let mut result = rect;
         for (axis, side) in sides.into_iter().enumerate() {
             let Some(side) = side else { continue };
-            if let Some(delta) = self.adjustment(rect, axis, side) {
-                let mut span = rect[axis];
-                span[side] += delta;
-                if span[1] - span[0] >= minimum[axis] {
-                    result[axis] = span;
-                }
+            let size = rect[axis][1] - rect[axis][0];
+            let direction = if side == 0 { -1 } else { 1 };
+            if let Some(delta) = self
+                .adjustments(rect, axis, side)
+                .filter(|d| size + direction * d >= minimum[axis])
+                .min_by_key(|d| d.abs())
+            {
+                result[axis][side] += delta;
             }
         }
         result
@@ -228,6 +274,31 @@ mod tests {
         let insets = [[7, -8], [0, -6]];
         assert_eq!(offset(outer, insets, 1), [[-93, 304], [70, 484]]);
         assert_eq!(offset(offset(outer, insets, 1), insets, -1), outer);
+
+        let current = [[500, 900], [200, 600]];
+        let measured = offset(current, insets, 1);
+        let proposed = [[520, 920], [200, 600]];
+        let (start, borders) = initial_frame(current, measured, Some(proposed));
+        let next = drag.moving(start, [600, 200], [601, 200], false);
+        assert_eq!(offset(next, borders, -1), [[521, 921], [200, 600]]);
+    }
+
+    #[test]
+    fn cancelled_or_replaced_drag_cannot_be_reinstalled() {
+        let mut slot = DragSlot::new();
+        let first = slot.reserve(3);
+        slot.cancel(3);
+        slot.install(first, Some("cancelled"));
+        assert!(slot.session.is_none());
+
+        let stale = slot.reserve(3);
+        let current = slot.reserve(3);
+        slot.cancel(4);
+        slot.install(current, Some("current"));
+        slot.install(stale, Some("stale"));
+        assert_eq!(slot.session, Some("current"));
+        slot.cancel(3);
+        assert!(slot.session.is_none());
     }
 
     #[test]
@@ -265,6 +336,13 @@ mod tests {
         assert_eq!(
             drag.sizing(start, [Some(0), Some(1)], [300, 501]),
             [[100, 508], [106, 608]]
+        );
+        // Target 499 is closer but its width of 399 would break the minimum.
+        let targets = [[[250, 499], [100, 200]], [[250, 506], [250, 400]]];
+        let drag = Drag::new(&[DESKTOP], &targets, 12);
+        assert_eq!(
+            drag.sizing([[100, 501], [100, 500]], [Some(1), None], [400, 400]),
+            [[100, 506], [100, 500]]
         );
     }
 }

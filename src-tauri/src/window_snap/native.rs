@@ -1,6 +1,6 @@
 //! The caption subclass calls this on the HWND thread. No subclass data
 //! pointers, file access, or SetWindowPos calls are needed during a drag.
-use super::{offset, Drag, Rect, DISTANCE};
+use super::{initial_frame, offset, Drag, DragSlot, Rect, DISTANCE};
 use std::{cell::RefCell, mem::size_of, ptr::from_mut, sync::atomic::Ordering};
 use windows::{
     core::BOOL,
@@ -95,7 +95,6 @@ fn sides(w: WPARAM) -> [Option<usize>; 2] {
 }
 
 struct Session {
-    hwnd: HWND,
     drag: Drag,
     origin: [i32; 2],
     start: Rect,
@@ -110,7 +109,7 @@ unsafe fn cursor() -> Option<[i32; 2]> {
     Some([point.x, point.y])
 }
 
-unsafe fn begin(hwnd: HWND) -> Option<Session> {
+unsafe fn begin(hwnd: HWND, proposal: Option<Rect>) -> Option<Session> {
     // Keyboard moves from the system menu have no pointer delta to track.
     if GetKeyState(VK_LBUTTON.0 as i32) >= 0 && GetKeyState(VK_RBUTTON.0 as i32) >= 0 {
         return None;
@@ -118,8 +117,7 @@ unsafe fn begin(hwnd: HWND) -> Option<Session> {
     let origin = cursor()?;
     let mut outer = RECT::default();
     GetWindowRect(hwnd, &mut outer).ok()?;
-    let start = visible_frame(hwnd)?;
-    let insets = offset(start, bounds(outer), -1);
+    let (start, insets) = initial_frame(bounds(outer), visible_frame(hwnd)?, proposal);
     // Ask Tao for this HWND's physical tracking limits, including its frame.
     // This synchronous send can re-enter the subclass. Never hold a TLS
     // borrow while calling Win32.
@@ -154,7 +152,6 @@ unsafe fn begin(hwnd: HWND) -> Option<Session> {
     }
     EnumWindows(Some(window), LPARAM(from_mut(&mut windows) as isize)).ok()?;
     Some(Session {
-        hwnd,
         origin,
         start,
         insets,
@@ -166,7 +163,13 @@ unsafe fn begin(hwnd: HWND) -> Option<Session> {
 
 thread_local! {
     // Windows runs one modal move/size loop per GUI thread.
-    static ACTIVE: RefCell<Option<Session>> = const { RefCell::new(None) };
+    static ACTIVE: RefCell<DragSlot<HWND, Session>> = const { RefCell::new(DragSlot::new()) };
+}
+
+unsafe fn restart(hwnd: HWND, proposal: Option<Rect>) {
+    let generation = ACTIVE.with_borrow_mut(|slot| slot.reserve(hwnd));
+    let session = begin(hwnd, proposal);
+    ACTIVE.with_borrow_mut(|slot| slot.install(generation, session));
 }
 
 /// SAFETY: called by the frame subclass with the original Win32 parameters.
@@ -174,39 +177,36 @@ thread_local! {
 pub(crate) unsafe fn handle(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> bool {
     match msg {
         WM_ENTERSIZEMOVE => {
-            let session = begin(hwnd);
-            ACTIVE.set(session);
+            restart(hwnd, None);
             return false;
         }
         WM_EXITSIZEMOVE | WM_NCDESTROY | WM_CANCELMODE => {
-            ACTIVE.with_borrow_mut(|state| {
-                if state.as_ref().is_some_and(|s| s.hwnd == hwnd) {
-                    *state = None;
-                }
-            });
+            ACTIVE.with_borrow_mut(|slot| slot.cancel(hwnd));
             return false;
         }
         WM_MOVING | WM_SIZING if l.0 != 0 => {}
         _ => return false,
     }
     let dpi = GetDpiForWindow(hwnd);
-    let Some(previous) =
-        ACTIVE.with_borrow(|state| state.as_ref().filter(|s| s.hwnd == hwnd).map(|s| s.dpi))
-    else {
+    let Some(previous) = ACTIVE.with_borrow(|slot| {
+        slot.session
+            .as_ref()
+            .filter(|_| slot.owner == Some(hwnd))
+            .map(|s| s.dpi)
+    }) else {
         return false;
     };
+    let proposal = l.0 as *mut RECT;
+    let outer = bounds(*proposal);
     if previous != dpi {
         // Let Tao finish the DPI transition. Never restore the former size.
-        let session = begin(hwnd);
-        ACTIVE.set(session);
+        restart(hwnd, Some(outer));
         return false;
     }
     let alt = GetKeyState(VK_MENU.0 as i32) < 0;
     let pointer = cursor();
-    let proposal = l.0 as *mut RECT;
-    let outer = bounds(*proposal);
-    let corrected = ACTIVE.with_borrow_mut(|state| {
-        let s = state.as_mut().filter(|s| s.hwnd == hwnd)?;
+    let corrected = ACTIVE.with_borrow_mut(|slot| {
+        let s = slot.session.as_mut().filter(|_| slot.owner == Some(hwnd))?;
         let raw = offset(outer, s.insets, 1);
         let frame = if msg == WM_MOVING {
             let point = pointer?;
