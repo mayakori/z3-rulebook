@@ -71,7 +71,7 @@ html[data-theme=light] { color-scheme: light; }
 #rg-workbench .worktabs button { width: 28px; color: var(--soft); font-size: 13px; transition: none; }
 #rg-workbench .worktabs button[aria-pressed=true] { background: var(--wash); color: var(--main); box-shadow: inset 0 -2px currentColor; }
 #rg-workbench #path { padding: 0 5px; font-size: 12px; }
-#rg-workbench :is(#path,.worktabs button,#cancel):hover { background: var(--subtle); }
+#rg-workbench :is(#path,.worktabs button):hover { background: var(--subtle); }
 #rg-workbench .title-field {
   --accent: var(--main);
   --tint: var(--wash);
@@ -101,9 +101,9 @@ html[data-theme=light] { color-scheme: light; }
 #rg-workbench .idle-copy { font-size: 12px; }
 #rg-workbench .idle-copy .rg-i { margin: 0 8px; }
 #rg-workbench #query { flex: 1; padding-right: 10px; outline: 0; color: var(--ink); height: 100%; font-size: 13.5px; }
-#rg-workbench .bar:has(#cancel:not([hidden])) #query { padding-right: 40px; }
+#rg-workbench #query:not(:focus),
+#rg-workbench #palette[data-inactive] #query { caret-color: transparent; }
 #rg-workbench #query::placeholder { color: var(--soft); }
-#rg-workbench #cancel { position: absolute; right: var(--cap-space,0px); width: 36px; height: 100%; padding: 0; color: var(--soft); }
 #rg-workbench #hint { margin-inline: 8px; }
 #rg-workbench #palette kbd { font: 560 11px/16px var(--mono); border: 1px solid var(--line); padding: 0 4px; border-radius: 3px; color: var(--soft); }
 #rg-workbench #popup { overflow: hidden; padding: 0 1px 1px; background: var(--paper); }
@@ -249,7 +249,7 @@ html[data-theme=light] { color-scheme: light; }
   #rg-workbench #app .rg-header { grid-template-columns: var(--left) minmax(0,1fr); }
   #rg-workbench #app .caption { grid-area: 1/2; justify-self: end; z-index: 2; }
   #rg-workbench .dragspace { display: none; }
-  #rg-workbench .rg-header .bar { --cap-space: 73px; padding-right: var(--cap-space); }
+  #rg-workbench .rg-header .bar { padding-right: 73px; }
   #rg-workbench #sideToggle { display: flex; bottom: 8px; }
   #rg-workbench #closeInspector { display: flex; position: absolute; top: 1px; right: 0; width: 30px; height: 30px; color: var(--hot); }
   #rg-workbench #violation { padding-right: 33px; }

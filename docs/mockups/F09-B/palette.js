@@ -420,9 +420,6 @@
     list.setAttribute("aria-label",find ? "현재 창의 결과" : "최근 검색과 실행할 명령");
     $("#popup").hidden = !palette || draft || !!palette.collapsed;
     $("#sheet-nav").inert = !$("#popup").hidden && !palette?.win;
-    $("#cancel").hidden = !find && !draft;
-    $("#cancel").setAttribute("aria-label",draft ? "Codex 입력 닫기" : "검색 취소");
-    $("#cancel").title = draft ? "Codex 입력 닫기 · Esc" : "검색 취소 · Esc";
     $("#hint").hidden = !!palette;
     query.setAttribute("role",draft ? "textbox" : "combobox");
     if (draft) {
@@ -741,7 +738,7 @@
       target.view = framing(nodes, preview?.points || sheet.points, v,true);
     } else v.z = action==="normal" ? 1 : cap(Math.round(v.z*10 + (action==="in" ? 1 : -1))/10,.1,3);
     graph();
-    focus(palette ? query : board);
+    focus(board);
     note(`그래프 배율 ${pct(target.view.z)}`);
   }
   function byKey(ev) {
@@ -824,7 +821,6 @@
     if (drafting()) codexDraft=query.value;
     else if (palette && query.value!==palette.text) refresh(query.value);
   });
-  $("#cancel").onclick = cancel;
   $("#palette").onmousedown = ev => { if (ev.target!==query) ev.preventDefault(); };
   let mouse = "";
   document.addEventListener("pointermove", ev => {
@@ -858,7 +854,7 @@
   $("#sideToggle").onclick = () => $(".rg-main").classList.toggle("rg-show");
   $("#closeInspector").onclick = () => {
     $(".rg-main").classList.remove("rg-show");
-    focus(palette ? query : board);
+    focus(board);
   };
   $("#violation").onclick = () => openDetail("c");
   $("#rg-lib").onclick = ev => {
@@ -866,7 +862,7 @@
     if (fold) {
       toggle(folded,fold.dataset.fold);
       library();
-      return focus(palette ? query : board);
+      return focus($(`[data-fold="${fold.dataset.fold}"]`));
     }
     const row = ev.target.closest("[data-lib]");
     if (!row) return;
@@ -886,7 +882,7 @@
     if (doc) openDetail(doc.dataset.doc);
     else if (row) {
       sheet.mark = sheet.mark===row.dataset.highlight ? "" : row.dataset.highlight;
-      renderSide(); graph(); focus(palette ? query : board);
+      renderSide(); graph(); focus($(`[data-highlight="${row.dataset.highlight}"]`));
     }
   };
   $("#windows").onclick = ev => {
@@ -924,7 +920,7 @@
   const rect = $("#rectangle"), menu = $("#menu");
   board.onpointerdown = ev => {
     if (ev.button!==0 || drag || ev.target.closest(".rg-zoom,#all,#menu,#sideToggle")) return;
-    if (finding() || drafting()) { ev.preventDefault(); return focus(query); }
+    if (finding() || drafting()) { ev.preventDefault(); return focus(board); }
     menu.hidden=true;
     ev.preventDefault();
     focus(board);
@@ -993,7 +989,17 @@
   }
   board.onpointerup = ev => { if (drag?.id===ev.pointerId) stopDrag(false); };
   board.onlostpointercapture = board.onpointercancel = () => stopDrag(true);
-  window.addEventListener("blur",()=>{ if (drag) stopDrag(true); });
+  // A background window can retain the input as document.activeElement.
+  function syncWindowFocus() {
+    dock.toggleAttribute("data-inactive", document.hidden || !document.hasFocus());
+  }
+  window.addEventListener("blur",()=>{
+    dock.toggleAttribute("data-inactive",true);
+    if (drag) stopDrag(true);
+  });
+  window.addEventListener("focus",syncWindowFocus);
+  document.addEventListener("visibilitychange",syncWindowFocus);
+  syncWindowFocus();
   board.oncontextmenu = ev => {
     const node=ev.target.closest("[data-node]")?.dataset.node;
     if (!node) return;
@@ -1220,10 +1226,7 @@
     $("#theme").innerHTML=dark ? "밝게" : "어둡게";
     $("#theme").setAttribute("aria-label",dark ? "밝은 테마로 전환" : "어두운 테마로 전환");
   }
-  $("#theme").onclick=()=>{
-    theme(document.documentElement.dataset.theme!=="dark");
-    if (palette) focus(query);
-  };
+  $("#theme").onclick=()=>theme(document.documentElement.dataset.theme!=="dark");
   theme(true);
   function loadScene() {
     const key=location.hash.slice(1);
