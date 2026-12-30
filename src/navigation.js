@@ -176,8 +176,11 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     const added=[];
     for (const sheet of unsaved(target)) {
       const old=source(sheet);
-      const record=explorer.add(canvasView(sheet.view),old?.name || "새 캔버스",
-        old?.parent ?? target.canvas?.parent ?? explorer.folder);
+      const parent=old?.parent ?? target.canvas?.parent ?? explorer.folder;
+      for (const folder of explorer.ancestors(parent)) {
+        if (folder.collapsed) (target.autoExpanded ??= new Set()).add(folder.id);
+      }
+      const record=explorer.add(canvasView(sheet.view),old?.name || "새 캔버스",parent);
       sheet.canvasId=record.id;
       if (sheet===target.current) target.canvas=record;
       added.push(record);
@@ -213,6 +216,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     target.closing=false;
     if ((!ok && saveFailed()) || !tabs.includes(target) || writer!==get().writer) return;
     target.closingCopies = null;
+    target.autoExpanded = null;
     capture();
     if (!unsaved(target).length) removeTab(target,focus);
   }
@@ -245,7 +249,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       // Discard is explicit permission to reconcile the provisional copies.
       // Flush the remaining list before releasing the queued workspace.
       if (target.closingCopies?.length && saveFailed())
-        void get().writer.retryAfterDiscard();
+        void get().writer.retryAfterDiscard(target.autoExpanded);
       return;
     }
     // Wait until the caption-aware dialog releases the workspace before

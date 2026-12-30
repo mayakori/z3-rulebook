@@ -264,6 +264,13 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
   const {personalWriter}=await import("../../src/personal.js");
   const model=(name,collapsed=false)=>({version:1,items:[],folders:[{id:"f",name,parent:"",collapsed}]});
   const writer=()=>personalWriter({project:"queued",personal:{canvases:model("원본")}},()=>{});
+  // A is expanded to reveal a provisional copy. B is changed by the user
+  // during the probe. Only an outstanding change to B needs a retry.
+  const pair=(autoCollapsed,userCollapsed=false)=>{
+    const data=model("원본",userCollapsed);
+    data.folders.unshift({id:"auto",name:"A",parent:"",collapsed:autoCollapsed});
+    return data;
+  };
   for (const keepCollapsed of [false,true]) {
     let rejectProbe, restored, persisted;
     ipc.mockImplementation(async (cmd,{change})=>{
@@ -272,14 +279,14 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
       restored=change.workspace;
       return {};
     });
-    const first=writer();
-    first.edit("canvases",{...model("원본"),items:[{id:"provisional"}]});
+    const first=personalWriter({project:"queued",personal:{canvases:pair(true)}},()=>{});
+    first.edit("canvases",{...pair(false),items:[{id:"provisional",parent:"auto"}]});
     expect(await first.flush()).toBe(false);
-    first.edit("canvases",model("원본"));
-    first.retryAfterDiscard();
+    first.edit("canvases",pair(false));
+    first.retryAfterDiscard(new Set(["auto"]));
     await vi.waitFor(()=>expect(rejectProbe).toBeTypeOf("function"));
-    first.edit("canvases",model("원본",true));
-    if (!keepCollapsed) first.edit("canvases",model("원본"));
+    first.edit("canvases",pair(false,true));
+    if (!keepCollapsed) first.edit("canvases",pair(false));
     first.edit("workspace",{selected:"o"});
     rejectProbe(Error("stale"));
     expect(await first.flush()).toBe(!keepCollapsed);
@@ -291,7 +298,7 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
         return {};
       });
       await first.retry();
-      expect(persisted.folders[0].collapsed).toBe(true);
+      expect(persisted.folders.map(f=>f.collapsed)).toEqual([false,true]);
     }
     expect(restored).toEqual({selected:"o"});
   }

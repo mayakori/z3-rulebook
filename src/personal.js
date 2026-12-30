@@ -52,13 +52,17 @@ export function personalWriter({ project, personal }, update) {
   const saved = new Map(Object.entries(personal));
   let canvasRevision = personal.canvasRevision ?? null;
   let unconfirmedCanvas = null;
-  let discardSnapshot = null, discardNotice = "";
+  let discardExpansions = null, discardNotice = "";
   let notice = personal.notice || "", running = null;
-  function matchesSaved(list, ignoreExpansion = false) {
+  function matchesSaved(list, autoExpanded) {
     const previous = saved.get("canvases") ?? {version:1,folders:[],items:[]};
-    const contents = data => JSON.stringify([data.version,data.items,ignoreExpansion
-      ? data.folders.map(({collapsed,...folder})=>folder) : data.folders]);
-    return contents(list) === contents(previous);
+    // Normalize only folders that actually opened to reveal the discarded
+    // copy. Keep changes made by the user on other branches retryable.
+    const folders = previous.folders.map((folder,i) =>
+      autoExpanded.has(folder.id) && folder.collapsed && list.folders[i]?.collapsed === false
+        ? {...folder,collapsed:false} : folder);
+    return JSON.stringify([list.version,list.items,list.folders]) ===
+      JSON.stringify([previous.version,previous.items,folders]);
   }
   // Persist the referenced records before publishing their workspace links.
   // Keep unrelated settings and favorites writable on a canvas failure.
@@ -79,8 +83,8 @@ export function personalWriter({ project, personal }, update) {
       if (!item) break;
       const [key, value] = item;
       queued.delete(key);
-      const discarding = key === "canvases" && value === discardSnapshot;
-      if (key === "canvases") discardSnapshot = null;
+      const discarding = key === "canvases" && discardExpansions;
+      if (key === "canvases") discardExpansions = null;
       try {
         if (key === "canvases" && unconfirmedCanvas && unconfirmedCanvas !== value) {
           const checkpoint = await invoke("save_personal", {
@@ -104,10 +108,8 @@ export function personalWriter({ project, personal }, update) {
       } catch (err) {
         // A later edit or acknowledgement may have changed either side of
         // the comparison while this request waited for an IPC response.
-        // Only the discard snapshot can include an automatic expansion to
-        // show the provisional copy. Keep subsequent user folds retryable.
-        if (discarding && matchesSaved(value, true) &&
-            (!queued.has(key) || matchesSaved(queued.get(key)))) {
+        if (discarding && matchesSaved(value, discarding) &&
+            (!queued.has(key) || matchesSaved(queued.get(key), discarding))) {
           // No local library edit is left. A stale revision must not block the
           // surviving tabs or be replaced with the other window's revision.
           queued.delete(key);
@@ -149,9 +151,9 @@ export function personalWriter({ project, personal }, update) {
       failures.clear();
       return start();
     },
-    retryAfterDiscard() {
+    retryAfterDiscard(autoExpanded) {
       // Retrying a workspace failure must never discard a separate rename.
-      if (failures.has("canvases")) discardSnapshot = queued.get("canvases");
+      if (failures.has("canvases")) discardExpansions = new Set(autoExpanded);
       failures.delete("canvases");
       failures.delete("workspace");
       return start();
