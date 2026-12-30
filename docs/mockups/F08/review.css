@@ -299,25 +299,18 @@
   transition:opacity .45s ease;
 }
 #rg-workbench #toast > .rg-i { color:var(--main); }
-#rg-workbench #toast[data-direction="undo"] { --accent:var(--main); --highlight:var(--wash); }
-#rg-workbench #toast[data-direction="redo"] { --accent:var(--teal); --highlight:var(--tealbg); }
+#rg-workbench #toast[data-direction="undo"] { --accent:var(--main); }
+#rg-workbench #toast[data-direction="redo"] { --accent:var(--teal); }
 #rg-workbench #toast:has(strong) {
   border-top-color:var(--accent);
-  padding:6px 10px;
+  font-size:14px;
   gap:6px;
 }
 #rg-workbench #toast:has(strong) > :is(.rg-i,span) {
   color:var(--accent);
-  font-weight:670;
 }
 #rg-workbench #toast strong {
-  background:color-mix(in srgb, var(--accent) 15%, var(--highlight));
-  color:var(--ink);
-  font-size:15px;
-  font-weight:730;
-  padding:2px 8px;
-  border-radius:3px;
-  margin-left:2px;
+  font-weight:650;
 }
 #rg-workbench #toast button {
   flex:none;
