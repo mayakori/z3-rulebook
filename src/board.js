@@ -1,5 +1,8 @@
 import { $, e, ic, cap, shortcuts } from "./common.js";
 import { art } from "./project.js";
+import { combine, modeOf, selectedItems } from "./selection.js";
+import { createMovement, placementBounds } from "./graph-movement.js";
+import { nearestWires } from "./graph-menu.js";
 
 const width = 154,
   height = 58,
@@ -85,14 +88,18 @@ function curve(from, to, label) {
   return `M ${a.x} ${a.y} C ${control(a)}, ${control(b)}, ${b.x} ${b.y}`;
 }
 
-export function createBoard({ select, highlight, clearSelection, changed = () => {} }) {
+export function createBoard({
+  select, highlight, clearSelection, selectArea, openMenu, moved, hoverWires,
+  changed = () => {},
+}) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
     vertices = $("#rg-vertices");
-  const positions = new Map(),
-    marks = new Map();
+  const positions = new Map(), sizes = new Map(), cards = new Map(),
+    marks = new Map(), labels = new Map();
   let state,
     docs,
+    bounds,
     edges = [],
     issues,
     drag = null,
@@ -173,7 +180,7 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
       edges.push({ id: edge.id, endpoints, pair });
       const fault = issues.has(edge.id);
       const missing = endpoints.some((id) => !docs.has(id));
-      const chosen = state.mark === edge.id;
+      const chosen = selectedItems(state).claims.has(edge.id);
       const hidden = edge.nodes.length - endpoints.length;
       const cls = fault ? "rg-err" : missing ? "ghost-edge" : "";
       const color = fault ? "hotline" : chosen ? "main" : "edge";
@@ -216,6 +223,7 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
       edge.paths = groups.children[i].children;
       edge.label = labels.children[i];
       edge.size = edge.label.offsetWidth || 142;
+      edge.height = edge.label.offsetHeight || 23;
     });
     wires();
   }
@@ -224,7 +232,7 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     const boxes = [...positions.values()];
     for (const { id, endpoints, pair, paths, label, size } of edges) {
       const points = endpoints.map((key) => positions.get(key));
-      const hub = wireLabel(points, boxes, size, pair);
+      const hub = labels.get(id) || wireLabel(points, boxes, size, pair);
       marks.set(id, hub);
       boxes.push({ ...hub, labelWidth: size });
       label.style.left = hub.x + "px";
@@ -236,6 +244,21 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
       }
     }
   }
+  function paint({nodes, claims} = selectedItems(state)) {
+    for (const [id, el] of cards) {
+      el.classList.toggle("rg-active", nodes.has(id));
+      el.querySelector("button").setAttribute("aria-pressed", nodes.has(id));
+    }
+    for (const { id, label, paths, endpoints } of edges) {
+      const chosen = claims.has(id);
+      const between = state.between && endpoints.filter((n) => nodes.has(n)).length >= 2;
+      const group = paths[0].parentNode;
+      group.setAttribute("stroke", issues.has(id) ? "var(--hotline)" :
+        chosen || between ? "var(--main)" : "var(--edge)");
+      group.setAttribute("stroke-width", chosen || between ? 3.2 : issues.has(id) ? 2.5 : 1.6);
+      label.setAttribute("aria-pressed", chosen);
+    }
+  }
   function render(s, idx, problemIds, reset = false, saved, remembered) {
     if (drag) cancel();
     state = s;
@@ -243,6 +266,9 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     issues = problemIds;
     if (reset) {
       positions.clear();
+      bounds = saved?.bounds;
+      labels.clear();
+      for (const [id, p] of saved?.labels || []) labels.set(id, p);
       fitted = true;
       if (saved) {
         for (const [id, pos] of saved.positions) {
@@ -278,7 +304,7 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
         const n = docs.get(id) || s.missing.get(id);
         if (!n) return "";
         const point = positions.get(id),
-          selected = s.selected === id;
+          selected = selectedItems(s).nodes.has(id);
         const label = docs.has(id) ? n.value : "삭제됨";
         const title = n.name + " · " + n.file + (label ? " · " + label : "");
         return (
@@ -309,7 +335,16 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     $("#empty-graph").textContent = idx.nodes.length
       ? "왼쪽 노드 리스트에서 항목을 선택하세요."
       : "이 폴더에 표시할 노드가 없습니다.";
+    sizes.clear();
+    cards.clear();
+    for (const el of vertices.children) {
+      const id = el.dataset.el;
+      cards.set(id, el);
+      sizes.set(id, { width: el.offsetWidth || width, height: el.offsetHeight || height });
+    }
+    bounds = placementBounds(positions, sizes, limits(), bounds);
     renderEdges();
+    paint();
     if (added || fitted) fit();
     else cameraView();
     if (!saved) reveal(s.mark || s.selected);
@@ -317,80 +352,173 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
   function focusBoard() {
     board.focus({ preventScroll: true });
   }
+  function updatePositions() {
+    for (const [id, el] of cards) {
+      const p = positions.get(id);
+      el.style.left = p.x + "px";
+      el.style.top = p.y + "px";
+    }
+    wires();
+  }
+
+  function viewport() {
+    const r = board.getBoundingClientRect();
+    const { w, h } = limits();
+    return { left: r.left, top: r.top, w: r.width || w, h: r.height || h };
+  }
+  function graphPoint(x, y, rect, view) {
+    return {
+      x: (x - rect.left - rect.w / 2 - view.x) / view.z,
+      y: (y - rect.top - (rect.h - 34) / 2 - view.y) / view.z,
+    };
+  }
+  function rectangle(x, y) {
+    const { rect, start, before, initial, mode } = drag;
+    const view = before.camera;
+    const clipX = cap(x, rect.left, rect.left + rect.w);
+    const clipY = cap(y, rect.top, rect.top + rect.h);
+    // The endpoint is the unclipped client coordinate in the original view.
+    // Offset the temporary camera once, even on repeated moves at the edge.
+    camera = { ...view, x: view.x + clipX - x, y: view.y + clipY - y };
+    cameraView();
+    const end = graphPoint(x, y, rect, view);
+    const left = Math.min(start.x, end.x), right = Math.max(start.x, end.x);
+    const top = Math.min(start.y, end.y), bottom = Math.max(start.y, end.y);
+    const hits = (p, w, h) =>
+      Math.min(right, p.x + w/2) > Math.max(left, p.x - w/2) &&
+      Math.min(bottom, p.y + h/2) > Math.max(top, p.y - h/2);
+    const nodes = [], claims = [];
+    for (const [id, p] of positions) {
+      const size = sizes.get(id);
+      if (hits(p, size.width, size.height)) nodes.push(id);
+    }
+    for (const edge of edges)
+      if (hits(marks.get(edge.id), edge.size, edge.height)) claims.push(edge.id);
+    drag.result = {
+      nodes: combine(initial.nodes, nodes, mode),
+      claims: combine(initial.claims, claims, mode),
+      direct: initial.direct,
+    };
+    paint(drag.result);
+    if (!drag.box) {
+      drag.box = document.createElement("div");
+      drag.box.className = "rg-marquee";
+      board.append(drag.box);
+    }
+    const startX = cap(drag.x + clipX - x - rect.left, 0, rect.w);
+    const startY = cap(drag.y + clipY - y - rect.top, 0, rect.h);
+    const endX = clipX - rect.left, endY = clipY - rect.top;
+    Object.assign(drag.box.style, {
+      left: Math.min(startX, endX) + "px", top: Math.min(startY, endY) + "px",
+      width: Math.abs(endX - startX) + "px", height: Math.abs(endY - startY) + "px",
+    });
+  }
+
   function move(ev) {
-    if (!drag || drag.id !== ev.pointerId) return;
-    const dx = ev.clientX - drag.x,
-      dy = ev.clientY - drag.y;
+    if (!drag) {
+      if (hoverWires) {
+        const overObject = ev.target.closest("[data-el],[data-mark],.rg-zoom");
+        hoverWires(overObject ? [] : nearestWires(edges,
+          graphPoint(ev.clientX, ev.clientY, viewport(), camera), camera.z, true));
+      }
+      return;
+    }
+    if (drag.id !== ev.pointerId) return;
+    const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
     drag.moved = true;
+    const { before, kind } = drag;
+    if (kind === "area") {
+      rectangle(ev.clientX, ev.clientY);
+      return;
+    }
     fitted = false;
-    if (drag.pan) {
-      camera.x = drag.from.x + dx;
-      camera.y = drag.from.y + dy;
+    if (kind === "pan") {
+      world.classList.add("rg-panning");
+      camera = { ...before.camera, x: before.camera.x + dx, y: before.camera.y + dy };
       cameraView();
-    } else {
-      const dest = {
-        x: drag.from.x + dx / camera.z,
-        y: drag.from.y + dy / camera.z,
-      };
-      if (!vacant(dest, drag.rest)) return;
-      positions.set(drag.key, dest);
-      drag.el.style.left = dest.x + "px";
-      drag.el.style.top = dest.y + "px";
+    } else if (kind === "label") {
+      labels.set(drag.claim, {
+        x: drag.hub.x + dx / camera.z, y: drag.hub.y + dy / camera.z,
+      });
       wires();
+    } else {
+      drag.advance((dx - drag.dx) / camera.z, (dy - drag.dy) / camera.z);
+      drag.dx = dx;
+      drag.dy = dy;
+      updatePositions();
     }
   }
-  function cancel() {
-    if (!drag) return;
-    const pointerId = drag.id;
-    if (drag.pan) {
-      camera = { ...drag.from };
-      cameraView();
-    } else {
-      positions.set(drag.key, drag.from);
-      drag.el.style.left = drag.from.x + "px";
-      drag.el.style.top = drag.from.y + "px";
-      wires();
-    }
+  function finish() {
+    const current = drag;
     drag = null;
+    current.box?.remove();
     world.classList.remove("rg-panning");
-    if (board.hasPointerCapture(pointerId)) board.releasePointerCapture(pointerId);
+    if (board.hasPointerCapture(current.id)) board.releasePointerCapture(current.id);
+    return current;
+  }
+  function cancel(ev) {
+    if (!drag || (ev?.pointerId != null && ev.pointerId !== drag.id)) return;
+    const { before } = finish();
+    camera = before.camera;
+    fitted = before.fitted;
+    positions.clear();
+    for (const [id, p] of before.positions) positions.set(id, p);
+    labels.clear();
+    for (const [id, p] of before.labels) labels.set(id, p);
+    updatePositions();
+    paint();
+    cameraView();
   }
   board.addEventListener("pointerdown", (ev) => {
-    if (drag || !ev.isPrimary || ev.target.closest(".rg-zoom"))
-      return;
+    if (drag || !state || !ev.isPrimary || ev.target.closest(".rg-zoom")) return;
     if (ev.button !== 0 && ev.button !== 2) return;
-    const el = ev.target.closest("[data-el]");
-    if (ev.button === 0 && !el) {
-      if (ev.target === board || ev.target === world) clearSelection();
-      return;
-    }
-    const pan = ev.button === 2,
-      key = el?.dataset.el;
+    const node = ev.target.closest("[data-el]")?.dataset.el;
+    const claim = ev.target.closest("[data-mark]")?.dataset.mark;
+    const mode = modeOf(ev);
+    const rect = viewport();
+    const start = graphPoint(ev.clientX, ev.clientY, rect, camera);
+    const kind = ev.button === 2 ? "pan" : mode !== "replace" ? "area" :
+      node ? "node" : claim ? "label" : "area";
+    const initial = selectedItems(state);
+    const moving = initial.nodes.has(node) ? initial.nodes : new Set([node]);
     ev.preventDefault();
-    focusBoard();
+    hoverWires?.([]);
+    const previous = document.activeElement;
+    if (kind !== "pan") focusBoard();
     board.setPointerCapture(ev.pointerId);
     drag = {
-      pan,
-      id: ev.pointerId,
-      key,
-      el,
-      x: ev.clientX,
-      y: ev.clientY,
-      from: pan ? { ...camera } : positions.get(key),
-      rest: [...positions].filter(([k]) => k !== key).map(([, p]) => p),
+      id: ev.pointerId, kind, mode, node, claim, previous, alt: ev.altKey,
+      x: ev.clientX, y: ev.clientY, dx: 0, dy: 0, start, rect, initial,
+      before: snapshot(), hub: marks.get(claim),
+      advance: kind === "node" ? createMovement(positions, sizes, moving, bounds) : null,
+      wires: kind === "pan" && !node && !claim ? nearestWires(edges, start, camera.z) : [],
     };
-    if (pan) world.classList.add("rg-panning");
   });
   board.addEventListener("pointermove", move);
+  board.addEventListener("pointerleave", () => hoverWires?.([]));
   board.addEventListener("pointerup", (ev) => {
     if (!drag || drag.id !== ev.pointerId) return;
     move(ev);
-    const { pan, key } = drag;
-    drag = null;
-    world.classList.remove("rg-panning");
-    if (!pan) select(key);
-    else changed();
+    const gesture = finish();
+    const { kind, node, claim, before, mode, initial } = gesture;
+    if (!gesture.moved) {
+      if (kind === "pan") openMenu?.(gesture);
+      else if (node) mode === "replace" ? select(node) : select(node, mode);
+      else if (claim) highlight(claim, gesture.alt, mode);
+      else clearSelection();
+    } else if (kind === "area") {
+      camera = before.camera;
+      cameraView();
+      selectArea?.(gesture.result);
+    } else if (kind === "pan") {
+      changed();
+    } else {
+      const single = node && !initial.nodes.has(node) ? node : null;
+      if (moved) moved(before, single);
+      else if (single) select(single);
+      else changed();
+    }
   });
   board.addEventListener("lostpointercapture", cancel);
   board.addEventListener("pointercancel", cancel);
@@ -416,10 +544,12 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
   board.addEventListener("click", (ev) => {
     const tool = ev.target.closest("[data-camera]")?.dataset.camera;
     if (tool) void shortcuts.commands.run(cameras.get(tool));
+    else if (ev.detail !== 0) return; // Pointer activation already completed on release.
     else if (ev.target.closest("[data-mark]"))
-      highlight(ev.target.closest("[data-mark]").dataset.mark, ev.altKey);
-    else if (ev.detail === 0 && ev.target.closest("[data-el]"))
-      select(ev.target.closest("[data-el]").dataset.el);
+      highlight(ev.target.closest("[data-mark]").dataset.mark, ev.altKey, modeOf(ev));
+    else if (ev.target.closest("[data-el]"))
+      select(ev.target.closest("[data-el]").dataset.el, modeOf(ev));
+    else if (ev.target === board || ev.target === world) clearSelection();
     focusBoard();
   });
   board.addEventListener(
@@ -439,19 +569,23 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     },
     { passive: false },
   );
-  board.addEventListener("keydown", (ev) => {
+  function escape(ev) {
     // Cancelling the live pointer gesture takes precedence over keybindings.
     if (drag && ev.key === "Escape" && !shortcuts.widgetBlocked(ev)) {
       cancel();
       ev.preventDefault();
     }
-  });
+  }
+  board.addEventListener("keydown", escape);
+  document.addEventListener("keydown", escape);
   new ResizeObserver(() => {
     if (fitted) fit();
     else cameraView();
   }).observe(board);
   function snapshot() {
-    return { positions: [...positions], camera: { ...camera }, fitted };
+    // A folder write or reload may happen before pointerup. Persist only
+    // committed state. The renderer can still show the temporary placement.
+    return drag?.before ?? { positions: [...positions], labels: [...labels], bounds, camera: { ...camera }, fitted };
   }
   function moveNode(id, x, y) {
     if (!positions.has(id) || drag || ![x,y].every(n => Number.isFinite(n) && Math.abs(n) <= 1e8))
@@ -459,5 +593,5 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
     positions.set(id, {x,y});
     fitted = false;
   }
-  return { render, focusBoard, fit, reveal, snapshot, moveNode, zoom, dragging: () => !!drag };
+  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, dragging: () => !!drag };
 }

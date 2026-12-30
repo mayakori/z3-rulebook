@@ -1,0 +1,30 @@
+{
+  "task_id": "F07-canvas",
+  "objective": "Review changes since 4e6ba2a in the single-sheet Rulegraph workspace. Implement node-view multi-selection. List gestures, other windows, favorites, navigation, general visibility management and deployment are separate.",
+  "scope": {
+    "allowed_paths": [
+      "src/",
+      "src-tauri/src/",
+      "tests/ci/",
+      "tests/frontend/",
+      "docs/F07-task.json",
+      "docs/F07.md",
+      "docs/F14-guide.md"
+    ]
+  },
+  "acceptance_criteria": [
+    "Apply docs/node-view.md and Q03, Q09, Q10 and Q11 to left click, Ctrl toggle, Shift add, positive-area rectangles over cards and labels, pointerdown modifiers and the inclusive Euclidean 5px boundary.",
+    "Preserve representative, ordered ranges, consistent claim highlights, camera and cancellation. Right clicks retain or replace mixed selections as specified. Right drags only pan.",
+    "Move and hide the selected nodes together. Check the documented chain and axis examples, label-only movement, graph undo and redo, and protection of original data.",
+    "Maintain single-ID compatibility, multi-ID validation and all-or-nothing changes in F03 storage and F14 direct command schemas, help and state reads. Keep shortcuts focus-safe.",
+    "Register F07_CANVAS cases, retain the mutation test, and run native checks only on the existing isolated Win32 runner. Evaluate the implementation separately from the CI evidence and final integration."
+  ],
+  "required_checks": [
+    "tests",
+    "lint",
+    "rust",
+    "frontend"
+  ],
+  "max_retries": 0,
+  "review_required": true
+}

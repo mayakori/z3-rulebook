@@ -106,11 +106,14 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  expect(ids()).toEqual(["app.zoomIn", "app.zoomOut", "app.zoomReset"]);
+  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "graph.undo", "graph.redo"];
+  expect(ids()).toEqual(ctrlCommands);
   press("Alt", { ctrlKey: true, altKey: true });
   expect(ids()).toEqual([]);
   press("Alt", { ctrlKey: true, altKey: true }, "keyup");
-  expect(ids()).toHaveLength(3);
+  expect(ids()).toEqual(ctrlCommands);
+  expect(key("z").dataset.state).toBe("bound");
+  expect(key("y").dataset.state).toBe("bound");
   press("Control", { ctrlKey: true }, "keyup");
   expect(ids()).toContain("node.hide");
   expect(mod("ctrl").getAttribute("aria-pressed")).toBe("false");

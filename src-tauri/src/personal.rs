@@ -36,16 +36,57 @@ struct Sheet {
     hidden: Vec<String>,
     selected: Option<String>,
     mark: Option<String>,
+    selection: Option<Selection>,
     folded: Vec<String>,
     board: Board,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Selection {
+    nodes: Vec<String>,
+    claims: Vec<String>,
+    direct: Option<String>,
+}
+impl Selection {
+    fn valid(&self, sheet: &Sheet, placed: &HashSet<&String>) -> bool {
+        let nodes: HashSet<_> = self.nodes.iter().collect();
+        let claims: HashSet<_> = self.claims.iter().collect();
+        nodes.len() == self.nodes.len()
+            && nodes.is_subset(placed)
+            && claims.len() == self.claims.len()
+            && claims.iter().all(|s| !s.is_empty() && !placed.contains(*s))
+            && sheet
+                .selected
+                .as_ref()
+                .map_or(nodes.is_empty(), |s| nodes.contains(s))
+            && sheet
+                .mark
+                .as_ref()
+                .map_or(claims.is_empty(), |s| claims.contains(s))
+            && self
+                .direct
+                .as_ref()
+                .is_none_or(|id| Some(id) == sheet.selected.as_ref())
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Board {
     positions: Vec<(String, Point)>,
+    #[serde(default)]
+    labels: Vec<(String, Point)>,
+    bounds: Option<Bounds>,
     camera: Camera,
     #[serde(rename = "fitted")]
     _fitted: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Bounds {
+    left: f64,
+    right: f64,
+    top: f64,
+    bottom: f64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -68,6 +109,7 @@ impl Sheet {
         let positions: HashSet<_> = self.board.positions.iter().map(|(id, _)| id).collect();
         let camera = &self.board.camera;
         let valid_point = |x: f64, y: f64| x.abs() <= 1e8 && y.abs() <= 1e8;
+        let mut labels = HashSet::new();
         self.version == 1
             && all.len() == self.placed.len() + self.hidden.len()
             && all.iter().all(|s| !s.is_empty())
@@ -75,10 +117,24 @@ impl Sheet {
             && placed.is_subset(&positions)
             && positions.is_subset(&all)
             && self.selected.as_ref().is_none_or(|s| placed.contains(s))
+            && match &self.selection {
+                Some(selection) => selection.valid(self, &placed),
+                None => self
+                    .mark
+                    .as_ref()
+                    .is_none_or(|s| !s.is_empty() && self.selected.is_some()),
+            }
             && self
-                .mark
-                .as_ref()
-                .is_none_or(|s| !s.is_empty() && self.selected.is_some())
+                .board
+                .labels
+                .iter()
+                .all(|(id, p)| !id.is_empty() && labels.insert(id) && valid_point(p.x, p.y))
+            && self.board.bounds.as_ref().is_none_or(|b| {
+                b.left < b.right
+                    && b.top < b.bottom
+                    && valid_point(b.left, b.top)
+                    && valid_point(b.right, b.bottom)
+            })
             && self.folded.iter().all(|s| !s.is_empty())
             && self
                 .board

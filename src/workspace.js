@@ -11,6 +11,12 @@ import {
   tint,
 } from "./project.js";
 import { createBoard } from "./board.js";
+import {
+  isClaim, modeOf, orderedClaims, relatedSelection, restoredSelection, selectedItems,
+  selectionFields, selectionSnapshot, selectCard, selectClaim, selectNodes,
+} from "./selection.js";
+import { graphMenu } from "./graph-menu.js";
+import { graphHistory } from "./graph-history.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
 import { bindFolderZoom, waitForZoom, currentZoom, changeZoom } from "./app-zoom.js";
 import { installControl } from "./control.js";
@@ -41,6 +47,8 @@ const initial = () => ({
   missing: new Map(),
   selected: null,
   mark: null,
+  sort: "status",
+  between: false,
   folded: new Set(),
 });
 let state = initial();
@@ -61,23 +69,40 @@ function normalNotice() {
 }
 const graph = createBoard({
   changed: remember,
-  select,
+  select(id, mode = "replace") {
+    selectCard(state, index, id, mode);
+    updateSelection();
+    graph.focusBoard();
+  },
+  selectArea({ nodes, claims, direct }) {
+    Object.assign(state, selectionFields(index, nodes, direct, claims));
+    updateSelection();
+  },
   highlight,
+  openMenu,
+  hoverWires,
+  moved(board, single) {
+    const before = history.snapshot(board);
+    if (single) selectCard(state, index, single, "replace");
+    updateSelection();
+    history.record(before);
+  },
   clearSelection() {
-    state.selected = null;
-    state.mark = null;
-    draw();
+    Object.assign(state, selectionFields(index, [], null));
+    updateSelection();
   },
 });
 
 const { commands } = shortcuts;
+const menu = graphMenu(graph.focusBoard);
+const history = graphHistory({ commands, graph, current: () => ({ state, index }), render: draw });
 shortcuts.setContext((target) => ({
   rulesView: !!catalog && !stale,
   detailView: false,
   dataFolderOpen: !!catalog && !stale,
   hasSelection: !!state.selected,
   boardFocused: !!target?.closest?.("#rg-board"),
-  menuOpen: !panel.hidden,
+  menuOpen: !panel.hidden || menu.visible(),
   // The native folder dialog is outside the WebView. Its entire transaction
   // owns the input until the new writer is installed or the user cancels.
   dialogOpen: $("#choose").disabled,
@@ -88,7 +113,7 @@ commands.register({
   title: "선택한 노드를 화면에서 숨기기",
   enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
     !ctx.inputFocused && !ctx.menuOpen && !graph.dragging(),
-  run: remove,
+  run: () => remove([...selectedItems(state).nodes]),
 });
 registerArticleCommand({
   project: () => !stale && catalog?.project,
@@ -129,7 +154,7 @@ function library() {
               .sort((a, b) => a.name.localeCompare(b.name, "ko"))
               .map((doc) => {
                 const sameName = index.names.get(doc.name) > 1 || doc.conflict;
-                const active = !doc.conflict && state.selected === doc.id;
+                const active = !doc.conflict && selectedItems(state).nodes.has(doc.id);
                 const warning = doc.conflict
                   ? '<span class="badge warn">ID 충돌</span>'
                   : problemNodes.has(doc.id)
@@ -207,12 +232,14 @@ function row(r) {
     )
     .join("");
   return (
-    '<div class="rg-rule-pair"><button class="rg-rule ' +
+    '<div class="rg-rule-pair' +
+    (r.kind === "relation" && r.nodes.filter((id) => state.placed.has(id)).length < 2 ? " obscured" : "") +
+    '"><button class="rg-rule ' +
     (bad ? "rg-bad" : "") +
     '" data-rule="' +
     e(r.id) +
     '" aria-pressed="' +
-    (state.mark === r.id) +
+    selectedItems(state).claims.has(r.id) +
     '" style="--rg-state:var(--' +
     (bad ? "hot" : "soft") +
     ')"><span class="rg-rule-line">' +
@@ -285,18 +312,13 @@ function inspect() {
     )
     .map((text) => '<p class="rg-rule-caption">' + e(text) + "</p>")
     .join("");
-  const links = claims
-    .filter((r) => r.kind === "relation")
-    .sort(
-      (a, b) =>
-        Number(problems.has(b.id)) - Number(problems.has(a.id)) ||
-        a.name.localeCompare(b.name, "ko"),
-    );
+  const links = orderedClaims(claims, state.placed, problems, state.sort);
+  const count = selectedItems(state).nodes.size;
   side.innerHTML =
     '<section class="rg-section rg-identity"><div class="rg-aside-heading">' +
     art(n) +
     '<div class="rg-grow"><h2>' +
-    e(n.name) +
+    e(n.name) + (count > 1 ? " - 선택 " + count + "개" : "") +
     '</h2><div class="rg-kicker">' +
     e([n.category, n.value].filter(Boolean).join(" · ")) +
     '</div></div><button class="rg-open-doc node-open" data-node-open="' +
@@ -311,10 +333,20 @@ function inspect() {
       (intro ? "" : '<p class="hint">' + fallback + "</p>")) +
     '</section><section class="rg-rule-section"><div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">' +
     links.length +
-    '</span></h3><small>↗ 상세 창</small></div><div class="rg-rules">' +
+    '</span></h3><select id="claim-sort" aria-label="관련 명제 정렬">' +
+    '<option value="status">상태순</option><option value="name">이름순</option>' +
+    '<option value="modified">최근 수정순</option><option value="created">추가순</option>' +
+    '</select></div><div class="rg-rules">' +
     links.map(row).join("") +
     "</div></section>";
+  $("#claim-sort").value = state.sort;
 }
+side.addEventListener("change", (ev) => {
+  if (ev.target.id !== "claim-sort") return;
+  state.sort = ev.target.value;
+  inspect();
+  $("#claim-sort").focus({ preventScroll: true });
+});
 function remember() {
   if (!writer || stale) return;
   sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
@@ -326,42 +358,94 @@ function draw(edit = true, reset = false, saved) {
   graph.render(state, index, problems, reset, saved, sheet?.board.positions);
   if (edit) remember();
 }
+function updateSelection() {
+  graph.paint();
+  const { nodes } = selectedItems(state);
+  for (const btn of $$("[data-list]")) {
+    const active = !btn.disabled && nodes.has(btn.dataset.list);
+    btn.setAttribute("aria-pressed", active);
+    btn.closest(".rg-lib-row").classList.toggle("is-active", active);
+  }
+  inspect();
+  remember();
+}
 function select(id, fromList = false, only = false) {
-  if (state.missing.has(id)) {
-    state.selected = id;
-    state.mark = null;
-  } else pickNode(state, index, id, fromList, only);
+  const before = history.snapshot();
+  // pickNode places neighbours. Canvas selection and inspector state have a
+  // single owner even when initiated from the library.
+  pickNode({ ...state }, index, id, fromList, only);
+  if (!state.placed.has(id)) return;
+  selectCard(state, index, id, "replace");
   draw();
+  history.record(before);
   graph.focusBoard();
 }
-function remove() {
-  const id = state.selected;
-  if (!id) return;
-  state.placed.delete(id);
-  state.hidden.add(id);
-  state.missing.delete(id);
-  state.selected = null;
-  state.mark = null;
-  draw();
+function remove(ids) {
+  if (!ids.length) return;
+  const before = history.snapshot();
+  const { nodes, direct } = selectedItems(state);
+  for (const id of ids) {
+    state.placed.delete(id);
+    state.hidden.add(id);
+    state.missing.delete(id);
+  }
+  selectNodes(state, index, [...nodes].filter((id) => state.placed.has(id)), direct);
+  draw(true, false, graph.snapshot());
+  history.record(before);
   graph.focusBoard();
 }
-function highlight(id, detail) {
+function highlight(id, detail, mode = "replace") {
   if (detail) {
     void commands.run("document.open", { id });
     return;
   }
-  const r = index.byId.get(id);
-  if (!r) return;
-  if (!r.nodes.includes(state.selected)) {
-    state.selected =
-      r.nodes.find((n) => state.placed.has(n) && index.byId.has(n)) ||
-      r.nodes.find((n) => index.byId.has(n)) ||
-      null;
-  }
-  state.mark = id;
-  draw();
+  if (!isClaim(index.byId.get(id))) return;
+  const order = $$(".rg-rules [data-rule]").map((b) => b.dataset.rule);
+  selectClaim(state, index, id, mode, order);
+  graph.reveal(id);
+  updateSelection();
   const item = $$(".rg-rule").find((b) => b.dataset.rule === id);
   item?.scrollIntoView?.({ block: "nearest" });
+}
+function openMenu(gesture) {
+  const { node, wires } = gesture;
+  if (wires.length > 1) {
+    menu.open(gesture, "관계 명제 선택", wires.map((id) => {
+      const doc = index.byId.get(id);
+      const names = doc.nodes.map((n) => index.byId.get(n)?.name || n);
+      return ["wire", doc.name + " · " + names.join(" ↔ "),
+        () => openMenu({ ...gesture, claim: id, wires: [] })];
+    }));
+    return;
+  }
+  const claim = gesture.claim || wires[0];
+  if (!node && !claim) {
+    menu.open(gesture, "노드 뷰", [
+      ["fit", "화면에 맞추기", () => commands.run("graph.fit")],
+    ]);
+    return;
+  }
+  const current = selectedItems(state);
+  if (node ? !current.nodes.has(node) : !current.claims.has(claim)) {
+    Object.assign(state, selectionFields(index, node ? [node] : [], node, claim ? [claim] : []));
+    updateSelection();
+  }
+  const { nodes, claims } = selectedItems(state);
+  const actions = [
+    ["related", "연관 요소 선택", () => {
+      Object.assign(state, relatedSelection(index, state.placed, node, claim));
+      updateSelection();
+    }],
+  ];
+  if (nodes.size) actions.push(["hide", "선택 노드 " + nodes.size + "개 숨기기", () => remove([...nodes])]);
+  if (nodes.size > 1 || state.between) actions.push(["between",
+    state.between ? "선택 사이 관계 강조 해제" : "선택 사이 관계 강조", () => {
+      state.between = !state.between;
+      graph.paint();
+    }]);
+  if (index.byId.has(node || claim)) actions.push(["detail", "세부 설명 열기",
+    () => commands.run("document.open", { id: node || claim, node: !!node })]);
+  menu.open(gesture, "노드 " + nodes.size + "개 · 명제 " + claims.size + "개", actions);
 }
 function warningContent() {
   $("#warning-list").innerHTML =
@@ -373,8 +457,11 @@ function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
 function apply(data) {
+  menu.close(true);
   const reset = catalog?.project !== data.project;
   const next = indexDocs(data.docs);
+  if (reset || index.byId.size !== next.byId.size ||
+      [...index.byId].some(([id, d]) => next.byId.get(id)?.kind !== d.kind)) history.clear();
   if (reset) {
     state = initial();
     sheet = data.personal?.workspace;
@@ -396,10 +483,7 @@ function apply(data) {
     if (sheet) {
       const restored = restoreSheet(sheet, next);
       for (const id of restored.placed) state.placed.add(id);
-      if (!state.selected && restored.selected) {
-        state.selected = restored.selected;
-        state.mark = restored.mark;
-      }
+      Object.assign(state, restoredSelection(sheet, next, state.placed));
     }
     for (const key of state.placed) {
       if (next.byId.get(key)?.kind === "node") {
@@ -414,9 +498,14 @@ function apply(data) {
         state.missing.delete(key);
       }
     }
-    if (!state.placed.has(state.selected)) state.selected = null;
-    if (!next.byId.get(state.mark)?.nodes.includes(state.selected))
-      state.mark = null;
+    const { nodes, direct, claims, anchor } = selectedItems(state);
+    const kept = [...nodes].filter((id) => state.placed.has(id));
+    const valid = [...claims].filter((id) => isClaim(next.byId.get(id)));
+    const nextSelection = selectionFields(next, kept, direct, valid, anchor);
+    if (nextSelection.selected !== state.selected) {
+      const related = valid.filter((id) => next.byId.get(id).nodes.includes(nextSelection.selected));
+      Object.assign(state, selectionFields(next, kept, direct, related, anchor));
+    } else Object.assign(state, nextSelection);
   }
   shortcutSettings.bindProject(data, writer);
   index = next;
@@ -560,11 +649,13 @@ root.addEventListener("click", (ev) => {
     remember();
   }
   if (d.list) select(d.list, true, ev.altKey);
-  if (d.rule) highlight(d.rule, ev.altKey);
+  if (d.rule) highlight(d.rule, ev.altKey, modeOf(ev));
   if (d.restore) {
+    const before = history.snapshot();
     state.hidden.delete(d.restore);
     state.placed.add(d.restore);
     draw();
+    history.record(before);
   }
   if (d.open || d.nodeOpen) void commands.run("document.open", articleTarget(btn));
 });
@@ -575,6 +666,16 @@ function hover(ev, on) {
   for (const el of $$("[data-mark],[data-rule],[data-wire]")) {
     if ([el.dataset.mark, el.dataset.rule, el.dataset.wire].includes(id))
       el.classList.toggle("hot", on);
+  }
+}
+let wireHover = new Set();
+function hoverWires(ids) {
+  if (wireHover.size === ids.length && ids.every((id) => wireHover.has(id))) return;
+  const previous = wireHover;
+  wireHover = new Set(ids);
+  for (const el of $$("[data-mark],[data-rule],[data-wire]")) {
+    const id = el.dataset.mark || el.dataset.rule || el.dataset.wire;
+    if (wireHover.has(id) || previous.has(id)) el.classList.toggle("hot", wireHover.has(id));
   }
 }
 root.addEventListener("pointerover", (ev) => hover(ev, true));
@@ -608,6 +709,7 @@ if (restore?.opened) {
         project: catalog.project,
         selected: state.selected,
         mark: state.mark,
+        selection: selectionSnapshot(state),
         placed: [...state.placed],
         hidden: [...state.hidden],
         folded: [...state.folded],
@@ -627,9 +729,7 @@ if (restore?.opened) {
       state.placed = new Set(view.placed.filter(isNode));
       state.hidden = new Set(view.hidden.filter(isNode));
       state.folded = new Set(view.folded);
-      if (state.placed.has(view.selected)) state.selected = view.selected;
-      if (index.byId.get(view.mark)?.nodes.includes(state.selected))
-        state.mark = view.mark;
+      Object.assign(state, restoredSelection(view, index, state.placed));
       filter.value = view.filter;
       draw(false, true, view.board);
     } catch {
@@ -658,7 +758,8 @@ export async function control({command, args, project}) {
   }
   if (project !== (catalog?.project ?? null) || stale) throw Error("TARGET_CHANGED");
   const snapshot = () => ({
-    sheetId: "main", project, selected: state.selected ? [state.selected] : [],
+    sheetId: "main", project, selected: [...selectedItems(state).nodes],
+    representative: state.selected, marks: [...selectedItems(state).claims],
     placed: [...state.placed], hidden: [...state.hidden], mark: state.mark,
     folded: [...state.folded], query: filter.value, board: graph.snapshot(),
     appZoom: currentZoom(), dragging:graph.dragging(), verificationVisible:!panel.hidden,
@@ -671,7 +772,7 @@ export async function control({command, args, project}) {
     $(name).close();
     return snapshot();
   }
-  if (busy || graph.dragging() || queuedChoose || $("#choose").disabled ||
+  if (busy || graph.dragging() || menu.visible() || queuedChoose || $("#choose").disabled ||
       document.querySelector("dialog[open]")) throw Error("BUSY");
   if (command === "flush") {
     if (!(await flushPersonal())) throw Error("EXECUTION_ERROR");
@@ -687,44 +788,59 @@ export async function control({command, args, project}) {
   const node = id => {
     if (index.byId.get(id)?.kind !== "node") throw Error("TARGET_CHANGED");
   };
+  const targets = (ids, check) => {
+    if (!Array.isArray(ids) || new Set(ids).size !== ids.length ||
+        ids.some(id => typeof id !== "string" || !id)) throw Error("INVALID_REQUEST");
+    ids.forEach(check);
+    return ids;
+  };
+  const explicit = (check) => {
+    if (("id" in args) === ("ids" in args)) throw Error("INVALID_REQUEST");
+    return targets("id" in args ? [args.id] : args.ids, check);
+  };
+  const claim = (id) => {
+    if (!isClaim(index.byId.get(id))) throw Error("TARGET_CHANGED");
+  };
   switch (command) {
     case "node.show":
-      if (!args.ids?.length) throw Error("INVALID_REQUEST");
-      args.ids.forEach(node);
-      for (const id of args.ids) {
+    case "selection.set": {
+      const select = command === "selection.set";
+      const ids = select ? explicit(node) : targets(args.ids, node);
+      if (!select && !ids.length) throw Error("INVALID_REQUEST");
+      const claims = targets(args.claims ?? [], claim);
+      const before = history.snapshot();
+      for (const id of ids) {
         state.hidden.delete(id);
         state.placed.add(id);
       }
+      if (select) Object.assign(state, selectionFields(index, ids, ids.at(-1), claims));
       draw();
+      history.record(before);
       break;
-    case "selection.set":
-      node(args.id);
-      state.hidden.delete(args.id);
-      state.placed.add(args.id);
-      state.selected = args.id;
-      state.mark = null;
-      draw();
+    }
+    case "node.hide": {
+      const ids = explicit(node);
+      if (!ids.length) throw Error("INVALID_REQUEST");
+      if (ids.some(id => !state.placed.has(id))) throw Error("TARGET_CHANGED");
+      remove(ids);
       break;
-    case "node.hide":
+    }
+    case "node.move": {
       node(args.id);
-      if (!state.placed.has(args.id)) throw Error("TARGET_CHANGED");
-      if (state.selected === args.id) remove();
-      else {
-        state.placed.delete(args.id);
-        state.hidden.add(args.id);
-        draw();
-      }
-      break;
-    case "node.move":
-      node(args.id);
+      const before = history.snapshot();
       graph.moveNode(args.id, args.x, args.y);
       draw();
+      history.record(before);
       break;
-    case "claim.highlight":
-      if (!["definition","relation"].includes(index.byId.get(args.id)?.kind))
-        throw Error("TARGET_CHANGED");
-      highlight(args.id, false);
+    }
+    case "claim.highlight": {
+      const ids = explicit(claim);
+      const { nodes, direct } = selectedItems(state);
+      Object.assign(state, selectionFields(index, nodes, direct, ids));
+      graph.reveal(state.mark);
+      updateSelection();
       break;
+    }
     case "search.set":
       filter.value = args.query;
       library();
