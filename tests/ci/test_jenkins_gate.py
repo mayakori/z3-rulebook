@@ -287,11 +287,13 @@ def test_linked_worktree_maintenance_packs_main_without_jenkins(tmp_path):
     base = git(repo, "rev-parse", "main")
     wt = tmp_path / "linked"
     git(repo, "worktree", "add", "-qb", "topic", str(wt))
+    git(repo, "tag", "-a", "release", "-m", "release", "HEAD")
     install_gate(repo)  # No controller settings. Any Jenkins request would fail.
     loose = repo / ".git/refs/heads/main"
     assert loose.is_file()
     git(wt, "maintenance", "run", "--task=pack-refs")
     assert not loose.exists()
+    assert git(wt, "rev-parse", "refs/tags/release^{}") == base
     assert git(repo, "rev-parse", "HEAD") == git(wt, "rev-parse", "main") == base
     git(wt, "commit", "--allow-empty", "-qm", "feature")
     assert git(wt, "rev-parse", "HEAD") != base
@@ -314,9 +316,15 @@ def test_pack_requires_exact_pending_main_and_no_loose_update(tmp_path, monkeypa
     assert gate.main_update("prepared", rows) is None
     with pytest.raises(ValueError):
         gate.main_update("prepared", [f"{ZERO} {TIP} refs/heads/main"])
-    pending.write_bytes(record.replace(base.encode(), TIP.encode()))
-    with pytest.raises(ValueError):
-        gate.main_update("prepared", rows)
+    different = record.replace(base.encode(), TIP.encode())
+    for bad in (
+        different,
+        record + different.rstrip(),
+        record + different.rstrip() + b" \n",
+    ):
+        pending.write_bytes(bad)
+        with pytest.raises(ValueError):
+            gate.main_update("prepared", rows)
     pending.write_bytes(record)
     (common / "refs/heads/main.lock").touch()
     with pytest.raises(ValueError):
@@ -348,6 +356,28 @@ def test_prune_needs_matching_copies_and_exclusive_loose_lock(tmp_path, monkeypa
         packed.write_bytes(bad)
         with pytest.raises(ValueError):
             gate.main_update("prepared", [prune])
+    # rev-parse itself can reject an unterminated packed file first.
+    packed.write_bytes(record + record.replace(base.encode(), TIP.encode()).rstrip())
+    with pytest.raises((ValueError, subprocess.CalledProcessError)):
+        gate.main_update("prepared", [prune])
+
+
+def test_windows_case_alias_cannot_shadow_loose_or_packed_main(tmp_path):
+    if sys.platform != "win32":
+        pytest.skip("Windows files backend")
+    repo = init(tmp_path / "case alias")
+    base = git(repo, "rev-parse", "main")
+    git(repo, "switch", "-qc", "topic")
+    git(repo, "commit", "--allow-empty", "-qm", "tip")
+    tip = git(repo, "rev-parse", "HEAD")
+    install_gate(repo)
+    for packed in (False, True):
+        if packed:
+            git(repo, "pack-refs", "--all")
+        assert (repo / ".git/refs/heads/main").exists() != packed
+        git(repo, "update-ref", "refs/heads/Main", tip, ok=False)
+        git(repo, "update-ref", "refs/heads/MAIN", tip, base, ok=False)
+        assert git(repo, "rev-parse", "--verify", "refs/heads/main") == base
 
 
 def test_real_git_blocks_deletes_and_mixed_changes_with_both_copies(tmp_path):

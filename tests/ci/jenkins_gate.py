@@ -32,6 +32,35 @@ def oid(value):
     return value
 
 
+def is_main(ref):
+    if ref == MAIN:
+        return True
+    # A differently cased loose ref can shadow a packed main on Windows.
+    require(os.name != "nt" or ref.upper() != MAIN.upper(), "Ambiguous main spelling")
+    return False
+
+
+def packed_main(path, value):
+    """Require one complete, unambiguous main record, including its final LF."""
+    found = False
+    with path.open("rb") as stream:
+        for index, row in enumerate(stream):
+            if not row.endswith(b"\n"):
+                return False
+            if index == 0 and row.startswith(b"# pack-refs with: "):
+                continue
+            if re.fullmatch(rb"\^[0-9a-f]{40}\n", row):
+                continue
+            entry = re.fullmatch(rb"([0-9a-f]{40}) ([^\x00-\x20\x7f]+)\n", row)
+            if not entry:
+                return False
+            if is_main(entry[2].decode("utf8", errors="surrogateescape")):
+                if found or entry[1] != value.encode():
+                    return False
+                found = True
+    return found
+
+
 def packing_main(old, new, count):
     """Prove the files backend is copying or pruning the same direct main."""
     pruning = new == ZERO
@@ -71,11 +100,7 @@ def packing_main(old, new, count):
         or packed.is_symlink()
     ):
         return False
-    suffix = f" {MAIN}\n".encode()
-    with packed.open("rb") as stream:
-        return [row for row in stream if row.endswith(suffix)] == [
-            value.encode() + suffix
-        ]
+    return packed_main(packed, value)
 
 
 def main_update(phase, lines):
@@ -88,7 +113,7 @@ def main_update(phase, lines):
             old and new and re.fullmatch(r"[^\x00-\x20\x7f]+", ref),
             "Invalid ref update",
         )
-        if ref != MAIN:
+        if not is_main(ref):
             continue
         require(found is None, "Unexpected multiple main updates")
         require(OID.fullmatch(old) and OID.fullmatch(new), "Invalid main update")
