@@ -218,6 +218,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     session.rows=matches(text);
     session.index=0;
     session.spot=0;
+    session.reselect=false;
     session.collapsed=false;
     session.expanded.clear();
     list.scrollTop=0;
@@ -229,6 +230,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     session.index=index;
     session.ticket=null;
     session.spot=0;
+    session.reselect=false;
     ui.select(index,scroll);
     preview();
   }
@@ -359,7 +361,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (item?.previous) {update(item.text); focus(input);return;}
     if (item?.command) return run(item);
     if (!item) {
-      if (!session.rows.length && session.text.trim()) remember(session.text);
+      if (!session.reselect && !session.rows.length && session.text.trim()) remember(session.text);
       return;
     }
     if (item.disabled) return;
@@ -416,9 +418,16 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     session.rows=fresh;
     const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id :
       r.command ? r.command===previous.command : r.text===previous.text) : -1;
+    // The report can replace an equation while the document stays identical.
+    // Compare the chosen field, not a serialization of every repeated excerpt.
+    const oldHit=previous?.hits?.[session.spot], newHit=fresh[indexNow]?.hits?.[session.spot];
     const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc) ||
-      (mode()==="find" && JSON.stringify(previous.hits)!==JSON.stringify(fresh[indexNow].hits)));
+      (mode()==="find" && (oldHit?.field!==newHit?.field || oldHit?.text!==newHit?.text)));
     session.index=changed && !missing(previous) ? -1 : indexNow;
+    if (changed && mode()==="find") {
+      session.reselect=true;
+      session.ticket=null;
+    }
     if (changed || !previous?.doc || missing(previous)) session.spot=0;
     if (changed || missing(previous) || mode()!=="find") session.collapsed=false;
     show();preview();

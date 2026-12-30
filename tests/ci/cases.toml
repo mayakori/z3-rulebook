@@ -98,6 +98,7 @@ cases = [
   {key="DEFINITION",test="F09A expanded definition hits show the chosen source even for a placed node",input="카드 이름과 정의에서 일치, 정의 구절 클릭",expected="정의 자체를 읽고 노드 배치 유지"},
   {key="FUZZY",test="F09A fuzzy unit hits stay within the closest matching occurrence",input="계산식에서 13kW",expected="130 kW 중 13과 kW만 강조"},
   {key="CHANGED",test="F09A a changed comparison cannot be confirmed as its old occurrence",input="동일 원문에 다른 비교식 수신",expected="새 근거를 확인할 때까지 이동과 검색 기록 보류"},
+  {key="VANISHED",test="F09A a vanished phrase is not a confirmed empty search",input="검색 중 구절 사라짐, Enter와 새 0건 검색",expected="사라진 구절 기록 없음, 다시 입력한 검색어만 기록"},
 ]
 
 [[behavior]]

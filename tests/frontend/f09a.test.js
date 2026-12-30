@@ -117,3 +117,21 @@ test("F09A a changed comparison cannot be confirmed as its old occurrence",async
   await flushPersonal();
   expect(searches()).toEqual([]);
 });
+
+test("F09A a vanished phrase is not a confirmed empty search",async()=>{
+  await open();
+  press("f",true);
+  type("총출력");
+  expect(find("[data-result=c]")).toBeTruthy();
+  const next={...catalog,revision:2,docs:catalog.docs.map(d=>d.id==="c" ? {...d,text:"상한 적용"} : d)};
+  ipc.mockImplementation(async name=>name==="refresh_folder" ? next : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find("[data-result=c]")).toBeNull());
+  press("Enter");
+  await flushPersonal();
+  expect(searches()).toHaveLength(0);
+  type("다른 검색어");
+  press("Enter");
+  await flushPersonal();
+  expect(searches().at(-1)[1].change.search.items.map(r=>r.text)).toEqual(["다른 검색어"]);
+});

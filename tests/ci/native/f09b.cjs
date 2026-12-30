@@ -158,6 +158,12 @@ single("F09B.PALETTE",async(app,row)=>{
   assert.equal(row.found,"130kW");
   assert.equal(await other.locator(".facts .palette-hit").count(),0);
   await capture(matched.page,"find-reader");
+  // Closing a background HWND must not steal focus. Exercise the same
+  // restore_origin path as an active close using Q15's explicit return.
+  await matched.page.locator("#article-return").click();
+  await focus(page);
+  await page.locator("#palette-popup [data-result=c][aria-selected=true]").waitFor();
+  assert.equal(await q.inputValue(),"130kW");
   await closeReader(app,matched);
   await focus(page);
   await page.locator("#palette-popup [data-result=c][aria-selected=true]").waitFor();
