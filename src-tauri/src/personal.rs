@@ -1,6 +1,7 @@
 //! Personal state is bound by native code to an already chosen folder.
 //! The webview supplies only the current project token and a typed change.
 mod exclusion;
+mod pins;
 pub(crate) mod transaction;
 
 use crate::{catalog::digest, storage};
@@ -198,6 +199,8 @@ enum Slot {
     Settings,
     Keybindings,
     Workspace,
+    Favorites,
+    Bookmarks,
 }
 use Slot::*;
 const SLOTS: [Slot; 4] = [Profile, Settings, Keybindings, Workspace];
@@ -208,6 +211,8 @@ impl Slot {
             Settings => "settings.json",
             Keybindings => "keybindings.json",
             Workspace => "workspace.json",
+            Favorites => "favorites.json",
+            Bookmarks => "bookmarks.json",
         }
     }
     fn valid(self, text: &str, owner: &str) -> bool {
@@ -227,6 +232,7 @@ impl Slot {
             }
             Keybindings => v.is_array(), // F05 owns key syntax, defaults and conflict resolution.
             Workspace => serde_json::from_str::<Sheet>(text).is_ok_and(|s| s.valid()),
+            Favorites | Bookmarks => pins::valid_file(self, &v),
         }
     }
 }
@@ -237,6 +243,7 @@ pub enum Change {
     Workspace(Value),
     AppZoom(u16),
     Keybindings(Vec<Value>),
+    Pins(Value),
 }
 
 // The component path is native and fixed. Never recursively create a missing
@@ -308,6 +315,7 @@ pub(crate) fn identity(root: &Path) -> io::Result<String> {
 }
 
 pub struct Store {
+    pins: pins::PinStore,
     root: PathBuf,
     identity: String,
     owner: String,
@@ -344,6 +352,7 @@ impl Store {
             relative.push(&key);
         }
         let mut s = Self {
+            pins: pins::PinStore::new(id),
             root: root.into(),
             identity: key,
             owner,
@@ -365,6 +374,8 @@ impl Store {
             s.blocked = true;
             s.files.clear();
             s.notice = reason;
+        } else {
+            s.load_pins();
         }
         s
     }
@@ -500,8 +511,12 @@ impl Store {
             .unwrap_or_default()
     }
     fn notice(&self) -> String {
+        let mut notice = self.notice.trim().to_owned();
+        if let Some(error) = &self.pins.error {
+            notice = format!("{notice} {error}").trim().into();
+        }
         if self.invalid.is_empty() {
-            return self.notice.trim().into();
+            return notice;
         }
         let names = self
             .invalid
@@ -509,7 +524,7 @@ impl Store {
             .map(|k| k.name())
             .collect::<Vec<_>>()
             .join(", ");
-        format!("{RECOVERY} · {names} {}", self.notice)
+        format!("{RECOVERY} · {names} {notice}")
     }
     pub fn view(&self) -> Value {
         let mut value = json!({
@@ -545,8 +560,10 @@ impl Store {
                 return Err(reason);
             }
             self.blocked = false;
+            self.load_pins();
         }
         let (key, value) = match change {
+            Change::Pins(v) => return self.save_pins(v),
             Change::Workspace(v) => (Workspace, v),
             Change::AppZoom(n) => {
                 if self.portable.is_none() || !zoom(n.into()) {

@@ -1,9 +1,22 @@
 import { selectionSnapshot, restoredSelection } from "./selection.js";
 
-// Only sheet layout transactions belong here. A drag's previews, selection,
-// view transform, and document refreshes must never consume an undo step.
-export function graphHistory({ commands, graph, list, current, render }) {
+// Layout and personal shortcuts share chronology, not snapshots. Undoing a
+// shortcut must not roll back any selection, pan or camera changes.
+export function graphHistory({ commands, graph, list, current, render, extraDrag = () => false }) {
   const past = [], future = [];
+  function push(step) {
+    past.push(step);
+    if (past.length > 100) past.shift();
+    future.length = 0;
+  }
+  function travelPins(redo = false) {
+    const [stack, other] = redo ? [future, past] : [past, future];
+    if (!stack.at(-1)?.applyPins || graph.dragging() || list.dragging() || extraDrag()) return false;
+    const step = stack.pop();
+    other.push(step);
+    step.applyPins(redo ? step.after : step.before);
+    return true;
+  }
   function snapshot(board = graph.snapshot()) {
     const { state } = current();
     return {
@@ -19,9 +32,7 @@ export function graphHistory({ commands, graph, list, current, render }) {
     if (before.library === after.library &&
         JSON.stringify([before.placed, before.hidden, before.expanded, before.companions, before.board]) ===
         JSON.stringify([after.placed, after.hidden, after.expanded, after.companions, after.board])) return;
-    past.push({ before, after });
-    if (past.length > 100) past.shift();
-    future.length = 0;
+    push({ before, after });
   }
   for (const [action, title, stack, other, edge] of [
     ["undo", "노드 뷰 실행 취소", past, future, "before"],
@@ -29,9 +40,10 @@ export function graphHistory({ commands, graph, list, current, render }) {
   ]) {
     commands.register({
       id: "graph." + action, title,
-      enabled: (ctx) => ctx.rulesView && (ctx.boardFocused || ctx.listFocused) && !ctx.inputFocused &&
-        !ctx.menuOpen && !graph.dragging() && !list.dragging() && stack.length > 0,
+      enabled: (ctx) => ctx.rulesView && (ctx.boardFocused || ctx.listFocused || !!stack.at(-1)?.applyPins) && !ctx.inputFocused &&
+        !ctx.menuOpen && !graph.dragging() && !list.dragging() && !extraDrag() && stack.length > 0,
       run() {
+        if (travelPins(action === "redo")) return;
         const step = stack.pop(), view = step[edge];
         other.push(step);
         const { state, index } = current();
@@ -54,5 +66,7 @@ export function graphHistory({ commands, graph, list, current, render }) {
       },
     });
   }
-  return { snapshot, record, clear() { past.length = future.length = 0; } };
+  return { snapshot, record, travelPins,
+    recordPins(before, after, applyPins) { push({before, after, applyPins}); },
+    clear() { past.length = future.length = 0; } };
 }

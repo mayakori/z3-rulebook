@@ -116,6 +116,45 @@ pub fn render(root: &Path, doc: &Document, budget: &mut u64) -> String {
     result
 }
 
+#[derive(serde::Serialize)]
+pub struct TextRun {
+    line: usize,
+    column: usize,
+    text: String,
+}
+
+// Map visible text, never tag attributes or image URLs. Only exact source
+// slices are addressable; do not invent offsets inside decoded entities.
+pub fn runs(doc: &Document) -> Vec<TextRun> {
+    let body = &doc.body;
+    let mut result = Vec::new();
+    let mut images = 0usize;
+    let mut line = doc.body_start;
+    let mut column = 1;
+    let mut cursor = 0;
+    for (ev, range) in Parser::new_ext(body, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
+        let text = match ev {
+            Event::Start(Tag::Image { .. }) => { images += 1; continue; }
+            Event::End(TagEnd::Image) => { images = images.saturating_sub(1); continue; }
+            Event::Text(t) | Event::Code(t) | Event::Html(t) | Event::InlineHtml(t) if images==0 => t,
+            _ => continue,
+        };
+        let Some(start)=body[range.clone()].find(text.as_ref()) else {continue};
+        let start=range.start+start;
+        if start<cursor {continue;}
+        for ch in body[cursor..start].chars(){
+            if ch=='\n' {line+=1;column=1;} else {column+=1;}
+        }
+        cursor=start;
+        for (offset,part) in text.split('\n').enumerate(){
+            if !part.is_empty() {
+                result.push(TextRun{line:line+offset,column:if offset==0{column}else{1},text:part.into()});
+            }
+        }
+    }
+    result
+}
+
 // Match the rendered reader's block order without interpreting HTML supplied
 // in Markdown. Positions use normalized, one-based body lines.
 pub fn blocks(body: &str) -> Vec<(usize, usize)> {

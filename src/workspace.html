@@ -8,6 +8,7 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="favorites.css" />
     <link rel="stylesheet" href="shortcut-settings.css" />
   </head>
   <body>
@@ -64,6 +65,10 @@
         </section>
         <section id="work" class="rg-main" hidden>
           <nav id="library" class="rg-library" aria-label="노드 리스트">
+            <div id="library-tabs" role="tablist" aria-label="노드 리스트">
+              <button id="elements-tab" role="tab" aria-selected="true" aria-controls="rg-lib" title="요소"><i data-rg-icon="layers"></i><span>요소</span></button>
+              <button id="favorites-tab" role="tab" aria-selected="false" aria-controls="favorite-panel" tabindex="-1" title="즐겨찾기"><i data-rg-icon="star"></i><span>즐겨찾기</span><b id="favorite-count">0</b></button>
+            </div>
             <h2>
               <i data-rg-icon="layers"></i>요소
               <span id="count" class="rg-tally"></span>
@@ -79,6 +84,17 @@
             </div>
             <button id="list-place" hidden disabled title="선택한 노드만 함께 배치 · Enter">0개 배치</button>
             <div id="rg-lib"></div>
+            <section id="favorite-panel" role="tabpanel" aria-labelledby="favorites-tab" hidden>
+              <h2>즐겨찾기<button id="favorite-new" title="새 즐겨찾기 폴더" aria-label="새 즐겨찾기 폴더"><i data-rg-icon="folderPlus"></i></button></h2>
+              <form id="favorite-form" hidden>
+                <input id="favorite-title" maxlength="80" placeholder="폴더 이름" aria-label="폴더 이름" />
+                <button type="submit" aria-label="적용">확인</button>
+                <button type="button" id="favorite-cancel" aria-label="취소"><i data-rg-icon="close"></i></button>
+                <span role="alert"></span>
+              </form>
+              <div id="favorite-list"></div>
+              <div id="favorite-status" role="status"></div>
+            </section>
           </nav>
           <div id="library-divider" class="pane-divider" role="separator" tabindex="0"
             aria-controls="library" aria-label="노드 리스트 너비" aria-orientation="vertical"

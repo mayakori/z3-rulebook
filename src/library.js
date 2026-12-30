@@ -71,7 +71,7 @@ function slotAt(ev, drag, groups) {
   return { section, to, marker: rows[after ? to - 1 : to], side: after ? "after" : "before" };
 }
 
-export function installLibrary({ graph, remember, open, place, blocked, settled, history }) {
+export function installLibrary({ graph, remember, open, place, blocked, settled, history, star }) {
   const lib = $("#rg-lib"), ghost = $(".rg-ghost"), zone = $(".rg-dropzone");
   const announcer = $("#rg-announcer");
   let state, index, problems, groups, visible, drag, suppressUntil = 0;
@@ -155,7 +155,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
       '<span class="entry-name">' + e(doc.name) +
       (sameName ? "<small>" + e(doc.file) + "</small>" : "") + "</span>" +
       (key === category(doc) ? "" : '<span class="rg-kind">' + e(category(doc)) + "</span>") +
-      warning + "</button></div>"
+      warning + "</button>" + (doc.conflict ? "" : star?.(doc) || "") + "</div>"
     );
   }
 
@@ -289,6 +289,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     }
   }
   $("#library").addEventListener("keydown", (ev) => {
+    if ($("#library").classList.contains("show-favorites") || ev.target.closest("[data-star]")) return;
     if (drag || blocked() || shortcuts.widgetBlocked(ev) || ev.target === $("#find") ||
         ev.altKey || ev.metaKey) return;
     if (ev.ctrlKey && !ev.shiftKey && ev.key.toLowerCase() === "a") {
@@ -302,6 +303,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   });
   lib.addEventListener("keydown", (ev) => {
     const btn = ev.target;
+    if (btn.closest("[data-star]")) return;
     if (!btn.matches?.("button:enabled") || drag || blocked() || shortcuts.widgetBlocked(ev) ||
         ev.ctrlKey || ev.metaKey) return;
     if (ev.altKey && ["ArrowUp", "ArrowDown"].includes(ev.key)) {
@@ -314,6 +316,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   });
   lib.addEventListener("click", (ev) => {
     const btn = ev.target.closest("button:enabled");
+    if (btn?.hasAttribute("data-star")) return;
     if (!btn || drag || blocked(btn.hasAttribute("data-group")) ||
         (ev.detail && performance.now() < suppressUntil)) return;
     if (btn.hasAttribute("data-group")) return fold(btn);
@@ -363,6 +366,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   }
   lib.addEventListener("pointerdown", (ev) => {
     const btn = ev.target.closest("button:enabled");
+    if (btn?.hasAttribute("data-star")) return;
     if (!btn || drag || blocked() || ev.button !== 0 || !ev.isPrimary) return;
     suppressUntil = 0;
     drag = { ...source(btn), pointer: ev.pointerId, x: ev.clientX, y: ev.clientY };
@@ -414,5 +418,6 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   });
   window.addEventListener("blur", cancel);
   window.addEventListener("pagehide", cancel);
-  return { render, cancel, paintSelection, clearPicks, focus, dragging: () => !!drag };
+  return { render, cancel, paintSelection, clearPicks, focus, dragging: () => !!drag,
+    picked: () => picks && ordered(picks) };
 }

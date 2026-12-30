@@ -11,6 +11,8 @@ import {
 import { solverReport } from "./verification.js";
 import { bindFolderZoom } from "./app-zoom.js";
 import { installControl } from "./control.js";
+import { installFavoriteReader } from "./favorite-reader.js";
+const bindFavorites = installFavoriteReader();
 
 let project = "",
   revision = 0,
@@ -201,6 +203,7 @@ function display(data) {
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;
+  bindFavorites(data);
 }
 async function reload() {
   if (busy) return;
@@ -209,6 +212,7 @@ async function reload() {
     const data = await invoke("read_article", { revision });
     if (data) display(data);
   } catch (err) {
+    bindFavorites(null);
     status.textContent = "원본 확인 불가";
     body.textContent = String(err);
     revision = 0;

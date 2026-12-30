@@ -94,11 +94,14 @@ pub struct View {
     catalog: Catalog,
     watching: bool,
     personal: Value,
+    pin_sources: std::collections::BTreeMap<String,Vec<markdown::TextRun>>,
     keybindings: Value,
 }
 
 #[derive(Serialize)]
 pub struct Article {
+    id: String,
+    runs: Vec<markdown::TextRun>,
     title: String,
     file: String,
     html: String,
@@ -106,6 +109,7 @@ pub struct Article {
 
 #[derive(Serialize)]
 pub struct Detail {
+    runs: Vec<markdown::TextRun>,
     #[serde(rename = "sourceBlocks")]
     source_blocks: Vec<(usize, usize)>,
     revision: u64,
@@ -206,7 +210,17 @@ impl Folder {
             )
     }
     fn view(&self) -> View {
-        let personal = self.personal();
+        let mut personal = self.personal();
+        let mut pin_sources = std::collections::BTreeMap::new();
+        if let Some(store)=&self.personal {
+            personal["pins"]=store.pins();
+            for item in personal["pins"]["items"].as_array().into_iter().flatten(){
+                if item["kind"]!="position"{continue;}
+                if let Some(doc)=item["id"].as_str().and_then(|id|self.catalog.find(id)) {
+                    pin_sources.entry(doc.id.clone()).or_insert_with(||markdown::runs(doc));
+                }
+            }
+        }
         View {
             project: self.id.clone(),
             revision: self.revision,
@@ -214,6 +228,7 @@ impl Folder {
             watching: self.watcher.is_some(),
             keybindings: personal["keybindings"].clone(),
             personal,
+            pin_sources,
         }
     }
 
@@ -295,12 +310,16 @@ impl Folder {
             .map(|key| {
                 if let Some(note) = self.catalog.find(key).filter(|n| n.kind == Kind::Note) {
                     Article {
+                        id: note.id.clone(),
+                        runs: markdown::runs(note),
                         title: note.name.clone(),
                         file: note.file.clone(),
                         html: markdown::render(&self.root, note, &mut budget),
                     }
                 } else {
                     Article {
+                        id: key.clone(),
+                        runs: vec![],
                         title: format!("연결할 수 없는 세부 문서 · {key}"),
                         file: String::new(),
                         html: String::new(),
@@ -341,6 +360,7 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
+            runs: markdown::runs(doc),
             source_blocks: markdown::blocks(&doc.body),
             keybindings: personal["keybindings"].clone(),
             app_zoom: personal["appZoom"].clone(),

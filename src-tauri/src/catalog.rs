@@ -44,6 +44,8 @@ pub struct Document {
     #[serde(skip)]
     pub body: String,
     #[serde(skip)]
+    pub body_start: usize,
+    #[serde(skip)]
     pub path: PathBuf,
     #[serde(skip)]
     pub hash: String,
@@ -206,6 +208,7 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         created: None,
         modified: None,
         path: path.to_owned(),
+        body_start: header.lines().count() + 3,
         body,
         hash: digest(header),
     }))
