@@ -34,15 +34,13 @@
   pointer-events:none;
   word-break:keep-all;
   overflow-wrap:anywhere;
-  transition:opacity .45s ease;
 }
 #rg-workbench #work-notice[data-action=redo] { --accent:var(--teal); }
 #rg-workbench #work-notice[data-action=blocked] { --accent:var(--amber); }
 #rg-workbench #work-notice :is(.rg-i,span) { color:var(--accent); flex:none; }
 #rg-workbench #work-notice strong { font-weight:650; }
 #rg-workbench #work-notice button { pointer-events:auto; flex:none; padding:4px; }
-#rg-workbench #work-notice.fade { opacity:0; }
-#rg-workbench #work-notice.fade button { pointer-events:none; }
+#rg-workbench #work-notice.fading button { pointer-events:none; }
 #rg-workbench #pin-tools { flex-wrap:wrap; gap:4px; }
 #rg-workbench #pin-tools .work-tools { margin-left:auto; }
 #rg-workbench #body-source {

@@ -1,3 +1,5 @@
+import { fadingNotice } from "./fading-notice.js";
+
 // The graph's zoom and history are separate from this WebView preference.
 const storageKey = "rulegraph.preview.appZoom.v1";
 const min = 50, max = 200, step = 10;
@@ -41,13 +43,12 @@ export function installAppZoom(root, commands) {
   badge.setAttribute("role", "status");
   badge.hidden = true;
   root.appendChild(badge);
-  let timer, disposed = false;
+  const feedback = fadingNotice(badge);
+  let disposed = false;
   function show(message) {
     if (disposed) return;
-    badge.hidden = false;
     badge.textContent = message;
-    clearTimeout(timer);
-    timer = setTimeout(() => { badge.hidden = true; }, 1300);
+    feedback.show(1300);
   }
 
   let percent = 100;
@@ -187,6 +188,16 @@ export function installAppZoom(root, commands) {
     );
     return pending;
   }
+  const adjust = delta => stageZoom ? stageZoom(delta) : change(delta);
+  // Capture before the canvas, font slider and zoom field consume the wheel.
+  function wheel(event) {
+    if (!event.ctrlKey || !event.deltaY || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.altKey || event.metaKey || event.shiftKey || root.querySelector(".settings-layout")?.inert) return;
+    void adjust(event.deltaY < 0 ? step : -step);
+  }
+  window.addEventListener("wheel", wheel, {capture:true, passive:false});
   const unregister = [
     ["app.zoomIn", "앱 확대", step],
     ["app.zoomOut", "앱 축소", -step],
@@ -194,14 +205,15 @@ export function installAppZoom(root, commands) {
   ].map(([id, title, delta]) => commands?.register({
     id, title, repeat: true,
     allowInInput: (key) => ["ctrl+plus", "ctrl+minus", "ctrl+0"].includes(key),
-    run: () => stageZoom ? stageZoom(delta) : change(delta),
+    run: () => adjust(delta),
   }));
   return () => {
     disposed = true;
     channel?.close();
     for (const remove of unregister) remove?.();
     window.removeEventListener("storage", receive);
-    clearTimeout(timer);
+    window.removeEventListener("wheel", wheel, true);
+    feedback.hide();
     badge.remove();
   };
 }

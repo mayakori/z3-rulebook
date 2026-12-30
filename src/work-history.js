@@ -1,4 +1,5 @@
 import { $, ic, root, shortcuts } from "./common.js";
+import { fadingNotice } from "./fading-notice.js";
 
 const actions = ["undo", "redo"];
 const labels = ["실행 취소", "다시 실행"];
@@ -7,8 +8,9 @@ const labels = ["실행 취소", "다시 실행"];
 // controller (including any asynchronous writer) confirms that it applied.
 export function workHistory({ commands, allowed, controls = false }) {
   const past = [], future = [];
-  let pending = false, timer, fade, wheel;
+  let pending = false, wheel;
   const notice = controls && document.createElement("div");
+  const feedback = notice && fadingNotice(notice);
   if (notice) {
     notice.id = "work-notice";
     notice.className = "rg-reading-info";
@@ -17,16 +19,9 @@ export function workHistory({ commands, allowed, controls = false }) {
     notice.hidden = true;
     root.append(notice);
   }
-  function hide() {
-    clearTimeout(timer);
-    clearTimeout(fade);
-    if (notice) notice.hidden = true;
-  }
   function report(index, text, skip) {
     if (!notice) return;
-    hide();
     notice.dataset.action = actions[index] || "blocked";
-    notice.classList.remove("fade");
     notice.innerHTML = ic(actions[index] || "warn");
     const label = document.createElement("span"), command = document.createElement("strong");
     label.textContent = (labels[index] || "보류") + " ";
@@ -38,11 +33,7 @@ export function workHistory({ commands, allowed, controls = false }) {
       button.onclick = skip;
       notice.append(button);
     }
-    notice.hidden = false;
-    timer = setTimeout(() => {
-      notice.classList.add("fade");
-      fade = setTimeout(hide, 480);
-    }, skip ? 7000 : 2650);
+    feedback.show(skip ? 7000 : 1900);
   }
 
   function refresh() {
@@ -63,7 +54,7 @@ export function workHistory({ commands, allowed, controls = false }) {
   }
   function record(entry, time) {
     if (pending) throw Error("작업을 처리하고 있습니다.");
-    hide();
+    if (feedback) feedback.fade();
     const last = past.at(-1);
     if (time != null && wheel && last.page === entry.page &&
         time >= wheel.time && time - wheel.time <= 360 && sameCamera(last.after, entry.before)) {
@@ -85,7 +76,7 @@ export function workHistory({ commands, allowed, controls = false }) {
   }
   function discard(predicate) {
     endWheel();
-    hide();
+    if (feedback) feedback.fade();
     for (const stack of [past, future]) {
       for (let i = stack.length - 1; i >= 0; --i) {
         if (predicate(stack[i])) stack.splice(i, 1)[0].release?.();
@@ -112,7 +103,7 @@ export function workHistory({ commands, allowed, controls = false }) {
           report(-1, String(error.message || error), () => {
             if (pending || from.at(-1) !== step) return;
             from.pop().release?.();
-            hide();
+            feedback.fade();
             refresh();
           });
         }

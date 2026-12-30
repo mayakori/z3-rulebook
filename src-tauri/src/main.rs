@@ -191,7 +191,7 @@ async fn open_detail(window: WebviewWindow, id: String, compare: bool) -> Result
     show_document(&window, &id, compare).map(|_| ())
 }
 
-// Keep the native Ctrl+wheel gesture disabled so the graph owns its camera.
+// The shared frontend handles Ctrl+wheel. Disable the native duplicate zoom.
 // Each view applies the shared preference to its own WebView, never another HWND.
 #[tauri::command]
 fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> Result<bool, String> {
