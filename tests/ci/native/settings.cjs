@@ -2,8 +2,9 @@
 const { children, wait, fmt } = require("./native.cjs");
 
 // Only a WebView and HWND owned by this isolated development instance qualify.
-module.exports = async function openSettings(s) {
-  await s.page.locator("#settings").click();
+module.exports = async function openSettings(s, fromKeyboard) {
+  if (fromKeyboard) await fromKeyboard.keyboard.press("Control+,");
+  else await s.page.locator("#settings").click();
   const win = await wait("settings HWND", () => children(s.pid).find(
     w => w.visible && w.title.startsWith("설정 — ") && (!s.tag || w.title.includes(s.tag)),
   ), 10000);
@@ -16,6 +17,7 @@ module.exports = async function openSettings(s) {
     }
   }, 10000);
   page.setDefaultTimeout(4000);
-  await page.locator("#settings-sheet [data-command]").first().waitFor();
+  await page.locator("#settings-sheet[open]").waitFor();
+  await page.locator("#settings-sheet [data-command]").first().waitFor({state:"attached"});
   return { page, win };
 };

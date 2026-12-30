@@ -1,5 +1,7 @@
 import { $, shortcuts } from "./common.js";
-import { bindFolderZoom, currentZoom, waitForZoom } from "./app-zoom.js";
+import { bindFolderZoom, changeZoom, currentZoom, waitForZoom, retryZoomSave, zoomSaveFailed } from "./app-zoom.js";
+import { appearanceOf, paintAppearance } from "./appearance.js";
+import { installSettingsUI } from "./settings-ui.js";
 
 // Same-origin WebViews may share a WebView2 profile. Namespace the live
 // channel by application session and every edit by the open folder token.
@@ -9,19 +11,92 @@ function connect() {
   return channel;
 }
 
-export function settingsHost({ edit, retry, restoreFocus }) {
+export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   const channel = connect();
-  const request = action => window.__TAURI__.core.invoke("settings_window", { action });
+  async function request(action) {
+    const args = { action };
+    if (action === "open") {
+      await waitForZoom();
+      args.appZoom = currentZoom();
+    }
+    return window.__TAURI__.core.invoke("settings_window", args);
+  }
   let project = null, open = false, locked = false, feedback, sequence = 0;
-  let opening, folder, folderZoom, connected = false, pendingLock;
+  let opening, closing, folder, folderZoom, connected = false, pendingLock;
+  let appearance = appearanceOf(), writer, timer, appearanceStatus, version = 0, dirty = false;
+  const tabKey = "rulegraph.settings.tab." + window.__RULEGRAPH_SESSION_ID__;
+  let tab = "appearance";
+  try { if (sessionStorage.getItem(tabKey) === "shortcut") tab = "shortcut"; } catch {}
   function send(message) {
     channel.postMessage({ ...message, project });
+  }
+  const publish = () => send({type:"live", appearance, keybindings:shortcuts.keymap().overrides});
+  let saveStatus = {text:"", failed:false}, snapFailed = false, snapRequest = 0;
+  function updateStatus() {
+    const error = [
+      snapFailed && "창 스냅 거리를 적용하지 못했습니다.",
+      zoomSaveFailed && "앱 배율을 저장하지 못했습니다.",
+    ].filter(Boolean).join(" · ");
+    reportError?.(error);
+    appearanceStatus = error ? {
+      text: saveStatus.failed ? error + " · " + saveStatus.text : error, failed:true,
+    } : saveStatus;
+    if (open) send({type:"appearance-status", appearanceStatus});
+  }
+  window.addEventListener("app-zoom-save", updateStatus);
+  function show(text, failed = false) {
+    saveStatus = {text, failed};
+    updateStatus();
+  }
+  async function applySnap() {
+    const token = ++snapRequest;
+    let failed = false;
+    try {
+      await window.__TAURI__.core.invoke("set_snap_distance", {distance:appearance.snapDistance});
+    } catch { failed = true; }
+    if (token !== snapRequest || snapFailed === failed) return;
+    snapFailed = failed;
+    updateStatus();
+  }
+  // Native state outlives a workspace WebView reload.
+  void applySnap();
+  function apply(value, rebind = false) {
+    const previous = appearance.snapDistance;
+    appearance = appearanceOf(value);
+    paintAppearance(appearance);
+    publish();
+    if (rebind || previous !== appearance.snapDistance) void applySnap();
+  }
+  async function flush() {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    const token = version;
+    let ok = false;
+    try {
+      writer.edit("appearance", appearance);
+      ok = await writer.flush();
+    } catch { /* retain the edited state for a retry */ }
+    if (token !== version) return;
+    dirty = !ok;
+    show(ok ? "저장됨" : "저장하지 못했습니다.", !ok);
+  }
+  async function retryAll() {
+    const token = version;
+    await Promise.all([flush(), retryZoomSave(), snapFailed && applySnap()]);
+    if (token !== version) return;
+    await retry();
+    if (token === version && dirty && await writer.flush() && token === version) {
+      dirty = false;
+      show("저장됨");
+    }
   }
   async function snapshot() {
     await waitForZoom();
     const commands = shortcuts.commands.list().map(({id, title, global}) => ({id, title, global}));
     send({ type:"snapshot", commands, keybindings:shortcuts.keymap().overrides,
-      folder, locked, zoom:folderZoom ? currentZoom() : null, feedback, sequence });
+      appearance, appearanceStatus, writable:!!writer, tab, folder, locked,
+      zoom:currentZoom(), folderZoom, feedback, sequence });
   }
   channel.onmessage = ({data}) => {
     if (data.type === "ready") {
@@ -30,22 +105,66 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     }
     // Messages from one sender are ordered. Consume edits sent just before
     // the editor became inert, then let the owner flush the old project.
-    if (data.type === "locked") {
+    if (data.type === "locked" && data.project === project) {
       pendingLock?.finish(true);
       return;
     }
     if (data.project !== project || (locked && !pendingLock)) return;
+    if (data.type === "reader-ready") return publish();
+    if (data.type === "reader-open-settings" && project && !locked)
+      return shortcuts.commands.run("settings.open");
+    if (data.type === "tab") {
+      tab = data.tab === "shortcut" ? "shortcut" : "appearance";
+      try { sessionStorage.setItem(tabKey, tab); } catch {}
+    }
+    if (data.type === "appearance") {
+      apply(data.appearance);
+      if (!writer) return;
+      version++;
+      dirty = true;
+      show("저장 중…");
+      clearTimeout(timer);
+      timer = setTimeout(flush, 300);
+    }
+    if (data.type === "zoom") {
+      const owner = project;
+      return changeZoom(data.percent).catch(() => {
+        if (project === owner) send({type:"zoom-error",percent:currentZoom()});
+      });
+    }
     if (data.type === "edit" && Array.isArray(data.keybindings)) {
       sequence = data.sequence;
       edit(data.keybindings);
+      publish();
     }
-    if (data.type === "retry") return retry();
+    if (data.type === "retry") return retryAll();
   };
-  window.addEventListener("settings-closed", () => {
+  function didClose() {
     connected = open = false;
+    void flush();
     pendingLock?.finish(true);
     restoreFocus();
-  });
+  }
+  window.addEventListener("settings-closed", didClose);
+  async function closeWindow() {
+    // close() queues the native request. Do not answer dialog.close or
+    // reuse the old label until the window has actually been destroyed.
+    const closed = Promise.withResolvers();
+    window.addEventListener("settings-closed", closed.resolve, { once:true });
+    let timeout;
+    try {
+      await request("close");
+      timeout = setTimeout(closed.resolve, 3000);
+      await closed.promise;
+      if (open) {
+        if (await request("state")) throw Error("APPLY_UNCONFIRMED");
+        didClose();
+      }
+    } finally {
+      clearTimeout(timeout);
+      window.removeEventListener("settings-closed", closed.resolve);
+    }
+  }
   // Reattach if only the workspace reloaded.
   request("state").then(exists => {
     if (exists) {
@@ -54,12 +173,26 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     }
   });
   return {
-    bind(data) {
+    bind(data, nextWriter) {
+      const changed = data.project !== project || writer !== nextWriter;
+      if (changed) {
+        void flush();
+        version++;
+        dirty = false;
+        writer = nextWriter;
+        snapFailed = false;
+        saveStatus = {text:"", failed:false};
+      }
       project = data.project;
       folder = data.folder;
       folderZoom = data.personal?.appZoom != null;
+      if (changed) updateStatus();
+      if (changed || (!dirty && data.personal?.appearance)) apply(data.personal?.appearance, changed);
+      else publish();
       if (open) void snapshot();
     },
+    flush,
+    retry: retryAll,
     lock(value) {
       if (value === locked) return pendingLock?.done;
       locked = value;
@@ -84,11 +217,13 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     },
     isOpen: () => open,
     async open() {
+      if (closing) await closing;
       opening ??= request("open").finally(() => { opening = undefined; });
       open = await opening;
     },
-    async close() {
-      open = await request("close");
+    close() {
+      closing ??= closeWindow().finally(() => { closing = undefined; });
+      return closing;
     },
   };
 }
@@ -98,8 +233,7 @@ export function settingsClient(installEditor) {
   const sheet = $("#settings-sheet");
   const lockEditor = locked => {
     // Folder changes suspend editing. The native controls must keep working.
-    sheet.querySelector(".strip").inert = locked;
-    $("#shortcut-panel").inert = locked;
+    sheet.querySelector(".settings-layout").inert = locked;
   };
   const entries = new Map();
   let project, sequence = 0;
@@ -108,6 +242,7 @@ export function settingsClient(installEditor) {
     keybindings => {
       send({type:"edit", keybindings, sequence:++sequence});
     });
+  const ui = installSettingsUI(editor, send);
   $("#shortcut-retry").onclick = () => send({type:"retry"});
   function status(feedback) {
     if (!feedback) return;
@@ -122,6 +257,8 @@ export function settingsClient(installEditor) {
   });
   channel.onmessage = ({data}) => {
     if (data.type === "snapshot") {
+      const fresh = !sheet.open || project !== data.project;
+      if (fresh) ui.stopInput();
       project = data.project;
       sequence = data.sequence;
       $("#settings-title").textContent = data.folder ? "설정 — " + data.folder : "설정";
@@ -129,15 +266,21 @@ export function settingsClient(installEditor) {
       entries.clear();
       for (const command of data.commands) entries.set(command.id, command);
       shortcuts.applyKeybindings(data.keybindings);
-      if (project) bindFolderZoom(project, data.zoom);
-      if (!sheet.open) editor.open();
-      else editor.refresh();
+      if (project && data.folderZoom) bindFolderZoom(project, data.zoom);
+      ui.show(data, fresh);
+      if (!fresh) editor.refresh();
+      ui.feedback(data.appearanceStatus ?? {text:"",failed:false});
       status(data.feedback);
       lockEditor(data.locked);
     } else if (data.project === project) {
+      if (data.type === "appearance-status") ui.feedback(data.appearanceStatus);
+      if (data.type === "zoom-error") {
+        ui.zoom(data.percent);
+        ui.feedback({text:"앱 배율을 변경하지 못했습니다.",failed:false});
+      }
       if (data.type === "status" && data.feedback.sequence === sequence) status(data.feedback);
       if (data.type === "lock") {
-        editor.stopInput();
+        ui.stopInput();
         lockEditor(data.locked);
         if (data.locked) send({type:"locked"});
       }

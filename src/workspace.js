@@ -24,7 +24,7 @@ import { installSheets } from "./navigation.js";
 import "./canvas-explorer.js";
 import { installRecent } from "./recent.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
-import { bindFolderZoom, waitForZoom, currentZoom, changeZoom } from "./app-zoom.js";
+import { bindFolderZoom, waitForZoom, currentZoom, changeZoom, zoomSaveFailed } from "./app-zoom.js";
 import { installControl } from "./control.js";
 import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
@@ -37,7 +37,13 @@ const side = $("#rg-inspect-body"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
   layoutPanes = installPanes($("#work"), shortcuts.widgetBlocked);
-export const shortcutSettings = installShortcutSettings(dropdown.close);
+export const shortcutSettings = installShortcutSettings(dropdown.close, message => {
+  if (settingsError === message) return;
+  settingsError = message;
+  updateSaveStatus();
+}, () => {
+  if ($("#help-sheet").open) updateHelpKeys();
+});
 let catalog,
   index,
   problems,
@@ -60,9 +66,15 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
-let writer, canvasWriter, sheet, pendingScan, storageNotice = "";
+let writer, canvasWriter, sheet, pendingScan, storageNotice = "", settingsError = "", storageFailed = false;
+function updateSaveStatus() {
+  $("#retry-save").hidden = !(storageFailed || settingsError);
+  if (!storageFailed && !zoomSaveFailed) $("#discard-exit").hidden = true;
+  if (catalog && !stale) normalNotice();
+  else notice();
+}
 function notice(message) {
-  const text = [storageNotice, message].filter(Boolean).join(" · ");
+  const text = [storageNotice, settingsError, message].filter(Boolean).join(" · ");
   $("#status").textContent = $("#status").title = text;
 }
 function normalNotice() {
@@ -491,8 +503,8 @@ function warningContent() {
 function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
-function apply(data, background = false) {
-  const reset = catalog?.project !== data.project;
+function apply(data, background = false, { personal, replaceSheet, replacePins, replaceVisits } = {}) {
+  const reset = replaceSheet || catalog?.project !== data.project;
   // A watcher revision can advance without any change to the rendered
   // documents. Keep the live pointer/focus targets in that case, including
   // when a scan finishes just after a drag has been cancelled.
@@ -521,23 +533,31 @@ function apply(data, background = false) {
   if (!preserveGesture) menu.close(true);
   if (!preserveGesture) favorites.cancel();
   if (changedIds) history.clear();
+  else if (replacePins) history.clearPins();
+  // F14 refreshes the writer after a personal edit. A setting change
+  // must keep the active sheet, query and undo stack intact.
+  if (reset || personal) {
+    storageNotice = data.personal?.notice || "";
+    storageFailed = false;
+    updateSaveStatus();
+    let nextWriter;
+    const localOnly = data.personal?.canvasesLocal === true;
+    if (data.personal && (data.personal.available !== false || localOnly)) {
+      nextWriter = personalWriter(data, (message, failed) => {
+        if (canvasWriter !== nextWriter || catalog?.project !== data.project) return;
+        storageNotice = message;
+        storageFailed = failed;
+        updateSaveStatus();
+      });
+    }
+    canvasWriter = nextWriter;
+    writer = localOnly ? null : nextWriter;
+    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
+  }
   if (reset) {
     state = initial();
     sheet = sheets.bind(data.personal);
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
-    storageNotice = data.personal?.notice || "";
-    $("#retry-save").hidden = true;
-    $("#discard-exit").hidden = true;
-    const localOnly = data.personal?.canvasesLocal === true;
-    canvasWriter = !data.personal || (data.personal.available === false && !localOnly) ? null : personalWriter(data, (message, failed) => {
-      if (catalog?.project !== data.project) return;
-      storageNotice = message;
-      $("#retry-save").hidden = !failed;
-      if (!failed) $("#discard-exit").hidden = true;
-      normalNotice();
-    });
-    writer = localOnly ? null : canvasWriter;
-    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
     inspectedId = null;
     filter.value = "";
     dropdown.close();
@@ -586,8 +606,8 @@ function apply(data, background = false) {
   stale = false;
   problems = new Set(data.report.issues.flatMap((issue) => issue.targets));
   // Warning and path changes must not replace a live list or navigation button.
-  if (recentChanged) recent.bind(data, reset);
-  favorites.bind(data, reset);
+  if (recentChanged || replaceVisits) recent.bind(data, reset || replaceVisits);
+  favorites.bind(data, reset || replacePins);
   if (!sameView) sheets.paint();
   problemNodes = new Set(
     [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
@@ -632,7 +652,8 @@ function apply(data, background = false) {
 export async function flushPersonal() {
   await shortcutSettings.flush();
   await waitForZoom();
-  return canvasWriter ? canvasWriter.flush() : true;
+  const ok = !canvasWriter || await canvasWriter.flush();
+  return ok && !zoomSaveFailed;
 }
 // Pause both sources of edits during a normal close, even if Windows or
 // the CLI initiated it while a shortcut save was still being debounced.
@@ -695,7 +716,7 @@ async function load(action) {
   try {
     if (choosing && editorLock && (await editorLock) === false)
       throw Error("설정 창의 편집을 확인할 수 없습니다.");
-    if (choosing && canvasWriter) {
+    if (choosing) {
       $("#work").inert = true;
       if (!(await flushPersonal())) return;
     }
@@ -706,6 +727,9 @@ async function load(action) {
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
+    // During a dev reload the native folder may arrive before the saved
+    // WebView zoom. Fit the board only after the caption and viewport agree.
+    if (data && !catalog) await waitForZoom();
     if (data) apply(data, !choosing);
     else if (choosing) catalog ? normalNotice() : notice();
   } catch (err) {
@@ -772,11 +796,14 @@ function showContentDialog(dialog) {
   dialog.show();
   visibility.observe(dialog, { attributes:true, attributeFilter:["open"] });
 }
-$("#help").onclick = () => {
-  dropdown.close();
+function updateHelpKeys() {
   for (const row of $("#help-sheet").querySelectorAll("[data-help-command]")) {
     row.textContent = shortcuts.localKeys(row.dataset.helpCommand).join(" / ") || "미지정";
   }
+}
+$("#help").onclick = () => {
+  dropdown.close();
+  updateHelpKeys();
   showContentDialog($("#help-sheet"));
 };
 
@@ -944,8 +971,7 @@ export async function control({command, args, project}) {
     try {
       const next = await invoke("refresh_folder", {project, revision:0, force:false});
       if (!next || next.project !== project) throw Error("TARGET_CHANGED");
-      if (args.personal) catalog = undefined;
-      apply(next);
+      apply(next, false, args);
       return {project};
     } finally { finishLoad(); }
   }

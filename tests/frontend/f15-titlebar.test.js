@@ -71,6 +71,14 @@ test("F15 merges the toolbar and keeps tools out of caption actions", () => {
   expect(bar.contains(find("#help"))).toBe(false);
   expect(find("#rg-inspect").firstElementChild.contains(find("#issues"))).toBe(true);
   expect(find("#rg-inspect").contains(find("#review"))).toBe(true);
+  const styles = document.createElement("style");
+  styles.textContent = readFileSync(resolve(import.meta.dirname, "../../src/workspace.css"), "utf8");
+  document.head.append(styles);
+  try {
+    expect(getComputedStyle(find("#rg-inspect-body")).getPropertyValue("scrollbar-gutter")).toBe("stable");
+  } finally {
+    styles.remove();
+  }
   const choose = find("#choose");
   for (const detail of [1, 2])
     choose.dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail }));
@@ -97,7 +105,7 @@ test("F15 settings are a separate reusable window and preserve CLI exclusion", a
   ipc.mockImplementation(async (cmd, args) => {
     if (cmd !== "settings_window") return;
     if (args.action === "open") open = true;
-    if (args.action === "close") open = false;
+    if (args.action === "close") return false;
     return open;
   });
   const call = (command, args = {}) => control({command, args, project:null});
@@ -105,21 +113,36 @@ test("F15 settings are a separate reusable window and preserve CLI exclusion", a
   expect(find("#settings-sheet")?.open).toBeFalsy();
   expect((await call("settings.open")).dialogOpen).toBe(true);
   await expect(call("selection.set", {id:"o"})).rejects.toThrow("BUSY");
-  expect((await call("dialog.close", {dialog:"settings"})).dialogOpen).toBe(false);
-  expect(open).toBe(false);
+  let finished = false;
+  const close = call("dialog.close", {dialog:"settings"}).then(result => { finished = true; return result; });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  expect(finished).toBe(false);
+  expect(shortcutSettings.isOpen()).toBe(true);
+  open = false;
+  window.dispatchEvent(new Event("settings-closed"));
+  expect((await close).dialogOpen).toBe(false);
+  expect(shortcutSettings.isOpen()).toBe(false);
 });
 
 test("F15 only the bound project edits the live shortcut writer", async () => {
   const channel = channels.find(c => c.name === "rulegraph.settings.test-session");
   expect(channel).toBeDefined();
   const writer = { edit: vi.fn(), flush: vi.fn().mockResolvedValue(true) };
-  const keybindings = [{command:"graph.zoomIn",key:"F8",global:false}];
+  const keybindings = [{command:"graph.zoomIn",key:"F8",global:false},{command:"graph.fit",key:"F9",global:false}];
   shortcutSettings.bindProject({ project:"B", keybindings:[] }, writer);
   const send = project => channel.onmessage({ data:{type:"edit", project, keybindings} });
   send("A");
   await shortcutSettings.flush();
   expect(writer.edit).not.toHaveBeenCalled();
-  send("B");
+  const help = find("#help-sheet");
+  help.open = true;
+  try {
+    send("B");
+    expect(find('[data-help-command="settings.open"]').textContent).toBe("Ctrl+,");
+    expect(find("#help-fit-key").textContent).toBe("F9");
+  } finally {
+    help.open = false;
+  }
   expect(shortcuts.keymap().overrides).toEqual(keybindings);
   await shortcutSettings.flush();
   expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings", keybindings);
@@ -139,6 +162,27 @@ test("F15 locking drains an in-flight edit before the folder changes", async () 
   expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings",keybindings);
   shortcutSettings.lock(false);
   window.dispatchEvent(new Event("settings-closed"));
+});
+
+test("F15 recent confirmation keeps caption active while blocking workspace input", async () => {
+  const confirm = find("#recent-confirm");
+  expect(confirm.parentElement.matches(".rg-window")).toBe(true);
+  confirm.show = () => { confirm.open = true; };
+  confirm.close = () => { confirm.open = false; };
+  try {
+    find("#recent-erase").click();
+    expect(confirm.open).toBe(true);
+    expect(find("#work").inert).toBe(true);
+    expect(find("footer").inert).toBe(true);
+    expect(find(".titlebar").closest("[inert]")).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
+    await Promise.resolve();
+    expect(confirm.open).toBe(false);
+    expect(find("#work").inert).toBe(false);
+  } finally {
+    delete confirm.show;
+    delete confirm.close;
+  }
 });
 
 test("F15 releasing help never steals the next verification focus", async () => {

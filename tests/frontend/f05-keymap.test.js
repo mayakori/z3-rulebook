@@ -75,7 +75,8 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 7)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 8)).toEqual([
+    { command: "settings.open", key: "Ctrl+," },
     { command: "graph.fit", key: "F" },
     { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
     { command: "navigation.back", key: "Alt+ArrowLeft", aliases: ["BrowserBack"], when: "dataFolderOpen && !inputFocused" },
@@ -126,6 +127,23 @@ const defaults = [
   { command: "first", key: "Ctrl+1", when: "rulesView" },
   { command: "second", key: "Ctrl+2", global: true, when: "!busy" },
 ];
+
+test("F13 preserves personal and alternate keys when adding settings and fit defaults", () => {
+  for (const [command, key] of [["settings.open", "Ctrl+,"], ["graph.fit", "F"]]) {
+    const alias = { command:"app.zoomIn", key:"Ctrl+Plus", aliases:[key] };
+    for (const explicit of [false, true]) {
+      const prior = explicit ? [alias, {command, key}] : [alias];
+      const bindings = resolveKeymap(DEFAULT_KEYBINDINGS, prior);
+      const winner = items => items.filter(b => [b.key, ...(b.aliases || [])].includes(key)).at(-1).command;
+      const want = explicit ? command : "app.zoomIn";
+      expect(winner(bindings)).toBe(want);
+      const desired = new Map(bindings.map(b => [b.command, {key:b.key, aliases:b.aliases, global:!!b.global}]));
+      desired.set("graph.zoomReset", {key:"F9", global:false});
+      const changes = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
+      expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, changes))).toBe(want);
+    }
+  }
+});
 
 test("F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", () => {
   for (const [prior, want] of [
@@ -235,6 +253,7 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
   expect(bindings.get("favorites.toggle")).toBe("Ctrl+D");
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+D")).toHaveLength(1);
   expect(bindings.get("graph.fit")).toBe("F");
+  expect(bindings.get("settings.open")).toBe("Ctrl+,");
   const overrides = [{ command: "app.zoomIn", key: "F" }];
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, overrides).filter((b) => b.key === "F")
     .map((b) => b.command)).toEqual(["graph.fit", "app.zoomIn"]);

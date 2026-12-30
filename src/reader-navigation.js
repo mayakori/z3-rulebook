@@ -1,6 +1,11 @@
-import { $ } from "./common.js";
+import { $, root } from "./common.js";
 import { invoke } from "./project.js";
 import { bindTravel } from "./navigation.js";
+
+// The framed reader scrolls below the fixed caption at narrow widths.
+export function readerScrollHost() {
+  return document.documentElement.classList.contains("rg-framed") ? root : document.scrollingElement;
+}
 
 // Document IDs, not fragment targets or scroll actions, form the two stacks.
 export function installReaderNavigation({ current, display, status }) {
@@ -57,7 +62,7 @@ export function installReaderNavigation({ current, display, status }) {
     id: current().doc.id,
     name: current().doc.name,
     top: body.scrollTop,
-    windowTop: document.scrollingElement?.scrollTop ?? 0,
+    windowTop: readerScrollHost()?.scrollTop ?? 0,
     reading: body.querySelector(".reading")?.scrollTop ?? 0,
     facts: body.querySelector(".facts")?.scrollTop ?? 0,
   });

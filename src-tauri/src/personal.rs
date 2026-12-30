@@ -195,6 +195,51 @@ fn zoom(n: u64) -> bool {
     (50..=200).contains(&n) && n % 10 == 0
 }
 
+#[derive(Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Deserialize, Serialize, Default)]
+enum Font {
+    #[default]
+    #[serde(rename = "Noto Sans KR")]
+    Noto,
+    #[serde(rename = "Malgun Gothic")]
+    Malgun,
+    Gulim,
+    #[serde(rename = "Segoe UI")]
+    Segoe,
+}
+
+// These typed fields share settings.json with appZoom, which has a
+// separate owner in development builds.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Appearance {
+    theme: Theme,
+    font: Font,
+    size: u8,
+    snap_distance: u8,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self { theme: Theme::System, font: Font::Noto, size: 14, snap_distance: 12 }
+    }
+}
+
+impl Appearance {
+    fn valid(&self) -> bool {
+        (8..=36).contains(&self.size) && self.size.is_multiple_of(2)
+            && (1..=100).contains(&self.snap_distance)
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 enum Slot {
     Profile,
@@ -233,6 +278,9 @@ impl Slot {
             Settings => {
                 v.is_object()
                     && v["version"] == 1
+                    && v.get("appearance").is_none_or(|a| {
+                        serde_json::from_value::<Appearance>(a.clone()).is_ok_and(|a| a.valid())
+                    })
                     && v.get("appZoom")
                         .is_none_or(|p| p.as_u64().is_some_and(zoom))
             }
@@ -254,6 +302,7 @@ pub enum Change {
     Canvases(Value),
     Workspace(Value),
     AppZoom(u16),
+    Appearance(Appearance),
     Keybindings(Vec<Value>),
     Pins(Value),
     Visits(Value),
@@ -548,6 +597,8 @@ impl Store {
             "canvases":self.value(Canvases),
             "canvasesReadOnly":self.invalid.contains(&Canvases) || self.blocked,
             "keybindings":self.value(Keybindings),
+            "appearance":self.value(Settings).get("appearance").cloned()
+                .unwrap_or_else(|| json!(Appearance::default())),
             "notice":self.notice(),
         });
         if self.portable.is_some() {
@@ -585,6 +636,17 @@ impl Store {
             Change::Pins(v) => return self.save_pins(v),
             Change::Visits(v) => return self.save_visits(v),
             Change::Workspace(v) => (Workspace, v),
+            Change::Appearance(appearance) => {
+                if !appearance.valid() {
+                    return Err(WRITE_ERROR.into());
+                }
+                let mut v = self.value(Settings);
+                if v.is_null() {
+                    v = json!({"version":1});
+                }
+                v["appearance"] = json!(appearance);
+                (Settings, v)
+            }
             Change::AppZoom(n) => {
                 if self.portable.is_none() || !zoom(n.into()) {
                     return Err(WRITE_ERROR.into());

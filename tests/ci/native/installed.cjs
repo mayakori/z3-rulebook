@@ -101,8 +101,11 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 
 async function liveZoom(a, b) {
   await Promise.all([a.page.keyboard.press("Control+0"),b.page.keyboard.press("Control+0")]);
-  for (const app of [a,b]) await app.page.waitForFunction(async () =>
-    (await import(new URL("app-zoom.js", location.href).href)).currentZoom() === 100);
+  for (const app of [a,b]) {
+    await app.page.waitForFunction(() => document.documentElement.style.getPropertyValue("--app-zoom") === "1");
+    assert.equal(await app.page.evaluate(async () =>
+      (await import(new URL("app-zoom.js", location.href).href)).currentZoom()), 100);
+  }
   const initial = dpi(a.handle) / 96;
   const check = (page, percent) => page.waitForFunction(({initial,percent}) =>
     Math.abs(devicePixelRatio - initial * percent / 100) < 0.01 &&

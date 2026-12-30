@@ -44,10 +44,13 @@ async function workspaceControls(s, dir) {
   const size = await icon("#settings");
   assert.deepEqual(size, await icon("#help"));
   assert.ok(size.every((n) => n > 0));
-  const editor = await openSettings(s);
-  await editor.page.locator("#settings-sheet[open]").waitFor();
-  await Promise.all([editor.page.waitForEvent("close"), editor.page.keyboard.press("Escape")]);
-  await wait("settings HWND closed", () => !children(s.pid).some(w=>fmt(w.h)===fmt(editor.win.h)));
+  const { page: editor, win } = await openSettings(s);
+  assert.ok(await editor.locator("#settings-sheet[open]").isVisible());
+  await Promise.all([editor.waitForEvent("close"), editor.keyboard.down("Escape")]);
+  assert.ok(editor.isClosed());
+  await page.waitForFunction(() => document.activeElement.id === "settings");
+  await page.keyboard.up("Escape");
+  await wait("settings HWND closed", () => !children(s.pid).some(w=>fmt(w.h)===fmt(win.h)));
   const board = page.locator("#rg-board");
   const ratio = page.locator(".rg-ratio");
   const background = () => board.evaluate((el) => getComputedStyle(el).backgroundImage);

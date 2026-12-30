@@ -101,5 +101,13 @@ export function graphHistory({ commands, graph, list, current, render, remember 
   return { snapshot, record, camera, travelPins,
     endWheel() { if (past.at(-1)?.camera) past.at(-1).wheelAt = null; },
     recordPins(before, after, applyPins) { push({before, after, applyPins}); },
+    // A replacement pin file invalidates the old model snapshots, including
+    // redo. Keep unrelated camera, sheet and library entries in order.
+    clearPins() {
+      for (const stack of [past, future]) {
+        for (let i = stack.length - 1; i >= 0; i--)
+          if (stack[i].applyPins) stack.splice(i, 1);
+      }
+    },
     clear() { past.length = future.length = 0; } };
 }

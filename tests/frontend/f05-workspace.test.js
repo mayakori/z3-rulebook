@@ -99,6 +99,7 @@ test("F07 help shows only the active fit and history shortcuts after collisions"
     expect(find("#help-fit-key").textContent).toBe("미지정");
     expect(find("#help-undo-key").textContent).toBe("미지정");
     expect(find("#help-redo-key").textContent).toBe("Ctrl+Shift+Z");
+    expect(find('[data-help-command="settings.open"]').textContent).toBe("Ctrl+,");
   } finally {
     delete dialog.showModal;
   }

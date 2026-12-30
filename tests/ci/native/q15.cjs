@@ -45,10 +45,13 @@ single("Q15.NAV", async (app, row) => {
   assert.equal((await r.locator(".titlebar").boundingBox()).y, 0);
   await r.locator('[data-doc-link="t"]').first().click();
   await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
+  await r.waitForFunction(() => document.title.startsWith(
+    document.querySelector(".titlebar #document-title").textContent.trim() + " — "));
   await r.keyboard.press("Alt+ArrowLeft");
   await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
   row.link = await r.locator("#article-forward").isEnabled();
   row.reading = await paper.evaluate(el => el.scrollTop);
+  assert.ok((await r.title()).startsWith((await r.locator(".titlebar #document-title").textContent()).trim() + " — "));
   assert.equal(row.reading, first);
   assert.equal((await r.locator(".titlebar").boundingBox()).y, 0);
   const end = await paper.evaluate(el => {
