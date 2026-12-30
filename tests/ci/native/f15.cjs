@@ -61,7 +61,7 @@ function native(h, percent, tools, dragX, name) {
   return { scale, width, hits, button };
 }
 
-async function measure(app, view, percent) {
+async function measure(app, view, percent, minTitle = 38) {
   const {page, h, name} = view;
   global.checkDesktop("caption", h, app.pid, {name,percent});
   const scale = dpi(h) / 96;
@@ -209,7 +209,7 @@ async function measure(app, view, percent) {
     assert.ok(await page.locator("#article-state").isVisible());
     assert.equal(data.tools.length,4); // Back, forward, return to opener and favorite.
     assert.equal(await page.locator("#document-title").getAttribute("title"),data.heading);
-    assert.ok(data.titleWidth >= 38*ratio, "document title needs space to drag");
+    assert.ok(data.titleWidth >= minTitle*ratio, "document title needs space to drag");
   }
   for (const i of [2,3]) {
     near(data.glyph[i],15*ratio);
@@ -236,6 +236,12 @@ async function narrowReader(app,view) {
     await page.waitForFunction(()=>innerWidth <= 260);
     const data = await measure(app,view,200);
     assert.ok(data.buttons[0][2] < data.dpr*44);
+    // Shrink past the configured 420 DIP client limit and check the actual minimum.
+    assert.ok(resize(Math.round(dpi(h)/96*400)));
+    await page.waitForFunction(()=>innerWidth <= 211);
+    const minimum = await measure(app,view,200,20);
+    assert.ok(Math.abs(minimum.bar[2]/minimum.scale-420) <= 1);
+    await capture(page, "reader-minimum");
   } finally {
     assert.ok(resize(r-x));
   }
