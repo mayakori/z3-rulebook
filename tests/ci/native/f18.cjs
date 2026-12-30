@@ -27,18 +27,8 @@ single("F18.CANVASES", async (app,row) => {
   await entry("발전기").click({modifiers:["Control"]});
   row.selected = await at("#tree [data-canvas][aria-pressed=true]").count();
   assert.equal(row.selected,2);
-  await p.evaluate(()=>{
-    const menu=document.querySelector("#canvas-menu"), tree=document.querySelector("#tree");
-    window.canvasMenuEvents=[];
-    const record=(ev)=>window.canvasMenuEvents.push([ev.type,menu.hidden,tree.scrollTop,!!ev.target?.closest?.("[data-entry]")]);
-    for(const ev of ["contextmenu","scroll","blur","pointerdown"]) window.addEventListener(ev,record,true);
-  });
   await entry("출력 비교").click({button:"right"});
-  try {
-    await at('[data-tree-action="move"]').click();
-  } finally {
-    row.menuEvents=await p.evaluate(()=>window.canvasMenuEvents.slice(-16));
-  }
+  await at('[data-tree-action="move"]').click();
   await at("#canvas-destination").selectOption(await folder.getAttribute("data-branch"));
   await at("#canvas-move-confirm").click();
   await p.waitForFunction(()=>document.querySelector("#tree [data-branch] .rg-qty")?.textContent==="2");
@@ -52,7 +42,13 @@ single("F18.CANVASES", async (app,row) => {
   await entry("출력 비교").click();
   await at("[data-el=t].rg-active").waitFor();
   await at("[data-camera=in]").click();
-  await at("[data-work-tab][aria-selected=true]").click({button:"middle"});
+  const selected = at("[data-work-tab][aria-selected=true]");
+  row.separate = await selected.evaluate(el=>{
+    const tab=el.getBoundingClientRect(), close=el.nextElementSibling.getBoundingClientRect();
+    return tab.width>0 && tab.right<=close.left+0.5;
+  });
+  assert.ok(row.separate);
+  await selected.click({button:"middle"});
   await at("#unsaved[open]").waitFor();
   await p.keyboard.press("Escape");
   await at("#unsaved").waitFor({state:"hidden"});
