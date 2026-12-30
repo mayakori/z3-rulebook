@@ -12,7 +12,7 @@ import {
 } from "./project.js";
 import { createBoard } from "./board.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
-import { bindFolderZoom, waitForZoom, currentZoom, changeZoom } from "./app-zoom.js";
+import { bindFolderZoom, waitForZoom, currentZoom, changeZoom, zoomSaveFailed } from "./app-zoom.js";
 import { installControl } from "./control.js";
 import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
@@ -26,7 +26,11 @@ const lib = $("#rg-lib"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
   layoutPanes = installPanes($("#work"), shortcuts.widgetBlocked);
-export const shortcutSettings = installShortcutSettings(dropdown.close);
+export const shortcutSettings = installShortcutSettings(dropdown.close, message => {
+  if (settingsError === message) return;
+  settingsError = message;
+  updateSaveStatus();
+});
 let catalog,
   index,
   problems,
@@ -45,9 +49,15 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
-let writer, sheet, storageNotice = "";
+let writer, sheet, storageNotice = "", settingsError = "", storageFailed = false;
+function updateSaveStatus() {
+  $("#retry-save").hidden = !(storageFailed || settingsError);
+  if (!storageFailed && !zoomSaveFailed) $("#discard-exit").hidden = true;
+  if (catalog && !stale) normalNotice();
+  else notice();
+}
 function notice(message) {
-  const text = [storageNotice, message].filter(Boolean).join(" · ");
+  const text = [storageNotice, settingsError, message].filter(Boolean).join(" · ");
   $("#status").textContent = $("#status").title = text;
   $("footer").hidden = !text && $("#warnings").hidden;
 }
@@ -380,15 +390,18 @@ function apply(data) {
     sheet = data.personal?.workspace;
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
     storageNotice = data.personal?.notice || "";
-    $("#retry-save").hidden = true;
-    $("#discard-exit").hidden = true;
-    writer = data.personal && data.personal.available !== false && personalWriter(data, (message, failed) => {
-      if (catalog?.project !== data.project) return;
-      storageNotice = message;
-      $("#retry-save").hidden = !failed;
-      if (!failed) $("#discard-exit").hidden = true;
-      normalNotice();
-    });
+    storageFailed = false;
+    updateSaveStatus();
+    let nextWriter;
+    if (data.personal && data.personal.available !== false) {
+      nextWriter = personalWriter(data, (message, failed) => {
+        if (writer !== nextWriter || catalog?.project !== data.project) return;
+        storageNotice = message;
+        storageFailed = failed;
+        updateSaveStatus();
+      });
+    }
+    writer = nextWriter;
     bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
     inspectedId = null;
     filter.value = "";
@@ -461,7 +474,8 @@ function apply(data) {
 export async function flushPersonal() {
   await shortcutSettings.flush();
   await waitForZoom();
-  return writer ? writer.flush() : true;
+  const ok = !writer || await writer.flush();
+  return ok && !zoomSaveFailed;
 }
 // Pause both sources of edits during a normal close, even if Windows or
 // the CLI initiated it while a shortcut save was still being debounced.
@@ -522,7 +536,7 @@ async function load(action) {
   try {
     if (choosing && editorLock && (await editorLock) === false)
       throw Error("설정 창의 편집을 확인할 수 없습니다.");
-    if (choosing && writer) {
+    if (choosing) {
       $("#work").inert = true;
       if (!(await flushPersonal())) return;
     }

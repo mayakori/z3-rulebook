@@ -163,3 +163,36 @@ test("F13 keeps existing shortcuts when the second chord collides or is cancelle
   expect(find("#shortcut-conflicts").hidden).toBe(true);
   expect(slots("app.zoomIn")).toHaveLength(2);
 });
+
+test("F13 restores the applied preview when a drag snaps to the same size", () => {
+  const slider = find("#size");
+  slider.dispatchEvent(new MouseEvent("pointerdown", {button:0}));
+  slider.value = "15";
+  slider.dispatchEvent(new Event("input"));
+  expect(find(".sample span").style.fontSize).toBe("15px");
+  slider.dispatchEvent(new MouseEvent("pointerup"));
+  expect(slider.value).toBe("14");
+  expect(find("#length").textContent).toBe("14px");
+  expect(find(".sample span").style.fontSize).toBe("14px");
+  expect(find("#drag").textContent).toBe("");
+  expect(messages("appearance")).toHaveLength(0);
+});
+
+test("F13 returning to the window does not restart key search capture", () => {
+  click("#shortcut-tab");
+  click('[data-mode="key"]');
+  const field = find("#shortcut-key");
+  send("F8");
+  const query = field.textContent;
+  expect(field.dataset.capturing).toBe("true");
+  // Chromium blurs and restores the focused element around window deactivation.
+  field.dispatchEvent(new FocusEvent("blur"));
+  window.dispatchEvent(new Event("blur"));
+  window.dispatchEvent(new Event("focus"));
+  document.activeElement.dispatchEvent(new FocusEvent("focus"));
+  expect(field.dataset.capturing).toBe("false");
+  send("F9");
+  expect(field.textContent).toBe(query);
+  field.click();
+  expect(field.dataset.capturing).toBe("true");
+});

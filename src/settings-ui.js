@@ -24,7 +24,10 @@ export function installSettingsUI(editor, send) {
   }
   $("#appearance-retry").onclick = () => send({type:"retry"});
   function change(field, value) {
-    if (appearance[field] === value) return;
+    if (appearance[field] === value) {
+      if (field === "size") preview(value);
+      return;
+    }
     appearance = {...appearance, [field]:value};
     paint();
     send({type:"appearance", appearance});

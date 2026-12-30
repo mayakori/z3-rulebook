@@ -15,6 +15,7 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
             workspace::settings_window,
             workspace::workspace_close,
             set_app_zoom,
+            save_dev_zoom,
             dev_zoom,
             workspace::choose_folder,
             workspace::save_personal,
@@ -155,6 +156,18 @@ fn zoom_accepts_only_supported_steps_in_main_and_detail_windows() {
             assert!(invoke(window, "set_app_zoom", json!({ "percent": percent })).is_err());
         }
     }
+    assert_eq!(
+        invoke(&detail, "save_dev_zoom", json!({"percent": 200})),
+        Err(json!("INVALID_REQUEST"))
+    );
+    assert_eq!(
+        invoke(&main, "save_dev_zoom", json!({"percent": 105})),
+        Err(json!("INVALID_REQUEST"))
+    );
+    assert_eq!(
+        invoke(&main, "save_dev_zoom", json!({"percent": 200})),
+        Err(json!("DEV_UNAVAILABLE"))
+    );
     assert_eq!(app.webview_windows().len(), 2);
 }
 

@@ -273,7 +273,11 @@ export function installShortcutEditor(commands, changed) {
   document.addEventListener("pointerdown", (ev) => {
     if (capture && !capture.contains(ev.target)) stopCapture();
   });
-  window.addEventListener("blur", stopInput);
+  window.addEventListener("blur", () => {
+    stopInput();
+    // WebView2 restores focus to the last active element on reactivation.
+    if (document.activeElement === keyField) $('[data-mode="key"]').focus({preventScroll:true});
+  });
   window.addEventListener("pagehide", stopInput, { once: true });
   return {
     stopInput,
@@ -293,10 +297,10 @@ export function installShortcutEditor(commands, changed) {
   };
 }
 
-export function installShortcutSettings(closeMenu) {
+export function installShortcutSettings(closeMenu, reportError) {
   const sheet = $("#settings-sheet"), launcher = $("#settings");
   const { commands } = shortcuts;
-  let project, received, origin;
+  let project, received, origin, boundWriter;
   const restoreFocus = () => {
     ui?.stopInput();
     save.flush();
@@ -305,7 +309,7 @@ export function installShortcutSettings(closeMenu) {
     (available ? origin : launcher).focus({ preventScroll: true });
   };
   const host = window.__RULEGRAPH_CAPTION__ && settingsHost({
-    restoreFocus,
+    restoreFocus, reportError,
     edit(keys) {
       shortcuts.applyKeybindings(keys);
       save.change();
@@ -339,10 +343,11 @@ export function installShortcutSettings(closeMenu) {
 
   return {
     bindProject(data, writer) {
-      const changed = project !== data.project;
+      const changed = project !== data.project || boundWriter !== writer;
       const incoming = JSON.stringify(data.keybindings);
       if (changed) {
         save.flush();
+        boundWriter = writer;
         save.attach(writer);
       } else {
         if (save.dirty() || !Object.hasOwn(data, "keybindings") || received === incoming) return;

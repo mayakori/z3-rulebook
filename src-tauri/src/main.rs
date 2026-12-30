@@ -194,21 +194,27 @@ async fn open_detail(window: WebviewWindow, id: String, compare: bool) -> Result
 // Keep the native Ctrl+wheel gesture disabled so the graph owns its camera.
 // Each view applies the shared preference to its own WebView, never another HWND.
 #[tauri::command]
-fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> Result<(), String> {
+fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> Result<bool, String> {
     if !(50..=200).contains(&percent) || percent % 10 != 0 {
         return Err("앱 배율은 50%에서 200%까지 10% 단위로 조절할 수 있습니다.".into());
     }
     window
         .set_zoom(f64::from(percent) / 100.0)
         .map_err(|e| e.to_string())?;
-    if persist == Some(true) {
-        if let Some(profile) = window.try_state::<dev::Profile>() {
-            if let Err(e) = profile.save_zoom(percent) {
-                eprintln!("개발 배율 저장 실패: {e}");
-            }
-        }
+    // A failed write must not roll back a successfully applied WebView zoom.
+    Ok(persist != Some(true) || save_dev_zoom(window, percent).is_ok())
+}
+
+#[tauri::command]
+fn save_dev_zoom(window: WebviewWindow, percent: u16) -> Result<(), String> {
+    if window.label() != "main" || !(50..=200).contains(&percent) || percent % 10 != 0 {
+        return Err("INVALID_REQUEST".into());
     }
-    Ok(())
+    window
+        .try_state::<dev::Profile>()
+        .ok_or("DEV_UNAVAILABLE")?
+        .save_zoom(percent)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -257,6 +263,7 @@ fn main() {
             workspace::settings_window,
             workspace::workspace_close,
             set_app_zoom,
+            save_dev_zoom,
             dev_zoom,
             workspace::choose_folder,
             workspace::save_personal,

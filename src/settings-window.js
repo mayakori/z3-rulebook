@@ -1,5 +1,5 @@
 import { $, shortcuts } from "./common.js";
-import { bindFolderZoom, changeZoom, currentZoom, waitForZoom } from "./app-zoom.js";
+import { bindFolderZoom, changeZoom, currentZoom, waitForZoom, retryZoomSave, zoomSaveFailed } from "./app-zoom.js";
 import { appearanceOf, paintAppearance } from "./appearance.js";
 import { installSettingsUI } from "./settings-ui.js";
 
@@ -11,7 +11,7 @@ function connect() {
   return channel;
 }
 
-export function settingsHost({ edit, retry, restoreFocus }) {
+export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   const channel = connect();
   const request = action => window.__TAURI__.core.invoke("settings_window", { action });
   let project = null, open = false, locked = false, feedback, sequence = 0;
@@ -24,23 +24,41 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     channel.postMessage({ ...message, project });
   }
   const publish = () => send({type:"live", appearance, keybindings:shortcuts.keymap().overrides});
-  function show(text, failed = false) {
-    appearanceStatus = {text, failed};
+  let saveStatus = {text:"", failed:false}, snapFailed = false, snapRequest = 0;
+  function updateStatus() {
+    const error = [
+      snapFailed && "창 스냅 거리를 적용하지 못했습니다.",
+      zoomSaveFailed && "앱 배율을 저장하지 못했습니다.",
+    ].filter(Boolean).join(" · ");
+    reportError?.(error);
+    appearanceStatus = error ? {
+      text: saveStatus.failed ? error + " · " + saveStatus.text : error, failed:true,
+    } : saveStatus;
     if (open) send({type:"appearance-status", appearanceStatus});
   }
-  function apply(value) {
+  window.addEventListener("app-zoom-save", updateStatus);
+  function show(text, failed = false) {
+    saveStatus = {text, failed};
+    updateStatus();
+  }
+  async function applySnap() {
+    const token = ++snapRequest;
+    let failed = false;
+    try {
+      await window.__TAURI__.core.invoke("set_snap_distance", {distance:appearance.snapDistance});
+    } catch { failed = true; }
+    if (token !== snapRequest || snapFailed === failed) return;
+    snapFailed = failed;
+    updateStatus();
+  }
+  // Native state outlives a workspace WebView reload.
+  void applySnap();
+  function apply(value, rebind = false) {
     const previous = appearance.snapDistance;
     appearance = appearanceOf(value);
     paintAppearance(appearance);
     publish();
-    if (previous !== appearance.snapDistance) {
-      const owner = project;
-      const distance = appearance.snapDistance;
-      window.__TAURI__.core.invoke("set_snap_distance", {distance}).catch(() => {
-        if (owner === project && distance === appearance.snapDistance)
-          show("창 스냅 거리를 적용하지 못했습니다.");
-      });
-    }
+    if (rebind || previous !== appearance.snapDistance) void applySnap();
   }
   async function flush() {
     if (timer === undefined) return;
@@ -58,7 +76,8 @@ export function settingsHost({ edit, retry, restoreFocus }) {
   }
   async function retryAll() {
     const token = version;
-    await flush();
+    await Promise.all([flush(), retryZoomSave(), snapFailed && applySnap()]);
+    if (token !== version) return;
     await retry();
     if (token === version && dirty && await writer.flush() && token === version) {
       dirty = false;
@@ -126,18 +145,20 @@ export function settingsHost({ edit, retry, restoreFocus }) {
   });
   return {
     bind(data, nextWriter) {
-      const changed = data.project !== project;
+      const changed = data.project !== project || writer !== nextWriter;
       if (changed) {
         void flush();
         version++;
         dirty = false;
         writer = nextWriter;
-        appearanceStatus = {text:"", failed:false};
+        snapFailed = false;
+        saveStatus = {text:"", failed:false};
       }
       project = data.project;
       folder = data.folder;
       folderZoom = data.personal?.appZoom != null;
-      if (changed || (!dirty && data.personal?.appearance)) apply(data.personal?.appearance);
+      if (changed) updateStatus();
+      if (changed || (!dirty && data.personal?.appearance)) apply(data.personal?.appearance, changed);
       else publish();
       if (open) void snapshot();
     },
