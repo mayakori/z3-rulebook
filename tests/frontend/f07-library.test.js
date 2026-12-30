@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { find, mount } from "./fixture.js";
 
@@ -95,6 +97,30 @@ beforeEach(async () => {
 afterEach(async () => {
   window.dispatchEvent(new Event("blur"));
   await flushPersonal();
+});
+
+test("F07 the node canvas stays plain when empty zoomed and fitted", () => {
+  const style = document.createElement("style");
+  style.textContent = ["styles.css", "workspace.css"].map((file) =>
+    readFileSync(resolve(import.meta.dirname, "../../src", file), "utf8")).join("\n");
+  document.head.append(style);
+  try {
+    const background = () => getComputedStyle(board).backgroundImage;
+    expect(getComputedStyle(find("#welcome")).backgroundImage).toContain("radial-gradient");
+    expect(background()).toBe("none");
+    click(item("t"));
+    const fitted = find(".rg-ratio").textContent;
+    find("[data-camera=in]").click();
+    expect(find(".rg-ratio").textContent).toBe("115%");
+    expect(background()).toBe("none");
+    expect(press(board, "f")).toBe(true);
+    expect(find(".rg-ratio").textContent).toBe(fitted);
+    expect(background()).toBe("none");
+    expect(find("[data-el=t].rg-active")).toBeTruthy();
+    expect(find("[data-wire=c] path")).toBeTruthy();
+  } finally {
+    style.remove();
+  }
 });
 
 test("F07 diagonal threshold shows a ghost and insertion line without a trailing click", async () => {

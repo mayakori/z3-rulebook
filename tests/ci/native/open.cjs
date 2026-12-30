@@ -48,9 +48,12 @@ async function workspaceControls(page, dir) {
   await page.locator("#settings-sheet").waitFor({ state: "hidden" });
   const board = page.locator("#rg-board");
   const ratio = page.locator(".rg-ratio");
+  const background = () => board.evaluate((el) => getComputedStyle(el).backgroundImage);
   assert.equal(await ratio.innerText(), "115%");
+  assert.equal(await background(), "none");
   await board.press("f");
   const fitted = await ratio.innerText();
+  assert.equal(await background(), "none");
   assert.ok(parseInt(fitted, 10) <= 100);
   const transform = () => page.locator("#rg-world").evaluate((el) => el.style.transform);
   const byKey = await transform();

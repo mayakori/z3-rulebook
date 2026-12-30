@@ -112,8 +112,6 @@ export function createBoard({ select, highlight, clearSelection, changed = () =>
       "px) scale(" +
       camera.z +
       ")";
-    board.style.backgroundSize = 16 * camera.z + "px " + 16 * camera.z + "px";
-    board.style.backgroundPosition = camera.x + "px " + camera.y + "px";
     $(".rg-ratio").textContent = Math.round(camera.z * 100) + "%";
   }
   function fit() {
