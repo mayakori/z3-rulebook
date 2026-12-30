@@ -10,7 +10,7 @@ export function recordVisit(model, id, at = Date.now()) {
 
 // Only the main window owns the profile writer. Each open has its own project
 // token, including a reopen of the same folder in a different session.
-export function installRecent({ current, blocked, notice }) {
+export function installRecent({ current, blocked, notice, showContentDialog }) {
   const panel = $("#recent-panel"),
     rows = $("#recent-rows"),
     tab = $("#recent-tab");
@@ -130,7 +130,7 @@ export function installRecent({ current, blocked, notice }) {
     // Immutable rows let us erase exactly the visits the user saw.
     confirmed = new Set(model.items);
     $("#recent-dialog-title").textContent = `최근 방문 ${confirmed.size}건을 삭제할까요?`;
-    confirm.showModal();
+    showContentDialog(confirm);
   };
   confirm.onclose = () => { if (!confirm.open) confirmed.clear(); };
   $("#recent-cancel").onclick = () => confirm.close();

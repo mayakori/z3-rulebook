@@ -95,6 +95,14 @@ test("Q15 readers follow document links in place and preserve position and the f
   document.getSelection().removeAllRanges();
   find(".reading").scrollTop = 76;
   find(".facts").scrollTop = 12;
+  // The last page is shorter while the favorite tools are hidden. Like a
+  // real scroll container, clamp the offset at the time of assignment.
+  let top = 144;
+  Object.defineProperty(find("#body"), "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set: value => { top = Math.min(value, find("#pin-tools").hidden ? 110 : 144); },
+  });
   const range = document.createRange();
   range.selectNodeContents(find(".markdown p").firstChild);
   document.getSelection().addRange(range);
@@ -112,6 +120,8 @@ test("Q15 readers follow document links in place and preserve position and the f
   await shown("c");
   expect(find(".reading").scrollTop).toBe(76);
   expect(find(".facts").scrollTop).toBe(12);
+  expect(find("#body").scrollTop).toBe(144);
+  delete find("#body").scrollTop;
   sync(3);
   expect(find("#article-star").disabled).toBe(true);
   sync(4);

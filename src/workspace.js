@@ -177,7 +177,7 @@ const favorites = installFavorites({
 const interactionBlocked = () => stale || !catalog || $("#choose").disabled ||
   graph.dragging() || list.dragging() || favorites.dragging() || menu.visible() || !!$("dialog[open]");
 const recent = installRecent({
-  current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice,
+  current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice, showContentDialog,
 });
 const sheets = installSheets({
   get: () => ({index}), blocked: interactionBlocked, save: remember,

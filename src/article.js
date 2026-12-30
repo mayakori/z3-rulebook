@@ -194,6 +194,13 @@ function display(data, position) {
       )
       .join("") +
     "</div>";
+  if (project !== data.project || Object.hasOwn(data, "keybindings"))
+    shortcuts.applyKeybindings(data.keybindings);
+  project = data.project;
+  revision = data.revision;
+  navigation.bind(data);
+  // Restore the final scroll range first, including the bottom pin toolbar.
+  bindFavorites(data);
   body.querySelector(".reading").scrollTop = oldScroll;
   body.querySelector(".facts").scrollTop = leftScroll;
   if (position) {
@@ -201,12 +208,6 @@ function display(data, position) {
     // A preview may also use the document scrollbar outside the framed reader.
     if (document.scrollingElement) document.scrollingElement.scrollTop = position.windowTop || 0;
   }
-  if (project !== data.project || Object.hasOwn(data, "keybindings"))
-    shortcuts.applyKeybindings(data.keybindings);
-  project = data.project;
-  revision = data.revision;
-  navigation.bind(data);
-  bindFavorites(data);
 }
 async function reload() {
   if (busy || navigation.pending()) return;

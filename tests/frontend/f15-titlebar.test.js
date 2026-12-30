@@ -176,6 +176,40 @@ test("F15 releasing help never steals the next verification focus", async () => 
   }
 });
 
+test("F15 recent history confirmation blocks the workspace but keeps window controls available", async () => {
+  const dialog = find("#recent-confirm"), work = find("#work"), tab = find("#recent-tab");
+  const hidden = work.hidden;
+  work.hidden = false;
+  dialog.showModal = vi.fn();
+  dialog.show = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  try {
+    find("#recent-erase").click();
+    expect(dialog.showModal).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+    expect(dialog.parentElement).toBe(find(".rg-window"));
+    expect(work.inert).toBe(true);
+    expect(find("footer").inert).toBe(true);
+    expect(find(".titlebar header").inert).toBe(true);
+    const toggle = find(".titlebar [data-action=toggle]");
+    toggle.click();
+    expect(ipc).toHaveBeenCalledWith("caption_action", {action:"toggle"});
+    expect(dialog.open).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
+    await Promise.resolve();
+    expect(dialog.open).toBe(false);
+    expect(work.inert).toBe(false);
+    expect(find("footer").inert).toBe(false);
+    expect(document.activeElement).toBe(tab);
+  } finally {
+    dialog.open = false;
+    work.hidden = hidden;
+    delete dialog.showModal;
+    delete dialog.show;
+    delete dialog.close;
+  }
+});
+
 test("F15 titlebar input dismisses the graph menu without swallowing the window action", async () => {
   const { graphMenu } = await import("../../src/graph-menu.js");
   const menu = graphMenu(vi.fn());

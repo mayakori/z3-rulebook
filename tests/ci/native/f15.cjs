@@ -49,6 +49,8 @@ function native(h, percent, tools, dragX) {
   const xs = [Math.round(dragX), ...[2.5,1.5,0.5].map(n => width - px(button*n))];
   const hits = xs.map(x => hit(x, px(20)));
   assert.deepEqual(hits,[2,8,9,20]); // HTCAPTION, HTMINBUTTON, HTMAXBUTTON, HTCLOSE
+  // The reader places its back button at the old leading drag point.
+  assert.equal(hit(px(18),px(20)), tools.length === 4 ? 1 : 2);
   assert.deepEqual(xs.map(x => hit(x, px(41)-1)), hits);
   assert.deepEqual(xs.map(x => hit(x, px(41))), [1,1,1,1]);
   for (const x of tools) assert.equal(hit(Math.round(x), px(20)), 1);
@@ -206,7 +208,7 @@ async function measure(app, view, percent) {
   if (name==="reader") {
     assert.ok(await page.locator("#article-state").isVisible());
     assert.equal(data.tools.length,4); // Back, forward, return to opener and favorite.
-    assert.ok(data.titleWidth >= 38*ratio, "document icon and title need space to drag");
+    assert.ok(data.titleWidth >= 38*ratio, "document title needs space to drag");
   }
   for (const i of [2,3]) {
     near(data.glyph[i],15*ratio);

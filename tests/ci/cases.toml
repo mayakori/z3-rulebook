@@ -113,7 +113,7 @@ decisions = ["Q15-009","Q15-013"]
 given = "서로 연결된 문서와 누락된 대상"
 keep = "창별 독립 경로와 읽던 위치"
 cases = [
-  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="초기 배율 적용 지연, 명제에서 링크를 거쳐 복귀하고 실패 후 재이동, 출발 창 복귀 실패", expected="배율 적용 후 본문 표시, 같은 창과 스크롤·선택, 실패 시 앞뒤 경로 유지, 제목 표시줄 상태와 도구 설명 일치" },
+  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="초기 배율 적용 지연, 명제 끝에서 링크를 거쳐 복귀하고 실패 후 재이동, 출발 창 복귀 실패", expected="배율 적용 후 본문 표시, 하단 도구를 포함한 문서 끝 위치·선택 복원, 실패 시 앞뒤 경로 유지, 제목 표시줄 상태와 도구 설명 일치" },
 ]
 
 [[behavior]]
@@ -141,7 +141,7 @@ decisions = ["Q15-009","Q15-010","Q15-013","Q15-014","Q15-015","Q15-016","Q15-01
 given = "비활성 Win32 데스크톱의 발전 설비 사본"
 keep = "앱 200%, 입력 데스크톱과 원본 불변"
 cases = [
-  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 탭 바로 아래 문서 행과 우클릭 저장 중지, 폴더 전환", expected="제목 표시줄 고정, 같은 창에서 읽던 위치와 탭 복귀, 자식 창에서 출발 버튼 복귀, 최근 방문 순서와 중지 유지, 폭 128·101·128에서 시각 복원과 × 겹침, 종료 잔존 0", repeats=1 },
+  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 탭 바로 아래 문서 행과 우클릭 저장 중지, 폴더 전환, 삭제 확인 중 최대화·복원과 Esc·취소·삭제", expected="제목 표시줄 고정, 같은 창에서 읽던 위치와 탭 복귀, 자식 창에서 출발 버튼 복귀, 최근 방문 순서와 중지 유지, 폭 128·101·128에서 시각 복원과 × 겹침, 확인 중 창 조작과 취소 시 목록 유지, 삭제 후 빈 목록, 종료 잔존 0", repeats=1 },
 ]
 
 [[behavior]]
@@ -675,7 +675,7 @@ id = "F15_VIEW"
 scope = "F15"
 runner = "vitest"
 source = "tests/frontend/f15-titlebar.test.js"
-dependencies = ["src/graph-menu.js","src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js"]
+dependencies = ["src/graph-menu.js","src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js","src/recent.js","src/workspace.html"]
 decisions = ["B00-009","Q20-002","Q28-002"]
 given = "개발판 작업명, 메인 창, 별도 설정 채널과 저장기 대역"
 keep = "다른 창이나 이전 프로젝트가 현재 폴더에 쓰지 않는다."
@@ -691,6 +691,7 @@ cases = [
   { key="OWNER", test="F15 only the bound project edits the live shortcut writer", input="이전 폴더와 현재 폴더의 키맵 편집 도착", expected="현재 프로젝트만 즉시 반영하고 메인 저장기에 한 번 전달" },
   { key="LOCK", test="F15 locking drains an in-flight edit before the folder changes", input="폴더 잠금 요청 직전 보낸 편집 후 잠금 응답", expected="키맵을 이전 저장기에 한 번 전달하고 전환" },
   { key="FOCUS", test="F15 releasing help never steals the next verification focus", input="도움말 Esc 후 닫기 이벤트 전에 검증 메뉴 사용", expected="열림 속성이 사라진 시점에 입력 가능, 지연된 닫기 이벤트가 새 초점을 옮기지 않음" },
+  { key="RECENT", test="F15 recent history confirmation blocks the workspace but keeps window controls available", input="최근 방문 삭제 확인 중 창 조작과 Esc", expected="작업 영역·하단바만 비활성화, 창 조작 후 확인 유지, Esc 후 최근 방문 탭에 포커스 복귀" },
   { key="EXIT", test="F15 a failed close keeps edits and offers explicit discard", input="종료 시 키맵 쓰기 실패, 저장하지 않고 종료 선택", expected="재시도 전 기존 편집을 보존하고 명시적인 선택 후에만 종료 요청" },
 ]
 
