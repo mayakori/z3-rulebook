@@ -1,6 +1,7 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
 schema = 1
 [targets]
+F07_CANVAS = "Rulegraph F07 / 캔버스 다중선택"
 F14 = "Rulegraph direct CLI v2"
 F01 = "Rulegraph barebone 0.1.0"
 F03 = "Rulegraph F03 / 단일 시트와 개인 설정"
@@ -578,6 +579,72 @@ given = "빈 좌표 목록과 고정 시드 28028"
 keep = "기존 좌표를 밀거나 겹치게 하지 않는다."
 cases = [
   { key = "SEEDED", test = "generated placements are reproducible and collision free", input = "일반·좁은 화면을 번갈아 64회 배치하고 같은 시드로 반복", expected = "두 좌표 목록 일치, 모든 쌍에서 x 간격 162px 이상 또는 y 간격 66px 이상" },
+]
+
+[[behavior]]
+id = "F07_CANVAS_UI"
+scope = "F07_CANVAS"
+runner = "vitest"
+source = "tests/frontend/f07-selection.test.js"
+dependencies = ["src/workspace.js","src/workspace.css","src/board.js","src/selection.js","src/graph-menu.js","src/graph-movement.js","src/personal.js"]
+decisions = ["Q03-003","Q03-005","Q03-008","Q03-011","Q03-013","Q09-004","Q09-009","Q09-012","Q10-018","Q10-026","Q10-030","Q10-032","Q11-009","F14-001"]
+given = "발전 설비 네 카드와 관계 네 건, 증기터빈을 선택한 시트와 포인터 캡처"
+keep = "원본 ID와 검증 결과, 창 밖에서 마친 조작과 취소한 조작을 구분한다."
+cases = [
+  { key="CLICK", test="F07 canvas clicks freeze modifiers and count nodes only", input="Shift로 4px 뒤 Ctrl 해제와 Ctrl+Shift 반전, 빈 곳 클릭", expected="석유 발전기 대표와 선택 수, 해제 시 목록 순서와 무선택 확인" },
+  { key="BOX", test="F07 mixed rectangles use positive area and never select a wire", input="카드의 모서리·변·일부와 라벨·선, 50% 역방향", expected="면적이 양수인 카드와 라벨만 선택" },
+  { key="TOGGLE", test="F07 toggle rectangle always recomputes from the press and sticks after five pixels", input="노드에서 3×4px, 라벨에서 Ctrl+Shift로 영역 반복", expected="처음 선택 기준으로 반전하고 키가 바뀌어도 이동 없음" },
+  { key="OUTSIDE", test="F07 crossing the canvas reveals the overshoot and restores the camera on release or cancel", input="경계 너머 540px에서 포인터 취소·창 이탈·Esc·캡처 손실·정상 종료", expected="전체 영역 확정 또는 원상 복구, 카메라와 배치 유지" },
+  { key="RANGE", test="F07 rows and labels share ordered ranges and retain only relevant claims on representative change", input="정렬 기준 변경 후 명제 행↔라벨 Ctrl·Shift와 대표 변경", expected="같은 범위 강조, 무관한 강조 해제, Alt 상세 유지" },
+  { key="GROUP", test="F07 plain drag moves a group once and undo also restores displaced neighbours", input="두 노드로 두 이웃을 밀다가 취소·확정·취소 이력·선택 밖 이동", expected="묶음과 이웃을 한 번에 복원, 개별 이동은 한 노드만 선택" },
+  { key="LABEL", test="F07 moving a label preserves cards highlights and its saved coordinates", input="라벨을 3×4px 이동 후 재시도 취소, 재시작", expected="카드와 직접 강조 유지, 첫 이동 위치 복원" },
+  { key="RIGHT", test="F07 short right click targets the press while right drag pans without a menu", input="4px 우클릭과 3×4px 우측 이동·취소·선택 밖 우클릭", expected="선택 안은 묶음 유지, 밖은 한 건, 화면 이동 중 메뉴 없음" },
+  { key="RELATED", test="F07 related selection starts from one clicked element and excludes hidden endpoints", input="혼합 선택에서 명제, 숨긴 이웃이 있을 때 노드를 우클릭", expected="출발점과 표시된 직접 관계만 선택, 가려진 행은 아래에 유지" },
+  { key="HIDE", test="F07 keyboard hide affects selected cards together and leaves source and other sheets intact", input="Ctrl+Delete와 Backspace, Ctrl+Z", expected="선택 두 건을 함께 숨기고 원래 위치에 복원, 원본 쓰기 없음" },
+  { key="CLI", test="F07 CLI group set and hide validate every ID before any edit and expose both selections", input="복수 명시·없는 ID·단일 숨김·강조·해제·단일 선택", expected="선택과 강조 목록 및 대표 조회, 오류는 부분 반영 0건" },
+  { key="REFRESH", test="F07 refresh and restart keep selections by ID but reject collisions and removed claims", input="이름·경로 변경과 재시작, ID 충돌과 명제 삭제", expected="유효한 선택과 강조만 동일 ID에 복원" },
+]
+
+[[behavior]]
+id = "F07_CANVAS_MOVE"
+scope = "F07_CANVAS"
+runner = "vitest"
+source = "tests/frontend/f07-movement.test.js"
+dependencies = ["src/graph-movement.js"]
+decisions = ["Q11-002","Q11-003","Q11-008","Q11-009"]
+given = "600×360 또는 474×84 시트와 실제 144×84 카드의 중심 좌표"
+keep = "배치 범위는 그대로 유지하며 직접 조작한 축만 이동한다."
+cases = [
+  { key="CHAIN", test="F07 pushing follows contact, restores free neighbours and never tunnels", input="세 노드를 한 줄로 밀고 지나가거나 한 번에 900px 이동", expected="연쇄 218·368·518, 분리하면 복원, 경계 228·378·528" },
+  { key="CORNER", test="F07 the four pixel preference is inclusive and locks until separation", input="모서리의 방향별 거리 차이 4px와 5px, 계속 밀기", expected="4px 포함 오른쪽을 유지하고 5px면 아래로 이동" },
+  { key="BOUNDS", test="F07 group movement limits only blocked axes and preserves six pixels", input="묶음 둘의 다른 축이 막히거나 가로 한 줄이 가득 참", expected="막히지 않은 축은 모두 이동, 6px 간격 확보" },
+]
+
+[[behavior]]
+id = "WIN.F07"
+scope = "F07_CANVAS"
+runner = "windows"
+source = "tests/ci/native/f07.cjs"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/board.js","src/workspace.js","src/workspace.html","src/workspace.css","src/styles.css","src/selection.js","src/graph-movement.js","src/graph-menu.js","src/keymap.js","src/personal.js","src-tauri/src/personal.rs"]
+decisions = ["Q09-001","Q09-004","Q10-024","Q10-030","Q11-009"]
+given = "비활성 데스크톱의 독립 발전 설비 사본과 메인 WebView"
+keep = "조작은 지정된 WebView에만 보내며 사용자 화면과 입력을 유지한다."
+cases = [
+  { key="MULTI", test="F07.MULTI", input="Shift 클릭, 묶음 이동, Ctrl 해제, 명제에서 Shift를 떼고 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 종료 후 잔존 0", repeats=3 },
+]
+
+[[behavior]]
+id = "F07_SELECTION_IO"
+scope = "F07_CANVAS"
+runner = "rust"
+source = "src-tauri/src/f07_tests.rs"
+dependencies = ["src-tauri/src/api.rs","src-tauri/src/personal.rs","src-tauri/src/main.rs"]
+decisions = ["Q03-013","Q09-002","F14-001","Q19-004"]
+given = "기존 개인 시트, 직접 제어 v2 도움말과 명령 인자"
+keep = "명시하지 않은 노드와 원본은 수정하지 않고 스키마 밖의 필드는 거절한다."
+cases = [
+  { key="CLI", test="f07_tests::selection_help_parses_single_multiple_and_clear_without_ambiguous_targets", input="단일 id, ids, 명제 동시 선택 및 빈 배열과 잘못된 대상", expected="도움말과 파서가 단일·복수·해제를 설명하고 모호한 요청은 거절" },
+  { key="SAVE", test="f07_tests::saved_selection_checks_membership_duplicates_and_label_coordinates", input="구형 단일, 복수 선택과 명제만 저장 후 재개, 중복·비배치 ID와 범위 밖 좌표", expected="정상 데이터만 그대로 복원" },
 ]
 
 [[behavior]]

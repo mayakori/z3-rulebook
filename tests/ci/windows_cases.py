@@ -212,6 +212,19 @@ def compatibility(row):
 
 
 def validate(name, row):
+    if name == "WIN.F07.MULTI":
+        expected = {
+            "selected": ["o", "t"],
+            "moved": ["o", "t"],
+            "mixed": ["o", "t"],
+            "claim": "true",
+            "hidden": 0,
+            "restored": ["o", "t"],
+            "remaining": 0,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F14.CLI":
         expected = {
             "sessions": 2, "readers": 1, "line": 15, "batch": 1,
