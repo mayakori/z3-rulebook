@@ -4,6 +4,7 @@
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
   const board = $("#rg-board");
+  const trail = $("#sheet-path");
   const narrow = () => $("#rg-workbench").clientWidth <= 715;
   const escape = value => value.replaceAll("&","&amp;").replaceAll("<","&lt;")
     .replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -216,9 +217,9 @@
     $("#sheet-tabs").scrollLeft += active.getBoundingClientRect().left - $("#sheet-tabs").getBoundingClientRect().left
       - ($("#sheet-tabs").clientWidth - active.offsetWidth) / 2;
     $("#sheet-close").disabled = tabs.length === 1;
-    $("#sheet-path").innerHTML = path().map((p,i) => `
-      <button data-depth="${i}" ${p===tab.page?'aria-current="page"':""}>${title(p)}</button>`).join(ic("right"));
-    $("#sheet-path").scrollLeft = $("#sheet-path").scrollWidth;
+    trail.innerHTML = path().map((p,i) => `
+      <button data-depth="${i}" ${p===tab.page?'aria-current="page"':""}>${ic(nodes[p.center]?.glyph || "graph")}${title(p)}</button>`).join(ic("right"));
+    trail.scrollLeft = trail.scrollWidth;
     $("#visit-back").disabled = !tab.back.length;
     $("#visit-forward").disabled = !tab.forward.length;
     $("#unhide").hidden = !tab.page.layout.hidden.length;
@@ -477,7 +478,7 @@
     p.layout.hidden.push(p.selected);
     p.selected = p.mark = null;
     render();
-    cue("숨김", "해당 노드는 노드 리스트에 남습니다. 시트 경로 옆에서 다시 표시할 수 있습니다.");
+    cue("숨김", "해당 노드는 노드 리스트에 남습니다. 캔버스 오른쪽 아래에서 다시 표시할 수 있습니다.");
   }
   function zoom(action) {
     const p = tab.page;
@@ -600,6 +601,10 @@
     if (panel) return;
     event.preventDefault();
     stop();
+    if (trail.contains(event.target) && trail.scrollWidth > trail.clientWidth) {
+      trail.scrollLeft += event.deltaX || event.deltaY;
+      return;
+    }
     zoom(event.deltaY > 0 ? "out" : "in");
   }, {passive:false});
   const world = $("#rg-world");
@@ -648,7 +653,7 @@
     } else if (event.ctrlKey && event.key === "Tab") {
       event.preventDefault();
       selectTab(tabs[(tabs.indexOf(tab)+(event.shiftKey ? -1 : 1)+tabs.length)%tabs.length]);
-    } else if (["Backspace","Delete"].includes(event.key) && board.contains(event.target)) {
+    } else if (["Backspace","Delete"].includes(event.key) && (event.target === board || world.contains(event.target))) {
       event.preventDefault();
       hide();
     }

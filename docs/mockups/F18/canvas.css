@@ -95,13 +95,22 @@
 }
 #rg-workbench #tree .rg-tally { margin-left: auto; font-size: 10.5px; flex-shrink: 0 }
 #rg-workbench .canvas-tabs {
-  height: 32px;
+  flex: 0 0 32px;
   display: flex;
   align-items: stretch;
   background: var(--paper);
   border-bottom: var(--hair);
   min-width: 0;
 }
+#rg-workbench .canvas-tabs #sheet-nav {
+  min-height: 0;
+  gap: 0;
+  padding: 0 2px;
+  border-bottom: 0;
+  border-right: var(--hair);
+  background: transparent;
+}
+#rg-workbench #sheet-nav button { min-width: 28px; height: 28px }
 #rg-workbench .canvas-tabs #sheet-tabs { flex: 0 1 auto; align-items: stretch; max-width: none; gap: 0 }
 #rg-workbench .canvas-tabs button {
   min-width: 30px;
@@ -118,7 +127,27 @@
 }
 #sheet-tabs b { font: 500 11px var(--mono) }
 #sheet-close { margin-left: auto }
-#rg-workbench #unhide { color: var(--main); font-size: 11.5px }
+#rg-workbench #sheet-path {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  left: 14px;
+  max-width: calc(100% - 28px);
+  gap: 8px;
+  font-size: 13px;
+  overscroll-behavior-x: contain;
+}
+#rg-workbench #sheet-path button {
+  display: inline-flex;
+  flex: none;
+  min-height: 24px;
+  gap: 6px;
+  font-weight: 500;
+}
+#rg-workbench #sheet-path button .rg-i { width: 16px; color: inherit }
+#rg-workbench #sheet-path button:not([aria-current]):hover { color: var(--main) }
+#rg-workbench #sheet-path [aria-current] { cursor: default }
+#rg-workbench #unhide { width: auto; color: var(--main); font-size: 11.5px }
 #rg-workbench .rg-world { touch-action: none }
 #rg-workbench .rg-vertex { width: max-content }
 #rg-workbench .rg-node { cursor: grab; min-width: 120px }
@@ -165,6 +194,8 @@
 #rg-workbench #paper strong { color: var(--hot) }
 @container board (width <= 435px) {
   #rg-workbench .rg-node { min-width: 100px }
+  #rg-workbench #sheet-path { left: 9px; max-width: calc(100% - 18px); gap: 5px; font-size: 12px }
+  #rg-workbench #unhide { padding-inline: 5px }
 }
 @container rg (width < 961px) {
   #questions { gap: 10px }
