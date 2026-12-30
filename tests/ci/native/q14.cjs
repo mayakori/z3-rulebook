@@ -51,9 +51,14 @@ single(
       return () => {
         cancelAnimationFrame(frame);
         const [bar, help] = elements.map((el) => el.getBoundingClientRect());
+        // The grid ends at the inside edge of the window's border.
+        const shell = elements[0].closest(".rg-window");
+        const border = parseFloat(getComputedStyle(shell).borderBottomWidth);
         return {
           height: bar.height,
-          bottom: bar.bottom === innerHeight,
+          border,
+          bottomGap: shell.getBoundingClientRect().bottom - border - bar.bottom,
+          viewportGap: innerHeight - border - bar.bottom,
           helpInside: help.top >= bar.top && help.bottom <= bar.bottom,
           maxShift,
         };
@@ -65,7 +70,10 @@ single(
     await p.waitForFunction(() => !document.querySelector("#favorite-status").textContent);
     row.footer = await watch.evaluate((finish) => finish());
     await watch.dispose();
-    assert.ok(row.footer.height > 0 && row.footer.bottom && row.footer.helpInside);
+    assert.equal(row.footer.height, 36);
+    assert.equal(row.footer.bottomGap, 0);
+    assert.equal(row.footer.viewportGap, 0);
+    assert.equal(row.footer.helpInside, true);
     assert.equal(row.footer.maxShift, 0);
     await p.locator("[data-rule=c]").click();
     await p.keyboard.press("Control+d");
