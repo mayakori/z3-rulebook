@@ -15,9 +15,15 @@ export function installTitlebar(icon) {
   const title = bar.querySelector("span");
   const toggle = bar.querySelector("[data-action=toggle]");
   document.title = window.__RULEGRAPH_DEV_TITLE__ || window.__RULEGRAPH_CAPTION__;
-  const syncTitle = () => { title.textContent = document.title; };
+  // The workspace tab describes the selected folder, while the caption
+  // and taskbar keep the original application or development task name.
+  const syncTitle = () => {
+    title.textContent = window.__RULEGRAPH_SETTINGS__ ? document.title :
+      window.__RULEGRAPH_DEV_TITLE__ || window.__RULEGRAPH_CAPTION__;
+  };
   const observer = new MutationObserver(syncTitle);
-  observer.observe(document.querySelector("title"), { childList: true, subtree: true, characterData: true });
+  if (window.__RULEGRAPH_SETTINGS__)
+    observer.observe(document.querySelector("title"), { childList:true, subtree:true, characterData:true });
   syncTitle();
   document.body.prepend(bar);
   html.classList.add("rg-framed");

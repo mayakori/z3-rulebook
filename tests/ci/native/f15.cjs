@@ -1,8 +1,9 @@
 "use strict";
 const path = require("node:path");
+const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { single, example, openReader } = require("./windows.cjs");
-const { base, wait, fmt, children, post, note } = require("./native.cjs");
+const { base, wait, fmt, children, post, note, fixture, selectFolder } = require("./native.cjs");
 const openSettings = require("./settings.cjs");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll");
@@ -100,10 +101,17 @@ async function controls(app,{page, h, name}) {
     await wait("native maximize " + value, () => !!maximized(h) === value);
     await bar.getByRole("button",{name:value?"복원":"최대화", exact:true}).waitFor();
   };
-  await max.click();
+  await bar.locator("[data-action=close]").hover();
+  assert.equal(await bar.locator("[data-action=close]").evaluate(b => getComputedStyle(b).backgroundColor),
+    "rgb(196, 43, 28)");
+  await max.press("Enter");
   await state(true);
   // Deliver a double-click directly to this HWND, without touching global input.
   assert.ok(post(h, 0xa3, 2, 0)); // WM_NCLBUTTONDBLCLK, HTCAPTION
+  await state(false);
+  await bar.locator("span").dblclick();
+  await state(true);
+  await max.click();
   await state(false);
   const [x,y,r,b] = bounds(h);
   assert.ok(move(h,null,x+4,y+4,r-x-12,b-y-12,0x14)); // NOZORDER | NOACTIVATE
@@ -138,13 +146,20 @@ single("F15.CAPTION",async (app,row) => {
     if (percent===100) await main.keyboard.press("Control+0");
     if (percent===50) for (let i=0;i<5;i++) await main.keyboard.press("Control+-");
     for (const view of views) {
-      await view.page.evaluate(() => {
+      if (percent !== 200) await view.page.evaluate(() => {
         document.getElementById("rg-workbench").style.setProperty("--font","monospace");
+        document.getElementById("rg-workbench").style.fontSize = "19px";
       });
       row.measurements.push(await measure(app,view,percent));
       if (percent===200) {
         await view.page.emulateMedia({colorScheme:"dark"});
-        await view.page.screenshot({path:path.join(global.runFolder,view.name+".png")});
+        const session = await view.page.context().newCDPSession(view.page);
+        try {
+          const shot = await session.send("Page.captureScreenshot", {format:"png"});
+          fs.writeFileSync(path.join(global.runFolder,view.name+".png"), Buffer.from(shot.data,"base64"));
+        } finally {
+          await session.detach();
+        }
         const color = () => view.page.locator(".titlebar").evaluate(el=>getComputedStyle(el).backgroundColor);
         assert.equal(await color(), "rgb(32, 35, 44)");
         await view.page.emulateMedia({colorScheme:"light"});
@@ -154,8 +169,22 @@ single("F15.CAPTION",async (app,row) => {
     await main.locator("[data-camera=in]").evaluate(el=>el.click());
   }
   await main.keyboard.press("Control+0");
+  await main.locator("#help").click();
+  await main.locator("#help-sheet[open]").waitFor();
+  await main.locator(".titlebar [data-action=toggle]").click();
+  await wait("maximize over help",()=>maximized(app.handle));
+  await main.locator(".titlebar [data-action=toggle]").click();
+  await wait("restore over help",()=>!maximized(app.handle));
+  await main.keyboard.press("Escape");
+  await main.locator("#help-sheet").waitFor({state:"hidden"});
   row.controls = [];
   for (const view of views) row.controls.push(await controls(app,view));
+  const folder = fixture("F15-switch-"+app.pid);
+  await selectFolder(app,folder);
+  const title = "설정 — " + path.basename(folder);
+  await wait("settings relabeled", async () =>
+    children(app.pid).some(w=>fmt(w.h)===fmt(settings.win.h) && w.title.startsWith(title)) &&
+    (await settings.page.locator(".titlebar span").textContent()).startsWith(title));
   for (const {page,h} of views.slice(1)) {
     global.checkDesktop("caption close",h,app.pid);
     await Promise.all([page.waitForEvent("close"),page.locator(".titlebar [data-action=close]").click()]);

@@ -5,7 +5,7 @@ const { children, wait, fmt } = require("./native.cjs");
 module.exports = async function openSettings(s) {
   await s.page.locator("#settings").click();
   const win = await wait("settings HWND", () => children(s.pid).find(
-    w => w.visible && w.title.startsWith("설정 — ") && w.title.includes(s.tag),
+    w => w.visible && w.title.startsWith("설정 — ") && (!s.tag || w.title.includes(s.tag)),
   ), 10000);
   global.checkDesktop("settings", win.h, s.pid, { hwnd:fmt(win.h) });
   const page = await wait("settings WebView", async () => {

@@ -31,6 +31,17 @@ test("F15 caption follows the native task and routes only local controls", async
   expect(ipc).toHaveBeenCalledWith("caption_action", {action:"toggle"});
 });
 
+test("F15 unsaved installed sessions answer late zoom subscribers without profile writes", async () => {
+  const live = channels.find(c => c.name === "rulegraph.zoom.session.test-session");
+  expect(live).toBeDefined();
+  await changeZoom(200);
+  live.postMessage.mockClear();
+  await live.onmessage({data:"request"});
+  expect(live.postMessage).toHaveBeenCalledWith(200);
+  expect(ipc.mock.calls.map(([name])=>name)).not.toContain("save_personal");
+  await changeZoom(100);
+});
+
 test("F15 compensates only committed WebView zoom including failed steps", async () => {
   const zoom = () => +document.documentElement.style.getPropertyValue("--caption-scale");
   for (const percent of [200, 50, 110, 100, 200]) {
@@ -73,4 +84,20 @@ test("F15 only the bound project edits the live shortcut writer", async () => {
   expect(shortcuts.keymap().overrides).toEqual(keybindings);
   await shortcutSettings.flush();
   expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings", keybindings);
+});
+
+test("F15 locking drains an in-flight edit before the folder changes", async () => {
+  const channel = channels.find(c => c.name === "rulegraph.settings.test-session");
+  const writer = {edit:vi.fn(), flush:vi.fn().mockResolvedValue(true)};
+  shortcutSettings.bindProject({project:"old",keybindings:[]},writer);
+  await channel.onmessage({data:{type:"ready"}});
+  const lock = shortcutSettings.lock(true);
+  const keybindings = [{command:"graph.fit",key:"F9",global:false}];
+  channel.onmessage({data:{type:"edit", project:"old", keybindings, sequence:1}});
+  channel.onmessage({data:{type:"locked", project:"old"}});
+  await lock;
+  await shortcutSettings.flush();
+  expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings",keybindings);
+  shortcutSettings.lock(false);
+  window.dispatchEvent(new Event("settings-closed"));
 });

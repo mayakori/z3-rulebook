@@ -18,6 +18,8 @@ use workspace::control::desktop;
 use workspace::Workspace;
 
 use std::sync::Mutex;
+#[cfg(not(test))]
+use std::sync::atomic::Ordering;
 #[cfg(test)]
 use tauri::WebviewWindowBuilder;
 #[cfg(not(test))]
@@ -235,7 +237,12 @@ fn main() {
         builder
     };
     #[cfg(windows)]
-    let builder = builder.on_page_load(|webview, _| caption::sync(&webview.window(), None));
+    let builder = builder.on_page_load(|webview, payload| {
+        if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
+            webview.state::<Workspace>().flush_before_close.store(false, Ordering::Release);
+        }
+        caption::sync(&webview.window(), None);
+    });
     builder
         .manage(workspace)
         .manage(desktop::Bridge::default())
@@ -246,6 +253,7 @@ fn main() {
             open_detail,
             caption::caption_action,
             workspace::settings_window,
+            workspace::workspace_close,
             set_app_zoom,
             dev_zoom,
             workspace::choose_folder,
@@ -258,12 +266,22 @@ fn main() {
             #[cfg(windows)]
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
+                    let workspace = w.state::<Workspace>();
+                    if workspace.flush_before_close.load(Ordering::Acquire) {
+                        if let Some(main) = w.get_webview_window("main") {
+                            if main.eval("window.dispatchEvent(new Event('workspace-close'))").is_ok() {
+                                api.prevent_close();
+                                return;
+                            }
+                        }
+                    }
                     if let Some(session) = w.try_state::<sessions::Session>() {
                         if let Err(reason) = session.finish() {
                             api.prevent_close();
+                            workspace.flush_before_close.store(true, Ordering::Release);
                             if let Some(main) = w.get_webview_window("main") {
                                 let msg = serde_json::json!(format!("세션 종료 기록을 저장하지 못했습니다. {reason}"));
-                                let _ = main.eval(format!("document.querySelector('footer').hidden=false;document.querySelector('#status').textContent={msg}"));
+                                let _ = main.eval(format!("window.dispatchEvent(new CustomEvent('workspace-close-failed',{{detail:{msg}}}))"));
                             }
                         }
                     }

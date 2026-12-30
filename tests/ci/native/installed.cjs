@@ -21,6 +21,7 @@ const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const data = path.join(base, "data");
 const envFor = require("./environment.cjs");
 const { withInstalledHosts, spawnInstalled } = require("./lifetime.cjs");
+const openSettings = require("./settings.cjs");
 
 function verify(s, kill = false) {
   global.checkDesktop("Tauri", s.handle, s.pid, { hwnd: fmt(s.handle) });
@@ -91,6 +92,33 @@ const pages = (browser) => browser.contexts().flatMap((c) => c.pages())
 const sessionId = (page) => page.evaluate(() => window.__RULEGRAPH_SESSION_ID__);
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 
+async function liveZoom(a, b) {
+  const initial = await a.page.evaluate(() => devicePixelRatio);
+  const check = (page, percent) => page.waitForFunction(({initial,percent}) =>
+    Math.abs(devicePixelRatio - initial * percent / 100) < 0.01 &&
+    Math.abs(document.querySelector(".titlebar").getBoundingClientRect().height *
+      devicePixelRatio / initial - 32) < 1, {initial,percent}, {timeout:5000});
+  await a.page.locator("#rg-inspect [data-open=c]").click();
+  const reader = await wait("installed reader", () => a.browser.contexts().flatMap(c=>c.pages())
+    .find(p => p.url().endsWith("/article.html")));
+  const win = await wait("installed reader HWND", () => children(a.pid).find(w=>w.title.includes("출력 상한")));
+  global.checkDesktop("reader",win.h,a.pid);
+  await reader.locator(".markdown").first().waitFor();
+  for (let n=0;n<10;n++) await a.page.keyboard.press("Control+=");
+  await check(a.page,200);
+  const settings = await openSettings(a);
+  for (const percent of [200,100,50]) {
+    if (percent === 100) await reader.keyboard.press("Control+0");
+    if (percent === 50) for (let n=0;n<5;n++) await a.page.keyboard.press("Control+-");
+    await Promise.all([check(a.page,percent),check(reader,percent),check(settings.page,percent),check(b.page,100)]);
+  }
+  await a.page.keyboard.press("Control+0");
+  await check(a.page,100);
+  for (const p of [settings.page,reader]) {
+    await Promise.all([p.waitForEvent("close"),p.locator(".titlebar [data-action=close]").click()]);
+  }
+}
+
 async function run(row, tracked) {
   const local = fs.mkdtempSync(path.join(base, "installed-data-"));
   const root = path.join(local, "GameRules");
@@ -148,6 +176,7 @@ async function run(row, tracked) {
   assert.deepEqual(read(history).open.map((entry) => entry.key).sort(), [a.id,b.id].sort());
   assert.equal(new Set(read(history).open.map((entry) => entry.folder.path)).size,1);
   for (const s of pair) await selectNode(s);
+  if (row.attempt === 1) await liveZoom(a,b);
   const aBefore = await state(a);
   const card = await b.page.locator("[data-el=t]").boundingBox();
   const x = card.x + card.width / 2, y = card.y + card.height / 2;

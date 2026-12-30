@@ -506,6 +506,13 @@
 #rg-workbench dialog::backdrop {
   background: #10131e66;
 }
+.rg-framed #rg-workbench dialog[aria-modal=true][open] {
+  position: fixed;
+  inset: var(--caption-space) 0 0;
+  margin: auto;
+  z-index: 151;
+  box-shadow: 0 8px 36px var(--shadow), 0 0 0 100vmax #10131e66;
+}
 #rg-workbench dialog .strip {
   position: sticky;
   top: 0;

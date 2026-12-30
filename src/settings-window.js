@@ -13,7 +13,7 @@ export function settingsHost({ edit, retry, restoreFocus }) {
   const channel = connect();
   const request = action => window.__TAURI__.core.invoke("settings_window", { action });
   let project = null, open = false, locked = false, feedback, sequence = 0;
-  let opening;
+  let opening, folder, folderZoom, connected = false, pendingLock;
   function send(message) {
     channel.postMessage({ ...message, project });
   }
@@ -21,14 +21,20 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     await waitForZoom();
     const commands = shortcuts.commands.list().map(({id, title, global}) => ({id, title, global}));
     send({ type:"snapshot", commands, keybindings:shortcuts.keymap().overrides,
-      locked, zoom:currentZoom(), feedback });
+      folder, locked, zoom:folderZoom ? currentZoom() : null, feedback, sequence });
   }
   channel.onmessage = ({data}) => {
     if (data.type === "ready") {
-      open = true;
+      connected = open = true;
       return snapshot();
     }
-    if (data.project !== project || locked) return;
+    // Messages from one sender are ordered. Consume edits sent just before
+    // the editor became inert, then let the owner flush the old project.
+    if (data.type === "locked") {
+      pendingLock?.finish(true);
+      return;
+    }
+    if (data.project !== project || (locked && !pendingLock)) return;
     if (data.type === "edit" && Array.isArray(data.keybindings)) {
       sequence = data.sequence;
       edit(data.keybindings);
@@ -36,24 +42,41 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     if (data.type === "retry") return retry();
   };
   window.addEventListener("settings-closed", () => {
-    open = false;
+    connected = open = false;
+    pendingLock?.finish(true);
     restoreFocus();
   });
   // Reattach if only the workspace reloaded.
   request("state").then(exists => {
     if (exists) {
-      open = true;
+      connected = open = true;
       void snapshot();
     }
   });
   return {
     bind(data) {
       project = data.project;
+      folder = data.folder;
+      folderZoom = data.personal?.appZoom != null;
       if (open) void snapshot();
     },
     lock(value) {
+      if (value === locked) return pendingLock?.done;
       locked = value;
-      if (open) send({ type:"lock", locked });
+      if (!connected) return;
+      send({ type:"lock", locked });
+      if (!locked) return;
+      const {promise,resolve} = Promise.withResolvers();
+      const timer = setTimeout(() => pendingLock?.finish(false), 3000);
+      pendingLock = {
+        done: promise,
+        finish(ok) {
+          clearTimeout(timer);
+          pendingLock = undefined;
+          resolve(ok);
+        },
+      };
+      return promise;
     },
     status(text, failed) {
       feedback = {text, failed, sequence};
@@ -94,9 +117,9 @@ export function settingsClient(installEditor) {
   });
   channel.onmessage = ({data}) => {
     if (data.type === "snapshot") {
-      const changed = project !== data.project;
       project = data.project;
-      if (changed) sequence = 0;
+      sequence = data.sequence;
+      document.title = "설정 — " + (data.folder || "Rulegraph") + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
       entries.clear();
       for (const command of data.commands) entries.set(command.id, command);
       shortcuts.applyKeybindings(data.keybindings);
@@ -110,6 +133,7 @@ export function settingsClient(installEditor) {
       if (data.type === "lock") {
         editor.stopInput();
         sheet.inert = data.locked;
+        if (data.locked) send({type:"locked"});
       }
     }
   };

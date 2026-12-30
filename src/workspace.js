@@ -461,6 +461,34 @@ export async function flushPersonal() {
   await waitForZoom();
   return writer ? writer.flush() : true;
 }
+// Pause both sources of edits during a normal close, even if Windows or
+// the CLI initiated it while a shortcut save was still being debounced.
+function installWorkspaceClose() {
+  let closing = false;
+  function resume(message) {
+    closing = root.inert = false;
+    shortcutSettings.lock(false);
+    notice(message);
+  }
+  window.addEventListener("workspace-close-failed", event => resume(event.detail));
+  window.addEventListener("workspace-close", async () => {
+    if (closing) return;
+    if ($("#choose").disabled) {
+      notice("폴더 선택을 마친 뒤 다시 닫아 주세요.");
+      return;
+    }
+    closing = root.inert = true;
+    try {
+      if (await shortcutSettings.lock(true) === false)
+        return resume("설정 창의 편집을 확인한 뒤 다시 닫아 주세요.");
+      if (!await flushPersonal()) return resume("저장 후 다시 닫아 주세요.");
+      await invoke("workspace_close", { saved:true });
+    } catch (error) {
+      resume("창을 닫지 못했습니다. " + error);
+    }
+  });
+  void invoke("workspace_close", { saved:false });
+}
 let polling;
 function finishLoad() {
   busy = false;
@@ -485,6 +513,8 @@ async function load(action) {
   let finishPoll;
   if (!choosing) polling = new Promise(resolve => { finishPoll = resolve; });
   try {
+    if (choosing && (await shortcutSettings.lock(true)) === false)
+      throw Error("설정 창의 편집을 확인할 수 없습니다.");
     if (choosing && writer) {
       $("#work").inert = true;
       if (!(await flushPersonal())) return;
@@ -528,9 +558,31 @@ async function load(action) {
 
 $("#start").onclick = $("#choose").onclick = () => load("choose");
 $("#retry-save").onclick = shortcutSettings.retry;
+// showModal() would also make the window controls inert. Constrain the
+// modal layer to the workspace and leave its sibling caption operable.
+function showContentDialog(dialog) {
+  if (!window.__RULEGRAPH_CAPTION__) return dialog.showModal();
+  const origin = document.activeElement;
+  const siblings = [...dialog.parentElement.children].filter(el => el !== dialog && !el.inert);
+  for (const el of siblings) el.inert = true;
+  const escape = event => {
+    if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
+      event.preventDefault();
+      dialog.close();
+    }
+  };
+  window.addEventListener("keydown", escape);
+  dialog.addEventListener("close", () => {
+    window.removeEventListener("keydown", escape);
+    for (const el of siblings) el.inert = false;
+    origin?.focus({preventScroll:true});
+  }, { once:true });
+  dialog.setAttribute("aria-modal", "true");
+  dialog.show();
+}
 $("#help").onclick = () => {
   dropdown.close();
-  $("#help-sheet").showModal();
+  showContentDialog($("#help-sheet"));
 };
 commands.register({
   id: "verification.toggle",
@@ -546,7 +598,7 @@ $("#issues").onclick = (ev) => commands.run("verification.toggle", !ev.detail);
 $("#warnings").onclick = () => {
   dropdown.close();
   warningContent();
-  warnings.showModal();
+  showContentDialog(warnings);
 };
 $("#dismiss").onclick = () => warnings.close();
 filter.oninput = () => {
@@ -780,3 +832,4 @@ if (window.__RULEGRAPH_CONTROL__ === 2 && window.__RULEGRAPH_SESSION_ID__) {
   dl.append(dt, dd);
 }
 installControl(control);
+if (window.__RULEGRAPH_CAPTION__) installWorkspaceClose();

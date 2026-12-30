@@ -8,6 +8,8 @@ const openSettings = require("./settings.cjs");
 single("F13.SETTINGS", async (app, row) => {
   await example(app, "키 설정");
   const main = app.page;
+  for (let i=0;i<10;i++) await main.keyboard.press("Control+=");
+  await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1")==="200");
   const open = main.locator("#settings");
   assert.equal(await open.count(), 1, "settings button in the main window");
   let { page } = await openSettings(app);
@@ -55,6 +57,8 @@ single("F13.SETTINGS", async (app, row) => {
   assert.equal(files.length, 1);
   const bindings = () => JSON.parse(fs.readFileSync(files[0], "utf8"));
   assert.deepEqual(bindings(), [{ command: "graph.zoomIn", key: "F8", global: false }]);
+  await main.keyboard.press("Control+0");
+  await page.waitForFunction(()=>document.documentElement.style.getPropertyValue("--caption-scale")==="1");
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -94,4 +98,18 @@ single("F13.SETTINGS", async (app, row) => {
   await main.keyboard.press("F8");
   row.afterReset = await main.locator(".rg-ratio").innerText();
   assert.equal(row.afterReset, "115%");
+  ({page} = await openSettings(app));
+  await page.locator('[data-command="graph.zoomIn"] [data-bind]').click();
+  let editTime;
+  return {
+    async beforeClose() {
+      editTime = Date.now();
+      await page.keyboard.press("F9");
+    },
+    afterClose() {
+      row.exitEditMs = app.stopAt - editTime;
+      assert.ok(row.exitEditMs >= 0 && row.exitEditMs < 300);
+      assert.deepEqual(bindings(), [{command:"graph.zoomIn",key:"F9",global:false}]);
+    },
+  };
 });

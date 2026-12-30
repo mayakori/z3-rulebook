@@ -216,10 +216,16 @@ def caption_verdict(row):
     required = {(v, p) for v in views for p in (50, 100, 200)}
     if not {"remaining", "controls", "measurements"} <= row.keys():
         return "BLOCKED"
-    if row["remaining"] or row["controls"] != views:
+    if type(row["remaining"]) is not int:
+        return "BLOCKED"
+    if row["remaining"] != 0 or row["controls"] != views:
         return "FAIL"
+    fields = {
+        "name", "percent", "scale", "dpr", "hits", "hit", "bar", "buttons",
+        "icon", "glyph", "loaded", "titleX",
+    }
     for item in row["measurements"]:
-        if not {"name", "percent", "scale", "dpr", "hits", "hit", "bar", "buttons"} <= item.keys():
+        if not fields <= item.keys():
             return "BLOCKED"
         key = item["name"], item["percent"]
         scale = item["scale"]
@@ -229,8 +235,16 @@ def caption_verdict(row):
         if (
             item["hits"] != [2, 8, 9, 20]
             or item["hit"] is not True
+            or item["loaded"] is not True
+            or not abs(item["titleX"] - scale * 34) <= 1
             or not abs(item["dpr"] - scale * key[1] / 100) < 0.01
             or len(item["bar"]) != 4
+            or item["bar"][:2] != [0, 0]
+            or len(item["icon"]) != 4
+            or len(item["glyph"]) != 4
+            or not abs(item["icon"][0] - scale * 10) <= 1
+            or not all(abs(v - scale * 16) <= 1 for v in item["icon"][2:])
+            or not all(abs(v - scale * 15) <= 1 for v in item["glyph"][2:])
             or not abs(item["bar"][3] - scale * 32) <= 1
             or len(item["buttons"]) != 3
         ):

@@ -21,11 +21,12 @@ function single(name, fn, repeats = 1) {
         await check(id, i, async (row) => {
           const app = await start(name + i);
           row.window = snapshot(app);
-          await fn(app, row, i);
+          const hooks = await fn(app, row, i);
           // DETAIL intentionally leaves the second reader open until WM_CLOSE.
-          row.exit = await end(app);
+          row.exit = await end(app, false, undefined, hooks?.beforeClose);
           row.remaining = row.exit.remaining;
           assert.equal(children(app.pid).length, 0);
+          hooks?.afterClose?.();
         });
       }
     },

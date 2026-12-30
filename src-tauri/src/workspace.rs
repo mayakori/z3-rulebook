@@ -76,6 +76,7 @@ fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatc
 pub struct Workspace {
     current: Mutex<Option<Folder>>,
     readers: Mutex<HashMap<String, Reader>>,
+    pub(crate) flush_before_close: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -1024,6 +1025,22 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
     .map_err(|e| e.to_string())?
 }
 
+// The main page arms the close handler after installing its writer. All
+// normal exits (including Alt+F4 and CLI close) pass through CloseRequested.
+#[tauri::command]
+pub fn workspace_close(window: WebviewWindow, saved: bool) -> Result<(), String> {
+    main_only(&window)?;
+    let workspace = window.state::<Workspace>();
+    workspace.flush_before_close.store(!saved, Ordering::Release);
+    if saved {
+        if let Err(e) = window.close() {
+            workspace.flush_before_close.store(true, Ordering::Release);
+            return Err(e.to_string());
+        }
+    }
+    Ok(())
+}
+
 // A singleton per application, independent of the number of readers. Only
 // the main view owns folder selection, persistence and the editor lifetime.
 #[tauri::command]
@@ -1052,6 +1069,11 @@ pub async fn settings_window(window: WebviewWindow, action: String) -> Result<bo
                 .unwrap_or_else(|| "설정 — Rulegraph".into());
             crate::dev::window(app, "settings", WebviewUrl::App("workspace.html".into()), &title)
                 .initialization_script("window.__RULEGRAPH_SETTINGS__ = true;")
+                .on_document_title_changed(|win, name| {
+                    if name.starts_with("설정 — ") {
+                        let _ = win.set_title(&name);
+                    }
+                })
                 .zoom_hotkeys_enabled(false)
                 .inner_size(880., 808.)
                 .min_inner_size(420., 320.)

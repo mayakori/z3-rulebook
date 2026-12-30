@@ -165,7 +165,7 @@ async function assertPeer(s, prior) {
   assert.deepEqual(result, prior, "peer state");
   return result;
 }
-async function end(s, kill = false, tracked) {
+async function end(s, kill = false, tracked, beforeClose) {
   const original = s.nonce ?? (await nonce(s));
   const list = tracked || tree(s);
   const owned = list.map((p) => ({ ...p, handle: openProc(0x00100000, 0, p.pid) }));
@@ -173,7 +173,7 @@ async function end(s, kill = false, tracked) {
   const started = Date.now();
   try {
     assert.ok(owned.every((p) => p.handle || !alive(p.pid)));
-    await stop(s, kill, () => remaining().map((p) => [p.pid, p.name]));
+    await stop(s, kill, () => remaining().map((p) => [p.pid, p.name]), beforeClose);
     assert.ok(s.stopAt >= started, "app must still be running when the action starts");
     while (remaining().length && Date.now() - s.stopAt < 10000) await delay(25);
     const stillRunning = remaining().map((p) => [p.pid, p.name]);

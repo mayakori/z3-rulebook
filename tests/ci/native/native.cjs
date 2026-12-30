@@ -396,10 +396,10 @@ async function selectFolder(s, dir, inspect = false, waitForLoad = true) {
   assert.ok(released !== null && released <= 10000, "picker cleanup exceeded 10 seconds");
   return elapsed;
 }
-async function stop(s, kill = false, remaining) {
+async function stop(s, kill = false, remaining, beforeClose) {
   if (!s || !live.has(s)) return;
   // Disconnect our CDP transport. The actual app must still be running.
-  if (s.browser?.isConnected()) await s.browser.close();
+  if (!beforeClose && s.browser?.isConnected()) await s.browser.close();
   if (!s.closed) {
     if (kill) {
       s.stopAt = Date.now();
@@ -414,9 +414,13 @@ async function stop(s, kill = false, remaining) {
           (w) => (!s.handle || fmt(w.h) === fmt(s.handle)) && w.title.includes(s.tag) && w.visible,
         );
         if (own) {
+          // The pending-edit case needs CDP up to the last keystroke. Resolve
+          // the launcher PID and dialog first, outside its 300 ms interval.
+          if (beforeClose) await beforeClose();
           global.checkDesktop("close", own.h, pid, { tag: s.tag });
           s.stopAt = Date.now();
           assert.ok(post(own.h, 0x10, 0, 0), "WM_CLOSE");
+          if (beforeClose && s.browser?.isConnected()) await s.browser.close();
         }
       }
     }
