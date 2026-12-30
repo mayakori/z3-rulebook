@@ -377,7 +377,7 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   padding-block: 7px;
 }
 #shortcut-list .ks-title { flex: 1 0 auto; max-width: 100%; }
-.ks-title strong { font-size: var(--size); overflow-wrap: anywhere; }
+.ks-title strong { overflow-wrap: anywhere; }
 #shortcut-list .ks-controls {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -385,7 +385,7 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   margin-left: auto;
   max-width: 100%;
   min-width: 0;
-  font-size: min(var(--size), max(14px, 10cqi));
+  font-size: min(1em, max(13px, 10cqi));
 }
 #rg-workbench #shortcut-list .ks-controls button {
   border: 0;
@@ -446,18 +446,15 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   width: var(--icon);
   height: var(--icon);
   padding: 0;
-  background: color-mix(in srgb, var(--main) 18%, var(--paper));
-  color: color-mix(in srgb, var(--ink) 76%, var(--main));
-  border: 1px solid var(--main);
+  background: color-mix(in srgb, var(--main) 10%, var(--paper));
+  color: color-mix(in srgb, var(--ink) 68%, var(--main));
+  border: 1px solid color-mix(in srgb, var(--main) 55%, var(--edge));
   border-radius: 4px;
 }
-#rg-workbench #shortcut-list .ks-actions .rg-i { width: 20px; height: 20px; stroke-width: 2.5; }
-#rg-workbench #shortcut-list .ks-actions [data-add-key] .rg-i { width: 22px; height: 22px; stroke-width: 2.8; }
+#rg-workbench #shortcut-list .ks-actions .rg-i { width: 17px; height: 17px; stroke-width: 2; }
 #rg-workbench #shortcut-list .ks-actions button:not([data-capturing=true]):is(:hover,:focus-visible) {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: white;
-  outline-color: var(--ink);
+  background: color-mix(in srgb, var(--main) 18%, var(--paper));
+  border-color: var(--main);
 }
 #rg-workbench #shortcut-list .ks-controls [data-bind]:is(:hover,[data-capturing=true]) { color: var(--main); }
 #key-tip {

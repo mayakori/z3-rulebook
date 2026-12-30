@@ -121,6 +121,8 @@
       w.style.setProperty("--size", appearance.size + "px");
       w.style.setProperty("--app-zoom", appearance.zoom / 100);
     }
+    // Inherit the app's settings text size until the user overrides it.
+    $("#shortcut-list").style.fontSize = appearance.size === defaults.size ? "" : "var(--size)";
     for (const b of $$("[data-theme]")) pressed(b, b.dataset.theme === appearance.theme);
     for (const b of families) pressed(b, b.dataset.font === appearance.font);
     if (!dragging) preview(appearance.size);
