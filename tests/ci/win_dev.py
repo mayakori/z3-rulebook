@@ -23,6 +23,7 @@ SUITES = {
     "WIN-HEAP": "heap",
     "F05.KEYS": "f05",
     "F07.MULTI": "f07",
+    "Q14.PINS": "q14",
     "F13.SETTINGS": "f13",
     "F14.CLI": "f14",
     "WIN_DEV-SHARED": "shared",

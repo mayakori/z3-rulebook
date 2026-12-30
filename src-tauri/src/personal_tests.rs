@@ -46,6 +46,51 @@ fn personal(view: &View) -> Value {
     serde_json::to_value(view).unwrap()["personal"].clone()
 }
 
+#[test]
+fn q14_pins_survive_switch_and_reject_cycles_and_stale_projects() {
+    let f = Fixture::new();
+    let workspace = Workspace::default();
+    let view = f.open(&workspace);
+    let data = json!({"version":1,"folders":[{"id":"f","parent":"","name":"설비","collapsed":false}],
+        "items":[{"kind":"relation","id":"c","name":"상한","folder":"f"},
+        {"kind":"node","id":"t","name":"증기터빈","folder":""}]});
+    save(&workspace,&view,json!({"pins":data})).unwrap();
+    let dir = f.data().join(f.id.to_string());
+    assert!(dir.join("favorites.json").is_file() && dir.join("bookmarks.json").is_file());
+    let next = f.open(&workspace);
+    assert_eq!(personal(&next)["pins"],data);
+    let mut invalid = data.clone();
+    invalid["folders"][0]["parent"] = json!("f");
+    assert!(save(&workspace,&next,json!({"pins":invalid})).is_err());
+    assert!(save(&workspace,&view,json!({"pins":data})).is_err());
+    assert_eq!(personal(&f.open(&workspace))["pins"],data);
+}
+
+#[test]
+fn q14_damaged_favorites_are_preserved_and_do_not_block_sheet_edits() {
+    let f = Fixture::new();
+    let workspace = Workspace::default();
+    let view = f.open(&workspace);
+    let pins = json!({"version":1,"folders":[],"items":[{"id":"n","kind":"node","name":"설비","folder":""}]});
+    save(&workspace,&view,json!({"pins":pins})).unwrap();
+    let file = f.data().join(f.id.to_string()).join("favorites.json");
+    fs::write(&file,"broken").unwrap();
+    let second = f.open(&workspace);
+    assert!(personal(&second)["notice"].as_str().unwrap().contains("favorites.json"));
+    assert!(save(&workspace,&second,json!({"pins":pins})).is_err());
+    save(&workspace,&second,json!({"workspace":sheet(5)})).unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(),"broken");
+}
+
+#[test]
+fn q14_reader_reports_original_lines_and_unicode_columns_for_emphasis() {
+    let f=Fixture::new();
+    fs::write(f.root.join("t.md"),"---\r\n종류: 노드\r\nID: t\r\n이름: 터빈\r\n---\r\n\r\n기존 **증기터빈**").unwrap();
+    let folder=Folder::new(f.root).unwrap();
+    let detail=serde_json::to_value(folder.detail("t").unwrap()).unwrap();
+    assert_eq!(detail["runs"][1],json!({"line":7,"column":6,"text":"증기터빈"}));
+}
+
 fn git(root: &Path, args: &[&str]) -> Vec<u8> {
     let mut cmd = Command::new("git");
     #[cfg(windows)]

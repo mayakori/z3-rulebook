@@ -1,0 +1,30 @@
+{
+  "task_id": "Q14",
+  "objective": "Implement Q14 in the data-folder workspace and article windows on F07 8f09ab4. Preserve F03 and F04 ownership, preview and original data. No main integration or deployment.",
+  "scope": {
+    "allowed_paths": [
+      "src/",
+      "src-tauri/src/",
+      "tests/frontend/",
+      "tests/ci/",
+      "docs/Q14-task.json",
+      "docs/Q14.md",
+      "docs/node-view.md",
+      "docs/verification.md"
+    ]
+  },
+  "acceptance_criteria": [
+    "Apply Q14-001 through 012 and the defaults in docs/node-view.md for shortcuts, context menus, ordered shortcuts, folder hierarchy, click, drag, batch placement and undo.",
+    "Read and write private favorites and bookmarks only inside a verified project profile. Preserve damaged data and stale-project boundaries. Do not change source documents.",
+    "Use the original document, source line, column and origin for cursor bookmarks, reader navigation, unambiguous refresh and lost-location recovery.",
+    "Register unit and native coverage and verify with isolated desktops. Report unavailable installed-profile persistence and any unverified native behavior."
+  ],
+  "required_checks": [
+    "tests",
+    "lint",
+    "rust",
+    "frontend"
+  ],
+  "max_retries": 0,
+  "review_required": true
+}

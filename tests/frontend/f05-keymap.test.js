@@ -173,6 +173,8 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
     { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
   ]);
   expect(bindings.get("node.hide")).toBe("Delete");
-  for (const key of ["Ctrl+D", "Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
+  expect(bindings.get("favorites.toggle")).toBe("Ctrl+D");
+  expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+D")).toHaveLength(1);
+  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
     expect([...bindings.values()]).not.toContain(key);
 });
