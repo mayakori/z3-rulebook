@@ -76,6 +76,7 @@ AI CLI → 대상·버전 확인 ┬→ 공통 명령 → 동일한 화면 동�
 | `Ctrl+Enter` | `rule.check` | `rulesView && dataFolderOpen && !inputFocused && !busy`. 현재 데이터 폴더의 전체 명제를 검사한다. 노드나 명제를 선택하지 않아도 된다. |
 | `Ctrl+P` | `commandPalette.open` | 메인 윈도우 또는 상세 창에서 호출한다. [메인 윈도우의 팔레트](node-view.md#커맨드-팔레트)를 연다. |
 | `Ctrl+F` | `rule.find` | 포커스된 메인 윈도우 또는 상세 창에서 [고급 검색](node-view.md#고급-검색)을 연다. 단어 찾기도 노드 이름과 명제에 한정한다. |
+| `Ctrl+B` | `library.toggle` | `rulesView && !inputFocused`. [왼쪽 사이드바](Q14.md#왼쪽-사이드바-접기)와 경계를 완전히 숨기거나 이전 폭으로 복원한다. |
 | `Enter` | `search.showSelected` | 팔레트에서 노드를 추가할 때 현재 후보 한 건을 확정한다. 결과 행 클릭도 같다. |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | `tab.next`, `tab.prev` | `rulesView`. 팝업이 닫힌 상태에서 처음과 끝을 순환한다. |
 | `Ctrl+1` … `Ctrl+8`, `Ctrl+9` | `tab.select1` … `tab.select9` | `rulesView && !inputFocused`. 1–8번째 또는 마지막 탭을 선택한다. 없는 번호는 무시한다. |

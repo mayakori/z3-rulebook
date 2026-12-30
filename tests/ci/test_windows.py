@@ -38,6 +38,52 @@ def validate(name, row):
     return win_dev.validate(case, state, events, runs)
 
 
+def test_q14_warning_insets_in_both_tabs():
+    panel = {"library": 108, "divider": 9, "offset": 108, "canvas": 498, "inspector": 112,
+             "expanded": "true", "tab": "favorites-tab"}
+    measure = {
+        "flagInset": 8, "textStart": 32, "groupStart": 32, "counters": 0,
+        "fonts": ["13px", "12px", "12px"], "tabFits": True,
+    }
+    row = {
+        "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
+        "position": True, "restored": True, "folder": True, "remaining": 0,
+        "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+        "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
+        "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
+        "footer": {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0},
+        "elementsLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
+        "favoritesLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
+        "sidebar": {
+            "before": panel, "edge": True, "reopened": deepcopy(panel),
+            "hidden": {**panel, "library": 0, "divider": 0, "offset": 0, "canvas": 606, "expanded": "false"},
+        },
+    }
+    assert validate("Q14.PINS", row) == "PASS"
+    for tab in ("elementsLabel", "favoritesLabel"):
+        for width in ("narrow", "wide"):
+            bad = deepcopy(row)
+            bad[tab][width]["flagInset"] = 1 if tab == "elementsLabel" else 3
+            assert validate("Q14.PINS", bad) == "FAIL"
+            del bad[tab][width]["flagInset"]
+            assert validate("Q14.PINS", bad) == "BLOCKED"
+    for name, value in (("textStart", 40), ("counters", 1), ("fonts", ["12px", "11px", "11px"])):
+        bad = deepcopy(row)
+        bad["favoritesLabel"]["narrow"][name] = value
+        assert validate("Q14.PINS", bad) == "FAIL"
+    for name in ("library", "divider", "offset", "canvas"):
+        bad = deepcopy(row)
+        bad["sidebar"]["hidden"][name] += 1
+        assert validate("Q14.PINS", bad) == "FAIL"
+    for edge in (False, "false", 1):
+        bad = deepcopy(row)
+        bad["sidebar"]["edge"] = edge
+        assert validate("Q14.PINS", bad) == "FAIL"
+    bad = deepcopy(row)
+    del bad["sidebar"]
+    assert validate("Q14.PINS", bad) == "BLOCKED"
+
+
 def test_native_folder_transactions():
     row = {
         "window": {"label": "F13 단축키 설정", "title": "F13 단축키 설정"},

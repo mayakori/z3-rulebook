@@ -278,9 +278,53 @@ def validate(name, row):
             "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
             "position": True, "restored": True, "folder": True, "remaining": 0,
             "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+            "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
+            "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
         }
-        if not expected.keys() <= row.keys():
+        footer = row.get("footer", {})
+        bounds = {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0}
+        if not isinstance(footer, dict) or not bounds.keys() <= footer.keys() or not expected.keys() <= row.keys():
             return "BLOCKED"
+        if any(footer[k] != v for k, v in bounds.items()):
+            return "FAIL"
+        columns = None
+        fields = {"flagInset", "textStart", "groupStart", "fonts", "tabFits", "counters"}
+        for tab in ("elementsLabel", "favoritesLabel"):
+            labels = row.get(tab)
+            if not isinstance(labels, dict):
+                return "BLOCKED"
+            for width in ("narrow", "wide"):
+                size = labels.get(width)
+                if not isinstance(size, dict) or not fields <= size.keys():
+                    return "BLOCKED"
+                if size["flagInset"] != 8 or size["counters"] != 0 or not size["tabFits"]:
+                    return "FAIL"
+                if size["textStart"] != size["groupStart"]:
+                    return "FAIL"
+                if not isinstance(size["fonts"], list) or len(size["fonts"]) != 3:
+                    return "BLOCKED"
+                measured = (size["textStart"], size["fonts"])
+                if columns is not None and columns != measured:
+                    return "FAIL"
+                columns = measured
+        sidebar = row.get("sidebar")
+        if not isinstance(sidebar, dict) or "edge" not in sidebar:
+            return "BLOCKED"
+        before, hidden, reopened = (sidebar.get(k) for k in ("before", "hidden", "reopened"))
+        measurements = {"library", "divider", "offset", "canvas", "inspector"}
+        for frame in (before, hidden, reopened):
+            if not isinstance(frame, dict) or not measurements.union({"expanded", "tab"}) <= frame.keys():
+                return "BLOCKED"
+            if not all(isinstance(frame[k], (int, float)) for k in measurements):
+                return "BLOCKED"
+        if (
+            sidebar["edge"] is not True or before != reopened or before["tab"] != "favorites-tab"
+            or before["expanded"] != "true" or before["library"] <= 0 or before["divider"] <= 0
+            or hidden["expanded"] != "false" or any(hidden[k] for k in ("library", "divider", "offset"))
+            or hidden["canvas"] != before["canvas"] + before["library"]
+            or hidden["inspector"] != before["inspector"]
+        ):
+            return "FAIL"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {

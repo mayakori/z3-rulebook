@@ -124,6 +124,12 @@ export function reconcilePins(model, byId, sources = {}) {
   return { ...model, items };
 }
 
+// A stale removal menu or reader must never re-add a pin removed elsewhere.
+export function removePins(model, chosen) {
+  const keys = new Set(chosen.map(pinKey));
+  return { ...model, items: model.items.filter((p) => !keys.has(pinKey(p))) };
+}
+
 export function togglePins(model, chosen) {
   const unique = new Map(chosen.map((p) => [pinKey(p), p]));
   if (!unique.size) return model;
