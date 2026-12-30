@@ -265,6 +265,7 @@ fn main() {
             open_detail,
             caption::caption_action,
             window_snap::set_snap_distance,
+            caption::caption_layout,
             workspace::settings_window,
             workspace::workspace_close,
             set_app_zoom,

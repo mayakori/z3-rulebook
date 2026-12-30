@@ -30,7 +30,7 @@ import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
 import { installShortcutSettings } from "./shortcut-settings.js";
 
-const side = $("#rg-inspect"),
+const side = $("#rg-inspect-body"),
   filter = $("#find"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
@@ -612,7 +612,9 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   const folderPath = $("#folder-path").textContent;
   $("#folder-path").title = folderPath;
   $("#choose span").textContent = "폴더 변경";
-  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + folderPath;
+  $("#choose span").classList.add("rg-sr");
+  $("#choose").setAttribute("aria-label", "폴더 변경");
+  $("#choose").title = "폴더 변경 · 현재 폴더 " + folderPath;
   if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Rulegraph";
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
@@ -763,7 +765,9 @@ $("#retry-save").onclick = shortcutSettings.retry;
 function showContentDialog(dialog) {
   if (!window.__RULEGRAPH_CAPTION__) return dialog.showModal();
   const origin = document.activeElement;
-  const siblings = [...dialog.parentElement.children].filter(el => el !== dialog && !el.inert);
+  const siblings = [...dialog.parentElement.children]
+    .map(el => el.matches(".titlebar") ? el.querySelector("header") : el)
+    .filter(el => el !== dialog && !el.inert);
   for (const el of siblings) el.inert = true;
   const escape = event => {
     if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {

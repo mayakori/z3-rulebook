@@ -28,7 +28,7 @@ async function openDocument(id) {
 }
 const board = $("#rg-board"),
   world = $("#rg-world"),
-  side = $("#rg-inspect");
+  side = $("#rg-inspect-body");
 const folderLabels = {
   facilities: "설비",
   resources: "자원",
@@ -90,7 +90,6 @@ const issueToggle = $("[data-act=violation]"),
   issueList = $("#rg-issues");
 const { close: closeIssues, open: openIssues } = issueDropdown(issueToggle, issueList, () => {
   stopPeek();
-  hideDrawer();
 });
 const historyControls = Object.fromEntries(
   ["undo", "redo", "back", "forward"].map((k) => [
@@ -1788,6 +1787,7 @@ function focusRule(id) {
 }
 function buildIssues() {
   const issues = relations.filter((r) => r.status === "위반");
+  issueToggle.classList.toggle("bad", issues.length > 0);
   $("#rg-issue-count").textContent = "전체 위반 " + issues.length + "건";
   const entries = issues
     .map((r) => {
@@ -1862,7 +1862,11 @@ function toggleHelp(open) {
     setReadInfo(false);
   }
   helpButton.setAttribute("aria-expanded", String(open));
-  $(".rg-window").inert = open;
+  const frame = $(".rg-window");
+  if (frame.querySelector(".titlebar")) {
+    for (const child of frame.children)
+      (child.matches(".titlebar") ? child.querySelector("header") : child).inert = open;
+  } else frame.inert = open;
   helpShade.hidden = !open;
   if (open) closeHelpButton.focus({ preventScroll: true });
   else {

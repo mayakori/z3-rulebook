@@ -1,5 +1,4 @@
 /* Use the workbench's strip, buttons, status colors and shared scrollbars. */
-#rg-workbench.workspace #issues { flex: 1; width: auto; }
 #rg-workbench #settings-sheet {
   width: min(808px, calc(100vw - 32px));
   height: min(776px, calc(100dvh - 40px));
@@ -48,7 +47,7 @@
 /* The typing block spans 15 pitches of 19.05 mm. Compensate for app
    enlargement at the limit only. Narrow maps keep their available width. */
 .ks-map-head, #shortcut-map {
-  max-inline-size: calc(15 * 0.75in * min(1, var(--caption-scale, 1)));
+  max-inline-size: calc(15 * 0.75in / max(1, var(--app-zoom, 1)));
   margin-inline: auto;
 }
 .ks-map-head, .ks-legend, .ks-legend span, .ks-toolbar, .ks-field,
@@ -364,7 +363,6 @@
   box-shadow: none;
 }
 #rg-workbench.settings-window #settings-sheet .strip { z-index: 2; }
-#rg-workbench.settings-window #settings-title { display: none; }
 @container rg (max-width: 470px) {
   .settings-window .ks-toolbar { flex-wrap: wrap; }
   .settings-window .ks-field { flex-basis: 45%; }
@@ -374,7 +372,7 @@
   .settings-window .ks-controls { max-width: 100%; }
 }
 @media (max-height: 600px) {
-  #rg-workbench.settings-window #settings-sheet { overflow: auto; }
-  .settings-window #shortcut-panel { display: block; flex: none; }
+  #rg-workbench.settings-window #settings-sheet { overflow: hidden; }
+  .settings-window #shortcut-panel { display: block; flex: 1; overflow: auto; }
   .settings-window #shortcut-list { max-height: 65dvh; }
 }

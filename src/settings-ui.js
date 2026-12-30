@@ -238,7 +238,8 @@ export function installSettingsUI(editor, send) {
   }
   if (window.__RULEGRAPH_SETTINGS__) {
     setZoomEditor(step);
-    shortcuts.setContext(target => ({ dialogOpen: sheet.inert || !!target.closest("#editor") }));
+    const layout = sheet.querySelector(".settings-layout");
+    shortcuts.setContext(target => ({ dialogOpen: layout.inert || !!target.closest("#editor") }));
   }
   $("#plus").onclick = () => step(10);
   $("#minus").onclick = () => step(-10);

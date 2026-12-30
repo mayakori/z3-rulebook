@@ -2,21 +2,51 @@
 //! rectangles, in physical pixels, for the system menu, dragging and Snap.
 use crate::WebviewWindow;
 
-fn hit_test(width: i32, x: i32, y: i32, dpi: i32) -> Option<i32> {
-    let px = |n| (n * dpi + 48) / 96;
-    if !(0..width).contains(&x) || !(0..px(32)).contains(&y) {
-        return None;
+// WebView2 reports physical pixels after applying both monitor DPI and app
+// zoom. Distances from the right keep the caption buttons anchored on resize.
+#[derive(serde::Deserialize)]
+pub struct Layout {
+    height: i32,
+    buttons: [i32; 3],
+    tools: Vec<[i32; 2]>,
+}
+
+impl Layout {
+    fn hit_test(&self, width: i32, x: i32, y: i32) -> Option<i32> {
+        if !(0..width).contains(&x) || !(0..self.height).contains(&y) {
+            return None;
+        }
+        let right = width - x;
+        let [close, maximize, minimize] = self.buttons;
+        Some(if right <= close {
+            20 // HTCLOSE
+        } else if right <= maximize {
+            9 // HTMAXBUTTON (also when maximized)
+        } else if right <= minimize {
+            8 // HTMINBUTTON
+        } else if self.tools.iter().any(|&[a, b]| (a..b).contains(&x)) {
+            1 // HTCLIENT: leave toolbar controls to the WebView
+        } else {
+            2 // HTCAPTION
+        })
     }
-    let right = width - x;
-    Some(if right <= px(44) {
-        20 // HTCLOSE
-    } else if right <= px(88) {
-        9 // HTMAXBUTTON (also when restored from maximized)
-    } else if right <= px(132) {
-        8 // HTMINBUTTON
-    } else {
-        2 // HTCAPTION
-    })
+}
+
+#[tauri::command]
+pub fn caption_layout(window: WebviewWindow, layout: Layout) -> Result<(), String> {
+    let [a, b, c] = layout.buttons;
+    if !(1..=1024).contains(&layout.height)
+        || !(0 < a && a < b && b < c && c <= 4096)
+        || layout.tools.len() > 64
+        || layout.tools.iter().any(|&[left, right]| left < 0 || right <= left)
+    {
+        return Err("잘못된 상단바 영역입니다.".into());
+    }
+    #[cfg(all(windows, feature = "desktop", not(test)))]
+    native::set_layout(window.hwnd().map_err(|e| e.to_string())?, layout);
+    #[cfg(test)]
+    let _ = window;
+    Ok(())
 }
 
 #[tauri::command]
@@ -43,6 +73,7 @@ pub fn caption_action(window: WebviewWindow, action: &str) -> Result<bool, Strin
 
 #[cfg(all(windows, feature = "desktop", not(test)))]
 mod native {
+    use std::{collections::BTreeMap, sync::Mutex};
     use windows::Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::ScreenToClient,
@@ -52,6 +83,14 @@ mod native {
             WindowsAndMessaging::*,
         },
     };
+
+    static LAYOUTS: Mutex<BTreeMap<isize, super::Layout>> = Mutex::new(BTreeMap::new());
+
+    pub fn set_layout(hwnd: HWND, layout: super::Layout) {
+        if let Ok(mut layouts) = LAYOUTS.lock() {
+            layouts.insert(hwnd.0 as isize, layout);
+        }
+    }
 
     unsafe fn region(hwnd: HWND, mut point: POINT) -> Option<i32> {
         let mut rect = RECT::default();
@@ -63,7 +102,7 @@ mod native {
         if !IsZoomed(hwnd).as_bool() && point.y <= GetSystemMetricsForDpi(SM_CYFRAME, dpi) {
             return None;
         }
-        super::hit_test(rect.right, point.x, point.y, dpi as i32)
+        LAYOUTS.lock().ok()?.get(&(hwnd.0 as isize))?.hit_test(rect.right, point.x, point.y)
     }
 
     unsafe extern "system" fn subclass(
@@ -88,6 +127,9 @@ mod native {
                 return LRESULT(code as isize);
             }
         } else if msg == WM_NCDESTROY {
+            if let Ok(mut layouts) = LAYOUTS.lock() {
+                layouts.remove(&(hwnd.0 as isize));
+            }
             let _ = RemoveWindowSubclass(hwnd, Some(subclass), id);
         }
         DefSubclassProc(hwnd, msg, w, l)
@@ -199,16 +241,25 @@ mod tests {
     use super::*;
     #[test]
     fn f15_physical_hit_rects_follow_dpi_and_stop_at_the_client() {
-        for dpi in [96, 120, 144, 192] {
-            let px = |n| n * dpi / 96;
-            let hit = |x, y| hit_test(px(920), x, y, dpi);
+        for (dpi, zoom) in [96, 120, 144, 192].into_iter()
+            .flat_map(|dpi| [50, 100, 110, 200].map(move |zoom| (dpi, zoom))) {
+            let px = |n| (n * dpi * zoom + 4800) / 9600;
+            let layout = Layout {
+                height: px(41),
+                buttons: [px(44), px(88), px(132)],
+                tools: vec![[px(210), px(300)]],
+            };
+            let hit = |x, y| layout.hit_test(px(920), x, y);
             for (distance, code) in [(132, 8), (88, 9), (44, 20)] {
-                let left = px(920 - distance);
-                assert_eq!(hit(left, px(16)), Some(code));
-                assert_eq!(hit(left + px(44) - 1, px(32) - 1), Some(code));
+                let left = px(920) - px(distance);
+                assert_eq!(hit(left, px(20)), Some(code));
+                assert_eq!(hit(px(920) - px(distance - 44) - 1, px(41) - 1), Some(code));
+                assert_eq!(hit(left, px(41)), None);
             }
-            assert_eq!(hit(px(788) - 1, px(16)), Some(2));
-            assert_eq!(hit(px(852), px(32)), None);
+            assert_eq!(hit(px(920) - px(132) - 1, px(20)), Some(2));
+            assert_eq!(hit(px(210), px(20)), Some(1));
+            assert_eq!(hit(px(300), px(20)), Some(2));
+            assert_eq!(hit(px(852), px(41)), None);
             assert_eq!(hit(-1, px(16)), None);
             assert_eq!(hit(px(920), px(16)), None);
             assert_eq!(hit(px(850), -1), None);

@@ -305,6 +305,9 @@ export function installShortcutSettings(closeMenu, reportError, keysChanged) {
     ui?.stopInput();
     save.flush();
     if (sheet.open) return;
+    // A separate settings window can stay open while the user returns to
+    // the board or list. A delayed close must not undo that focus change.
+    if (host && document.activeElement !== document.body && document.activeElement !== origin) return;
     const available = origin?.isConnected && origin !== document.body && !origin.disabled &&
       !origin.closest("[hidden], [inert]");
     (available ? origin : launcher).focus({ preventScroll: true });

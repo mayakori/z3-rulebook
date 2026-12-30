@@ -2,6 +2,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { find, mount } from "./fixture.js";
 
 const ipc = mount("workspace.html", "settings");
+// The native client keeps only the settings sheet before the shared toolbar loads.
+find(".rg-window").replaceChildren(find("#settings-sheet"));
+find("[data-close-settings]").remove();
+find("#rg-workbench").classList.add("settings-window");
 vi.stubGlobal("__RULEGRAPH_CAPTION__", "설정 — 테스트");
 vi.stubGlobal("__RULEGRAPH_SESSION_ID__", "f13-test");
 vi.stubGlobal("__RULEGRAPH_SETTINGS__", true);
@@ -44,16 +48,17 @@ afterEach(() => { vi.useRealTimers(); });
 
 test("F13 locks both settings panels without disabling window controls", async () => {
   const lock = locked => channel.onmessage({data:{type:"lock",project:"A",locked}});
+  expect(find(".titlebar #settings-title").textContent).toBe("설정 — 발전 설비");
   await snapshot({zoom:200});
   await lock(true);
   find(".titlebar [data-action=minimize]").focus();
   send("-", {ctrlKey:true,code:"Minus"});
   expect(find("#zoom").value).toBe("200");
-  expect(sheet.inert).toBe(true);
+  expect(find(".settings-layout").inert).toBe(true);
   expect(find(".titlebar [data-action=close]").closest("[inert]")).toBeNull();
   expect(messages("locked")).toHaveLength(1);
   await lock(false);
-  expect(sheet.inert).toBe(false);
+  expect(find(".settings-layout").inert).toBe(false);
   expect(messages("zoom")).toHaveLength(0);
 });
 

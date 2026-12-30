@@ -439,6 +439,9 @@
   #rg-workbench #editor .ks-toolbar [data-reset-keys],
   #rg-workbench #editor .ks-modes .rg-tool { font-size: 12px; min-width: 0; padding-inline: 6px; }
 }
+@container rg (max-height: 606px) {
+  .appearance-scroll section { padding-block: 16px; }
+}
 @container rg (max-height: 540px) {
   .appearance-scroll section { padding-block: 12px; }
   .swatch { height: 52px; }

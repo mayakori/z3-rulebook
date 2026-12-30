@@ -86,8 +86,9 @@ export function installAppZoom(root, commands) {
         return;
       }
       percent = next;
-      document.documentElement.style.setProperty("--caption-scale", String(100 / percent));
+      document.documentElement.style.setProperty("--app-zoom", String(percent / 100));
       window.dispatchEvent(new CustomEvent("app-zoom-changed", { detail: percent }));
+      window.dispatchEvent(new Event("app-zoom"));
     }
     if (local && !disposed) {
       show(`앱 배율 ${percent}%`);

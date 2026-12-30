@@ -12,6 +12,7 @@
   --line: light-dark(#d6dbe6, #444d60);
   --main: light-dark(#4858e8, #9ba8ff);
   --sb-lane: 14px;
+  --bar: 41px;
 }
 /* Shared WebView2 scrollbar, including the viewport, popovers and horizontal
    overflow. The transparent inset keeps the hit area larger than the thumb. */
@@ -693,7 +694,6 @@ body {
   --tiny: 24px;
   --icon: 28px;
   --compact: 32px;
-  --bar: 41px;
   --minimum: 374px;
   --left: clamp(152px, 16cqi, 180px);
   --right: clamp(250px, 28.8%, 320px);
@@ -893,7 +893,6 @@ body {
   top: 100%;
   z-index: 10;
   width: min(100%, max(308px, var(--right)));
-  border-top: 2px solid var(--hotline);
   border-left: var(--hair);
   border-bottom: 1px solid var(--line);
   background: var(--paper);
@@ -901,9 +900,39 @@ body {
   animation: rg-issues-in 0.14s ease-out;
   transform-origin: top;
 }
-#rg-workbench .rg-header:has(.rg-issues:not([hidden])) {
-  /* Keep the disclosure above the inspector drawer at compact widths. */
-  z-index: 16;
+/* Verification stays above the scrolling node description. */
+#rg-workbench #rg-inspect {
+  min-height: 0;
+  overflow: visible;
+}
+#rg-workbench #rg-inspect-body {
+  height: calc(100% - var(--bar));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#rg-workbench .rg-verification {
+  height: var(--bar);
+  border-bottom: var(--hair);
+}
+#rg-workbench .rg-verification .rg-viol {
+  width: 100%;
+  font-size: 13px;
+  justify-content: flex-start;
+  border-left: 0;
+}
+#rg-workbench .rg-verification .rg-viol.bad {
+  box-shadow: inset 2px 0 var(--hotline);
+}
+#rg-workbench .rg-verification .rg-viol .rg-i:last-child {
+  display: inline-block;
+  margin-left: auto;
+}
+#rg-workbench .rg-verification .rg-issues {
+  top: var(--bar);
+  width: 100%;
+  max-height: calc(100% - var(--bar));
+  overflow: auto;
+  border-left: none;
 }
 @keyframes rg-issues-in {
   from {
@@ -3340,9 +3369,9 @@ body {
   font-weight: 600;
   white-space: nowrap;
 }
-/* The frame owns the viewport and reserves space for the caption. */
+/* The integrated toolbar occupies the first row of the window. */
 #rg-workbench .rg-window {
-  min-height: calc(100dvh - var(--caption-space, 0px));
+  min-height: 100dvh;
 }
 .dashboard #rg-workbench .rg-window {
   display: grid;
@@ -3394,7 +3423,7 @@ body {
 #rg-workbench .rg-menu {
   right: 0;
   top: 100%;
-  max-height: calc(100dvh - var(--caption-space, 0px) - 54px);
+  max-height: calc(100dvh - 54px);
   width: 215px;
   overflow-y: auto;
   z-index: 12;

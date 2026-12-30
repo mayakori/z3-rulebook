@@ -1092,8 +1092,8 @@ pub fn workspace_close(window: WebviewWindow, proceed: bool) -> Result<(), Strin
     Ok(())
 }
 
-// In logical pixels the caption stays 32 high. At 896 wide the font family
-// and size share a row. Leave room around the window on smaller desktops.
+// At 896 wide the font family and size share a row. The sizing baseline
+// includes a fixed allowance for the frame. The toolbar scales with the app.
 pub(crate) fn settings_size(percent: u16, work: Option<(f64, f64)>) -> (f64, f64) {
     let zoom = f64::from(percent) / 100.;
     let (mut width, mut height) = (896. * zoom, 32. + 616. * zoom);

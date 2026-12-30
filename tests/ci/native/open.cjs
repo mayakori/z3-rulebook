@@ -44,12 +44,13 @@ async function workspaceControls(s, dir) {
   const size = await icon("#settings");
   assert.deepEqual(size, await icon("#help"));
   assert.ok(size.every((n) => n > 0));
-  const { page: editor } = await openSettings(s);
+  const { page: editor, win } = await openSettings(s);
   assert.ok(await editor.locator("#settings-sheet[open]").isVisible());
   await Promise.all([editor.waitForEvent("close"), editor.keyboard.down("Escape")]);
   assert.ok(editor.isClosed());
   await page.waitForFunction(() => document.activeElement.id === "settings");
   await page.keyboard.up("Escape");
+  await wait("settings HWND closed", () => !children(s.pid).some(w=>fmt(w.h)===fmt(win.h)));
   const board = page.locator("#rg-board");
   const ratio = page.locator(".rg-ratio");
   const background = () => board.evaluate((el) => getComputedStyle(el).backgroundImage);
@@ -69,7 +70,7 @@ async function workspaceControls(s, dir) {
 
 async function libraryGestures(s, other) {
   const page = s.page;
-  const dir = fixture("발전 설비 예시");
+  const dir = fixture("발전 설비 목록 예시");
   const source = path.join(dir, "요소", "증기터빈.md");
   const bytes = fs.readFileSync(source);
   await selectFolder(s, dir);
