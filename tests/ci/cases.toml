@@ -99,6 +99,7 @@ cases = [
   {key="CYCLE",test="F18 folder move rejects cycles and duplicate names as one operation",input="하위 폴더·이름 충돌·재귀 삭제",expected="부분 이동 없이 거부하고 하위 항목만 삭제"},
   {key="ANCESTOR",test="F18 close protects unsaved parent and history pages independently",input="하위 시트만 저장한 탭과 뒤로 간 탭 닫기",expected="빠진 시트를 구분해 저장하고 활성 탭 보존"},
   {key="UNICODE",test="F18 repeated long names and queued saves retain Unicode and the last acknowledged revision",input="경계 이모지가 있는 이름으로 연속 저장",expected="유효한 이름과 직전 성공 버전 전달"},
+  {key="ACK",test="F18 retries a queued rename after losing the previous save acknowledgement",input="저장 직후 응답 유실과 후속 이름 변경",expected="최초 반영 여부 확인 후 새 이름만 반영"},
 ]
 
 [[behavior]]
@@ -114,6 +115,7 @@ cases = [
   {key="VALID",test="workspace::personal_tests::f18_canvases_roundtrip_and_reject_cycles_bad_snapshots_and_stale_projects",input="목록·작업 공간 저장 후 변형과 손상",expected="유효 상태만 반영하며 손상 보존"},
   {key="LOCAL",test="workspace::personal_tests::f18_installed_sessions_keep_only_the_local_canvas_library",input="등록 프로필 없는 설치판에서 캔버스 재열기",expected="캔버스만 PC에 저장하고 원본과 창별 상태는 분리"},
   {key="REVISION",test="workspace::personal_tests::f18_rejects_stale_lists_even_with_the_current_project_token",input="같은 프로젝트에서 이전 버전의 전체 목록으로 쓰기",expected="현재 목록과 갱신 버전 보존"},
+  {key="REPLAY",test="workspace::personal_tests::f18_create_replay_cannot_revive_a_deleted_canvas",input="빈 목록에서 추가 후 삭제하고 최초 요청을 재전송",expected="삭제한 항목이 다시 나타나지 않음"},
 ]
 
 [[behavior]]

@@ -107,6 +107,32 @@ test("F18 repeated long names and queued saves retain Unicode and the last ackno
   expect(seen.every(Boolean)).toBe(true);
 });
 
+test("F18 retries a queued rename after losing the previous save acknowledgement",async()=>{
+  let revision=null, written=null, rejectFirst;
+  await open({},change=>{
+    if (!change.canvases) return {};
+    const {ifMatch,checkOnly,...data}=change.canvases;
+    if (ifMatch!==revision && JSON.stringify(written)!==JSON.stringify(data))
+      throw Error("stale write");
+    if (!checkOnly) {
+      written=data;
+      revision=crypto.randomUUID();
+      if (!rejectFirst) return new Promise((_,reject)=>{rejectFirst=reject;});
+    }
+    return {canvasRevision:revision};
+  });
+  click("[data-list=t]");
+  save("새 이름");
+  await vi.waitFor(()=>expect(rejectFirst).toBeTypeOf("function"));
+  expect(written.items[0].name).toBe("새 캔버스");
+  rejectFirst(Error("lost response"));
+  expect(await flushPersonal()).toBe(false);
+  click("#retry-save");
+  expect(await flushPersonal()).toBe(true);
+  expect(written.items[0].name).toBe("새 이름");
+  expect(written.items).toHaveLength(1);
+});
+
 test("F18 saved sheets restore by ID without copying visits or linked edits",async()=>{
   await open();
   click("[data-list=t]");

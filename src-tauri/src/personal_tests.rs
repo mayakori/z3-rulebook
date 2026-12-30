@@ -194,6 +194,23 @@ fn f18_rejects_stale_lists_even_with_the_current_project_token() {
 }
 
 #[test]
+fn f18_create_replay_cannot_revive_a_deleted_canvas() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    let mut empty = json!({"version":1,"folders":[],"items":[]});
+    let start = save(&app,&view,json!({"canvases":empty})).unwrap();
+    let add = json!({"version":1,"ifMatch":start["canvasRevision"],"folders":[],
+        "items":[{"id":"a","parent":"","name":"A","view":sheet(5)}]});
+    let saved=save(&app,&view,json!({"canvases":add})).unwrap();
+    empty["ifMatch"]=saved["canvasRevision"].clone();
+    let deleted=save(&app,&view,json!({"canvases":empty})).unwrap();
+    assert_ne!(deleted["canvasRevision"],start["canvasRevision"]);
+    assert!(save(&app,&view,json!({"canvases":add})).is_err());
+    assert_eq!(personal(&f.open(&app))["canvases"]["items"],json!([]));
+}
+
+#[test]
 fn f18_installed_sessions_keep_only_the_local_canvas_library() {
     let f = Fixture::new();
     let app = Workspace::default();
