@@ -240,6 +240,9 @@ impl Store {
     pub(super) fn load_pins(&mut self) {
         self.pins.error = self.read_pins().err();
     }
+    pub(crate) fn pins_read_only(&self) -> bool {
+        self.blocked || self.pins.error.is_some()
+    }
     pub(crate) fn pins(&self) -> Value {
         let mut folders = json!([]);
         let mut items = vec![];

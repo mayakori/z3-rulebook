@@ -77,6 +77,7 @@ fn q14_damaged_favorites_are_preserved_and_do_not_block_sheet_edits() {
     fs::write(&file,"broken").unwrap();
     let second = f.open(&workspace);
     assert!(personal(&second)["notice"].as_str().unwrap().contains("favorites.json"));
+    assert_eq!(personal(&second)["pinsReadOnly"],true);
     assert!(save(&workspace,&second,json!({"pins":pins})).is_err());
     save(&workspace,&second,json!({"workspace":sheet(5)})).unwrap();
     assert_eq!(fs::read_to_string(file).unwrap(),"broken");

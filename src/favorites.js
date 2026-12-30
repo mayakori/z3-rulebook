@@ -27,6 +27,7 @@ export function installFavorites({
 }) {
   let model = emptyPins(),
     project,
+    readOnly = false,
     channel,
     sources = {};
   const pending = new Map();
@@ -58,6 +59,7 @@ export function installFavorites({
   function paint() {
     for (const b of $$("[data-star]")) {
       const d = byId().get(b.dataset.star);
+      b.disabled = readOnly;
       b.setAttribute("aria-pressed", String(!!d && matches(d)));
     }
     panel.render();
@@ -67,11 +69,15 @@ export function installFavorites({
   }
   function publish(next) {
     model = next;
-    current().writer?.edit("pins", model);
+    if (!readOnly) current().writer?.edit("pins", model);
     paint();
     sync();
   }
   function change(next, message) {
+    if (readOnly) {
+      report("개인 기록을 복구한 뒤 폴더를 다시 열어 주세요.");
+      return;
+    }
     if (JSON.stringify(next) === JSON.stringify(model)) return;
     history.recordPins(model, next, (view) => publish(reconcilePins(view, byId(), sources)));
     publish(next);
@@ -123,7 +129,7 @@ export function installFavorites({
     });
   }
   const panel = installFavoriteList({
-    get: () => ({ model, ...current() }),
+    get: () => ({ model, readOnly, ...current() }),
     change,
     report,
     menu,
@@ -167,7 +173,7 @@ export function installFavorites({
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
-    enabled: (ctx) => ctx.rulesView && !ctx.menuOpen && active() && selected().length > 0,
+    enabled: (ctx) => ctx.rulesView && !readOnly && !ctx.menuOpen && active() && selected().length > 0,
     run: () => command(selected())[2](),
   });
 
@@ -180,6 +186,14 @@ export function installFavorites({
     }
     if (data.type === "located") {
       pending.delete(data.label);
+      return;
+    }
+    if (readOnly) {
+      channel.postMessage({
+        type: "error",
+        label: data.label,
+        message: "저장 파일 복구 필요 · 읽기 전용",
+      });
       return;
     }
     if (!active()) {
@@ -262,6 +276,9 @@ export function installFavorites({
       pending.clear();
       project = data.project;
       model = data.personal?.pins || emptyPins();
+      readOnly = !!data.personal?.pinsReadOnly;
+      if (readOnly)
+        model = { ...model, folders: model.folders.map((f) => ({ ...f, collapsed: false })) };
       panel.reset();
       if (typeof BroadcastChannel !== "undefined") {
         channel = new BroadcastChannel("rulegraph.favorites." + project);

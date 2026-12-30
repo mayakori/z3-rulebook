@@ -99,6 +99,8 @@ cases = [
   { key="MENU", test="Q14 canvas context wins over an unfinished library selection", input="목록 임시 선택 후 다른 노드 우클릭", expected="캔버스 대상만 고정" },
   { key="RELINK", test="Q14 a lost point cannot be erased by a normal toggle and can be repaired in place", input="유실한 좌표와 같은 지점의 일반 고정, 재지정", expected="일반 요청에서는 위치 유실 보존, 재지정하면 같은 폴더 복구" },
   { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
+  { key="READONLY", test="Q14 partial recovery never queues a stale snapshot during folder switching", input="고정 파일 손상과 원본 이름 변경", expected="남은 항목 읽기 허용, 저장 요청 0건, 폴더 전환 가능" },
+  { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
 ]
 
 [[behavior]]

@@ -105,13 +105,23 @@ export function reconcilePins(model, byId, sources = {}) {
     }
     return next;
   });
-  // Two previously distinct locations must not silently collapse into one.
-  const counts = new Map();
-  for (const item of items) counts.set(pinKey(item), (counts.get(pinKey(item)) || 0) + 1);
-  return {
-    ...model,
-    items: items.map((p, i) => (counts.get(pinKey(p)) > 1 ? { ...model.items[i], lost: true } : p)),
-  };
+  // Reserve every original coordinate of a collision. A third move into
+  // one of those coordinates must in turn retain its own original key.
+  const destinations = new Map();
+  items.forEach((p, i) => {
+    const key = pinKey(p);
+    if (!destinations.has(key)) destinations.set(key, []);
+    destinations.get(key).push(i);
+  });
+  const conflicts = new Set();
+  for (const indices of destinations.values())
+    if (indices.length > 1) for (const i of indices) conflicts.add(i);
+  for (const i of conflicts) {
+    const original = model.items[i];
+    items[i] = { ...original, lost: true };
+    for (const j of destinations.get(pinKey(original)) || []) conflicts.add(j);
+  }
+  return { ...model, items };
 }
 
 export function togglePins(model, chosen) {

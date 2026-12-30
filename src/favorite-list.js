@@ -75,7 +75,8 @@ export function installFavoriteList({
   });
 
   function render() {
-    const { model, index, state, writer } = get();
+    const { model, index, state, writer, readOnly } = get();
+    $("#favorite-new").disabled = readOnly;
     if (!index) return;
     $("#favorite-count").textContent = model.items.length;
     $("#favorites-tab").title = "즐겨찾기 " + model.items.length + "개";
@@ -189,6 +190,12 @@ export function installFavoriteList({
       ? top.folders.map(group).join("") + group({ id: "", name: "미분류", collapsed: rootFolded })
       : top.rows.map(row).join("") ||
         '<p class="hint">목록의 ☆ 또는 Ctrl+D로 즐겨찾기에 추가하세요.</p>';
+    if (readOnly) {
+      for (const b of $$("[data-unpin],[data-manage]")) b.disabled = true;
+      $("#favorite-status").textContent = "저장 파일 복구 필요 · 읽기 전용";
+    } else if (!writer && !$("#favorite-status").textContent) {
+      $("#favorite-status").textContent = "이번 창에서만 유지됩니다.";
+    }
     $("#favorite-status").title = writer ? "" : "개인 저장소가 연결되지 않아 이번 창에서만 유지됩니다.";
   }
   let rootFolded = false;

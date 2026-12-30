@@ -214,6 +214,7 @@ impl Folder {
         let mut pin_sources = std::collections::BTreeMap::new();
         if let Some(store)=&self.personal {
             personal["pins"]=store.pins();
+            personal["pinsReadOnly"]=json!(store.pins_read_only());
             let wanted: std::collections::HashSet<_> = personal["pins"]["items"]
                 .as_array().into_iter().flatten()
                 .filter(|p| p["kind"] == "position")

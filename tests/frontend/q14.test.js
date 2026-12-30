@@ -40,7 +40,7 @@ const pointer = (target, event, x, y, button = 0) =>
   );
 const pinData = (items, folders = []) => ({ version: 1, folders, items });
 const basic = (id, kind = "node", folder = "") => ({ id, name: id, kind, folder });
-async function open(pins = null, source = docs) {
+async function open(pins = null, source = docs, pinsReadOnly = false) {
   const data = {
     project: crypto.randomUUID(),
     folder: "발전",
@@ -49,7 +49,7 @@ async function open(pins = null, source = docs) {
     warnings: [],
     docs: source,
     report: { issues: [], checks: {}, state: "none", message: "없음" },
-    personal: { appZoom: 200, pins },
+    personal: { appZoom: 200, pins, pinsReadOnly },
   };
   ipc.mockImplementation(async (name) => (name === "choose_folder" ? data : null));
   find("#choose").click();
@@ -63,6 +63,35 @@ beforeEach(async () => {
 afterEach(async () => {
   window.dispatchEvent(new Event("blur"));
   await flushPersonal();
+});
+
+test("Q14 partial recovery never queues a stale snapshot during folder switching", async () => {
+  await open(pinData([basic("a")]), docs, true);
+  fav();
+  expect(pin("a").textContent).toContain("가");
+  expect(find("#favorite-new").disabled).toBe(true);
+  expect(find("[data-unpin]").disabled).toBe(true);
+  expect(await flushPersonal()).toBe(true);
+  expect(ipc.mock.calls.filter(([cmd, args]) => cmd === "save_personal" && args.change.pins)).toEqual(
+    [],
+  );
+  await open();
+  fav();
+  expect(ids()).toEqual([]);
+});
+
+test("Q14 cascading relocation collisions keep every original key unique", async () => {
+  const { pinKey, pointAt, reconcilePins, togglePins } = await import("../../src/favorite-model.js");
+  const runs = ["aaa", "bbb", "bbb"].map((text, i) => ({ text, line: i + 1, column: 1 }));
+  const original = pinData(
+    runs.map((run) => ({ ...basic("c", "position"), origin: "c", point: pointAt(run, 0, runs) })),
+  );
+  const moved = reconcilePins(original, new Map([["c", docs.at(-1)]]), {
+    c: [{ ...runs[0], line: 2 }, runs[2]],
+  });
+  expect(new Set(moved.items.map(pinKey)).size).toBe(3);
+  expect(moved.items.every((p) => p.lost)).toBe(true);
+  expect(togglePins(moved, [moved.items[0]]).items).toHaveLength(2);
 });
 
 test("Q14 mixed selection adds only missing pins then removes all with one undo per gesture", async () => {
