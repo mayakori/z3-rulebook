@@ -97,8 +97,8 @@ async function liveZoom(a, b) {
   const check = (page, percent) => page.waitForFunction(({initial,percent}) =>
     Math.abs(devicePixelRatio - initial * percent / 100) < 0.01 &&
     Math.abs(document.querySelector(".titlebar").getBoundingClientRect().height *
-      devicePixelRatio / initial - 32) < 1, {initial,percent}, {timeout:5000});
-  await a.page.locator("#rg-inspect [data-open=c]").click();
+      devicePixelRatio / initial - 41 * percent / 100) < 1, {initial,percent}, {timeout:5000});
+  await a.page.locator("#rg-inspect-body [data-open=c]").click();
   const reader = await wait("installed reader", () => a.browser.contexts().flatMap(c=>c.pages())
     .find(p => p.url().endsWith("/article.html")));
   const win = await wait("installed reader HWND", () => children(a.pid).find(w=>w.title.includes("출력 상한")));

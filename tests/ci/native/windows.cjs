@@ -46,7 +46,7 @@ async function openReader(s) {
   const previous = new Set(readers(s).map((w) => fmt(w.h)));
   const prior = new Set(pages(s));
   const time = Date.now();
-  await s.page.locator("#rg-inspect [data-open=c]").click();
+  await s.page.locator("#rg-inspect-body [data-open=c]").click();
   const [win, page] = await Promise.all([
     wait(
       "new detail HWND",

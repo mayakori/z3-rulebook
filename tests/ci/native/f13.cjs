@@ -58,7 +58,7 @@ single("F13.SETTINGS", async (app, row) => {
   const bindings = () => JSON.parse(fs.readFileSync(files[0], "utf8"));
   assert.deepEqual(bindings(), [{ command: "graph.zoomIn", key: "F8", global: false }]);
   await main.keyboard.press("Control+0");
-  await page.waitForFunction(()=>document.documentElement.style.getPropertyValue("--caption-scale")==="1");
+  await page.waitForFunction(async () => (await import(new URL("app-zoom.js", location.href).href)).currentZoom() === 100);
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Emulation.setDeviceMetricsOverride", {

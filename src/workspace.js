@@ -20,7 +20,7 @@ import { issueDropdown } from "./issue-dropdown.js";
 import { installShortcutSettings } from "./shortcut-settings.js";
 
 const lib = $("#rg-lib"),
-  side = $("#rg-inspect"),
+  side = $("#rg-inspect-body"),
   filter = $("#find"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
@@ -571,7 +571,9 @@ $("#retry-save").onclick = shortcutSettings.retry;
 function showContentDialog(dialog) {
   if (!window.__RULEGRAPH_CAPTION__) return dialog.showModal();
   const origin = document.activeElement;
-  const siblings = [...dialog.parentElement.children].filter(el => el !== dialog && !el.inert);
+  const siblings = [...dialog.parentElement.children]
+    .map(el => el.matches(".titlebar") ? el.querySelector("header") : el)
+    .filter(el => el !== dialog && !el.inert);
   for (const el of siblings) el.inert = true;
   const escape = event => {
     if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {

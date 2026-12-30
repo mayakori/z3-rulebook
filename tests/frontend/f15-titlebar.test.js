@@ -39,7 +39,7 @@ test("F15 caption follows the native task and routes only local controls", async
   expect(bar).toBeTruthy();
   expect(bar.querySelector("span").textContent).toBe(title);
   expect(bar.querySelector("제목")).toBeNull();
-  const buttons = [...bar.querySelectorAll("button")];
+  const buttons = [...bar.querySelectorAll("button[data-action]")];
   expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["최소화", "최대화", "닫기"]);
   for (const button of buttons) button.click();
   expect(ipc.mock.calls.filter(([k]) => k === "caption_action")).toEqual(
@@ -61,15 +61,32 @@ test("F15 unsaved installed sessions answer late zoom subscribers without profil
   await changeZoom(100);
 });
 
-test("F15 compensates only committed WebView zoom including failed steps", async () => {
-  const zoom = () => +document.documentElement.style.getPropertyValue("--caption-scale");
+test("F15 merges the toolbar and keeps tools out of caption actions", () => {
+  const bar = find(".titlebar");
+  expect(bar.parentElement).toBe(find(".rg-window"));
+  expect(bar.contains(find("#choose"))).toBe(true);
+  expect(bar.contains(find("#settings"))).toBe(true);
+  expect(find("#rg-inspect").firstElementChild.contains(find("#issues"))).toBe(true);
+  expect(find("#rg-inspect").contains(find("#review"))).toBe(true);
+  const choose = find("#choose");
+  for (const detail of [1, 2])
+    choose.dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail }));
+  choose.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true }));
+  expect(ipc.mock.calls.some(([name])=>name==="caption_action")).toBe(false);
+  bar.dispatchEvent(new MouseEvent("mousedown", {bubbles:true, detail:1}));
+  expect(ipc).toHaveBeenCalledWith("caption_action",{action:"drag"});
+});
+
+test("F15 the shared bar follows committed WebView zoom including failed steps", async () => {
+  const { currentZoom } = await import("../../src/app-zoom.js");
   for (const percent of [200, 50, 110, 100, 200]) {
     await changeZoom(percent);
-    expect(zoom()).toBeCloseTo(100 / percent, 6);
+    expect(currentZoom()).toBe(percent);
+    expect(document.documentElement.style.getPropertyValue("--caption-scale")).toBe("");
   }
   ipc.mockRejectedValueOnce(Error("failed"));
   await expect(changeZoom(50)).rejects.toThrow("APPLY_UNCONFIRMED");
-  expect(zoom()).toBe(0.5);
+  expect(currentZoom()).toBe(200);
 });
 
 test("F15 settings are a separate reusable window and preserve CLI exclusion", async () => {
@@ -123,8 +140,10 @@ test("F15 locking drains an in-flight edit before the folder changes", async () 
 
 test("F15 releasing help never steals the next verification focus", async () => {
   const help = find("#help"), dialog = find("#help-sheet"), issues = find("#issues");
-  const header = issues.closest(".rg-header");
+  const header = find("#choose").closest(".rg-header");
   const disabled = issues.disabled;
+  const work = find("#work"), hidden = work.hidden;
+  work.hidden = false;
   issues.disabled = false;
   dialog.show = () => { dialog.open = true; };
   // Native close events arrive on a later task, after the open attribute
@@ -134,11 +153,13 @@ test("F15 releasing help never steals the next verification focus", async () => 
     help.focus();
     help.click();
     expect(header.inert).toBe(true);
+    expect(work.inert).toBe(true);
     expect(find(".titlebar").closest("[inert]")).toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
     await Promise.resolve();
     expect(dialog.open).toBe(false);
     expect(header.inert).toBe(false);
+    expect(work.inert).toBe(false);
     expect(document.activeElement).toBe(help);
     issues.focus();
     dialog.dispatchEvent(new Event("close"));
@@ -146,6 +167,7 @@ test("F15 releasing help never steals the next verification focus", async () => 
   } finally {
     dialog.dispatchEvent(new Event("close"));
     issues.disabled = disabled;
+    work.hidden = hidden;
     delete dialog.show;
     delete dialog.close;
   }

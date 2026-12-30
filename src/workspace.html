@@ -21,13 +21,6 @@
             </button>
           </div>
           <div class="rg-actions">
-            <button id="issues" class="rg-viol" aria-controls="review" aria-expanded="false" disabled>
-              <i data-rg-icon="check"></i><span id="summary">검증 결과</span
-              ><i data-rg-icon="down"></i>
-            </button>
-            <section id="review" class="rg-issues" aria-label="검증 결과" tabindex="-1" hidden>
-              <div id="entries"></div>
-            </section>
             <button id="settings" class="rg-tool" aria-label="설정" aria-haspopup="dialog" aria-controls="settings-sheet" title="설정">
               <i data-rg-icon="settings"></i><span>설정</span>
             </button>
@@ -122,7 +115,18 @@
           <div id="inspector-divider" class="pane-divider" role="separator" tabindex="0"
             aria-controls="rg-inspect" aria-label="설명 패널 너비" aria-orientation="vertical"
             title="드래그로 너비 조절 · 더블클릭으로 초기화"></div>
-          <aside class="rg-side" id="rg-inspect" aria-label="설명 패널"></aside>
+          <aside class="rg-side" id="rg-inspect" aria-label="설명 패널">
+            <div class="rg-verification">
+              <button id="issues" class="rg-viol" aria-controls="review" aria-expanded="false" disabled>
+                <i data-rg-icon="check"></i><span id="summary">검증 결과</span
+                ><i data-rg-icon="down"></i>
+              </button>
+              <section id="review" class="rg-issues" aria-label="검증 결과" tabindex="-1" hidden>
+                <div id="entries"></div>
+              </section>
+            </div>
+            <div id="rg-inspect-body"></div>
+          </aside>
         </section>
         <button id="help" class="corner-help" aria-label="도움말" aria-haspopup="dialog"
           aria-controls="help-sheet" title="도움말">

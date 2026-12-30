@@ -96,6 +96,11 @@ export function settingsHost({ edit, retry, restoreFocus }) {
 export function settingsClient(installEditor) {
   const channel = connect();
   const sheet = $("#settings-sheet");
+  const lockEditor = locked => {
+    // Folder changes suspend editing. The native controls must keep working.
+    sheet.querySelector(".strip").inert = locked;
+    $("#shortcut-panel").inert = locked;
+  };
   const entries = new Map();
   let project, sequence = 0;
   const send = message => channel.postMessage({ ...message, project });
@@ -127,12 +132,12 @@ export function settingsClient(installEditor) {
       if (!sheet.open) editor.open();
       else editor.refresh();
       status(data.feedback);
-      sheet.inert = data.locked;
+      lockEditor(data.locked);
     } else if (data.project === project) {
       if (data.type === "status" && data.feedback.sequence === sequence) status(data.feedback);
       if (data.type === "lock") {
         editor.stopInput();
-        sheet.inert = data.locked;
+        lockEditor(data.locked);
         if (data.locked) send({type:"locked"});
       }
     }

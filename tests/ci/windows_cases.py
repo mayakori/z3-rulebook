@@ -222,7 +222,7 @@ def caption_verdict(row):
         return "FAIL"
     fields = {
         "name", "percent", "scale", "dpr", "hits", "hit", "bar", "buttons",
-        "icon", "glyph", "loaded", "titleX",
+        "icon", "glyph", "loaded", "titleX", "contentTop",
     }
     for item in row["measurements"]:
         if not fields <= item.keys():
@@ -232,12 +232,15 @@ def caption_verdict(row):
         if key not in required or not math.isfinite(scale) or scale <= 0:
             return "FAIL"
         required.remove(key)
+        # Coordinates are physical pixels. WebView zoom and screen DPI both
+        # apply to the single toolbar and its window controls.
+        scale *= key[1] / 100
         if (
             item["hits"] != [2, 8, 9, 20]
             or item["hit"] is not True
             or item["loaded"] is not True
             or not abs(item["titleX"] - scale * 34) <= 1
-            or not abs(item["dpr"] - scale * key[1] / 100) < 0.01
+            or not abs(item["dpr"] - scale) < 0.01
             or len(item["bar"]) != 4
             or item["bar"][:2] != [0, 0]
             or len(item["icon"]) != 4
@@ -245,13 +248,16 @@ def caption_verdict(row):
             or not abs(item["icon"][0] - scale * 10) <= 1
             or not all(abs(v - scale * 16) <= 1 for v in item["icon"][2:])
             or not all(abs(v - scale * 15) <= 1 for v in item["glyph"][2:])
-            or not abs(item["bar"][3] - scale * 32) <= 1
+            or not abs(item["icon"][1] + item["icon"][3] / 2 - scale * 20.5) <= 1
+            or not abs(item["glyph"][1] + item["glyph"][3] / 2 - scale * 20.5) <= 1
+            or not abs(item["bar"][3] - scale * 41) <= 1
+            or not abs(item["contentTop"] - scale * 41) <= 1
             or len(item["buttons"]) != 3
         ):
             return "FAIL"
         for i, box in enumerate(item["buttons"]):
             x = item["bar"][2] - scale * 44 * (3 - i)
-            target = (x, 0, scale * 44, scale * 32)
+            target = (x, 0, scale * 44, scale * 41)
             if len(box) != 4 or not all(abs(a - b) <= 1 for a, b in zip(box, target)):
                 return "FAIL"
     return "BLOCKED" if required else "PASS"

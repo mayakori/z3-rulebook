@@ -25,7 +25,7 @@ function bounds(h) {
   return [0,4,8,12].map(i => r.readInt32LE(i));
 }
 
-function native(h) {
+function native(h, percent, tools) {
   const r = Buffer.alloc(16), origin = Buffer.alloc(8);
   assert.ok(client(h, r) && screen(h, origin));
   // Some DWM versions only support setting DWMWA_BORDER_COLOR.
@@ -43,12 +43,15 @@ function native(h) {
     assert.ok(send(h, 0x84, 0, xy, 2, 1500, result)); // WM_NCHITTEST
     return result.readInt32LE();
   };
-  const px = n => Math.round(n * scale);
-  const hits = [145,110,66,22].map(n => hit(width - px(n), px(16)));
+  const px = n => Math.round(n * scale * percent / 100);
+  const xs = [px(18), ...[110,66,22].map(n => width - px(n))];
+  const hits = xs.map(x => hit(x, px(20)));
   assert.deepEqual(hits,[2,8,9,20]); // HTCAPTION, HTMINBUTTON, HTMAXBUTTON, HTCLOSE
-  assert.equal(hit(width - px(88), px(16)), 9);
-  assert.equal(hit(width - px(44) - 1, px(16)), 9);
-  assert.equal(hit(width - px(66), px(32)), 1);
+  assert.deepEqual(xs.map(x => hit(x, px(41)-1)), hits);
+  assert.deepEqual(xs.map(x => hit(x, px(41))), [1,1,1,1]);
+  for (const x of tools) assert.equal(hit(Math.round(x), px(20)), 1);
+  assert.equal(hit(width - px(88), px(20)), 9);
+  assert.equal(hit(width - px(44) - 1, px(20)), 9);
   assert.equal(hit(width / 2 | 0, 0), 12); // HTTOP
   assert.equal(hit(x - left + 1, 100), 10); // HTLEFT
   return { scale, width, hits };
@@ -57,18 +60,27 @@ function native(h) {
 async function measure(app, view, percent) {
   const {page, h, name} = view;
   global.checkDesktop("caption", h, app.pid, {name,percent});
-  const {scale, width, hits} = native(h);
+  const scale = dpi(h) / 96;
   await page.waitForFunction(({scale,percent}) => Math.abs(devicePixelRatio - scale * percent/100)<0.01 &&
-    Math.abs(Number(document.documentElement.style.getPropertyValue("--caption-scale")) * percent/100 - 1)<0.001,
+    document.querySelector(".titlebar")?.dataset.hitScale === String(devicePixelRatio),
     {scale,percent}, {timeout:5000});
   const data = await page.locator(".titlebar").evaluate(el => {
     const box = node => {
       const b = node.getBoundingClientRect();
       return [b.x,b.y,b.width,b.height].map(n => n * devicePixelRatio);
     };
-    const buttons = [...el.querySelectorAll("button")], icon = el.querySelector("img");
+    const buttons = [...el.querySelectorAll("[data-action]")], icon = el.querySelector("img");
+    const toolbar = el.querySelector("header");
+    const content = document.querySelector("#work, .paper, #shortcut-panel");
+    const tools = [...toolbar.querySelectorAll("button")].filter(b=>b.offsetWidth).map(b => {
+      const [x,y,w,h] = box(b);
+      if (y < 0 || y+h > box(el)[3]+1 || x+w > box(buttons[0])[0]+1)
+        throw Error("toolbar overlaps caption controls");
+      return x+w/2;
+    });
     return {
       bar: box(el), icon: box(icon), title: el.querySelector("span").textContent,
+      contentTop: box(content)[1], toolbar:box(toolbar), tools,
       titleX: box(el.querySelector("span"))[0], loaded: icon.naturalWidth > 0,
       buttons:buttons.map(box), glyph:box(buttons[1].querySelector("svg")),
       labels:buttons.map(b => b.getAttribute("aria-label")), dpr:devicePixelRatio,
@@ -78,22 +90,42 @@ async function measure(app, view, percent) {
       }),
     };
   });
+  const {width, hits} = native(h,percent,data.tools);
   note("caption", name, percent, data);
+  const ratio = scale * percent/100;
   const near = (a,b) => assert.ok(Math.abs(a - b) <= 1, name + " " + a + " vs " + b);
   near(data.bar[1],0);
   near(data.bar[2],width);
-  near(data.bar[3],32*scale);
-  near(data.titleX,34*scale);
-  near(data.icon[0],10*scale);
+  near(data.bar[3],41*ratio);
+  near(data.contentTop,41*ratio);
+  near(data.toolbar[1],0);
+  near(data.toolbar[3],41*ratio);
+  near(data.titleX,34*ratio);
+  near(data.icon[0],10*ratio);
+  near(data.icon[1]+data.icon[3]/2,20.5*ratio);
+  near(data.glyph[1]+data.glyph[3]/2,20.5*ratio);
+  if (name==="main") {
+    assert.equal(data.tools.length,2);
+    const pane = await page.locator("#rg-inspect").boundingBox();
+    const issues = await page.locator("#issues").boundingBox();
+    near((issues.y-pane.y)*ratio,0);
+    near((issues.x-pane.x)*ratio,0);
+    await page.locator("#issues").click();
+    const menu = await page.locator("#review").boundingBox();
+    assert.ok(menu?.height > 0 && menu.y >= 40 && menu.y+menu.height <=
+      await page.evaluate(() => innerHeight+1));
+    await page.keyboard.press("Escape");
+    await page.locator("#review").waitFor({state:"hidden"});
+  }
   for (const i of [2,3]) {
-    near(data.icon[i],16*scale);
-    near(data.glyph[i],15*scale);
+    near(data.icon[i],16*ratio);
+    near(data.glyph[i],15*ratio);
   }
   data.buttons.forEach(([x,y,w,h], i) => {
-    near(x, width - (3-i)*44*scale);
+    near(x, width - (3-i)*44*ratio);
     near(y,0);
-    near(w,44*scale);
-    near(h,32*scale);
+    near(w,44*ratio);
+    near(h,41*ratio);
   });
   assert.ok(data.loaded && data.hit);
   assert.deepEqual(data.labels, ["최소화","최대화","닫기"]);
@@ -117,7 +149,7 @@ async function controls(app,{page, h, name}) {
   // Deliver a double-click directly to this HWND, without touching global input.
   assert.ok(post(h, 0xa3, 2, 0)); // WM_NCLBUTTONDBLCLK, HTCAPTION
   await state(false);
-  await bar.locator("span").dblclick();
+  await bar.locator(".caption-name").dblclick();
   await state(true);
   await max.click();
   await state(false);
@@ -217,7 +249,7 @@ single("F15.CAPTION",async (app,row) => {
   const title = "설정 — " + path.basename(folder);
   await wait("settings relabeled", async () =>
     children(app.pid).some(w=>fmt(w.h)===fmt(settings.win.h) && w.title.startsWith(title)) &&
-    (await settings.page.locator(".titlebar span").textContent()).startsWith(title));
+    (await settings.page.locator(".titlebar .caption-name").textContent()).startsWith(title));
   for (const {page,h} of views.slice(1)) {
     global.checkDesktop("caption close",h,app.pid);
     await Promise.all([page.waitForEvent("close"),page.locator(".titlebar [data-action=close]").click()]);

@@ -28,7 +28,7 @@ async function openDocument(id) {
 }
 const board = $("#rg-board"),
   world = $("#rg-world"),
-  side = $("#rg-inspect");
+  side = $("#rg-inspect-body");
 const folderLabels = {
   facilities: "설비",
   resources: "자원",
@@ -1862,7 +1862,11 @@ function toggleHelp(open) {
     setReadInfo(false);
   }
   helpButton.setAttribute("aria-expanded", String(open));
-  $(".rg-window").inert = open;
+  const frame = $(".rg-window");
+  if (frame.querySelector(".titlebar")) {
+    for (const child of frame.children)
+      (child.matches(".titlebar") ? child.querySelector("header") : child).inert = open;
+  } else frame.inert = open;
   helpShade.hidden = !open;
   if (open) closeHelpButton.focus({ preventScroll: true });
   else {

@@ -122,22 +122,6 @@
                 Codex 입력창으로 이동<i data-rg-icon="arrowNext"></i>
               </button>
             </section>
-            <button
-              type="button"
-              class="rg-viol"
-              data-act="violation"
-              aria-controls="rg-issues"
-              aria-expanded="false"
-            >
-              <i data-rg-icon="warn"></i><span id="rg-issue-count"></span
-              ><i data-rg-icon="down"></i>
-            </button>
-            <section
-              class="rg-issues"
-              id="rg-issues"
-              aria-label="위반 명제 목록"
-              hidden
-            ></section>
           </div>
         </header>
         <div class="rg-stage">
@@ -240,7 +224,27 @@
               class="rg-side"
               id="rg-inspect"
               aria-label="선택한 요소와 관련 명제"
-            ></aside>
+            >
+              <div class="rg-verification">
+                <button
+                  type="button"
+                  class="rg-viol"
+                  data-act="violation"
+                  aria-controls="rg-issues"
+                  aria-expanded="false"
+                >
+                  <i data-rg-icon="warn"></i><span id="rg-issue-count"></span
+                  ><i data-rg-icon="down"></i>
+                </button>
+                <section
+                  class="rg-issues"
+                  id="rg-issues"
+                  aria-label="위반 명제 목록"
+                  hidden
+                ></section>
+              </div>
+              <div id="rg-inspect-body"></div>
+            </aside>
             <section
               class="rg-reader rg-peek"
               id="rg-peek"

@@ -12,6 +12,7 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
         .invoke_handler(tauri::generate_handler![
             open_detail,
             caption::caption_action,
+            caption::caption_layout,
             workspace::settings_window,
             workspace::workspace_close,
             set_app_zoom,
