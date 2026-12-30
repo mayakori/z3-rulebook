@@ -181,6 +181,21 @@ test("F09B temporary drags preserve card spacing and undo with their displaced n
   expect((await snapshot()).board.positions).toEqual(before.board.positions);
 });
 
+test("F09B only saves final label positions when a preview drag returns home",async()=>{
+  await open();
+  const board=find("#rg-board");
+  board.setPointerCapture=()=>{};
+  board.hasPointerCapture=()=>false;
+  press("p",{ctrlKey:true},board);input("공급망");
+  pointer("pointerdown",find("[data-mark=oil]"),340,200);
+  pointer("pointermove",board,390,200);
+  pointer("pointermove",board,340,200);
+  pointer("pointerup",board,340,200);
+  const result=await snapshot();
+  expect(result.selected.sort()).toEqual(["f","o"]);
+  expect(result.board.labels).toEqual([]);
+});
+
 test("F09B modified card drags select the restored sheet without committing previews",async()=>{
   await open();
   await control({command:"selection.set",project:data.project,args:{id:"t"}});
@@ -252,6 +267,20 @@ test("F09B checks for source removal even before the next periodic refresh",asyn
   expect((await snapshot()).placed).toEqual([]);
   expect(find("[data-result=oil]")?.getAttribute("aria-disabled")).toBe("true");
   expect(stateKeys()).toEqual([]);
+});
+
+test("F09B forbids commit while a CLI catalog replacement is pending",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  const sync=Promise.withResolvers();
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? sync.promise : null);
+  const applying=control({command:"sync",args:{},project:data.project});
+  press("Enter");
+  const edits=stateKeys();
+  sync.resolve({...data,revision:2,docs:docs.filter(d=>d.id!=="oil")});
+  await applying;
+  expect(edits).toEqual([]);
+  expect((await snapshot()).placed).toEqual([]);
 });
 
 test("F09B pending refresh prevents stale and superseded commits",async()=>{

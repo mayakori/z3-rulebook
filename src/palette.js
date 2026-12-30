@@ -292,10 +292,11 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (!verified && checkSource) {
       const bound=session, text=bound.text, action=bound.mode;
       const waiting=checkSource();
+      if (waiting===false) return;
       if (waiting) {
         const token=bound.check={};
-        waiting.then(()=>{
-          if (session===bound && token===bound.check && active()===item &&
+        waiting.then(verifiedSource=>{
+          if (verifiedSource!==false && session===bound && token===bound.check && active()===item &&
               bound.mode===action && bound.text===text) confirm(pick,true);
         });
         return;

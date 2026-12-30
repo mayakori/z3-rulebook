@@ -890,7 +890,7 @@ export function createBoard({
       lastX=dx;
       lastY=dy;
       if (label) {
-        for (const [key,p] of marks) {
+        if (release) for (const [key,p] of marks) {
           const start=original.get(key);
           if (start && (p.x!==start.x || p.y!==start.y)) labels.set(key,p);
         }

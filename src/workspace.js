@@ -219,8 +219,15 @@ const palette = installPalette({
   current:()=>({data:catalog,index,state,writer}),
   // A scan started before Enter can invalidate the currently highlighted row.
   checkSource() {
-    if (!busy) void load("palette");
-    return polling;
+    const project=catalog.project;
+    const verify=()=>{
+      if (busy || stale || catalog.project!==project || $("#choose").disabled) return false;
+      void load("palette");
+      return polling;
+    };
+    // A poll that began before the gesture can return an unchanged revision.
+    // A CLI replacement has no poll promise: never use its cached predecessor.
+    return polling ? polling.then(verify) : verify();
   },
   blocked:()=>interactionBlocked() || !panel.hidden || $("#work").inert,
   favorite(id,ev,resume) {
