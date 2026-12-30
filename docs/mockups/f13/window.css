@@ -1,0 +1,370 @@
+/* The review controls stay outside the three simulated WebViews. */
+#rg-workbench {
+  --hair: 1px solid var(--stroke);
+  --mono: "Cascadia Mono", Consolas, monospace;
+  --height: clamp(550px, 100dvh - 164px, 792px);
+  background: var(--surface);
+  min-height: 100dvh;
+  align-content: start;
+  font-size: 13px;
+  word-break: keep-all;
+}
+#rg-workbench :focus-visible { outline: 2px solid var(--main); outline-offset: -2px; }
+.demo, .compare, .tests, .options, .observations, .titlebar, .line, .tools, .stepper, .range, #failure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.demo, .compare, .observations {
+  flex-wrap: wrap;
+  padding: 8px max(16px, (100% - 1376px) / 2);
+  border-bottom: var(--hair);
+  color: var(--soft);
+  font-size: 12px;
+}
+.demo, .compare { background: var(--paper); }
+#rg-workbench .demo h1 { font-size: 15px; font-weight: 670; color: var(--ink); margin-right: 6px; }
+.tests { margin-left: auto; }
+.compare { min-height: 42px; font-size: 13px; color: var(--ink); }
+.compare strong { color: var(--lilac); margin-right: 4px; }
+.options { margin-left: 6px; gap: 0; border-radius: 4px; }
+#rg-workbench :where(.tests, .compare, #vacant) button {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 4px;
+}
+#rg-workbench .options button:first-child { border-radius: 4px 0 0 4px; }
+#rg-workbench .options button + button { border-radius: 0 4px 4px 0; margin-left: -1px; }
+#rg-workbench :is(.tests, .compare) button:is([aria-pressed=true],:hover:enabled) {
+  position: relative;
+  color: var(--main);
+  background: var(--wash);
+  border-color: var(--main);
+}
+#rg-workbench .compare #replay { color: var(--main); border-color: transparent; }
+#rg-workbench #fail[aria-pressed=true] { background: var(--hotbg); color: var(--hot); border-color: var(--hotline); }
+#rg-workbench :is(.demo, .compare) .rg-i { width: 14px; height: 14px; }
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(316px, 27%, 386px);
+  gap: 16px;
+  margin: 16px auto;
+  width: min(1376px, 100% - 32px);
+}
+.primary { height: var(--height); min-width: 0; }
+.stage aside {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  height: var(--height);
+  gap: 16px;
+}
+.stage aside:has(#detail-window[hidden]) #main-window { grid-row: 1 / -1; }
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px var(--shadow), 0 0 0 1px var(--line);
+}
+.frame:focus-within { box-shadow: 0 3px 12px var(--shadow), 0 0 0 1px var(--faint); }
+.titlebar {
+  flex: none;
+  height: 32px;
+  padding-left: 10px;
+  gap: 0;
+  font: 12px "Segoe UI", "Malgun Gothic", sans-serif;
+  color: var(--soft);
+}
+.frame:focus-within .titlebar { color: var(--ink); }
+.titlebar img { height: 16px; margin-right: 8px; }
+.titlebar .applied { margin: 0 10px 0 auto; font-size: 11px; }
+#window-title { flex: 1; }
+#rg-workbench .titlebar button { width: 44px; height: 100%; flex: none; }
+#rg-workbench .titlebar .rg-i { width: 15px; height: 15px; stroke-width: 1.5; }
+#rg-workbench .titlebar button:hover { background: var(--stroke); }
+#rg-workbench .titlebar button:last-child:hover { background: #c42b1c; color: white; }
+#rg-workbench .stage .rg-window, #rg-workbench .stage #settings-sheet {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  overflow: hidden;
+  font: 13px/1.5 var(--family);
+  --font: var(--family);
+}
+.client {
+  zoom: var(--app-zoom);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  container: rg / size;
+}
+.primary.expanded { grid-column: 1 / -1; }
+.primary.expanded + aside { display: none; }
+#vacant {
+  display: grid;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--soft);
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+#rg-workbench #vacant svg { width: 28px; height: 28px; }
+#rg-workbench #vacant button { background: var(--brand); border: none; color: white; }
+#settings-sheet [role=tablist] {
+  flex: 0 0 clamp(136px, 18cqi, 180px);
+  padding-block: 12px;
+  border-right: var(--hair);
+  background: var(--surface);
+}
+#rg-workbench #settings-sheet [role=tab] {
+  width: 100%;
+  justify-content: flex-start;
+  height: 36px;
+  padding: 0 16px;
+  gap: 10px;
+  color: var(--soft);
+  font-weight: 530;
+  box-shadow: none;
+}
+#rg-workbench #settings-sheet [role=tab]:hover { background: var(--subtle); color: var(--ink); }
+#rg-workbench #settings-sheet [role=tab][aria-selected=true] {
+  color: var(--main);
+  background: var(--wash);
+  font-weight: 660;
+  box-shadow: inset 3px 0 var(--main);
+}
+#appearance-panel, #editor {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  container: rg / size;
+}
+.scroll { overflow: auto; flex: 1; }
+.scroll section { margin: 0 24px; padding: 20px 0; }
+.scroll section + section { border-top: var(--hair); }
+#rg-workbench .client h2 { font-size: 14px; font-weight: 660; }
+#rg-workbench .scroll p {
+  font-size: var(--size);
+  line-height: 1.45;
+  color: var(--soft);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.themes, #families { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); margin-top: 12px; }
+#rg-workbench .themes button {
+  flex-direction: column;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: normal;
+  padding-bottom: 2px;
+}
+#rg-workbench :is(.themes, #families) button[aria-pressed=true] { color: var(--main); font-weight: 680; }
+.swatch {
+  display: flex;
+  position: relative;
+  width: 100%;
+  height: 76px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  color: var(--ink);
+}
+.swatch > span {
+  flex: 1;
+  position: relative;
+  background: radial-gradient(circle, var(--grid) 1px, transparent 1.1px) center / 8px 8px var(--surface);
+}
+.swatch > span::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--main),var(--main)) 7px 5px / 14% 4px no-repeat,
+    linear-gradient(var(--paper),var(--paper)) top / 100% 14px no-repeat,
+    linear-gradient(var(--stroke),var(--stroke)) top / 100% 15px no-repeat,
+    linear-gradient(var(--wash),var(--wash)) left 22px / 22% 9px no-repeat,
+    linear-gradient(90deg, var(--paper) 22%, var(--stroke) 22% calc(22% + 1px), transparent calc(22% + 1px));
+}
+.swatch > span::after {
+  content: "";
+  position: absolute;
+  width: 35%;
+  height: 22px;
+  left: 43%;
+  top: 43%;
+  border: 1px solid var(--main);
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--main),var(--main)) 30% 6px / 60% 3px no-repeat,
+    linear-gradient(var(--faint),var(--faint)) 22% 13px / 42% 3px no-repeat var(--paper);
+}
+[data-theme=system] .swatch span { position: absolute; width: 100%; height: 100%; }
+[data-theme=system] .swatch span + span { clip-path: polygon(60% 0, 100% 0, 100% 100%, 40% 100%); }
+#rg-workbench .themes .rg-i { position: absolute; right: 6px; top: 5px; color: var(--main); background: var(--paper); border-radius: 50%; }
+.themes [aria-pressed=false] .rg-i { display: none !important; }
+#rg-workbench :is(.themes button:hover .swatch, #families button:hover) { border-color: var(--main); }
+#rg-workbench .themes [aria-pressed=true] .swatch { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); }
+#families { grid-template-columns: repeat(4, 1fr); }
+#rg-workbench #families button, .stepper {
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-weight: 500;
+}
+#rg-workbench #families [aria-pressed=true] { background: var(--wash); border-color: var(--main); }
+.line { min-height: 28px; gap: 6px; }
+#families + .line { margin-top: 16px; }
+.line h2 { margin-right: auto !important; }
+.line output { font: 600 14px var(--mono); }
+#drag { color: var(--main); font-size: 12px; }
+#rg-workbench .line button { width: 28px; height: 28px; color: var(--soft); border-radius: 3px; flex: none; }
+#rg-workbench .line button:hover:enabled { background: var(--wash); color: var(--main); }
+#rg-workbench .stepper button { height: 100%; width: 32px; }
+.stepper { gap: 0; }
+.stepper output { min-width: 58px; text-align: center; border-inline: var(--hair); line-height: 32px; }
+.range { font: 12px var(--mono); color: var(--soft); gap: 10px; margin: 4px 0 8px; }
+#rg-workbench #size { appearance: auto; accent-color: var(--brand); cursor: pointer; flex: 1; height: 20px; }
+.sample {
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  border: var(--hair);
+  border-radius: 4px;
+  padding: 0 12px;
+  height: 78px;
+  font-size: var(--size);
+  white-space: nowrap;
+  overflow: auto;
+}
+#appearance-panel .ks-bottom { flex: none; flex-wrap: wrap; }
+#appearance-status { margin-left: auto; }
+#rg-workbench :is(#appearance-retry,#retry,#choose) { color: var(--main); font-weight: 620; }
+#shortcut-panel { min-width: 0; }
+.ks-title strong { font-size: var(--size); overflow-wrap: anywhere; }
+#shortcut-map { overflow-x: auto; }
+#shortcut-map > div { min-width: 342px; }
+#rg-workbench #shortcut-name { width: 0; }
+#rg-workbench #shortcut-key:focus-visible { outline: none; }
+#shortcut-conflicts { overflow-wrap: anywhere; }
+
+/* Main and detail excerpts. The zoomed WebView never resizes the title bar. */
+aside .client { flex-direction: column; overflow: auto; }
+.tools {
+  flex: none;
+  min-height: var(--bar);
+  border-bottom: var(--hair);
+  padding-left: 12px;
+}
+#project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rg-workbench #settings { margin-left: auto; align-self: stretch; height: auto; color: var(--ink); padding: 0 14px; }
+#rg-workbench #board { min-height: 136px; }
+#board .rg-vertex { left: 50%; top: calc(50% - 12px); }
+#rg-workbench #board .rg-node { cursor: default; }
+#rg-workbench #board .rg-node-name { font-size: var(--size); line-height: 1.25; }
+#rg-workbench #open-detail, #failure {
+  min-height: 40px;
+  height: auto;
+  flex: none;
+  justify-content: flex-start;
+  padding: 6px 12px;
+  border-top: var(--hair);
+  border-left: 0;
+  color: var(--ink);
+}
+#rg-workbench #open-detail .rg-i { margin-left: auto; color: var(--soft); }
+#rg-workbench #choose { margin: auto; }
+#failure {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  color: var(--hot);
+  background: var(--hotbg);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+#rg-workbench #detail-window h2 { font-size: 16px; }
+#rg-workbench #detail-window p { margin: 12px 14px; font-size: var(--size); line-height: 1.65; overflow-wrap: anywhere; }
+#rg-workbench #detail-window h3 { border-top: var(--hair); margin-top: 14px; padding: 12px 14px 0; font-weight: 650; }
+.result {
+  margin-inline: 14px;
+  padding: 10px;
+  background: var(--hotbg);
+  color: var(--hot);
+  border-left: 2px solid var(--hotline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  align-items: baseline;
+}
+.result b { font: 650 14px var(--mono); }
+.observations { border-top: var(--hair); border-bottom: none; gap: 4px 14px; }
+#event { color: var(--main); }
+#input-state.active { color: var(--lilac); }
+
+@container rg (max-width: 760px) {
+  #settings-sheet [role=tablist] { flex-basis: 108px; }
+  #rg-workbench #settings-sheet [role=tab] { padding: 0 10px; gap: 6px; }
+}
+@container rg (max-width: 560px) {
+  #settings-sheet [role=tablist] { flex-basis: 60px; }
+  #rg-workbench #settings-sheet [role=tab] { padding: 4px 0; flex-direction: column; justify-content: center; gap: 4px; height: 56px; font-size: 12px; }
+  .scroll section { margin-inline: 14px; padding-block: 14px; }
+  #families { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .themes { gap: 6px; }
+  .swatch { height: 58px; }
+  #rg-workbench .themes button { font-size: 11px; }
+  .line { flex-wrap: wrap; }
+  .ks-toolbar { flex-wrap: wrap; }
+  .ks-field { min-width: 100px; }
+}
+@container rg (max-width: 346px) {
+  .themes { grid-template-columns: 1fr; }
+  #rg-workbench .themes button { flex-direction: row; justify-content: flex-start; gap: 8px; font-size: 12px; }
+  .swatch { width: 50px; flex: none; height: 30px; }
+  #families { grid-template-columns: 1fr; }
+  #rg-workbench #families button { white-space: normal; font-size: 12px; }
+  .ks-legend, .ks-controls { flex-wrap: wrap; }
+  .ks-legend { gap: 4px; }
+  #rg-workbench .ks-controls [data-bind] { width: 86px; }
+  .ks-toolbar { gap: 4px; }
+  .ks-field { flex: 1 0 100%; order: 3; }
+  #rg-workbench #settings-sheet [data-reset-keys] { padding: 0 6px; }
+  .stepper { order: 3; }
+}
+@container rg (max-height: 540px) {
+  .scroll section { padding-block: 12px; }
+  .swatch { height: 52px; }
+  .sample { height: 64px; }
+  #rg-workbench #shortcut-map button { height: 24px; }
+}
+@container rg (max-height: 460px) {
+  #shortcut-panel { display: block; overflow: auto; }
+  #shortcut-list { max-height: none; }
+}
+@media (max-width: 980px) {
+  .stage { grid-template-columns: minmax(0,1fr); }
+  .stage aside { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 320px; height: auto; }
+  .stage aside:has(#detail-window[hidden]) #main-window { grid-column: 1 / -1; }
+  .tests { margin-left: 0; flex-wrap: wrap; }
+}
+@media (max-width: 620px) {
+  .demo, .compare, .observations { padding-inline: 8px; }
+  .stage { width: calc(100% - 16px); }
+  .stage aside { grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(2,300px); }
+  .options { margin-left: 0; }
+  #rg-workbench .titlebar button { width: 36px; }
+}

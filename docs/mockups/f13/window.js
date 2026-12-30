@@ -1,0 +1,393 @@
+(() => {
+  "use strict";
+  const { $, $$, ic, shortcuts, editor } = F13;
+  const { commands } = shortcuts;
+  const frame = $("#settings-window"), sheet = $("#settings-sheet"), launcher = $("#settings");
+  const tabs = $$("[role=tab]"), size = $("#size");
+  const defaults = { theme: "system", font: "Noto Sans KR", size: 14, zoom: 100 };
+  const snapshot = { appearance: { ...defaults }, keys: [] };
+  const families = $$("[data-font]");
+  const label = (font) => families.find(b => b.dataset.font === font).textContent;
+  const stack = (font) => '"' + font + '", "Noto Sans KR", sans-serif';
+  const tell = (text) => { $("#event").textContent = text; };
+  const pressed = (button, value) => button.setAttribute("aria-pressed", String(value));
+  let appearance = { ...defaults }, graphZoom = 1.15, folder = true, failOnce = false;
+  let tab = tabs[0], reopen = "last", lastControl, origin, created = 0;
+  let dragging = false, canceledDrag = false, appearanceTimer, pendingKeys;
+  const failed = new Set();
+
+  // Store only the last successful mock responses. No WebView, IPC, file or browser storage.
+  function report() {
+    const here = document.activeElement;
+    const captured = $('[data-capturing="true"]');
+    const windowName = here.closest("#settings-window") ? "설정" :
+      here.closest("#main-window") ? "메인" : here.closest("#detail-window") ? "상세" : "목업";
+    $("#windows").textContent = "설정 창 " + Number(sheet.open) + "개 · 생성 " + created + "회";
+    $("#focus").textContent = "포커스 " + windowName + (here === launcher ? " 설정 버튼" : "");
+    $("#input-state").classList.toggle("active", !!captured);
+    $("#input-state").textContent = captured ? "키 캡처 중 · 명령 중지" : "키 캡처 꺼짐";
+    const a = snapshot.appearance;
+    const theme = $('[data-theme="' + a.theme + '"]').textContent;
+    $("#saved").textContent = folder
+      ? "저장본 " + [theme, label(a.font), a.size + "px", a.zoom + "%", "단축키 변경 " + snapshot.keys.length + "건"].join(" · ")
+      : "저장 대상 없음";
+    $("#failure").hidden = !failed.size;
+    $("#failure span").textContent = [...failed].join("·") + " 저장 안 됨";
+    $("#appearance-retry").hidden = !failed.has("외형");
+  }
+  function setFail(value) {
+    failOnce = value;
+    pressed($("#fail"), value);
+  }
+  function write(part, value) {
+    if (!folder || failed.has(part)) return false;
+    if (failOnce) {
+      setFail(false);
+      failed.add(part);
+      tell(part + " 저장 실패 · 현재 값 유지");
+    } else {
+      snapshot[part === "외형" ? "appearance" : "keys"] = structuredClone(value);
+    }
+    report();
+    return !failed.has(part);
+  }
+  const writer = {
+    edit(key, value) { pendingKeys = value; },
+    retry() { failed.delete("단축키"); },
+    flush() {
+      if (pendingKeys && write("단축키", pendingKeys)) pendingKeys = undefined;
+      return !failed.has("단축키");
+    },
+  };
+  function saveAppearance() {
+    clearTimeout(appearanceTimer);
+    appearanceTimer = undefined;
+    $("#appearance-status").textContent = write("외형", appearance) ? "저장됨" : "저장하지 못했습니다.";
+  }
+  function flush() {
+    if (appearanceTimer !== undefined) saveAppearance();
+    editor.flush();
+  }
+  function retryAppearance() {
+    failed.delete("외형");
+    saveAppearance();
+    tell("외형 저장 재시도");
+  }
+  $("#appearance-retry").onclick = retryAppearance;
+  $("#retry").onclick = () => {
+    if (failed.has("외형")) retryAppearance();
+    if (failed.has("단축키")) editor.retry();
+    launcher.focus();
+  };
+  $("#fail").onclick = () => {
+    setFail(!failOnce);
+    tell(failOnce ? "다음에 변경한 항목의 저장이 한 번 실패합니다." : "실패 시험 해제");
+  };
+  $("#restart").onclick = () => location.reload();
+
+  // Keep the specimen local until the pointer is released. All three clients
+  // share the applied state, including a detail window opened after an edit.
+  for (const b of $$("[data-theme]")) {
+    for (const mode of b.dataset.theme === "system" ? ["light", "dark"] : [b.dataset.theme]) {
+      const tile = document.createElement("span");
+      tile.style.colorScheme = mode;
+      b.firstElementChild.append(tile);
+    }
+    b.firstElementChild.insertAdjacentHTML("beforeend", ic("check"));
+    b.onclick = () => change("theme", b.dataset.theme);
+  }
+  for (const b of families) {
+    b.style.fontFamily = stack(b.dataset.font);
+    b.onclick = () => change("font", b.dataset.font);
+  }
+  function preview(n, pending = false) {
+    size.value = n;
+    $("#length").textContent = n + "px";
+    $(".sample span").style.fontSize = n + "px";
+    $("#drag").textContent = pending ? "→ " + snap(n) + "px 적용 예정" : "";
+  }
+  function paint() {
+    for (const w of $$(".frame")) {
+      w.style.colorScheme = appearance.theme === "system" ? "light dark" : appearance.theme;
+      w.style.setProperty("--family", stack(appearance.font));
+      w.style.setProperty("--size", appearance.size + "px");
+      w.style.setProperty("--app-zoom", appearance.zoom / 100);
+    }
+    for (const b of $$("[data-theme]")) pressed(b, b.dataset.theme === appearance.theme);
+    for (const b of families) pressed(b, b.dataset.font === appearance.font);
+    if (!dragging) preview(appearance.size);
+    $("#size-reset").disabled = appearance.size === defaults.size;
+    $("#zoom").textContent = appearance.zoom + "%";
+    $("#zoom-reset").disabled = appearance.zoom === 100;
+    $("#minus").disabled = appearance.zoom === 50;
+    $("#plus").disabled = appearance.zoom === 200;
+    for (const el of $$(".applied")) el.textContent = appearance.size + "px · " + appearance.zoom + "%";
+  }
+  function change(field, value) {
+    const changed = appearance[field] !== value;
+    appearance[field] = value;
+    paint();
+    if (!changed) return;
+    tell(field === "zoom"
+      ? "앱 " + value + "% · 노드 뷰 " + $(".rg-ratio").textContent
+      : "현재 세션에 적용했습니다.");
+    if (!folder) return;
+    clearTimeout(appearanceTimer);
+    if (failed.has("외형")) return;
+    $("#appearance-status").textContent = "저장 중…";
+    appearanceTimer = setTimeout(saveAppearance, 300);
+  }
+  const snap = n => Math.max(8, Math.min(36, Math.floor(n / 2) * 2));
+  function cancelPreview() {
+    if (!dragging) return;
+    dragging = false;
+    // A native range can still send input until the physical pointer is up.
+    canceledDrag = true;
+    preview(appearance.size);
+  }
+  function stopInput() {
+    editor.stopInput();
+    cancelPreview();
+  }
+  size.onpointerdown = (ev) => {
+    if (ev.button === 0) {
+      canceledDrag = false;
+      dragging = true;
+      size.setPointerCapture(ev.pointerId);
+    }
+  };
+  size.oninput = () => {
+    if (canceledDrag) preview(appearance.size);
+    else if (dragging) preview(size.valueAsNumber, true);
+    else change("size", snap(size.valueAsNumber));
+  };
+  size.onpointerup = () => {
+    canceledDrag = false;
+    if (!dragging) return;
+    dragging = false;
+    change("size", snap(size.valueAsNumber));
+  };
+  size.onpointercancel = size.onlostpointercapture = () => {
+    cancelPreview();
+    canceledDrag = false;
+  };
+  size.onkeydown = (ev) => {
+    if (ev.isComposing || dragging) return;
+    canceledDrag = false;
+    const by = { ArrowRight: 2, ArrowUp: 2, ArrowLeft: -2, ArrowDown: -2 };
+    if (!Object.hasOwn(by, ev.key)) return;
+    ev.preventDefault();
+    change("size", snap(appearance.size + by[ev.key]));
+  };
+  size.onwheel = (ev) => {
+    if (!ev.deltaY || dragging) return;
+    ev.preventDefault();
+    change("size", snap(appearance.size - 2 * Math.sign(ev.deltaY)));
+  };
+  $("#size-reset").onclick = () => {
+    change("size", defaults.size);
+    size.focus();
+  };
+  window.addEventListener("blur", cancelPreview);
+
+  // Use the same command IDs, default bindings and conflict order as the workspace.
+  shortcuts.setContext(target => ({
+    rulesView: folder && !!target.closest("#main-window"),
+    dialogOpen: !!target.closest("#editor, .demo, .compare"),
+  }));
+  for (const [id, title, by, button] of [
+    ["app.zoomIn", "앱 확대", 10, "#plus"],
+    ["app.zoomOut", "앱 축소", -10, "#minus"],
+    ["app.zoomReset", "앱 배율 100%로 복원", 0, "#zoom-reset"],
+  ]) {
+    commands.register({
+      id, title, repeat: true, allowInInput: key => ["ctrl+plus", "ctrl+minus", "ctrl+0"].includes(key),
+      run: () => change("zoom", by ? Math.min(200, Math.max(50, appearance.zoom + by)) : 100),
+    });
+    $(button).onclick = () => {
+      commands.run(id);
+      if ($(button).disabled) $(by > 0 ? "#minus" : "#plus").focus();
+      $(".stepper").scrollIntoView({ block: "nearest" });
+    };
+  }
+  commands.register({ id: "settings.open", title: "설정 열기", run: openSettings });
+  launcher.onclick = () => commands.run("settings.open");
+  function graph(n) {
+    graphZoom = Math.min(3, Math.max(0.04, n));
+    $("#board").style.setProperty("--rg-z", graphZoom);
+    $(".rg-ratio").textContent = Math.round(graphZoom * 100) + "%";
+    tell("노드 뷰 " + $(".rg-ratio").textContent + " · 앱 " + appearance.zoom + "%");
+  }
+  for (const [key, title, act] of [
+    ["fit", "화면에 맞추기", () => Math.min(1.5, ($("#board").clientHeight - 56) / $(".rg-vertex").offsetHeight, ($("#board").clientWidth - 24) / $(".rg-vertex").offsetWidth)],
+    ["zoomReset", "노드 뷰 100%로 복원", () => 1],
+    ["zoomIn", "노드 뷰 확대", () => graphZoom * 1.15],
+    ["zoomOut", "노드 뷰 축소", () => graphZoom / 1.15],
+  ]) {
+    const id = "graph." + key;
+    commands.register({ id, title, repeat: true, enabled: ctx => ctx.rulesView, run: () => graph(act()) });
+    $('[data-camera="' + key + '"]').onclick = () => commands.run(id);
+  }
+  $("#board").onwheel = (ev) => {
+    ev.preventDefault();
+    if (ev.deltaY) graph(graphZoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1));
+  };
+  for (const [id, title] of [["node.hide", "선택한 노드를 화면에서 숨기기"], ["verification.toggle", "검증 결과 열기·닫기"]]) {
+    commands.register({ id, title, enabled: () => false });
+  }
+  commands.register({ id: "document.open", title: "상세 창 열기", enabled: ctx => ctx.rulesView, run: openDetail });
+  function openDetail() {
+    $("#detail-window").hidden = false;
+    $("#detail-window article").focus();
+    tell("상세 창에 현재 외형을 적용했습니다.");
+  }
+  $("#open-detail").onclick = () => commands.run("document.open");
+  $("#close-detail").onclick = () => {
+    $("#detail-window").hidden = true;
+    $("#open-detail").focus();
+    tell("‘출력 상한’을 누르면 상세 창을 다시 엽니다.");
+  };
+
+  function selectTab(next) {
+    if (tab !== next) stopInput();
+    tab = next;
+    for (const b of tabs) {
+      b.setAttribute("aria-selected", String(b === tab));
+      b.tabIndex = b === tab ? 0 : -1;
+    }
+    $("#appearance-panel").hidden = tab !== tabs[0];
+    $("#editor").hidden = tab !== tabs[1];
+    $("#shortcut-panel").hidden = $("#editor").hidden;
+    tab.focus({ preventScroll: true });
+  }
+  for (const b of tabs) {
+    b.onclick = () => selectTab(b);
+    b.onkeydown = (ev) => {
+      if (ev.isComposing || ev.defaultPrevented) return;
+      const next = { ArrowUp: tabs[1 - tabs.indexOf(b)], ArrowDown: tabs[1 - tabs.indexOf(b)], Home: tabs[0], End: tabs[1] };
+      if (Object.hasOwn(next, ev.key)) {
+        ev.preventDefault();
+        selectTab(next[ev.key]);
+      }
+    };
+  }
+  function openSettings() {
+    const fresh = !sheet.open;
+    const from = document.activeElement;
+    if (!frame.contains(from)) origin = from.closest(".frame") ? from : launcher;
+    frame.hidden = false;
+    $("#vacant").hidden = true;
+    if (fresh) {
+      created++;
+      sheet.open = true;
+      editor.resetSearch();
+      $(".scroll").scrollTop = $("#shortcut-panel").scrollTop = 0;
+      selectTab(reopen === "first" ? tabs[0] : tab);
+      tell("새 설정 창 · " + tab.textContent.trim());
+    } else {
+      const safe = lastControl?.isConnected && !lastControl.disabled &&
+        !lastControl.closest("[hidden], #shortcut-key, [data-bind], [data-reset-keys]");
+      (safe ? lastControl : tab).focus({ preventScroll: true });
+      tell("기존 설정 창 · " + tab.textContent.trim() + " 유지");
+    }
+    report();
+  }
+  function expand(value) {
+    $(".primary").classList.toggle("expanded", value);
+    const button = $("#maximize");
+    button.title = value ? "이전 크기로 복원" : "최대화";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = ic(value ? "stacked" : "maximum");
+  }
+  function hideSettings(minimize) {
+    stopInput();
+    if (!minimize) {
+      flush();
+      sheet.open = false;
+    }
+    expand(false);
+    frame.hidden = true;
+    $("#vacant").hidden = false;
+    $("#vacant strong").textContent = minimize ? "설정 창을 최소화했습니다." : "설정 창을 닫았습니다.";
+    $("#restore").textContent = minimize ? "설정 복원" : "설정 열기";
+    const back = origin?.isConnected && !origin.disabled && !origin.closest("[hidden]") ? origin : launcher;
+    back.focus({ preventScroll: true });
+    tell(minimize ? "다시 부르면 기존 창을 복원합니다." : "미완성 입력 취소 · 적용한 값 유지");
+    report();
+  }
+  $("#restore").onclick = openSettings;
+  $("[data-close-settings]").onclick = () => hideSettings(false);
+  $("#minimize").onclick = () => hideSettings(true);
+  $("#maximize").onclick = () => expand(!$(".primary").classList.contains("expanded"));
+  for (const type of ["pointerdown", "focusin"]) {
+    document.addEventListener(type, ev => {
+      if (!frame.contains(ev.target)) stopInput();
+      if (type !== "focusin") return;
+      if (sheet.contains(ev.target)) lastControl = ev.target;
+      report();
+    }, true);
+  }
+  new MutationObserver(report).observe($("#editor"), {
+    subtree: true, attributes: true, attributeFilter: ["data-capturing"],
+  });
+  shortcuts.start(window);
+  window.addEventListener("keydown", ev => {
+    if (ev.key !== "Escape" || ev.isComposing || ev.defaultPrevented || ev.repeat ||
+        !frame.contains(ev.target) || shortcuts.widgetBlocked(ev)) return;
+    if (dragging) cancelPreview();
+    else if (ev.target === $("#shortcut-name") && ev.target.value) {
+      ev.target.value = "";
+      ev.target.dispatchEvent(new Event("input"));
+    } else hideSettings(false);
+    ev.preventDefault();
+  });
+
+  // These controls switch the demonstration, never the user's data folder.
+  function switchFolder(next) {
+    stopInput();
+    flush();
+    if (failed.size) {
+      tell("저장을 다시 시도한 뒤 폴더를 바꿀 수 있습니다.");
+      return;
+    }
+    folder = next;
+    setFail(false);
+    $("#fail").disabled = !folder;
+    pressed($("#folder-mode"), !folder);
+    $("#window-title").textContent = folder ? "설정 — 발전 설비" : "설정 — Rulegraph";
+    $("#scope").textContent = folder ? "발전 설비 · 자동 저장" : "이 창에만 적용";
+    $("#appearance-status").textContent = "";
+    $("#project").textContent = folder ? "발전 설비" : "폴더 열기 전";
+    $("#board").hidden = $("#open-detail").hidden = $("#detail-window").hidden = !folder;
+    $("#choose").hidden = folder;
+    appearance = { ...(folder ? snapshot.appearance : defaults) };
+    paint();
+    editor.bindProject({ project: folder ? "power" : "start", keybindings: folder ? snapshot.keys : [] },
+      folder ? writer : null);
+    editor.resetSearch();
+    if (!frame.hidden) selectTab(tab);
+    else launcher.focus();
+    report();
+    tell(folder ? "발전 설비의 마지막 저장본을 불러왔습니다." : "임시 변경은 폴더를 열면 사라집니다.");
+  }
+  $("#folder-mode").onclick = () => switchFolder(!folder);
+  $("#choose").onclick = () => switchFolder(true);
+  function replay() {
+    if (!sheet.open || frame.hidden) openSettings();
+    selectTab(tabs[1]);
+    $("#shortcut-name").focus();
+    hideSettings(false);
+    launcher.focus();
+    openSettings();
+    tell("단축키에서 닫음 → " + tab.textContent.trim() + " 탭에 포커스");
+  }
+  for (const b of $$("[data-reopen]")) b.onclick = () => {
+    reopen = b.dataset.reopen;
+    for (const other of $$("[data-reopen]")) pressed(other, b === other);
+    replay();
+  };
+  $("#replay").onclick = replay;
+  switchFolder(true);
+  graph(graphZoom);
+  openSettings();
+})();
