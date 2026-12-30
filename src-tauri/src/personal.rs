@@ -695,7 +695,13 @@ impl Store {
             }
             Change::Keybindings(keys) => (Keybindings, json!(keys)),
         };
-        let next = value.to_string();
+        let next = if key == Canvases && !advance_canvas {
+            // Preserve both a previously accepted file's exact bytes and its
+            // revision on an idempotent retry, including arbitrary JSON spacing.
+            self.files.get(&key).cloned().ok_or(RECOVERY)?
+        } else {
+            value.to_string()
+        };
         if self.invalid.contains(&key) {
             // Once the user has moved a damaged file aside, there is no
             // previous value to overwrite. A new external file stays protected.

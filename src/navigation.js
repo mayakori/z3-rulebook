@@ -241,7 +241,11 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       const copies=target.closingCopies?.filter(item=>explorer.find(item.id)===item &&
         !get().writer?.hasCanvas(item.id));
       if (copies?.length) explorer.remove(copies);
-      return removeTab(target,focus);
+      removeTab(target,focus);
+      // Discard is explicit permission to reconcile the provisional copies.
+      // Flush the remaining list before releasing the queued workspace.
+      if (copies?.length) void get().writer?.retryCanvas();
+      return;
     }
     // Wait until the caption-aware dialog releases the workspace before
     // focusing the inline editor. A failed write must keep the source tab.

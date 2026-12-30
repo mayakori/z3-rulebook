@@ -125,6 +125,10 @@ export function personalWriter({ project, personal }, update) {
       failures.clear();
       return start();
     },
+    retryCanvas() {
+      failures.delete("canvases");
+      return start();
+    },
     async flush() {
       await running;
       return !failures.size;
