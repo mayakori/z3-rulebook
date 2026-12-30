@@ -766,7 +766,10 @@ async function load(action) {
 }
 
 $("#start").onclick = $("#choose").onclick = () => load("choose");
-$("#retry-save").onclick = () => writer ? shortcutSettings.retry() : canvasWriter?.retry();
+$("#retry-save").onclick = () => {
+  if (canvasWriter && !writer) void canvasWriter.retry();
+  return shortcutSettings.retry();
+};
 // showModal() would also make the window controls inert. Constrain the
 // modal layer to the workspace and leave its sibling caption operable.
 function showContentDialog(dialog) {
