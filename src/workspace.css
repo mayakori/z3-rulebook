@@ -22,6 +22,12 @@
   grid-area: 2 / 1;
   min-height: 0;
 }
+/* Collapse only the workspace column. The toolbar shares the normal
+   pane widths, so its folder label must not shrink to zero. */
+#rg-workbench.workspace #work:has(> #library[hidden]) {
+  --left: 0px;
+  --cols: var(--left) minmax(0, 1fr) var(--right);
+}
 /* The hit area straddles the existing grid edge, without consuming a track. */
 #rg-workbench .pane-divider {
   position: absolute;
@@ -77,6 +83,11 @@
 }
 #rg-workbench.workspace footer .corner-help {
   margin: 0;
+}
+#rg-workbench #library-toggle[aria-expanded="false"] .library-arrow {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleX(-1);
 }
 #rg-workbench #favorite-status {
   flex: 1 1 auto;
@@ -276,6 +287,7 @@
   filter: brightness(1.09);
 }
 #rg-workbench.workspace .rg-library {
+  --list-icon: 20px;
   min-height: 0;
   overflow: hidden;
 }
@@ -296,6 +308,9 @@
 }
 #rg-workbench #find::placeholder {
   color: var(--soft);
+}
+#rg-workbench #find:placeholder-shown {
+  text-overflow: ellipsis;
 }
 #rg-workbench.workspace #rg-lib {
   flex: 1;
@@ -336,8 +351,10 @@
   content: "";
   display: inline-grid;
   place-content: center;
-  flex: 0 0 13px;
-  height: 13px;
+  box-sizing: border-box;
+  flex: 0 0 14px;
+  height: 14px;
+  margin-inline: calc((var(--list-icon) - 14px) / 2);
   border: 1px solid var(--soft);
   border-radius: 3px;
   font-size: 11px;
@@ -352,30 +369,50 @@
   display: none;
 }
 #rg-workbench.workspace .rg-folder {
-  padding: 0 9px 0 6px;
-  gap: 4px;
+  padding: 0 var(--pad);
+  gap: var(--step);
   justify-content: flex-start;
 }
-#rg-workbench .rg-folder span:nth-child(2) {
+#rg-workbench.workspace .rg-group h3 {
+  height: 26px;
+}
+#rg-workbench.workspace .rg-folder-empty {
+  padding-inline: var(--pad);
+}
+#rg-workbench.workspace .rg-folder .rg-i:first-child {
+  width: var(--list-icon);
+}
+#rg-workbench.workspace .rg-library :is(.entry-title, .entry-name small, .rg-kind, .rg-folder span:nth-child(2)) {
+  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#rg-workbench .rg-folder .rg-qty {
-  margin-left: auto;
+#rg-workbench .entry-title {
+  display: block;
 }
-#rg-workbench.workspace .rg-lib-item {
+/* Folder captions and every item share the same icon and text columns. */
+#rg-workbench.workspace .rg-library .rg-lib-item {
   justify-content: flex-start;
-  white-space: normal;
+  min-width: 0;
   width: 100%;
-  word-break: keep-all;
+  padding: var(--step) var(--pad);
+  gap: var(--step);
+}
+#rg-workbench.workspace .rg-library .rg-lib-item > :is(.rg-art, .rg-i) {
+  width: var(--list-icon);
+  height: var(--list-icon);
+}
+#rg-workbench.workspace .rg-library .flag .rg-i {
+  width: 14px;
+  height: 14px;
 }
 #rg-workbench.workspace .rg-lib-item:disabled,
 #rg-workbench.workspace .rg-folder:disabled {
   cursor: default;
 }
 #rg-workbench.workspace .rg-lib-item .rg-kind {
-  max-width: 40%;
-  overflow-wrap: anywhere;
+  flex: none;
 }
 #rg-workbench.workspace .rg-ghost {
   max-width: calc(100% - 12px);
@@ -391,7 +428,7 @@
 }
 #rg-workbench .entry-name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 1 1 auto;
 }
 #rg-workbench .entry-name small {
   display: block;
@@ -399,6 +436,7 @@
   color: var(--soft);
 }
 #rg-workbench .flag {
+  flex: none;
   margin-left: auto;
   display: flex;
 }
@@ -469,6 +507,7 @@
   padding: 11px 10px;
 }
 #rg-workbench.workspace .rg-scene {
+  grid-area: 1 / 2;
   min-height: 0;
 }
 #rg-workbench.workspace #rg-board {
@@ -591,6 +630,9 @@
 }
 #rg-workbench.workspace g.hot {
   stroke-width: 3.6;
+}
+#rg-workbench.workspace .rg-side {
+  grid-area: 1 / 3;
 }
 #rg-workbench.workspace .rg-aside-heading {
   min-height: 40px;
@@ -1062,18 +1104,6 @@
     font-size: 12px;
   }
 }
-@container rg (max-width: 715px) {
-  #rg-workbench.workspace .rg-library .rg-group .rg-lib-item {
-    padding-inline: 6px;
-    gap: 5px;
-  }
-  #rg-workbench.workspace .rg-library .rg-group h3 {
-    display: block;
-  }
-  #rg-workbench.workspace .rg-folder .rg-qty {
-    display: inline;
-  }
-}
 @container rg (max-width: 645px) {
   #rg-workbench.workspace .rg-header {
     grid-template-columns: 0 auto minmax(0, 1fr);
@@ -1105,7 +1135,7 @@
   #rg-workbench.workspace .rg-side {
     display: block;
     position: relative;
-    grid-column: 1/-1;
+    grid-area: 2 / 1 / 3 / -1;
     width: auto;
     inset: auto;
     border-top: var(--hair);

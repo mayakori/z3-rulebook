@@ -21,7 +21,7 @@
   const choices = {1:"A", 2:"A"};
   let tabs, tab, sequence, library, recent, folded;
   let panel, anchor, follow, timer, drag, picks, pinned, sort;
-  const resetSizes = installMockPanes($("#work"), () => !!panel);
+  const {reset:resetSizes, toggleLibrary} = installMockPanes($("#work"), () => !!panel);
 
   // A tab keeps references to its actual visits. Equal node IDs can start distinct sheets.
   function sheet(center = null) {
@@ -318,17 +318,12 @@
     $("#unhide").hidden = !tab.page.layout.hidden.length;
     $("#unhide").textContent = "숨김 " + tab.page.layout.hidden.length + "개 복원";
   }
-  function section(name, size, open, data, rows, icon = "") {
+  function section(name, open, data, rows) {
     return `<section class="rg-group">
       <h3><button class="rg-folder" ${data} aria-expanded="${open}" title="${escape(name)}">
-        ${ic("right")}${icon}<span>${escape(name)}</span><b class="rg-qty">${size}</b></button></h3>
+        ${ic("right")}<span>${escape(name)}</span></button></h3>
       <div class="rg-entries" ${open ? "" : "hidden"}>${rows || '<span class="rg-folder-empty">저장한 캔버스 없음</span>'}</div>
     </section>`;
-  }
-  function star(id) {
-    const action = pinned.has(id) ? "즐겨찾기 해제" : "즐겨찾기에 추가";
-    return `<button class="pin-star" data-pin="${id}" aria-pressed="${pinned.has(id)}"
-      aria-label="${documentById(id).name} ${action}" title="${action}">${ic("star")}</button>`;
   }
   function renderLibrary() {
     for (const b of all("[data-list]")) b.setAttribute("aria-selected", b.dataset.list === library);
@@ -343,14 +338,14 @@
     const row = id => {
       const doc = documentById(id), node = !!nodes[id] && library !== "recent";
       const selected = selectMode ? picks.has(id) : tab.page.selected === id;
-      const warn = ["t","o"].includes(id) && library === "elements";
+      const warn = ["t","o",...issue.targets].includes(id);
       return `<div class="rg-lib-row ${selected ? "is-active" : ""} ${selectMode && selected ? "is-picked" : ""}">
         <button class="rg-lib-item" ${node ? "data-add" : "data-doc"}="${id}" aria-label="${doc.name}" title="${doc.name}">
-          ${node ? art(id) : ic("page")}<span class="entry-name">${doc.name}</span>
+          ${node ? art(id) : ic("page")}<span class="entry-name"><span class="entry-title">${doc.name}</span></span>
           ${warn ? '<span class="flag bad" aria-label="문제 명제와 연결">'+ic("warn")+"</span>" : ""}
-        </button>${library === "recent" ? "" : star(id)}</div>`;
+        </button></div>`;
     };
-    const group = (name, ids) => section(name,ids.length,!folded.has(name),`data-group="${name}"`,ids.map(row).join(""));
+    const group = (name, ids) => section(name,!folded.has(name),`data-group="${name}"`,ids.map(row).join(""));
     const items = $("#rg-lib");
     if (library === "elements") {
       const query = filter.value.trim().replaceAll(" ","");
@@ -365,7 +360,7 @@
         .join("") || '<p class="hint">일치하는 노드가 없습니다.</p>';
     }
     if (library === "favorites") items.innerHTML = pinned.size ? group("고정",[...pinned]) :
-      '<p class="hint">노드나 명제 옆의 별로 즐겨찾기에 추가하세요.</p>';
+      '<p class="hint">노드나 명제를 선택하고 Ctrl+D로 추가하세요.</p>';
     if (library === "recent") items.innerHTML = recent.map(row).join("") ||
       '<p class="hint">직접 연 세부 문서가 여기에 표시됩니다.</p>';
   }
@@ -399,7 +394,6 @@
           ${bad ? '<span class="rg-rule-readout bad">'+issue.message+"</span>" : ""}
         </button>
         <button class="rg-open-doc" data-doc="${r.id}" aria-label="${r.name} 근거 보기">${ic("pop")}</button>
-        ${star(r.id)}
       </div>`;
     }
     side.innerHTML = `
@@ -671,7 +665,8 @@
       cue("작업 탭", `${pathText()} · 저장한 캔버스 ${tree.model.items.length}개`);
     } else if (panel) {
       if (!button.closest(".floating")) dismiss();
-    } else if (button.id === "follow") follow?.();
+    } else if (button.id === "library-toggle") toggleLibrary();
+    else if (button.id === "follow") follow?.();
     else if (button.id === "issues") review($("#review").hidden);
     else if (button.id === "choose") showPanel("데이터 폴더", "<p>이 목업은 발전 설비 예시로 동작합니다. 실제 폴더나 원본 파일은 변경하지 않습니다.</p>");
     else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
@@ -710,12 +705,6 @@
       stage(2);
       render();
       cue("배치","고른 노드를 현재 시트에 놓았습니다.");
-    } else if (d.pin) {
-      if (pinned.has(d.pin)) pinned.delete(d.pin);
-      else pinned.add(d.pin);
-      $("#status").textContent = pinned.has(d.pin) ? "즐겨찾기 추가 1개" : "즐겨찾기 해제 1개";
-      renderLibrary();
-      renderSide();
     } else if (d.group) {
       if (folded.has(d.group)) folded.delete(d.group);
       else folded.add(d.group);
@@ -803,7 +792,17 @@
       return;
     }
     if (panel || event.target.closest("input,textarea,select")) return;
-    if (event.altKey && ["ArrowLeft","ArrowRight"].includes(event.key)) {
+    if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
+        ["b","d"].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      if (event.repeat || drag || !tree.menu.hidden || !$("#review").hidden) return;
+      if (event.key.toLowerCase()==="b") return toggleLibrary();
+      const id = tab.page.mark || tab.page.selected;
+      if (!id) return;
+      if (pinned.has(id)) pinned.delete(id);
+      else pinned.add(id);
+      renderLibrary();
+    } else if (event.altKey && ["ArrowLeft","ArrowRight"].includes(event.key)) {
       event.preventDefault();
       $("#visit-" + (event.key === "ArrowLeft" ? "back" : "forward")).click();
     } else if (event.ctrlKey && event.key === "Tab") {

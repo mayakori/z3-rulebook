@@ -87,18 +87,23 @@ test("Q15 readers follow document links in place and preserve position and the f
   const back = () => find("#article-back").click();
   const forward = () => find("#article-forward").click();
   expect(find("#article-back")?.disabled).toBe(true);
-  const sync = (revision) =>
-    pins.onmessage({ data: { type: "state", revision, keys: [], readOnly: false } });
+  const sync = (revision, keys = []) =>
+    pins.onmessage({ data: { type: "state", revision, keys, readOnly: false } });
+  const pin = () => document.body.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "d", code: "KeyD", ctrlKey: true, bubbles: true, cancelable: true,
+  }));
   sync(2);
   expect(find("#article-star").disabled).toBe(true);
+  expect(pin()).toBe(true);
   sync(3);
-  expect(find("#article-star").disabled).toBe(false);
-  find("#article-star").click();
+  expect(find("#article-star").hidden).toBe(true);
+  expect(pin()).toBe(false);
   expect(sent.at(-1)).toMatchObject({ type: "toggle", sourceVersion: "r1", originVersion: "r1" });
   const extra = find(".extra .markdown p");
   document.getSelection().collapse(extra.firstChild, 1);
   extra.click();
-  find("#position-star").click();
+  expect(find("#position-star").hidden).toBe(true);
+  expect(pin()).toBe(false);
   expect(sent.at(-1)).toMatchObject({
     type: "toggle",
     sourceVersion: "sim-version",
@@ -128,7 +133,7 @@ test("Q15 readers follow document links in place and preserve position and the f
   compact.dispatchEvent(new Event("change"));
   expect(find("header #article-state")).toBe(status);
   expect(find("#article-star").disabled).toBe(true);
-  sync(3);
+  sync(3, [JSON.stringify(["note", "sim", null, null])]);
   expect(find("#article-star").disabled).toBe(false);
   expect(find(".reading").scrollTop).toBe(0);
   expect(find(".titlebar #document-title").textContent).toBe("sim");
@@ -149,9 +154,10 @@ test("Q15 readers follow document links in place and preserve position and the f
   delete find("#body").scrollTop;
   sync(3);
   expect(find("#article-star").disabled).toBe(true);
-  sync(4);
+  sync(4, [JSON.stringify(["relation", "c", null, null])]);
   expect(find("#article-star").disabled).toBe(false);
   expect(document.getSelection().toString()).toBe("설명 ");
+  expect(pin()).toBe(true);
   fail = true;
   find("[data-doc-link=sim]").click();
   await vi.waitFor(() => expect(find("#article-state").textContent).toContain("연결 끊김"));

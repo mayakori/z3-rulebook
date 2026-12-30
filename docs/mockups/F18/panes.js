@@ -1,15 +1,40 @@
-// Adapted from src/panes.js (562ff76) for the local mockup. Sizes live in memory only.
+// Adapted from src/panes.js (a9a140f). The preview keeps all sizes in memory.
+const canvasMinWidth = 240;
+const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+
 function installMockPanes(work, widgetBlocked) {
   const frame = work.parentElement;
   const library = work.querySelector("#library");
   const inspector = work.querySelector("#rg-inspect");
   const first = work.querySelector("#library-divider");
   const last = work.querySelector("#inspector-divider");
+  const toggle = frame.querySelector("#library-toggle");
   const sizes = {};
-  const canvasMinWidth = 240;
-  const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
   let drag = null;
   let panels = new Map();
+
+  function showLibrary() {
+    const hidden = !!sizes.libraryHidden;
+    library.hidden = first.hidden = hidden;
+    toggle.setAttribute("aria-expanded", String(!hidden));
+    toggle.title = hidden ? "노드 리스트 펼치기" : "노드 리스트 접기";
+    toggle.setAttribute("aria-label", toggle.title);
+  }
+
+  function toggleLibrary() {
+    if (drag) return;
+    const active = document.activeElement;
+    if (!library.hidden && (library.contains(active) || active === first))
+      work.querySelector("#rg-board").focus({ preventScroll: true });
+    sizes.libraryHidden = !library.hidden;
+    showLibrary();
+    if (!library.hidden) return layout();
+    // Only the canvas should grow. Reapplying preferred sizes here would
+    // also expand an inspector that was clamped by the available space.
+    panels.delete(first);
+    const right = panels.get(last);
+    if (right?.axis === "clientX") range(right, work.clientWidth - canvasMinWidth);
+  }
 
   function apply(panel, value) {
     panel.size = clamp(Math.round(value), panel.min, panel.max);
@@ -49,14 +74,12 @@ function installMockPanes(work, widgetBlocked) {
       sign: -1,
       axis: stacked ? "clientY" : "clientX",
     };
-    panels = new Map([
-      [first, left],
-      [last, right],
-    ]);
+    panels = new Map([[last, right]]);
+    if (!library.hidden) panels.set(first, left);
     last.setAttribute("aria-orientation", stacked ? "horizontal" : "vertical");
     last.setAttribute(
       "aria-label",
-      stacked ? "하단 패널 높이" : "오른쪽 패널 너비",
+      stacked ? "설명 패널 높이" : "설명 패널 너비",
     );
     last.title =
       "드래그로 " + (stacked ? "높이" : "너비") + " 조절 · 더블클릭으로 초기화";
@@ -64,21 +87,24 @@ function installMockPanes(work, widgetBlocked) {
     const rightSize =
       sizes[right.name] ??
       (stacked ? inspector.offsetHeight : inspector.offsetWidth);
-    range(left, space - (stacked ? 0 : right.min));
-    apply(left, leftSize);
+    // Zero is a visibility state, never a new preferred divider position.
+    if (!library.hidden) {
+      range(left, space - (stacked ? 0 : right.min));
+      apply(left, leftSize);
+    }
     range(
       right,
       stacked
         ? height - Math.min(125, Math.floor(height * 0.45))
-        : space - left.size,
+        : space - (left.size ?? 0),
     );
     apply(right, rightSize);
-    if (!stacked) range(left, space - right.size);
+    if (!stacked && !library.hidden) range(left, space - right.size);
   }
 
   function resize(panel, value) {
     apply(panel, value);
-    if (panels.get(last).axis === "clientX") {
+    if (!library.hidden && panels.get(last).axis === "clientX") {
       const other = panels.get(panel.handle === first ? last : first);
       range(other, work.clientWidth - canvasMinWidth - panel.size);
     }
@@ -155,10 +181,12 @@ function installMockPanes(work, widgetBlocked) {
     });
   }
   window.addEventListener("blur", () => finish(true));
+  showLibrary();
   new ResizeObserver(layout).observe(work);
   layout();
-  return () => {
+  return { toggleLibrary, reset() {
     for (const key of Object.keys(sizes)) delete sizes[key];
+    showLibrary();
     layout();
-  };
+  } };
 }

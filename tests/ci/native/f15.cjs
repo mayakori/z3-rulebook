@@ -300,6 +300,20 @@ single("F15.CAPTION",async (app,row) => {
   await main.locator("[data-list=t]").click();
   await main.locator("[data-el=t].rg-active").waitFor();
   const reader = await openReader(app);
+  // Q14 only exposes a removal button for an already-pinned document.
+  // Verify both states, then exercise all four tools at every zoom and width.
+  const tools = reader.page.locator(".titlebar header button:visible");
+  const readerToolIds = () => tools.evaluateAll(buttons => buttons.map(button => button.id));
+  await reader.page.waitForFunction(() =>
+    document.querySelector("#position-state").textContent.includes("Ctrl+D"));
+  const navigation = ["article-back", "article-forward", "article-return"];
+  const initialTools = await readerToolIds();
+  assert.deepEqual(initialTools, navigation);
+  await reader.page.keyboard.press("Control+d");
+  await reader.page.locator('#article-star[aria-pressed="true"]:enabled').waitFor();
+  const pinnedTools = await readerToolIds();
+  assert.deepEqual(pinnedTools, [...navigation, "article-star"]);
+  row.readerToolCounts = [initialTools.length, pinnedTools.length];
   // The common runner seeds this scenario at 200%.
   await wait("200% startup",()=>main.evaluate(()=>localStorage.getItem("rulegraph.preview.appZoom.v1")==="200"));
   const settings = await openSettings(app);

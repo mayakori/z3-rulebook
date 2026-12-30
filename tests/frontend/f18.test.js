@@ -52,6 +52,27 @@ afterEach(async()=>{
   window.dispatchEvent(new Event("blur"));
 });
 
+test("F18 explorer menu blocks sidebar toggle without losing selection",async()=>{
+  await open();
+  save("출력 비교");
+  save("연료");
+  click(row("출력 비교"),{ctrlKey:true});
+  click(row("연료"),{ctrlKey:true});
+  const item = row("출력 비교"), library = find("#library");
+  item.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,button:2}));
+  expect(find("#canvas-menu").hidden).toBe(false);
+  key(find("#rg-board"),"b",{ctrlKey:true});
+  expect(library.hidden).toBe(false);
+  key(find("[data-tree-action=move]"),"Escape");
+  expect(find("#canvas-menu").hidden).toBe(true);
+  key(row("출력 비교"),"b",{ctrlKey:true});
+  expect(library.hidden).toBe(true);
+  expect(find("#explorer").hidden).toBe(false);
+  expect(rows().filter(el=>el.getAttribute("aria-pressed")==="true")).toHaveLength(2);
+  click("#library-toggle");
+  expect(library.hidden).toBe(false);
+});
+
 test("F18 close protects unsaved parent and history pages independently",async()=>{
   await open();
   click("[data-list=t]");
