@@ -121,7 +121,12 @@
     $("#zoom-reset").disabled = appearance.zoom === 100;
     $("#minus").disabled = appearance.zoom === 50;
     $("#plus").disabled = appearance.zoom === 200;
-    for (const el of $$(".applied")) el.textContent = appearance.size + "px · " + appearance.zoom + "%";
+    showScale();
+  }
+  function showScale() {
+    const { size, zoom } = appearance;
+    $("#main-window .applied").textContent = "앱 " + zoom + "% · 노드 뷰 " + Math.round(graphZoom * 100) + "%";
+    $("#detail-window .applied").textContent = "본문 " + size + "px × " + zoom + "% ≈ " + (size * zoom / 100) + "px";
   }
   function change(field, value) {
     const changed = appearance[field] !== value;
@@ -216,6 +221,7 @@
     graphZoom = Math.min(3, Math.max(0.04, n));
     $("#board").style.setProperty("--rg-z", graphZoom);
     $(".rg-ratio").textContent = Math.round(graphZoom * 100) + "%";
+    showScale();
     tell("노드 뷰 " + $(".rg-ratio").textContent + " · 앱 " + appearance.zoom + "%");
   }
   for (const [key, title, act] of [
