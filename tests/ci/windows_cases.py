@@ -216,7 +216,7 @@ def validate(name, row):
         expected = {
             "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
             "position": True, "restored": True, "folder": True, "remaining": 0,
-            "caret": True, "moved": ["t", "c"], "placed": 1,
+            "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
         }
         if not expected.keys() <= row.keys():
             return "BLOCKED"

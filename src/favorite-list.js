@@ -131,6 +131,8 @@ export function installFavoriteList({
         '" ' +
         'aria-pressed="' +
         active +
+        '" aria-label="' +
+        e([label,note].filter(Boolean).join(" · ")) +
         '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="' +
         e([label, note, hint].filter(Boolean).join(" · ")) +
         '">' +

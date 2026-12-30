@@ -147,7 +147,7 @@ decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q04-015"]
 given = "비활성 데스크톱에서 분리된 개발판과 발전 설비 사본"
 keep = "앱 200%에서 작업하고 입력 데스크톱과 원본 유지"
 cases = [
-  { key="PINS", test="Q14.PINS", input="Ctrl+D, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문장 고정, 폴더 재선택·본문 다시 열기·드래그", expected="t,c에서 t 복원, 본문 커서·폴더 복원, 폴더와 캔버스에 놓은 뒤 t 한 개, 종료 잔존 0", repeats=3 },
+  { key="PINS", test="Q14.PINS", input="Ctrl+D, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문장 고정, 폴더 재선택·본문 다시 열기·드래그", expected="t,c에서 t 복원, 커서 실제 표시, 두 행의 내용이 각 행 안에 표시되고 폴더와 캔버스에 놓은 뒤 t 한 개, 종료 잔존 0", repeats=3 },
 ]
 
 # F04 v2 adopts the user's same-folder decision. 8d7b2e3 preserves the retired

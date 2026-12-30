@@ -93,6 +93,14 @@ single(
     row.moved = await ids();
     assert.deepEqual(row.moved, ["t", "c"]);
     await shot(p, "favorites");
+    row.rowsFit = await p.locator(".favorite-row").evaluateAll((rows) =>
+      rows.length === 2 && rows.every((row) => {
+        const bounds = row.getBoundingClientRect();
+        const name = row.querySelector(".entry-name").getBoundingClientRect();
+        return name.top >= bounds.top - 1 && name.bottom <= bounds.bottom + 1;
+      }),
+    );
+    assert.equal(row.rowsFit, true);
     await item.dragTo(p.locator("#rg-board"));
     row.placed = await p.locator("[data-el=t]").count();
     assert.equal(row.placed, 1);

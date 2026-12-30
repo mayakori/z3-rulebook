@@ -133,6 +133,7 @@ test("Q14 mixed selection adds only missing pins then removes all with one undo 
   expect(ids()).toEqual(["a", "c"]);
   expect(pin("a").textContent).toContain("가 변경");
   expect(pin("c").textContent).toContain("삭제됨");
+  expect(pin("c").getAttribute("aria-label")).toContain("삭제됨");
 });
 
 test("Q14 list picks follow library order and moving a favorite never reorders sources", () => {

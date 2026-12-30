@@ -147,7 +147,10 @@
   flex: none;
   color: var(--soft);
 }
-#rg-workbench .favorite-row .rg-lib-item {
+#rg-workbench.workspace .favorite-row .rg-lib-item {
+  height: auto;
+  min-height: var(--compact);
+  min-width: 0;
   gap: 6px;
   padding: 4px 3px 4px 10px;
 }
@@ -162,6 +165,12 @@
 #rg-workbench .favorite-row .entry-name {
   text-align: left;
   line-height: 1.4;
+}
+#rg-workbench .favorite-row .entry-name small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 #rg-workbench .favorite-row.is-active {
   background: var(--wash);
@@ -297,7 +306,7 @@
   #rg-workbench .show-favorites #library-tabs button {
     padding-inline: 1px;
   }
-  #rg-workbench .favorite-row .rg-lib-item {
+  #rg-workbench.workspace .favorite-row .rg-lib-item {
     padding: 3px;
     font-size: 12px;
     gap: 3px;
