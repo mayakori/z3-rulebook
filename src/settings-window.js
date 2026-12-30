@@ -129,6 +129,16 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
       clearTimeout(timer);
       timer = setTimeout(flush, 300);
     }
+    if (data.type === "zoom-step") {
+      // Serialize all shortcuts on the main WebView's queue so multiple
+      // callers never calculate a new percentage from a stale echo.
+      if (locked || ![-10,0,10].includes(data.delta)) return;
+      const id=data.delta===0 ? "app.zoomReset" : data.delta>0 ? "app.zoomIn" : "app.zoomOut";
+      const owner=project;
+      return shortcuts.commands.run(id).then(()=>{
+        if (owner===project && connected) send({type:"zoom-value",percent:currentZoom()});
+      });
+    }
     if (data.type === "zoom") {
       const owner = project;
       return changeZoom(data.percent).catch(() => {

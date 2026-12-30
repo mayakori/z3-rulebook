@@ -517,7 +517,8 @@ function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
 function apply(data, background = false, { personal, replaceSheet, replacePins, replaceVisits } = {}) {
-  const reset = replaceSheet || catalog?.project !== data.project;
+  const projectChanged = catalog?.project !== data.project;
+  const reset = replaceSheet || projectChanged;
   // A watcher revision can advance without any change to the rendered
   // documents. Keep the live pointer/focus targets in that case, including
   // when a scan finishes just after a drag has been cancelled.
@@ -619,7 +620,7 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   problems = new Set(data.report.issues.flatMap((issue) => issue.targets));
   // Warning and path changes must not replace a live list or navigation button.
   if (recentChanged || replaceVisits) recent.bind(data, reset || replaceVisits);
-  favorites.bind(data, reset || replacePins);
+  favorites.bind(data, projectChanged || replacePins);
   if (!sameView) sheets.paint();
   problemNodes = new Set(
     [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),

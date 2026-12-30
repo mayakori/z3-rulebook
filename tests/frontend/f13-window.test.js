@@ -126,20 +126,30 @@ test("F13 zoom shortcuts outside the stepper apply immediately and follow live c
   const field=find("#zoom");
   send("-", {ctrlKey:true,code:"Minus"});
   expect(field.value).toBe("100");
-  expect(messages("zoom").map(m=>m.percent)).toEqual([100]);
+  expect(messages("zoom-step").map(m=>m.delta)).toEqual([-10]);
   send("+",{ctrlKey:true,shiftKey:true,code:"Equal"});
   send("+",{ctrlKey:true,code:"NumpadAdd"});
-  expect(messages("zoom").map(m=>m.percent)).toEqual([100,110,120]);
+  expect(messages("zoom-step").map(m=>m.delta)).toEqual([-10,10,10]);
   expect(field.value).toBe("120");
   expect(field.getAttribute("aria-valuetext")).toBe("120%");
   window.dispatchEvent(new Event("blur"));
-  expect(messages("zoom")).toHaveLength(3);
+  expect(messages("zoom")).toHaveLength(0);
+  await channel.onmessage({data:{type:"zoom-value",project:"A",percent:110}});
+  send("+",{ctrlKey:true,code:"NumpadAdd"});
+  expect(messages("zoom-step").at(-1).delta).toBe(10);
   await channel.onmessage({data:{type:"zoom-value",project:"A",percent:150}});
   expect(field.value).toBe("150");
   await channel.onmessage({data:{type:"zoom-value",project:"expired",percent:130}});
   expect(field.value).toBe("150");
   send("0",{ctrlKey:true,code:"Digit0"});
-  expect(messages("zoom").at(-1).percent).toBe(100);
+  expect(messages("zoom-step").at(-1).delta).toBe(0);
+  field.focus();
+  field.value="140";
+  field.dispatchEvent(new Event("input"));
+  await channel.onmessage({data:{type:"zoom-value",project:"A",percent:110}});
+  expect(field.value).toBe("140");
+  field.blur();
+  expect(messages("zoom").at(-1).percent).toBe(140);
 });
 
 test("F13 zoom commits once on leaving the group and never by timeout", () => {

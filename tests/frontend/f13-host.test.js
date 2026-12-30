@@ -52,6 +52,13 @@ test("F13 host forwards applied main and reader zoom to open settings", async()=
   window.dispatchEvent(new StorageEvent("storage",{key:"rulegraph.preview.appZoom.v1",newValue:"200"}));
   await waitForZoom();
   expect(messages("zoom-value").at(-1)).toMatchObject({project:"zoom-sync",percent:200});
+  await Promise.all([-10,-10,10].map(delta=>send("zoom-step","zoom-sync",{delta})));
+  await waitForZoom();
+  expect(currentZoom()).toBe(190);
+  await send("zoom-step","old-project",{delta:0});
+  expect(currentZoom()).toBe(190);
+  await send("zoom-step","zoom-sync",{delta:10});
+  expect(currentZoom()).toBe(200);
 });
 
 test("F13 settings sync preserves F07 search and undo until the sheet is replaced", async () => {

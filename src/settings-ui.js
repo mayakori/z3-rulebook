@@ -240,8 +240,14 @@ export function installSettingsUI(editor, send) {
     // A shortcut outside the stepper has no pointerleave or focusout to
     // commit it. Only direct number, button and wheel edits are staged.
     setZoomEditor(delta => {
-      step(delta);
-      finishZoom();
+      if (zoomDraft !== undefined) {
+        step(delta);
+        finishZoom();
+        return;
+      }
+      percent = delta ? Math.max(50,Math.min(200,percent+delta)) : 100;
+      displayZoom(percent);
+      send({type:"zoom-step",delta});
     });
     const layout = sheet.querySelector(".settings-layout");
     shortcuts.setContext(target => ({ dialogOpen: layout.inert || !!target.closest("#editor") }));
@@ -255,9 +261,9 @@ export function installSettingsUI(editor, send) {
     step(event.deltaY < 0 ? 10 : -10);
   }, {passive:false});
   window.addEventListener("app-zoom-changed", event => {
+    if (window.__RULEGRAPH_SETTINGS__) return; // The host supplies the applied value.
     percent = event.detail;
-    zoomDraft = undefined;
-    displayZoom(percent);
+    if (zoomDraft === undefined) displayZoom(percent);
   });
   // The icon, result count and padding are also part of the search target.
   $(".ks-field").addEventListener("mousedown", ev => {
@@ -326,8 +332,7 @@ export function installSettingsUI(editor, send) {
     },
     zoom(value) {
       percent = value;
-      zoomDraft = undefined;
-      displayZoom(value);
+      if (zoomDraft === undefined) displayZoom(value);
     },
   };
 }

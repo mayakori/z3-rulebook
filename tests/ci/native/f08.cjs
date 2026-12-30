@@ -7,6 +7,20 @@ const { single, example, openReader, closeReader } = require("./windows.cjs");
 single("F08.UNDO", async (app,row)=>{
   const folder = await example(app,"창별 이력");
   const p = app.page;
+  for (const key of ["Delete","Backspace"]) {
+    await p.locator("#rg-board").focus();
+    await p.keyboard.press(key);
+    await p.locator("[data-el=t]").waitFor({state:"detached"});
+    const hidden=await p.evaluate(async()=>{
+      const {control}=await import(new URL("workspace.js",location.href).href);
+      const {project}=await window.__TAURI__.core.invoke("refresh_folder",{project:"",revision:0,force:false});
+      return (await control({command:"state",project,args:{}})).hidden;
+    });
+    assert.deepEqual(hidden,[]);
+    await p.keyboard.press("Control+z");
+    await p.locator("[data-el=t]").waitFor();
+    assert.equal(await p.locator("#work-notice").textContent(),"실행 취소 배치 삭제");
+  }
   const a = await openReader(app), b = await openReader(app);
   const doc = path.join(folder,"명제","출력 상한.md");
   const original = fs.readFileSync(doc,"utf8");

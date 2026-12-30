@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { mount, find } from "./fixture.js";
 const ipc = mount("workspace.html","main");
 const originalChannel = globalThis.BroadcastChannel;
-const { flushPersonal } = await import("../../src/workspace.js");
+const { flushPersonal, control } = await import("../../src/workspace.js");
 const press = (key, el = find("#rg-board")) => el.dispatchEvent(new KeyboardEvent("keydown",
   { key, ctrlKey:true, bubbles:true, cancelable:true }));
 const node = id => ({id,kind:"node",name:"이름-"+id,category:"설비",file:id+".md",nodes:[],notes:[]});
@@ -26,7 +26,7 @@ const open = async () => {
     send(label,"toggle",{item:node(id)});
     return sent.findLast(m=>m.type==="record" && m.label===label)?.token;
   };
-  return {toggle, send, sent};
+  return {toggle, send, sent, data};
 };
 const pins=()=>Array.from(document.querySelectorAll("[data-pin-id]"),b=>b.dataset.pinId);
 afterEach(async ()=>{
@@ -98,6 +98,17 @@ test("F08 undo of an added pin keeps the later order of other pins",async()=>{
   model={...model,items:[t,o,s,moved]};
   expect(()=>mark.apply(false)).toThrow(/충돌/);
   expect(model.items.at(-1).point.right).toBe("B");
+});
+
+test("F08 replacing only the sheet keeps document pin receipts valid",async()=>{
+  const {toggle,send,data}=await open();
+  const token=toggle("reader-a","o");
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder"?data:null);
+  await control({command:"sync",project:data.project,args:{personal:true,replaceSheet:true}});
+  find("#favorites-tab").click();
+  expect(pins()).toEqual(["o"]);
+  send("reader-a","undo",{token});
+  expect(pins()).toEqual([]);
 });
 
 test("F08 feedback uses one plain command and does not capture text input",async()=>{

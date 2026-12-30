@@ -243,6 +243,17 @@ test("F05 keeps custom conditions and unknown entries through edits and reset", 
 });
 
 test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () => {
+  const old = bindings => resolveKeymap(DEFAULT_KEYBINDINGS, bindings);
+  const legacy = old([{command:"node.hide",key:"Delete",aliases:[]}]);
+  expect(legacy.find(b=>b.command==="node.unplace")).toMatchObject({key:"Delete",aliases:[]});
+  expect(legacy.some(b=>b.command==="node.hide")).toBe(false);
+  expect(old([{command:"-node.hide"}]).some(b=>b.command==="node.unplace")).toBe(false);
+  const custom=old([{command:"node.hide",key:"J"}]);
+  expect(custom.some(b=>b.command==="node.unplace")).toBe(false);
+  expect(custom.find(b=>b.key==="J").command).toBe("node.hide");
+  const mixed=old([{command:"node.hide",key:"K",aliases:["Backspace"]}]);
+  expect(mixed.find(b=>b.command==="node.unplace")).toMatchObject({key:"Backspace",aliases:[]});
+  expect(mixed.find(b=>b.command==="node.hide")).toMatchObject({key:"K",aliases:[]});
   const bindings = new Map(DEFAULT_KEYBINDINGS.map((b) => [b.command, b.key]));
   expect(bindings.get("app.zoomIn")).toBe("Ctrl+Plus");
   expect(bindings.get("app.zoomOut")).toBe("Ctrl+Minus");

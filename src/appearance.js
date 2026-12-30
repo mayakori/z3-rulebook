@@ -1,3 +1,5 @@
+import { setZoomEditor } from "./app-zoom.js";
+
 // Only typed session values cross windows. File ownership stays with F03.
 export const defaults = Object.freeze({
   theme: "system", font: "Noto Sans KR", size: 14, snapDistance: 12,
@@ -33,6 +35,7 @@ export function readerAppearance(shortcuts) {
   if (!session) return () => false;
   const channel = new BroadcastChannel("rulegraph.settings." + session);
   let project, live = false;
+  setZoomEditor(delta => channel.postMessage({type:"zoom-step",project,delta}));
   // Readers share the active keymap. Only the main view may open a window.
   shortcuts.commands.register({
     id: "settings.open", title: "설정 열기",
