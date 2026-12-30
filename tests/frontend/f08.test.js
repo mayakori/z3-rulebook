@@ -38,6 +38,8 @@ test("F08 reader pinning leaves main undo and redo independent",async()=>{
   const {toggle,send}=await open();
   find("[data-list=t]").click();
   const token=toggle("reader-one","o");
+  send("reader-two","toggle",{item:node("o"),expected:false});
+  expect(find("[data-star=o]").getAttribute("aria-pressed")).toBe("true");
   press("z");
   expect(card("t")).toBeNull();
   find("#favorites-tab").click();
@@ -69,6 +71,33 @@ test("F08 pin undo merges different keys and defers later changes of the same ke
   send("reader-b","undo",{token:on});
   send("reader-a","undo",{token:off});
   press("z"); expect(pins()).toEqual(["o"]);
+});
+
+test("F08 undo of an added pin keeps the later order of other pins",async()=>{
+  const {pinHistory}=await import("../../src/pin-history.js");
+  const {moveItem,togglePins}=await import("../../src/favorite-model.js");
+  const [t,o,s]=docs.map(d=>({...d,folder:""}));
+  let model={version:1,folders:[],items:[t,o]};
+  const edits=pinHistory({current:()=>model,publish:next=>{model=next;},blocked:()=>false});
+  const capture=next=>{
+    const step=edits.capture(next,"고정 추가");
+    model=next;
+    return step;
+  };
+  const reader=capture(togglePins(model,[s]));
+  const reorder=capture(moveItem(model,o,"",0));
+  reader.apply(false);
+  expect(model.items.map(p=>p.id)).toEqual(["o","t"]);
+  reader.apply(true);
+  expect(model.items.map(p=>p.id)).toEqual(["o","t","s"]);
+  reorder.apply(false);
+  expect(model.items.map(p=>p.id)).toEqual(["t","o","s"]);
+  const point={...t,kind:"position",origin:"t",point:{line:10,column:1,left:"",right:"A"}};
+  const mark=capture(togglePins(model,[point]));
+  const moved={...point,point:{...point.point,right:"B"}};
+  model={...model,items:[t,o,s,moved]};
+  expect(()=>mark.apply(false)).toThrow(/충돌/);
+  expect(model.items.at(-1).point.right).toBe("B");
 });
 
 test("F08 feedback uses one plain command and does not capture text input",async()=>{
@@ -103,6 +132,35 @@ test("F08 closing a tab retires only its layout and leaves global pins",async()=
   press("y");expect(pins()).toEqual(["o"]);
   expect(find("#work-redo").disabled).toBe(true);
 });
+
+test("F08 a new sheet branch discards operations on unreachable forward sheets",async()=>{
+  await open();
+  find("[data-list=t]").click();
+  find("[data-star=o]").click();
+  const enter = () => find("[data-el=t] button").dispatchEvent(new MouseEvent("dblclick",{bubbles:true,button:0}));
+  enter();
+  find("[data-list=s]").click();
+  expect(card("s")).toBeTruthy();
+  find("#visit-back").click();
+  enter();
+  expect(find("#visit-forward").disabled).toBe(true);
+  press("z");
+  find("#favorites-tab").click();
+  expect(pins()).toEqual([]);
+  expect(card("t")).toBeTruthy();
+});
+
+test("F08 a fresh pin branch at capacity can still undo the oldest active receipt",async()=>{
+  const {toggle,send,sent}=await open();
+  const tokens=Array.from({length:256},()=>toggle("reader-a","t"));
+  const undo=token=>send("reader-a","undo",{token});
+  undo(tokens.pop());
+  undo(toggle("reader-a","o"));
+  for (const token of tokens.reverse()) undo(token);
+  expect(sent.at(-1)).toMatchObject({type:"applied", token:tokens.at(-1)});
+  find("#favorites-tab").click();
+  expect(pins()).toEqual([]);
+},20000);
 
 test("F08 neutral wheel gesture preserves the old redo branch",async()=>{
   const {graphHistory}=await import("../../src/graph-history.js");

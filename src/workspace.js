@@ -181,6 +181,7 @@ const recent = installRecent({
 });
 const sheets = installSheets({
   closeTab: history.closeTab,
+  discardPages: history.discardPages,
   get: () => ({index}), blocked: interactionBlocked, save: remember,
   show(page) {
     history.endWheel();

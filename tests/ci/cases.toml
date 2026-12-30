@@ -94,9 +94,12 @@ keep = "창별 순서와 관련 없는 고정·방문 보존"
 cases = [
   {key="OWNER",test="F08 reader pinning leaves main undo and redo independent",input="메인 배치 후 두 창의 고정과 취소",expected="다른 창의 이력과 고정 유지"},
   {key="PINS",test="F08 pin undo merges different keys and defers later changes of the same key",input="다른 항목 및 동일 항목을 번갈아 고정",expected="목록 순서 복원과 후속 변경 보호"},
+  {key="PRESERVE",test="F08 undo of an added pin keeps the later order of other pins",input="문서 창에서 고정하고 메인에서 다른 행 이동 후 고정 취소",expected="관계없는 정렬 유지"},
   {key="TEXT",test="F08 feedback uses one plain command and does not capture text input",input="입력 중, 배치 취소와 다시 실행",expected="입력 보호, 대상 없는 명령 한 개"},
   {key="CLOSE",test="F08 closing a tab retires only its layout and leaves global pins",input="고정 뒤 배치 탭 닫기",expected="고정만 취소하고 다시 실행"},
+  {key="ORPHAN",test="F08 a new sheet branch discards operations on unreachable forward sheets",input="하위 시트에서 배치 후 뒤로 이동·새 하위 시트 진입",expected="도달할 수 없는 시트 기록 제거·다른 고정 취소"},
   {key="NEUTRAL",test="F08 neutral wheel gesture preserves the old redo branch",input="취소 후 연속 휠로 원상 복귀",expected="기존 다시 실행 유지"},
+  {key="BRANCH",test="F08 a fresh pin branch at capacity can still undo the oldest active receipt",input="256단계에서 한 번 취소 후 새 고정",expected="기존 다시 실행만 제거하고 256단계 전부 취소 가능"},
 ]
 
 [[behavior]]
@@ -123,6 +126,7 @@ given = "본문을 연 두 창과 BOM·CRLF가 있는 원본"
 keep = "바인딩·원본 비교·메타데이터 보존"
 cases = [
   {key="WRITE",test="workspace::personal_tests::f08_body_save_is_bound_to_the_reader_and_exact_source_version",input="저장 후 취소, 타 창 및 외부 수정, 중복 ID",expected="정확한 버전만 교체하고 나머지 원문 유지"},
+  {key="BYTES",test="workspace::personal_tests::f08_replay_after_navigation_restores_the_exact_bytes_and_original_window",input="빈 본문과 혼합 개행, 문서 이동 뒤 취소와 편집 중 전환",expected="원본 바이트 복원, 방문과 편집 중인 문서 보호"},
 ]
 
 [[behavior]]

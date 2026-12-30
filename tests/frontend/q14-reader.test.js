@@ -54,6 +54,8 @@ test("Q14 reader separates the title from a text position and never toggles duri
   state(1);
   find("#article-star").click();
   expect(sent.at(-1).item).toMatchObject({ id: "r", kind: "relation" });
+  const acknowledge = () => channel.onmessage({data:{type:"record", label:"reader-q14",token:crypto.randomUUID(),command:"고정 추가"}});
+  acknowledge();
   const text = find(".markdown strong").firstChild;
   document.getSelection().collapse(text, 1);
   find(".markdown strong").dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -78,6 +80,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
   send({ isComposing: true });
   send({ repeat: true });
   expect(sent).toHaveLength(count);
+  acknowledge();
   const extra = find(".extra .markdown p:last-child");
   document.getSelection().collapse(extra.firstChild, 2);
   extra.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -88,6 +91,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
     origin: "r",
     point: { line: 12, column: 3 },
   });
+  acknowledge();
   state(1, [JSON.stringify(["position", "r", 8, 7])]);
   expect(find(".saved-position")).toBeTruthy();
   const reveal = vi.fn();

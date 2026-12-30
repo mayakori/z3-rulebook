@@ -270,9 +270,24 @@ fn main() {
             workspace::navigation::navigate_article,
             workspace::navigation::return_to_origin,
             workspace::body::save_article_body,
+            workspace::body::travel_article_body,
+            workspace::body::set_article_editing,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {
+            #[cfg(windows)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let target = (w.label() != "main").then_some(w.label());
+                if let Some(label) = w.state::<Workspace>().draft_owner(target) {
+                    if let Some(reader) = w.get_webview_window(&label) {
+                        api.prevent_close();
+                        let _ = reader.unminimize();
+                        let _ = reader.set_focus();
+                        let _ = reader.eval("window.dispatchEvent(new Event('finish-body-edit'))");
+                        return;
+                    }
+                }
+            }
             #[cfg(windows)]
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {

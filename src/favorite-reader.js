@@ -47,6 +47,8 @@ export function installFavoriteReader(history, editing) {
   const label = window.__TAURI__.window.getCurrentWindow().label;
   let data,
     channel,
+    waiting = false,
+    deadline,
     synced = false,
     readOnly = false,
     retry,
@@ -71,7 +73,7 @@ export function installFavoriteReader(history, editing) {
     }
     channel?.postMessage(payload);
   }
-  const writable = () => synced && !readOnly;
+  const writable = () => synced && !readOnly && !waiting;
   // A new WebView can render before the main window has supplied its
   // current pins. Retry only the read request, never a toggle or undo.
   function connect(attempt = 0) {
@@ -281,13 +283,22 @@ export function installFavoriteReader(history, editing) {
   });
   function request(item) {
     if (!data || !item || !writable() || editing()) return;
-    if (repair) {
-      if (item.id !== repair.id || item.kind !== "position") {
-        speak("같은 문서의 새 위치를 지정하세요.");
-        return;
-      }
-      send({ type: "repair", item, key: pinKey(repair) });
-    } else send({ type: "toggle", item });
+    if (repair && (item.id !== repair.id || item.kind !== "position")) {
+      speak("같은 문서의 새 위치를 지정하세요.");
+      return;
+    }
+    waiting=true;
+    paint();
+    deadline=setTimeout(()=>{
+      if (!waiting) return;
+      waiting=false;
+      synced=false;
+      paint();
+      speak("고정 결과를 확인할 수 없습니다. 목록을 다시 불러옵니다.");
+      connect();
+    },5000);
+    send(repair ? {type:"repair",item,key:pinKey(repair)} :
+      {type:"toggle",item,expected:stars.has(pinKey(item))});
   }
   title.onclick = () => {
     if (!repair && data) request(shortcut(data.doc));
@@ -316,6 +327,11 @@ export function installFavoriteReader(history, editing) {
   }
   function receive({ data: msg }) {
     if (!data || (msg.label && msg.label !== label)) return;
+    if (waiting && msg.label===label && (msg.type==="record" || msg.type==="error")) {
+      clearTimeout(deadline);
+      waiting=false;
+      paint();
+    }
     if (msg.type === "record" && msg.label === label) {
       const {token,command}=msg;
       history.record({command,apply:redo=>replay(token,redo),
@@ -403,10 +419,13 @@ export function installFavoriteReader(history, editing) {
     "pagehide",
     () => {
       clearTimeout(retry);
+      clearTimeout(deadline);
+      if (data) send({type:"release-all"});
       observer.disconnect();
       channel?.close();
     },
     { once: true },
   );
+  bind.requesting=()=>waiting;
   return bind;
 }

@@ -31,28 +31,31 @@ export function pinHistory({ current, publish, blocked }) {
       const actual = current(), live = index(actual.items);
       const source = redo ? before : after, target = redo ? after : before;
       const folders = foldersChanged ? (redo ? next : previous).folders : actual.folders;
-      const changed = new Set(changes.map(c=>c.key));
+      const changed = new Map(changes.map(c=>[c.key,redo ? c.fresh : c.old]));
       for (const {key,old,fresh} of changes) {
+        const now=live.get(key), expected=source.get(key);
         if (versions.get(key) !== (redo ? old : fresh) ||
-            live.has(key) !== source.has(key) ||
-            live.get(key)?.lost !== source.get(key)?.lost)
+            !!now !== !!expected || now?.lost !== expected?.lost ||
+            now?.origin !== expected?.origin || now?.point?.left !== expected?.point?.left ||
+            now?.point?.right !== expected?.point?.right || now?.point?.stamp !== expected?.point?.stamp)
           throw Error("즐겨찾기 변경 충돌");
       }
       // Restore the recorded relative order, preserving other windows'
       // removals and late additions. A restored older row precedes new rows.
-      const items = [];
-      for (const [key,p] of target) {
-        if (changed.has(key)) items.push(p);
-        else if (live.has(key)) items.push(live.get(key));
-      }
-      for (const [key,p] of live) {
-        if (changed.has(key) || target.has(key)) continue;
-        const at = items.findIndex(row => {
-          const id = pinKey(row);
-          const change = changes.find(c=>c.key===id);
-          return (change ? (redo ? change.fresh : change.old) : version(id)) > version(key);
-        });
-        items.splice(at===-1 ? items.length : at,0,p);
+      const items = actual.items.filter(p=>!changed.has(pinKey(p)));
+      const slots=new Map(items.map((row,i)=>[pinKey(row),i]));
+      let at=0,inserted=0;
+      for (const [key,row] of target) {
+        if (!changed.has(key)) {
+          if (slots.has(key)) at=Math.max(at,slots.get(key)+1+inserted);
+          continue;
+        }
+        // A newly appended row from another window might precede this
+        // detached row by creation time, even without a shared neighbour.
+        while (at<items.length && !target.has(pinKey(items[at])) &&
+               version(pinKey(items[at]))<changed.get(key)) at++;
+        items.splice(at++,0,row);
+        inserted++;
       }
       const folderIds = new Set(folders.map(f=>f.id));
       if (items.some(p=>p.folder && !folderIds.has(p.folder))) throw Error("즐겨찾기 폴더 변경");

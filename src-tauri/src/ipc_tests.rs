@@ -22,6 +22,8 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
             workspace::refresh_folder,
             workspace::open_article,
             workspace::body::save_article_body,
+            workspace::body::travel_article_body,
+            workspace::body::set_article_editing,
             workspace::read_article
         ])
         .build(mock_context(noop_assets()))

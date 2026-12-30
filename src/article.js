@@ -154,9 +154,10 @@ function claimFacts({ doc, nodes, report, related }) {
 }
 
 let current;
-const editor=installReaderHistory({current:()=>current,display,navigating:()=>navigation.pending()});
-const navigation=installReaderNavigation({current:()=>current, display, status, blocked:editor.blocked});
-const bindFavorites = installFavoriteReader(editor.history,editor.blocked);
+const editor=installReaderHistory({current:()=>current,display,navigating:()=>navigation.pending() || bindFavorites.requesting()});
+const blocked=()=>editor.blocked() || bindFavorites.requesting();
+const navigation=installReaderNavigation({current:()=>current, display, status, blocked});
+const bindFavorites = installFavoriteReader(editor.history,()=>editor.blocked() || navigation.pending());
 function display(data, position) {
   if(position)bindFavorites(null);
   current = data;
@@ -223,7 +224,7 @@ function display(data, position) {
   }
 }
 async function reload() {
-  if (busy || navigation.pending() || editor.blocked()) return;
+  if (busy || navigation.pending() || blocked()) return;
   const generation=navigation.generation();
   const epoch=editor.epoch();
   busy = true;
@@ -234,9 +235,9 @@ async function reload() {
       bindFolderZoom(data.project, data.appZoom);
       await waitForZoom();
     }
-    if (data && generation===navigation.generation() && epoch===editor.epoch() && !editor.blocked()) display(data);
+    if (data && generation===navigation.generation() && epoch===editor.epoch() && !blocked()) display(data);
   } catch (err) {
-    if(generation!==navigation.generation() || epoch!==editor.epoch() || editor.blocked())return;
+    if(generation!==navigation.generation() || epoch!==editor.epoch() || blocked())return;
     bindFavorites(null);
     current = null;
     $("#body-edit").disabled=true;

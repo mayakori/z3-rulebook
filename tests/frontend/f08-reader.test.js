@@ -14,9 +14,10 @@ test("F08 the reader alternates body edits and pin changes, retaining failed und
   let conflict=false;
   ipc.mockImplementation(async(cmd,args)=>{
     if(cmd==="read_article") return args.revision ? null : detail;
-    if(cmd==="save_article_body"){
+    if(cmd==="save_article_body" || cmd==="travel_article_body"){
       if(conflict) throw Error("원본 변경");
-      return {...detail,revision:2,contentVersion:"v2",body:args.body,html:"<p>"+args.body+"</p>"};
+      const body=cmd==="save_article_body" ? args.body : args.redo ? "수정" : "기존";
+      return {ticket:"document",detail:{...detail,revision:2,contentVersion:"v2",body,html:"<p>"+body+"</p>"}};
     }
     return null;
   });
@@ -34,6 +35,12 @@ test("F08 the reader alternates body edits and pin changes, retaining failed und
   await vi.waitFor(()=>expect(find(".markdown").textContent).toContain("수정"));
   expect(ipc.mock.calls.find(c=>c[0]==="save_article_body")[1]).toMatchObject({project:"F08",id:"c",version:"v1",body:"수정"});
   receive({type:"state",keys:[],revision:2});
+  find("#article-star").click();
+  key("z");
+  find("#body-edit").click();
+  expect(find("#body-source")).toBeNull();
+  expect(messages.at(-1)).toMatchObject({type:"toggle",expected:false});
+  expect(ipc.mock.calls.filter(c=>c[0]==="save_article_body")).toHaveLength(1);
   receive({type:"record",token:"a",command:"고정 추가"});
   key("z");expect(messages.at(-1)).toMatchObject({type:"undo",token:"a"});
   receive({type:"applied",token:"a",redo:false});
@@ -41,6 +48,7 @@ test("F08 the reader alternates body edits and pin changes, retaining failed und
   conflict=true;
   key("z");
   await vi.waitFor(()=>expect(find("#work-notice").textContent).toContain("보류"));
+  expect(ipc.mock.calls.find(c=>c[0]==="travel_article_body")[1]).toEqual({project:"F08",ticket:"document",redo:false});
   expect(find(".markdown").textContent).toContain("수정");
   conflict=false;
   key("z");

@@ -6,7 +6,7 @@ import { workHistory } from "./work-history.js";
 // operation shared with this reader's pin commands, including after navigation.
 export function installReaderHistory({ current, display, navigating }) {
   const edit = $("#body-edit");
-  let project, saving = false, form, epoch = 0;
+  let project, saving = false, form, epoch = 0, registration = Promise.resolve();
   const history = workHistory({
     controls:true, commands:shortcuts.commands,
     allowed:ctx=>ctx.detailView && !!current() && !form && !saving && !navigating(),
@@ -20,28 +20,39 @@ export function installReaderHistory({ current, display, navigating }) {
     history.refresh();
   }
   const blocked = () => !!form || saving || history.busy();
-  async function write(id, version, body) {
-    if (current()?.doc.id !== id) throw Error("편집한 문서로 돌아가세요");
+  async function write(command, args) {
     epoch++;
     saving=true;
     try {
-      const result=await invoke("save_article_body",{project,id,version,body});
-      if (!result || result.project!==project || result.doc.id!==id || result.body!==body)
+      const result=await invoke(command,{project,...args});
+      if (!result?.ticket)
         throw Error("저장 결과 확인 필요");
-      display(result);
-      return result.contentVersion;
+      if (result.detail) display(result.detail);
+      else {
+        form?.remove();
+        form=null;
+        $("#body .markdown").hidden=false;
+        edit.disabled=true;
+        $("#article-state").textContent="저장됨 · 원본 갱신 대기";
+      }
+      return result.ticket;
     } finally {
       saving=false;
     }
+  }
+  function release() {
+    registration=registration.then(()=>invoke("set_article_editing",{editing:false})).catch(()=>{
+      $("#article-state").textContent="편집 종료 실패 · 편집을 다시 열고 취소해 주세요.";
+    });
   }
   function cancel() {
     if (!form || saving) return;
     form.remove();
     form=null;
+    release();
     $("#body .markdown").hidden=false;
     edit.setAttribute("aria-pressed","false");
     history.refresh();
-    edit.focus();
     $("#body .reading").focus({preventScroll:true});
   }
   async function save() {
@@ -52,12 +63,12 @@ export function installReaderHistory({ current, display, navigating }) {
     const id=current().doc.id;
     form.querySelectorAll("button,textarea").forEach(b=>b.disabled=true);
     try {
-      let version=await write(id,current().contentVersion,after);
+      if (!await registration) throw Error("폴더와 문서 연결을 확인하세요.");
+      const ticket=await write("save_article_body",{id,version:current().contentVersion,body:after});
+      release();
       history.record({
         command:"본문 수정",
-        async apply(redo) {
-          version=await write(id,version,redo ? after : before);
-        },
+        apply:redo=>write("travel_article_body",{ticket,redo}),
       });
       $("#body .reading").focus({preventScroll:true});
     } catch (error) {
@@ -75,6 +86,7 @@ export function installReaderHistory({ current, display, navigating }) {
       return;
     }
     epoch++;
+    registration=registration.then(()=>invoke("set_article_editing",{editing:true})).then(()=>true,()=>false);
     const article=$("#body .markdown");
     form=document.createElement("section");
     form.id="body-form";
@@ -105,6 +117,13 @@ export function installReaderHistory({ current, display, navigating }) {
     return saving || navigating() || history.busy() || edit.disabled || !current();
   }
   edit.onclick=start;
+  window.addEventListener("finish-body-edit",()=>{
+    if (saving) return;
+    if (!form) return release();
+    if ($("#body-source").value===current().body) return cancel();
+    $("#body-message").textContent="닫기 전에 저장하거나 편집을 취소하세요.";
+    $("#body-source").focus();
+  });
   window.addEventListener("keydown",ev=>{
     if (ev.defaultPrevented || shortcuts.widgetBlocked(ev) || editingUnavailable() ||
         !ev.ctrlKey || ev.altKey || ev.shiftKey || ev.metaKey || ev.key.toLowerCase()!=="e") return;

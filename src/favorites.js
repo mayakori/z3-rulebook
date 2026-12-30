@@ -133,6 +133,7 @@ export function installFavorites({
       const token = crypto.randomUUID();
       if (!receipts.has(reader)) receipts.set(reader,new Map());
       const entries=receipts.get(reader);
+      for (const [id,entry] of entries) if (entry.undone) entries.delete(id);
       entries.set(token,step);
       if (entries.size>256) entries.delete(entries.keys().next().value);
       channel.postMessage({type:"record", label:reader, token, command});
@@ -261,6 +262,10 @@ export function installFavorites({
   }
   function receive({ data }) {
     if (!data || !project) return;
+    if (data.type==="release-all") {
+      receipts.delete(data.label);
+      return;
+    }
     if (data.type === "release") {
       receipts.get(data.label)?.delete(data.token);
       return;
@@ -350,6 +355,11 @@ export function installFavorites({
         return;
       }
       target = { ...target, kind: "position", origin: origin.id, point: item.point };
+    }
+    if (data.type === "toggle" && typeof data.expected === "boolean" && matches(target)!==data.expected) {
+      sync(data.label);
+      channel.postMessage({type:"error",label:data.label,message:"다른 창에서 고정 상태가 변경되었습니다."});
+      return;
     }
     if (data.type === "repair") {
       const old = model.items.find((p) => p.lost && pinKey(p) === data.key);

@@ -22,7 +22,7 @@ export function bindTravel(prefix, canMove, move) {
   for (const event of ["mousedown", "mouseup", "auxclick"]) window.addEventListener(event, side);
 }
 
-export function installSheets({ get, show, save, blocked, closeTab }) {
+export function installSheets({ get, show, save, blocked, closeTab, discardPages }) {
   let tabs = [],
     active,
     sequence = 0;
@@ -63,7 +63,20 @@ export function installSheets({ get, show, save, blocked, closeTab }) {
   function go(target, dir = "new") {
     if (!target || target === page() || blocked()) return;
     save();
-    if (dir === "new") active.forward.length = 0;
+    if (dir === "new") {
+      if (active.forward.length) {
+        const reachable = new Set();
+        for (let p of [target, page(), ...active.back]) {
+          for (; p && !reachable.has(p); p=p.parent) reachable.add(p);
+        }
+        const abandoned = new Set();
+        for (let p of active.forward) {
+          for (; p && !reachable.has(p) && !abandoned.has(p); p=p.parent) abandoned.add(p);
+        }
+        discardPages?.(abandoned);
+      }
+      active.forward.length = 0;
+    }
     else active[dir].pop();
     active[dir === "back" ? "forward" : "back"].push(page());
     active.current = target;

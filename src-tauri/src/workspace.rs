@@ -78,6 +78,8 @@ fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatc
 pub struct Workspace {
     current: Mutex<Option<Folder>>,
     readers: Mutex<HashMap<String, Reader>>,
+    edits: Mutex<HashMap<String, std::collections::VecDeque<body::Edit>>>,
+    drafts: Mutex<std::collections::HashSet<String>>,
     pub(crate) flush_before_close: AtomicBool,
 }
 
@@ -732,6 +734,9 @@ impl Workspace {
         session: Option<&crate::sessions::Session>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        if self.draft_owner(None).is_some() {
+            return Err("세부 문서 편집을 먼저 마쳐 주세요.".into());
+        }
         target.validate()?;
         let selected = Self::scoped_root(target.path.clone(), scope)?;
         let folder = Folder::open(selected, Some(target.clone()))?;
@@ -783,6 +788,9 @@ impl Workspace {
         bind: impl FnOnce(&Path) -> Option<personal::Store>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        if self.draft_owner(None).is_some() {
+            return Err("세부 문서 편집을 먼저 마쳐 주세요.".into());
+        }
         let mut folder = Folder::new(root)?;
         folder.personal = bind(&folder.root);
         if let Some(config) = config {
@@ -807,6 +815,10 @@ impl Workspace {
         if let Ok(mut readers) = self.readers.lock() {
             readers.remove(label);
         }
+        if let Ok(mut edits) = self.edits.lock() {
+            edits.remove(label);
+        }
+        let _ = self.set_editing(label, false);
     }
     fn binding(&self, label: &str) -> Result<Reader, String> {
         self.readers
