@@ -264,25 +264,37 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
   const {personalWriter}=await import("../../src/personal.js");
   const model=(name,collapsed=false)=>({version:1,items:[],folders:[{id:"f",name,parent:"",collapsed}]});
   const writer=()=>personalWriter({project:"queued",personal:{canvases:model("원본")}},()=>{});
-  let rejectProbe, restored;
-  ipc.mockImplementation(async (cmd,{change})=>{
-    if (change.canvases?.checkOnly) return new Promise((_,reject)=>{rejectProbe=reject;});
-    if (change.canvases) throw Error("stale");
-    restored=change.workspace;
-    return {};
-  });
-  const first=writer();
-  first.edit("canvases",{...model("원본"),items:[{id:"provisional"}]});
-  expect(await first.flush()).toBe(false);
-  first.edit("canvases",model("원본"));
-  first.retryAfterDiscard();
-  await vi.waitFor(()=>expect(rejectProbe).toBeTypeOf("function"));
-  first.edit("canvases",model("원본",true));
-  first.edit("canvases",model("원본"));
-  first.edit("workspace",{selected:"o"});
-  rejectProbe(Error("stale"));
-  expect.soft(await first.flush()).toBe(true);
-  expect.soft(restored).toEqual({selected:"o"});
+  for (const keepCollapsed of [false,true]) {
+    let rejectProbe, restored, persisted;
+    ipc.mockImplementation(async (cmd,{change})=>{
+      if (change.canvases?.checkOnly) return new Promise((_,reject)=>{rejectProbe=reject;});
+      if (change.canvases) throw Error("stale");
+      restored=change.workspace;
+      return {};
+    });
+    const first=writer();
+    first.edit("canvases",{...model("원본"),items:[{id:"provisional"}]});
+    expect(await first.flush()).toBe(false);
+    first.edit("canvases",model("원본"));
+    first.retryAfterDiscard();
+    await vi.waitFor(()=>expect(rejectProbe).toBeTypeOf("function"));
+    first.edit("canvases",model("원본",true));
+    if (!keepCollapsed) first.edit("canvases",model("원본"));
+    first.edit("workspace",{selected:"o"});
+    rejectProbe(Error("stale"));
+    expect(await first.flush()).toBe(!keepCollapsed);
+    if (keepCollapsed) {
+      expect(first.failed("canvases")).toBe(true);
+      ipc.mockImplementation(async (cmd,{change})=>{
+        if (change.canvases && !change.canvases.checkOnly) persisted=change.canvases;
+        if (change.workspace) restored=change.workspace;
+        return {};
+      });
+      await first.retry();
+      expect(persisted.folders[0].collapsed).toBe(true);
+    }
+    expect(restored).toEqual({selected:"o"});
+  }
 
   const second=writer();
   let resolveRename, fail=true;
