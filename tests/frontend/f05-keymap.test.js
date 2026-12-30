@@ -77,11 +77,11 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 7)).toEqual([
     { command: "graph.fit", key: "F" },
-    { command: "graph.undo", key: "Ctrl+Z", when: "dataFolderOpen && !inputFocused" },
-    { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "dataFolderOpen && !inputFocused" },
     { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
     { command: "navigation.back", key: "Alt+ArrowLeft", aliases: ["BrowserBack"], when: "dataFolderOpen && !inputFocused" },
     { command: "navigation.forward", key: "Alt+ArrowRight", aliases: ["BrowserForward"], when: "dataFolderOpen && !inputFocused" },
+    { command: "graph.undo", key: "Ctrl+Z", when: "dataFolderOpen && !inputFocused" },
+    { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "dataFolderOpen && !inputFocused" },
     { command: "app.zoomIn", key: "Ctrl+Plus" },
   ]);
 });
@@ -142,6 +142,25 @@ test("F05 adding a default fit shortcut preserves existing custom shortcut prior
     desired.set("graph.zoomReset", { key: "F9", global: false });
     const changes = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
     expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, changes))).toBe(want);
+  }
+});
+
+test("Q15 existing history assignments win over new navigation and favorite defaults", () => {
+  for (const [command, key] of [
+    ["graph.undo", "Ctrl+D"],
+    ["graph.redo", "Alt+ArrowRight"],
+    ["graph.undo", "Alt+ArrowLeft"],
+    ["app.zoomIn", "BrowserBack"],
+    ["node.hide", "BrowserForward"],
+  ]) {
+    const prior = [{ command, key }];
+    const winner = (items) => items.filter(b => [b.key, ...(b.aliases || [])].includes(key)).at(-1).command;
+    const effective = resolveKeymap(DEFAULT_KEYBINDINGS, prior);
+    expect(winner(effective)).toBe(command);
+    const desired = new Map(effective.map(b => [b.command, { key: b.key, global: !!b.global }]));
+    desired.set("graph.zoomReset", { key: "F9", global: false });
+    const saved = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
+    expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, saved))).toBe(command);
   }
 });
 

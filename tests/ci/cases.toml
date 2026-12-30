@@ -1231,6 +1231,7 @@ cases = [
   { key = "DELTA", test = "F05 keeps custom conditions and unknown entries through edits and reset", input = "충돌·직접 편집 when·미등록 키 및 해제, 변경과 초기화", expected = "양방향 충돌 표시, 편집 때 when 유지, 초기화 때 미등록 항목 보존" },
   { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵과 F를 확대로 바꾼 개인 설정", expected = "기본 F 화면 맞춤, 개인 확대 키 우선, Ctrl+D는 즐겨찾기 한 건, 배율·숨김과 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
   { key = "FIT_ORDER", test = "F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", input = "화면 맞춤 Delete와 J, 확대 F 등 기존 충돌을 불러오고 다른 키를 편집 후 재적용", expected = "새 기본값으로 인해 개인 설정의 기존 승자가 바뀌지 않음" },
+  { key = "Q15_PRIORITY", test = "Q15 existing history assignments win over new navigation and favorite defaults", input = "기존 실행 취소·다시 실행에 Ctrl+D와 Alt+방향키를 배정한 뒤 다른 단축키 저장", expected = "즐겨찾기·방문 기본값보다 기존 개인 배정 우선, 측면 버튼 키도 유지" },
   { key = "F07_HISTORY_PRIORITY", test = "F07 existing zoom shortcuts beat the new history keys after a settings edit", input = "확대에 Ctrl+Z, Ctrl+Y 또는 Ctrl+Shift+Z 지정 후 다른 키 수정과 저장", expected = "저장 전후 모두 기존 확대 우선" },
 ]
 
