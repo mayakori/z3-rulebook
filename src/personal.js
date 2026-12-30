@@ -52,17 +52,12 @@ export function personalWriter({ project, personal }, update) {
   const saved = new Map(Object.entries(personal));
   let canvasRevision = personal.canvasRevision ?? null;
   let unconfirmedCanvas = null;
-  let discardExpansions = null, discardNotice = "";
+  let retryingDiscard = false, discardNotice = "";
   let notice = personal.notice || "", running = null;
-  function matchesSaved(list, autoExpanded) {
+  function matchesSaved(list) {
     const previous = saved.get("canvases") ?? {version:1,folders:[],items:[]};
-    // Normalize only folders that actually opened to reveal the discarded
-    // copy. Keep changes made by the user on other branches retryable.
-    const folders = previous.folders.map((folder,i) =>
-      autoExpanded.has(folder.id) && folder.collapsed && list.folders[i]?.collapsed === false
-        ? {...folder,collapsed:false} : folder);
-    return JSON.stringify([list.version,list.items,list.folders]) ===
-      JSON.stringify([previous.version,previous.items,folders]);
+    const contents = data => JSON.stringify([data.version,data.items,data.folders]);
+    return contents(list) === contents(previous);
   }
   // Persist the referenced records before publishing their workspace links.
   // Keep unrelated settings and favorites writable on a canvas failure.
@@ -83,8 +78,8 @@ export function personalWriter({ project, personal }, update) {
       if (!item) break;
       const [key, value] = item;
       queued.delete(key);
-      const discarding = key === "canvases" && discardExpansions;
-      if (key === "canvases") discardExpansions = null;
+      const discarding = key === "canvases" && retryingDiscard;
+      if (discarding) retryingDiscard = false;
       try {
         if (key === "canvases" && unconfirmedCanvas && unconfirmedCanvas !== value) {
           const checkpoint = await invoke("save_personal", {
@@ -108,8 +103,8 @@ export function personalWriter({ project, personal }, update) {
       } catch (err) {
         // A later edit or acknowledgement may have changed either side of
         // the comparison while this request waited for an IPC response.
-        if (discarding && matchesSaved(value, discarding) &&
-            (!queued.has(key) || matchesSaved(queued.get(key), discarding))) {
+        if (discarding && matchesSaved(value) &&
+            (!queued.has(key) || matchesSaved(queued.get(key)))) {
           // No local library edit is left. A stale revision must not block the
           // surviving tabs or be replaced with the other window's revision.
           queued.delete(key);
@@ -151,9 +146,9 @@ export function personalWriter({ project, personal }, update) {
       failures.clear();
       return start();
     },
-    retryAfterDiscard(autoExpanded) {
+    retryAfterDiscard() {
       // Retrying a workspace failure must never discard a separate rename.
-      if (failures.has("canvases")) discardExpansions = new Set(autoExpanded);
+      if (failures.has("canvases")) retryingDiscard = true;
       failures.delete("canvases");
       failures.delete("workspace");
       return start();

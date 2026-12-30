@@ -264,14 +264,14 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
   const {personalWriter}=await import("../../src/personal.js");
   const model=(name,collapsed=false)=>({version:1,items:[],folders:[{id:"f",name,parent:"",collapsed}]});
   const writer=()=>personalWriter({project:"queued",personal:{canvases:model("원본")}},()=>{});
-  // A is expanded to reveal a provisional copy. B is changed by the user
-  // during the probe. Only an outstanding change to B needs a retry.
+  // A starts closed. A canceled copy should leave that folder as it was.
+  // Edits made while the failed write is being reconciled still belong to the user.
   const pair=(autoCollapsed,userCollapsed=false)=>{
     const data=model("원본",userCollapsed);
     data.folders.unshift({id:"auto",name:"A",parent:"",collapsed:autoCollapsed});
     return data;
   };
-  for (const keepCollapsed of [false,true]) {
+  for (const action of ["revert","collapse","open"]) {
     let rejectProbe, restored, persisted;
     ipc.mockImplementation(async (cmd,{change})=>{
       if (change.canvases?.checkOnly) return new Promise((_,reject)=>{rejectProbe=reject;});
@@ -282,15 +282,16 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
     const first=personalWriter({project:"queued",personal:{canvases:pair(true)}},()=>{});
     first.edit("canvases",{...pair(false),items:[{id:"provisional",parent:"auto"}]});
     expect(await first.flush()).toBe(false);
-    first.edit("canvases",pair(false));
-    first.retryAfterDiscard(new Set(["auto"]));
+    first.edit("canvases",pair(true));
+    first.retryAfterDiscard();
     await vi.waitFor(()=>expect(rejectProbe).toBeTypeOf("function"));
-    first.edit("canvases",pair(false,true));
-    if (!keepCollapsed) first.edit("canvases",pair(false));
+    first.edit("canvases",pair(true,true));
+    if (action==="revert") first.edit("canvases",pair(true));
+    if (action==="open") first.edit("canvases",pair(false));
     first.edit("workspace",{selected:"o"});
     rejectProbe(Error("stale"));
-    expect(await first.flush()).toBe(!keepCollapsed);
-    if (keepCollapsed) {
+    expect(await first.flush(),action).toBe(action==="revert");
+    if (action!=="revert") {
       expect(first.failed("canvases")).toBe(true);
       ipc.mockImplementation(async (cmd,{change})=>{
         if (change.canvases && !change.canvases.checkOnly) persisted=change.canvases;
@@ -298,7 +299,7 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
         return {};
       });
       await first.retry();
-      expect(persisted.folders.map(f=>f.collapsed)).toEqual([false,true]);
+      expect(persisted.folders.map(f=>f.collapsed)).toEqual(action==="open"?[false,false]:[true,true]);
     }
     expect(restored).toEqual({selected:"o"});
   }
@@ -326,6 +327,30 @@ test("F18 discard checks the latest queue and acknowledged names when delayed wr
   expect(await second.flush()).toBe(true);
   const last=ipc.mock.calls.findLast(([,args])=>args.change?.canvases);
   expect(last[1].change.canvases.folders[0].name).toBe("원본");
+});
+
+test("F18 discard restores only auto-expanded folders before settling a conflict",async()=>{
+  let conflict=false;
+  await open({},change=>{
+    if (conflict && change.canvases) throw Error("another window");
+    return {};
+  });
+  click("#sheet-new");
+  click("[data-list=t]");
+  addFolder("보관");save("저장본");
+  click(branch("보관"));
+  expect(branch("보관").getAttribute("aria-expanded")).toBe("false");
+  click("[data-list=o]");
+  expect(await flushPersonal()).toBe(true);
+  conflict=true;
+  aux(tabs()[1]);click("[data-answer=save]");
+  await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(false));
+  expect(branch("보관").getAttribute("aria-expanded")).toBe("true");
+  expect(await flushPersonal()).toBe(false);
+  aux(tabs()[1]);click("[data-answer=discard]");
+  expect(await flushPersonal()).toBe(true);
+  expect(branch("보관").getAttribute("aria-expanded")).toBe("false");
+  expect(tabs()).toHaveLength(1);
 });
 
 test("F18 shift range excludes folder endpoints and collapsed descendants",async()=>{

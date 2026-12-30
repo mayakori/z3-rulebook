@@ -94,6 +94,7 @@ keep = "원본·열린 탭·시트별 방문 기록과 선택의 독립성"
 cases = [
   {key="SIDEBAR",test="F18 explorer menu blocks sidebar toggle without losing selection",input="탐색기 메뉴와 Ctrl+B",expected="메뉴를 닫은 뒤에만 노드 리스트 접기, 탐색기 선택 유지"},
   {key="RANGE",test="F18 shift range excludes folder endpoints and collapsed descendants",input="접힌 폴더까지 Shift 선택 후 삭제",expected="보이는 캔버스만 삭제하고 폴더와 하위 저장본 보존"},
+  {key="REFOLD",test="F18 discard restores only auto-expanded folders before settling a conflict",input="접힌 폴더 안의 저장본을 수정하고 닫기 저장 충돌 후 버리기",expected="임시 사본을 표시한 폴더만 다시 접고 작업 공간 저장 재개"},
   {key="QUEUE",test="F18 discard checks the latest queue and acknowledged names when delayed writes finish",input="버리기 전후 폴더를 접고 펴거나 이름을 되돌리는 중 응답 지연",expected="남은 탭 저장을 재개하고 미반영 이름을 다시 시도"},
   {key="DISCARD",test="F18 discard after a persistent canvas conflict releases unrelated workspace writes",input="다른 창과 저장 충돌 후 저장 안 함",expected="다른 탭의 배치 저장을 재개하고 기존 저장본 연결 유지"},
   {key="OPEN", test="F18 saved sheets restore by ID without copying visits or linked edits",input="하위 시트 저장·재열기·개인 상태 복원",expected="현재 시트만 복원하고 원본 탭과 독립"},

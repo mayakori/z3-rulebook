@@ -121,8 +121,13 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     paint();
   }
   function changed(removed) {
-    if (removed) {
-      for (const t of tabs) if (removed.has(t.canvas?.id)) t.canvas = null;
+    for (const t of tabs) {
+      if (removed?.has(t.canvas?.id)) t.canvas = null;
+      // A manual fold ends the automatic reveal, even if the user later
+      // reopens the folder while deciding whether to discard the copy.
+      for (const id of t.autoExpanded || []) {
+        if (explorer.find(id)?.collapsed !== false) t.autoExpanded.delete(id);
+      }
     }
     get().writer?.edit("canvases",structuredClone(explorer.model));
     paint();
@@ -244,12 +249,24 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     if (answer==="discard") {
       const copies=target.closingCopies?.filter(item=>explorer.find(item.id)===item &&
         !get().writer?.hasCanvas(item.id));
-      if (copies?.length) explorer.remove(copies);
+      // Restore only automatic openings *before* queuing the rollback. The
+      // writer then compares exact lists, including any later user toggles.
+      let restored = false;
+      if (get().writer?.failed("canvases") && target.autoExpanded) {
+        for (const id of target.autoExpanded) {
+          const folder = explorer.find(id);
+          if (folder && !folder.collapsed) {
+            folder.collapsed = true;
+            restored = true;
+          }
+        }
+      }
+      if (copies?.length || restored) explorer.remove(copies || []);
       removeTab(target,focus);
       // Discard is explicit permission to reconcile the provisional copies.
       // Flush the remaining list before releasing the queued workspace.
       if (target.closingCopies?.length && saveFailed())
-        void get().writer.retryAfterDiscard(target.autoExpanded);
+        void get().writer.retryAfterDiscard();
       return;
     }
     // Wait until the caption-aware dialog releases the workspace before
