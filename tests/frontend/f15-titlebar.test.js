@@ -102,6 +102,36 @@ test("F15 locking drains an in-flight edit before the folder changes", async () 
   window.dispatchEvent(new Event("settings-closed"));
 });
 
+test("F15 releasing help never steals the next verification focus", async () => {
+  const help = find("#help"), dialog = find("#help-sheet"), issues = find("#issues");
+  const header = issues.closest(".rg-header");
+  const disabled = issues.disabled;
+  issues.disabled = false;
+  dialog.show = () => { dialog.open = true; };
+  // Native close events arrive on a later task, after the open attribute
+  // is removed and the next keyboard action can already be dispatched.
+  dialog.close = () => { dialog.open = false; };
+  try {
+    help.focus();
+    help.click();
+    expect(header.inert).toBe(true);
+    expect(find(".titlebar").closest("[inert]")).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
+    await Promise.resolve();
+    expect(dialog.open).toBe(false);
+    expect(header.inert).toBe(false);
+    expect(document.activeElement).toBe(help);
+    issues.focus();
+    dialog.dispatchEvent(new Event("close"));
+    expect(document.activeElement).toBe(issues);
+  } finally {
+    dialog.dispatchEvent(new Event("close"));
+    issues.disabled = disabled;
+    delete dialog.show;
+    delete dialog.close;
+  }
+});
+
 test("F15 a failed close keeps edits and offers explicit discard", async () => {
   const project = "close-failure";
   ipc.mockImplementation(async command => {

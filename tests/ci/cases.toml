@@ -500,6 +500,7 @@ cases = [
   { key="CLI", test="F15 settings are a separate reusable window and preserve CLI exclusion", input="CLI로 설정 열기 두 번, 선택, 닫기", expected="메인 모달 없이 창 열기·재사용·BUSY·닫기 상태 확인" },
   { key="OWNER", test="F15 only the bound project edits the live shortcut writer", input="이전 폴더와 현재 폴더의 키맵 편집 도착", expected="현재 프로젝트만 즉시 반영하고 메인 저장기에 한 번 전달" },
   { key="LOCK", test="F15 locking drains an in-flight edit before the folder changes", input="폴더 잠금 요청 직전 보낸 편집 후 잠금 응답", expected="키맵을 이전 저장기에 한 번 전달하고 전환" },
+  { key="FOCUS", test="F15 releasing help never steals the next verification focus", input="도움말 Esc 후 닫기 이벤트 전에 검증 메뉴 사용", expected="열림 속성이 사라진 시점에 입력 가능, 지연된 닫기 이벤트가 새 초점을 옮기지 않음" },
   { key="EXIT", test="F15 a failed close keeps edits and offers explicit discard", input="종료 시 키맵 쓰기 실패, 저장하지 않고 종료 선택", expected="재시도 전 기존 편집을 보존하고 명시적인 선택 후에만 종료 요청" },
 ]
 

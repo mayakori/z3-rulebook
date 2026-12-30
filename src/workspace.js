@@ -580,13 +580,18 @@ function showContentDialog(dialog) {
     }
   };
   window.addEventListener("keydown", escape);
-  dialog.addEventListener("close", () => {
+  // The browser can queue 'close' until after the next key press. Release
+  // siblings as soon as the dialog loses its open attribute, before input.
+  const visibility = new MutationObserver(() => {
+    if (dialog.open) return;
+    visibility.disconnect();
     window.removeEventListener("keydown", escape);
     for (const el of siblings) el.inert = false;
     origin?.focus({preventScroll:true});
-  }, { once:true });
+  });
   dialog.setAttribute("aria-modal", "true");
   dialog.show();
+  visibility.observe(dialog, { attributes:true, attributeFilter:["open"] });
 }
 $("#help").onclick = () => {
   dropdown.close();
