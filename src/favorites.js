@@ -86,8 +86,14 @@ export function installFavorites({
     }
     panel.render();
   }
-  function sync() {
-    channel?.postMessage({ type: "state", keys: model.items.filter((p) => !p.lost).map(pinKey) });
+  function sync(label) {
+    channel?.postMessage({
+      type: "state",
+      label,
+      revision: current().catalog.revision,
+      readOnly,
+      keys: model.items.filter((p) => !p.lost).map(pinKey),
+    });
   }
   function publish(next) {
     model = next;
@@ -228,8 +234,9 @@ export function installFavorites({
   function receive({ data }) {
     if (!data || !project) return;
     if (data.type === "ready") {
-      sync();
-      if (pending.has(data.label)) channel.postMessage(pending.get(data.label));
+      sync(data.label);
+      if (data.revision === current().catalog.revision && pending.has(data.label))
+        channel.postMessage(pending.get(data.label));
       return;
     }
     if (data.type === "located" || data.type === "relocated") {
@@ -282,8 +289,14 @@ export function installFavorites({
         !origin ||
         (origin.id !== doc.id && !origin.notes?.includes(doc.id)) ||
         !validPoint(item.point)
-      )
+      ) {
+        channel.postMessage({
+          type: "error",
+          label: data.label,
+          message: "원본 위치를 확인할 수 없습니다.",
+        });
         return;
+      }
       target = { ...target, kind: "position", origin: origin.id, point: item.point };
     }
     if (data.type === "repair") {

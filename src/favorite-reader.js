@@ -47,6 +47,9 @@ export function installFavoriteReader() {
   const label = window.__TAURI__.window.getCurrentWindow().label;
   let data,
     channel,
+    synced = false,
+    readOnly = false,
+    retry,
     active,
     repair,
     range,
@@ -59,19 +62,35 @@ export function installFavoriteReader() {
     status.textContent = text;
   };
   const send = (message) => channel?.postMessage({ ...message, label, revision: data.revision });
+  const writable = () => synced && !readOnly;
+  // A new WebView can render before the main window has supplied its
+  // current pins. Retry only the read request, never a toggle or undo.
+  function connect(attempt = 0) {
+    clearTimeout(retry);
+    if (!data || synced) return;
+    if (!channel || attempt === 4) {
+      speak("메인 윈도우에서 즐겨찾기를 확인한 뒤 상세 창으로 돌아오세요.");
+      return;
+    }
+    send({ type: "ready" });
+    retry = setTimeout(() => connect(attempt + 1), 500 * (attempt + 1));
+  }
   const selected = () => !document.getSelection()?.isCollapsed;
   function paint() {
     if (!data) return;
+    title.disabled = !writable() || !!repair;
     title.setAttribute("aria-pressed", String(stars.has(pinKey(data.doc))));
     title.title = title.ariaPressed === "true" ? "문서 전체 고정 해제" : "문서 전체 고정";
     const pinned = !!active && stars.has(pinKey(active));
-    button.disabled = !active || (repair && pinned);
+    button.disabled = !writable() || !active || (repair && pinned);
     button.setAttribute("aria-pressed", String(pinned));
     margin.setAttribute("aria-pressed", String(pinned));
     margin.disabled = button.disabled;
     const text = repair ? "여기로 지정" : pinned ? "위치 해제" : "위치 고정";
     button.querySelector("span").textContent = margin.title = text;
     margin.setAttribute("aria-label", text);
+    if (!synced) return speak("즐겨찾기 확인 중…");
+    if (readOnly) return speak("저장 파일 복구 필요 · 읽기 전용");
     speak(
       active
         ? active.point.line +
@@ -126,6 +145,7 @@ export function installFavoriteReader() {
       occupied.add(Math.round(loc.top));
       const star = document.createElement("button");
       star.className = "pin-star margin-star";
+      star.disabled = !writable();
       star.setAttribute("aria-pressed", "true");
       star.innerHTML = ic("star");
       star.title = line + "행 " + column + "열 · 고정 해제";
@@ -251,7 +271,7 @@ export function installFavoriteReader() {
     choose(doc, entry, chars.slice(0, i).join("").length, true);
   });
   function request(item) {
-    if (!data || !item) return;
+    if (!data || !item || !writable()) return;
     if (repair) {
       if (item.id !== repair.id || item.kind !== "position") {
         speak("같은 문서의 새 위치를 지정하세요.");
@@ -267,19 +287,31 @@ export function installFavoriteReader() {
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
-    enabled: (ctx) => ctx.detailView && !!data && !repair && !selected(),
+    enabled: (ctx) => ctx.detailView && writable() && !repair && !selected(),
     run: () => request(active || shortcut(data.doc)),
   });
   for (const type of ["undo", "redo"])
     shortcuts.commands.register({
       id: "graph." + type,
       title: type === "undo" ? "고정 실행 취소" : "고정 다시 실행",
-      enabled: (ctx) => ctx.detailView && !!data,
+      enabled: (ctx) => ctx.detailView && writable(),
       run: () => send({ type }),
     });
   function receive({ data: msg }) {
     if (!data || (msg.label && msg.label !== label)) return;
     if (msg.type === "state") {
+      if (msg.revision !== data.revision) {
+        if (synced) {
+          synced = false;
+          paint();
+          layout();
+          connect();
+        }
+        return;
+      }
+      clearTimeout(retry);
+      synced = true;
+      readOnly = msg.readOnly;
       stars = new Set(msg.keys);
       paint();
       layout();
@@ -287,7 +319,6 @@ export function installFavoriteReader() {
     if (msg.type === "error") speak(msg.message);
     if (msg.type === "repaired") {
       repair = null;
-      title.disabled = false;
       paint();
       speak("위치를 다시 지정했습니다.");
     }
@@ -303,7 +334,10 @@ export function installFavoriteReader() {
     }
   }
   const observer = new ResizeObserver(layout);
+  window.addEventListener("focus", () => connect());
   function bind(next) {
+    clearTimeout(retry);
+    synced = false;
     const old = data?.project === next?.project ? active : null;
     if (!next || data?.project !== next.project) {
       channel?.close();
@@ -315,7 +349,7 @@ export function installFavoriteReader() {
     active = range = null;
     observer.disconnect();
     tools.hidden = !next;
-    title.disabled = !next || !!repair;
+    title.disabled = true;
     if (!next) return;
     reading = $("#body .reading");
     const info = [next.doc, ...next.extras.map((a) => ({ id: a.id, name: a.title, file: a.file }))];
@@ -336,11 +370,12 @@ export function installFavoriteReader() {
     } else if (stars.has(pinKey(old))) {
       send({ type: "relocated", from: pinKey(old), id: old.id, point: active.point });
     }
-    send({ type: "ready" });
+    connect();
   }
   window.addEventListener(
     "pagehide",
     () => {
+      clearTimeout(retry);
       observer.disconnect();
       channel?.close();
     },

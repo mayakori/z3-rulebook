@@ -79,6 +79,19 @@ test("Q14 deferred reader relocation updates the original pin without changing i
     await vi.waitFor(() => expect(calls.at(-1)?.type).toBe("locate"));
     const moved = { ...point, line: 15, column: 4, left: "고압 " };
     const send = (args) => channel.onmessage({ data: { label: "reader-target", revision: 1, ...args } });
+    send({ type: "ready", revision: 0 });
+    expect(calls.at(-1)).toMatchObject({
+      type: "state",
+      label: "reader-target",
+      revision: 1,
+      readOnly: false,
+      keys: [JSON.stringify(["position", "c", 7, 1])],
+    });
+    send({ type: "toggle", revision: 0, item });
+    expect(calls.at(-1)).toMatchObject({ type: "error", label: "reader-target" });
+    expect(ids()).toEqual(["c"]);
+    send({ type: "ready" });
+    expect(calls.at(-1)).toMatchObject({ type: "locate", item: { id: "c", point } });
     send({ type: "located", point: moved, label: "reader-other" });
     expect(pin("c").textContent).toContain("7행");
     find("#choose").disabled = true;
