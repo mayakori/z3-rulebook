@@ -123,17 +123,15 @@
 /* Keep the project name readable in a compact or resized library column. */
 @container project (max-width: 167px) {
   #rg-workbench #folder-path:has(#folder-parent:not(:empty)) {
-    display: grid;
-    grid-template-columns: minmax(0, max-content) auto;
-    align-items: center;
+    flex-wrap: wrap;
     line-height: 16px;
   }
   #rg-workbench #folder-path :is(#folder-parent, #folder-separator) {
     font-size: 11px;
-    max-width: none;
+    max-width: calc(100% - 1em);
   }
   #rg-workbench #folder-path:has(#folder-parent:not(:empty)) #folder {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
     max-width: 100%;
   }
 }

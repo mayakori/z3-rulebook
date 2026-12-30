@@ -143,6 +143,9 @@ async function measure(app, view, percent) {
     assert.equal(data.heading,"발전 설비 예시");
     assert.equal(await page.locator("#folder-parent").innerText(),"data");
     assert.ok(await page.locator("#folder-parent").isVisible());
+    const parent = await page.locator("#folder-parent").boundingBox();
+    const separator = await page.locator("#folder-separator").boundingBox();
+    near((separator.x-parent.x-parent.width)*ratio,0);
     const group = await page.locator(".project-slot").evaluate(el => {
       const name = el.querySelector("#folder"), button = el.querySelector("#choose");
       const rect = button.getBoundingClientRect(), title = name.getBoundingClientRect();
