@@ -22,7 +22,7 @@ export function bindTravel(prefix, canMove, move) {
   for (const event of ["mousedown", "mouseup", "auxclick"]) window.addEventListener(event, side);
 }
 
-export function installSheets({ get, show, save, blocked }) {
+export function installSheets({ get, show, save, blocked, closeTab }) {
   let tabs = [],
     active,
     sequence = 0;
@@ -100,6 +100,7 @@ export function installSheets({ get, show, save, blocked }) {
   };
   $("#sheet-close").onclick = () => {
     if (tabs.length < 2 || blocked()) return;
+    closeTab?.(page());
     const i = tabs.indexOf(active);
     tabs.splice(i, 1);
     active = tabs[Math.min(i, tabs.length - 1)];

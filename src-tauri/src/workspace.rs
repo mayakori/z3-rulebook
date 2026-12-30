@@ -2,6 +2,7 @@
 #[path = "personal_tests.rs"]
 mod personal_tests;
 pub(crate) mod control;
+pub(crate) mod body;
 pub(crate) mod navigation;
 
 use crate::{
@@ -116,6 +117,7 @@ pub struct Article {
 
 #[derive(Serialize)]
 pub struct Detail {
+    body: String,
     #[serde(rename = "contentVersion")]
     content_version: String,
     runs: Vec<markdown::TextRun>,
@@ -386,6 +388,7 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
+            body: doc.body.clone(),
             content_version: navigation::content_version(doc),
             runs: markdown::runs(doc),
             source_blocks: markdown::blocks(&doc.body),

@@ -32,7 +32,7 @@ function mapText(article, runs) {
   return mapped;
 }
 
-export function installFavoriteReader() {
+export function installFavoriteReader(history, editing) {
   const title = $("#article-star"),
     tools = $("#pin-tools"),
     button = $("#position-star"),
@@ -228,7 +228,7 @@ export function installFavoriteReader() {
     return true;
   }
   function pick(ev) {
-    if (!data || !ev.target.closest(".markdown") || selected()) return;
+    if (!data || editing() || !ev.target.closest(".markdown") || selected()) return;
     const selection = document.getSelection();
     const pos = ev.detail && document.caretPositionFromPoint?.(ev.clientX, ev.clientY);
     const cursor = !pos && ev.detail && document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
@@ -251,7 +251,7 @@ export function installFavoriteReader() {
   $("#body").addEventListener("click", pick);
   $("#body").addEventListener("keydown", (ev) => {
     if (
-      !active ||
+      editing() || !active ||
       !range ||
       selected() ||
       ev.altKey ||
@@ -280,7 +280,7 @@ export function installFavoriteReader() {
     choose(doc, entry, chars.slice(0, i).join("").length, true);
   });
   function request(item) {
-    if (!data || !item || !writable()) return;
+    if (!data || !item || !writable() || editing()) return;
     if (repair) {
       if (item.id !== repair.id || item.kind !== "position") {
         speak("같은 문서의 새 위치를 지정하세요.");
@@ -296,18 +296,35 @@ export function installFavoriteReader() {
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
-    enabled: (ctx) => ctx.detailView && writable() && !repair && !selected(),
+    enabled: (ctx) => ctx.detailView && writable() && !editing() && !repair && !selected(),
     run: () => request(active || shortcut(data.doc)),
   });
-  for (const type of ["undo", "redo"])
-    shortcuts.commands.register({
-      id: "graph." + type,
-      title: type === "undo" ? "고정 실행 취소" : "고정 다시 실행",
-      enabled: (ctx) => ctx.detailView && writable(),
-      run: () => send({ type }),
+  let pending;
+  function replay(token, redo) {
+    if (!writable() || !channel) throw Error("즐겨찾기 연결 확인");
+    return new Promise((resolve,reject)=>{
+      const timer = setTimeout(()=>finish("응답 확인 필요"), 5000);
+      function finish(error) {
+        clearTimeout(timer);
+        pending = null;
+        if (error) reject(Error(error));
+        else resolve();
+      }
+      pending = {token,redo,finish};
+      send({type:redo ? "redo" : "undo", token});
     });
+  }
   function receive({ data: msg }) {
     if (!data || (msg.label && msg.label !== label)) return;
+    if (msg.type === "record" && msg.label === label) {
+      const {token,command}=msg;
+      history.record({command,apply:redo=>replay(token,redo),
+        release:()=>{ if (data) send({type:"release",token}); }});
+    }
+    if (pending && msg.type==="applied" && msg.token===pending.token && msg.redo===pending.redo)
+      pending.finish();
+    if (pending && msg.type==="error" && (!msg.token || pending.token===msg.token))
+      pending.finish(msg.message);
     if (msg.type === "state") {
       if (msg.revision !== data.revision) {
         if (synced) {
@@ -349,6 +366,7 @@ export function installFavoriteReader() {
     synced = false;
     const old = data?.project === next?.project ? active : null;
     if (!next || data?.project !== next.project) {
+      pending?.finish("문서 연결 종료");
       channel?.close();
       channel = null;
       stars.clear();

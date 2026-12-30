@@ -269,6 +269,7 @@ fn main() {
             workspace::open_article,
             workspace::navigation::navigate_article,
             workspace::navigation::return_to_origin,
+            workspace::body::save_article_body,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {

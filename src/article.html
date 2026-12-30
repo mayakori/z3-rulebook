@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="workspace.css" />
     <link rel="stylesheet" href="favorites.css" />
     <link rel="stylesheet" href="visits.css" />
+    <link rel="stylesheet" href="work-history.css" />
   </head>
   <body>
     <main id="rg-workbench" class="article">
@@ -28,6 +29,11 @@
         <div id="pin-tools" hidden>
           <button id="position-star" aria-pressed="false"><i data-rg-icon="star"></i><span>위치 고정</span></button>
           <span id="position-state" role="status"></span>
+          <div class="work-tools" role="group" aria-label="세부 문서 작업">
+            <button id="body-edit" title="본문 편집 · Ctrl+E" aria-label="본문 편집" aria-pressed="false" disabled><i data-rg-icon="pencil"></i></button>
+            <button id="work-undo" aria-label="실행 취소" disabled><i data-rg-icon="undo"></i></button>
+            <button id="work-redo" aria-label="다시 실행" disabled><i data-rg-icon="redo"></i></button>
+          </div>
         </div>
       </div>
     </main>

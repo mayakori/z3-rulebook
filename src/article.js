@@ -13,7 +13,7 @@ import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
 import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
 import { installReaderNavigation } from "./reader-navigation.js";
-const bindFavorites = installFavoriteReader();
+import { installReaderHistory } from "./reader-history.js";
 
 let project = "",
   revision = 0,
@@ -154,7 +154,9 @@ function claimFacts({ doc, nodes, report, related }) {
 }
 
 let current;
-const navigation=installReaderNavigation({current:()=>current, display, status});
+const editor=installReaderHistory({current:()=>current,display,navigating:()=>navigation.pending()});
+const navigation=installReaderNavigation({current:()=>current, display, status, blocked:editor.blocked});
+const bindFavorites = installFavoriteReader(editor.history,editor.blocked);
 function display(data, position) {
   if(position)bindFavorites(null);
   current = data;
@@ -208,6 +210,7 @@ function display(data, position) {
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;
+  editor.bind(data);
   navigation.bind(data);
   // Restore the final scroll range first, including the bottom pin toolbar.
   bindFavorites(data);
@@ -220,8 +223,9 @@ function display(data, position) {
   }
 }
 async function reload() {
-  if (busy || navigation.pending()) return;
+  if (busy || navigation.pending() || editor.blocked()) return;
   const generation=navigation.generation();
+  const epoch=editor.epoch();
   busy = true;
   try {
     const data = await invoke("read_article", { revision });
@@ -230,10 +234,12 @@ async function reload() {
       bindFolderZoom(data.project, data.appZoom);
       await waitForZoom();
     }
-    if (data && generation===navigation.generation()) display(data);
+    if (data && generation===navigation.generation() && epoch===editor.epoch() && !editor.blocked()) display(data);
   } catch (err) {
-    if(generation!==navigation.generation())return;
+    if(generation!==navigation.generation() || epoch!==editor.epoch() || editor.blocked())return;
     bindFavorites(null);
+    current = null;
+    $("#body-edit").disabled=true;
     status.title = status.textContent = "원본 확인 불가";
     body.textContent = String(err);
     placeStatus();
@@ -256,6 +262,7 @@ root.addEventListener("click", (ev) => {
   void shortcuts.commands.run("document.open", articleTarget(btn));
 });
 export async function readerControl({ command, args, project: target }) {
+  if (editor.blocked()) throw Error("BUSY");
   if (!current || target !== project ||
       current.doc.id !== args.documentId || revision !== args.revision)
     throw Error("TARGET_CHANGED");

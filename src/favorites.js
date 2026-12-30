@@ -10,6 +10,7 @@ import {
   togglePins,
 } from "./favorite-model.js";
 import { installFavoriteList } from "./favorite-list.js";
+import { pinHistory } from "./pin-history.js";
 
 function validPoint(p) {
   return (
@@ -50,6 +51,16 @@ export function installFavorites({
     channel,
     sources = {};
   const pending = new Map();
+  const receipts = new Map();
+  const edits = pinHistory({
+    current: () => model,
+    blocked: () => readOnly || !active(),
+    publish(next) {
+      clearFeedback();
+      publish(reconcilePins(next, byId(), sources));
+    },
+  });
+  window.addEventListener("rulegraph-released", ev => receipts.delete(ev.detail));
   const deferred = new Map();
   let wake;
   const byId = () => current().index.byId;
@@ -109,24 +120,31 @@ export function installFavorites({
     paint();
     sync();
   }
-  function change(next, message) {
+  function change(next, message, reader) {
     if (readOnly) {
       report("개인 기록을 복구한 뒤 폴더를 다시 열어 주세요.");
       return;
     }
     if (JSON.stringify(next) === JSON.stringify(model)) return;
-    history.recordPins(model, next, (view) => {
-      clearFeedback();
-      publish(reconcilePins(view, byId(), sources));
-    });
+    const command = message?.startsWith("즐겨찾기 추가") ? "고정 추가" :
+      message?.startsWith("즐겨찾기 해제") ? "고정 해제" : message || "폴더 접기·펼치기";
+    const step = edits.capture(next, command);
+    if (reader) {
+      const token = crypto.randomUUID();
+      if (!receipts.has(reader)) receipts.set(reader,new Map());
+      const entries=receipts.get(reader);
+      entries.set(token,step);
+      if (entries.size>256) entries.delete(entries.keys().next().value);
+      channel.postMessage({type:"record", label:reader, token, command});
+    } else history.recordPins(step);
     publish(next);
     if (message) report(message);
   }
-  function command(items) {
+  function command(items, reader) {
     const missing = items.filter((p) => !matches(p));
     const action = missing.length ? "추가" : "해제";
     const label = "즐겨찾기 " + action + " " + (missing.length || items.length) + "개";
-    return ["favorite", label, () => change(togglePins(model, items), label)];
+    return ["favorite", label, () => change(togglePins(model, items), label, reader)];
   }
   function selected(graphOnly = false) {
     const { state, index, problems } = current();
@@ -243,6 +261,10 @@ export function installFavorites({
   }
   function receive({ data }) {
     if (!data || !project) return;
+    if (data.type === "release") {
+      receipts.get(data.label)?.delete(data.token);
+      return;
+    }
     if (data.type === "ready") {
       sync(data.label);
       if (data.revision === current().catalog.revision && pending.has(data.label))
@@ -278,7 +300,17 @@ export function installFavorites({
     }
     settleLocations();
     if (data.type === "undo" || data.type === "redo") {
-      history.travelPins(data.type === "redo");
+      const {label,token}=data;
+      const step=receipts.get(label)?.get(token);
+      const redo=data.type==="redo";
+      try {
+        if (!step || !!step.undone !== redo) throw Error("고정 기록 확인 필요");
+        step.apply(redo);
+        step.undone=!redo;
+        channel.postMessage({type:"applied",label,token,redo});
+      } catch (err) {
+        channel.postMessage({type:"error",label,token,message:err.message});
+      }
       return;
     }
     if (data.type !== "toggle" && data.type !== "repair") return;
@@ -337,6 +369,7 @@ export function installFavorites({
       change(
         { ...model, items: model.items.map((p) => (p === old ? { ...target, folder: p.folder } : p)) },
         "즐겨찾기 위치 재지정",
+        data.label,
       );
       channel.postMessage({ type: "repaired", label: data.label });
     } else if (model.items.some((p) => p.lost && pinKey(p) === pinKey(target))) {
@@ -345,7 +378,7 @@ export function installFavorites({
         label: data.label,
         message: "위치 유실 항목을 열어 새 위치를 지정하세요.",
       });
-    } else command([target])[2]();
+    } else command([target],data.label)[2]();
     if (!current().writer)
       channel.postMessage({ type: "error", label: data.label, message: "이번 창에서만 유지됩니다." });
   }
@@ -354,6 +387,8 @@ export function installFavorites({
       clearFeedback();
       channel?.close();
       pending.clear();
+      receipts.clear();
+      edits.clear();
       deferred.clear();
       clearTimeout(wake);
       project = data.project;

@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="workspace.css" />
     <link rel="stylesheet" href="favorites.css" />
     <link rel="stylesheet" href="visits.css" />
+    <link rel="stylesheet" href="work-history.css" />
     <link rel="stylesheet" href="shortcut-settings.css" />
   </head>
   <body>
@@ -169,6 +170,10 @@
             aria-controls="settings-sheet" title="설정">
             <i data-rg-icon="settings"></i>
           </button>
+          <div class="work-tools" role="group" aria-label="메인 윈도우 작업 이력">
+            <button id="work-undo" aria-label="실행 취소" disabled><i data-rg-icon="undo"></i></button>
+            <button id="work-redo" aria-label="다시 실행" disabled><i data-rg-icon="redo"></i></button>
+          </div>
           <span id="status" role="status"></span>
           <span id="favorite-status" role="status"></span>
           <button id="retry-save" class="rg-tool" hidden>다시 시도</button>

@@ -97,11 +97,11 @@ const graph = createBoard({
   highlight,
   openMenu,
   hoverWires,
-  moved(board, single) {
+  moved(board, single, command) {
     const before = history.snapshot(board);
     if (single) selectCard(state, index, single, "replace");
     updateSelection();
-    history.record(before);
+    history.record(before, command);
   },
   clearSelection() {
     Object.assign(state, selectionFields(index, [], null));
@@ -148,7 +148,7 @@ function finishGestures() {
 const { commands } = shortcuts;
 const menu = graphMenu(graph.focusBoard);
 const history = graphHistory({ commands, graph, list, current: () => ({ state, index, page:sheets.page() }), render: draw, remember,
-  extraDrag: () => favorites.dragging() });
+  controls: true, extraDrag: () => favorites.dragging() });
 const favorites = installFavorites({
   current: () => ({ state,index,writer,problems,catalog }),
   graph, list, history, menu, openNode: openListNode, settled: finishGestures,
@@ -180,6 +180,7 @@ const recent = installRecent({
   current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice, showContentDialog,
 });
 const sheets = installSheets({
+  closeTab: history.closeTab,
   get: () => ({index}), blocked: interactionBlocked, save: remember,
   show(page) {
     history.endWheel();
@@ -405,7 +406,7 @@ function updateSelection() {
   favorites.paint();
   remember();
 }
-function remove(ids) {
+function remove(ids, hide = true) {
   if (!ids.length) return;
   const before = history.snapshot();
   const { nodes, direct } = selectedItems(state);
@@ -413,13 +414,23 @@ function remove(ids) {
     state.placed.delete(id);
     state.companions.delete(id);
     state.expanded.delete(id);
-    state.hidden.add(id);
+    if (hide) state.hidden.add(id);
+    else state.hidden.delete(id);
     state.missing.delete(id);
   }
   selectNodes(state, index, [...nodes].filter((id) => state.placed.has(id)), direct);
   draw(true, false, graph.snapshot());
-  history.record(before);
+  history.record(before, hide ? "숨김" : "배치 삭제");
   graph.focusBoard();
+}
+function showHidden(ids) {
+  const before = history.snapshot();
+  for (const id of ids) {
+    state.hidden.delete(id);
+    state.placed.add(id);
+  }
+  draw();
+  history.record(before, "다시 표시");
 }
 function highlight(id, detail, mode = "replace") {
   if (detail) {
@@ -447,9 +458,10 @@ function openMenu(gesture) {
   }
   const claim = gesture.claim || wires[0];
   if (!node && !claim) {
-    menu.open(gesture, "노드 뷰", [
-      ["fit", "화면에 맞추기", () => commands.run("graph.fit")],
-    ]);
+    const actions = [["fit", "화면에 맞추기", () => commands.run("graph.fit")]];
+    const hidden = [...state.hidden].filter(id => index.byId.get(id)?.kind === "node");
+    if (hidden.length) actions.push(["reveal", "숨긴 노드 다시 표시", () => showHidden(hidden)]);
+    menu.open(gesture, "노드 뷰", actions);
     return;
   }
   const current = selectedItems(state);
@@ -465,6 +477,7 @@ function openMenu(gesture) {
     }],
   ];
   if (nodes.size) actions.push(["hide", "선택 노드 " + nodes.size + "개 숨기기", () => remove([...nodes])]);
+  if (nodes.size) actions.push(["unplace", "선택 노드 배치 삭제", () => remove([...nodes], false)]);
   if (nodes.size > 1 || state.between) actions.push(["between",
     state.between ? "선택 사이 관계 강조 해제" : "선택 사이 관계 강조", () => {
       state.between = !state.between;
@@ -515,8 +528,8 @@ function apply(data, background = false) {
       .some((id) => index.byId.get(id)?.kind !== next.byId.get(id)?.kind);
   if (!preserveGesture) menu.close(true);
   if (!preserveGesture) favorites.cancel();
-  if (changedIds) history.clear();
   if (reset) {
+    history.clear();
     state = initial();
     sheet = sheets.bind(data.personal?.workspace);
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
@@ -574,6 +587,7 @@ function apply(data, background = false) {
   }
   shortcutSettings.bindProject(data, writer);
   index = next;
+  history.refresh();
   catalog = data;
   nextScan = Date.now() + 5000;
   stale = false;
@@ -833,13 +847,7 @@ root.addEventListener("click", (ev) => {
   if (!btn) return;
   const d = btn.dataset;
   if (d.rule) highlight(d.rule, ev.altKey, modeOf(ev));
-  if (d.restore) {
-    const before = history.snapshot();
-    state.hidden.delete(d.restore);
-    state.placed.add(d.restore);
-    draw();
-    history.record(before);
-  }
+  if (d.restore) showHidden([d.restore]);
   if (d.open || d.nodeOpen) void commands.run("document.open", articleTarget(btn));
 });
 function hover(ev, on) {
@@ -1016,7 +1024,7 @@ export async function control({command, args, project}) {
       const before = history.snapshot();
       graph.moveNode(args.id, args.x, args.y);
       draw();
-      history.record(before);
+      history.record(before, "이동");
       break;
     }
     case "claim.highlight": {
