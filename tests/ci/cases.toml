@@ -86,10 +86,11 @@ scope = "Q15"
 runner = "vitest"
 source = "tests/frontend/q15.test.js"
 dependencies = ["src/workspace.js","src/workspace.html","src/visits.css","src/recent.js","src/library-tabs.js","src/favorites.js","src/project.js","src/navigation.js","src/graph-history.js","src/board.js","src/personal.js","src/favorite-list.js","src/favorite-reader.js","src/keymap.js","src-tauri/src/workspace.rs"]
-decisions = ["Q01-012","Q02-021","Q15-004","Q15-005","Q15-006","Q15-007","Q15-008","Q15-009","Q15-010","Q15-011","Q15-012","Q15-014","Q15-015","Q15-016","Q15-017"]
+decisions = ["Q01-012","Q02-021","Q15-004","Q15-005","Q15-006","Q15-007","Q15-008","Q15-009","Q15-010","Q15-011","Q15-012","Q15-014","Q15-015","Q15-016","Q15-017","Q15-018","Q15-019"]
 given = "즐겨찾기와 최근 방문을 함께 연 폴더"
 keep = "단계 분리, 원본과 고정 순서 보존"
 cases = [
+  { key="HEADER", test="Q15 recent tab starts with visits and manages the list without a second header", input="최근 방문 열기·메뉴 키·Esc·탭 전환", expected="제목 행과 추가 버튼 없이 문서부터 표시, 관리 메뉴만 닫힘" },
   { key="RAIL", test="Q15 recent visits share tabs without mutating favorites or the graph", input="고정 목록과 최근 방문 전환·한 건 삭제", expected="고정과 노드 불변" },
   { key="SHEET", test="Q15 tabs restore independent repeated sheets and leave single clicks out of history", input="세 단계 진입 후 경로·탭 전환", expected="상위 시트와 앞으로 가기 유지" },
   { key="LIMIT", test="Q15 orders only direct reads, caps at 200 and respects paused and deleted history", input="201건·재방문·저장 중지", expected="한 문서 한 행, 최대 200건" },
@@ -134,11 +135,11 @@ scope = "Q15"
 runner = "windows"
 source = "tests/ci/native/q15.cjs"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/recent.js","src/navigation.js","src/reader-navigation.js","src/article.js","src/library-tabs.js","src/workspace.html","src/article.html","src/board.js","src/graph-history.js","src/keymap.js","src/common.js","src/project.js","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/catalog.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs","src-tauri/src/markdown.rs","src/visits.css"]
-decisions = ["Q15-009","Q15-010","Q15-013","Q15-014","Q15-015","Q15-016","Q15-017"]
+decisions = ["Q15-009","Q15-010","Q15-013","Q15-014","Q15-015","Q15-016","Q15-017","Q15-018","Q15-019"]
 given = "비활성 Win32 데스크톱의 발전 설비 사본"
 keep = "앱 200%, 입력 데스크톱과 원본 불변"
 cases = [
-  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 기록 저장 중지와 폴더 전환", expected="같은 창에서 읽던 위치와 탭 복귀, 자식 창에서 출발 버튼 복귀, 최근 방문 순서와 중지 유지, 폭 128·101·128에서 시각 복원과 × 겹침, 종료 잔존 0", repeats=1 },
+  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 탭 바로 아래 문서 행과 우클릭 저장 중지, 폴더 전환", expected="같은 창에서 읽던 위치와 탭 복귀, 자식 창에서 출발 버튼 복귀, 최근 방문 순서와 중지 유지, 폭 128·101·128에서 시각 복원과 × 겹침, 종료 잔존 0", repeats=1 },
 ]
 
 [[behavior]]
@@ -147,7 +148,7 @@ scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14.test.js"
 dependencies = ["src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md"]
-decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q10-033"]
+decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q10-033","Q15-019"]
 given = "개인 설정 대역과 노드·명제·본문 위치, 혼합 선택과 폴더"
 keep = "ID로 대상 구분, 원본과 기존 고정 보존"
 cases = [
@@ -155,7 +156,7 @@ cases = [
   { key="FOOTER", test="Q14 the same footer survives pinning, saving, unpinning and feedback expiry", input="별로 고정·저장 후 즐겨찾기 탭에서 해제, 기존 알림과 새 알림 만료", expected="같은 하단바를 계속 표시하고 저장 완료 후에도 최근 안내만 2초간 유지" },
   { key="ORDER", test="Q14 list picks follow library order and moving a favorite never reorders sources", input="역순 선택하고 키 이동", expected="원래 순서 유지, 즐겨찾기만 이동" },
   { key="FOLDERS", test="Q14 folder hierarchy preserves children and rejects duplicate siblings", input="하위 폴더 생성, 중복, 풀기", expected="자식 승격과 항목 보존" },
-  { key="FORM", test="Q14 submitting the folder form creates a folder and rejects a duplicate name", input="폴더 생성 양식 확인, 중복 제출과 취소", expected="하나만 생성, 중복 경고, Escape로 닫기" },
+  { key="FORM", test="Q14 submitting the folder form creates a folder and rejects a duplicate name", input="기존 폴더에서 하위 폴더 생성 양식 확인, 중복 제출과 취소", expected="하나만 생성, 중복 경고, Escape로 닫기" },
   { key="ANCHOR", test="Q14 anchors follow the original right side and reject ambiguous or removed text", input="삽입, 중복, 삭제", expected="오른쪽 원문 추적, 모호하면 유실" },
   { key="DROP", test="Q14 folder placement deduplicates claims with positions and skips missing IDs", input="같은 명제와 본문, 사라진 노드", expected="중복 없는 대상, 제외 수" },
   { key="GESTURE", test="Q14 favorite drops use the board, cancel cleanly and undo a complete folder", input="노드 배치 취소·드롭, 명제 폴더 배치와 취소", expected="노드만 남고 즐겨찾기 3개 유지" },
@@ -164,7 +165,7 @@ cases = [
   { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
   { key="READONLY", test="Q14 partial recovery never queues a stale snapshot during folder switching", input="고정 파일 손상과 원본 이름 변경", expected="남은 항목 읽기 허용, 저장 요청 0건, 폴더 전환 가능" },
   { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
-  { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목·개수와 검색·선택 버튼, 탭 왕복", expected="겹치는 제목 없이 탭 한 줄과 필터 또는 폴더 생성 버튼 유지" },
+  { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목·개수와 검색·선택 버튼, 탭 왕복", expected="탭 한 줄과 요소 필터 유지, 폴더 추가 버튼 및 빈 자리 없음" },
   { key="TRAIL", test="Q14 a slow favorites redraw cannot turn a library drag into a click", input="목록 재정렬 뒤 700ms 지연된 후속 클릭 및 다음 누르기", expected="원래 제스처의 클릭은 무시하고 새 입력만 한 번 처리" },
   { key="DEFERRED", test="Q14 deferred reader relocation updates the original pin without changing its folder", input="구버전 창으로 고정 요청, 자동 점검 제외 문서를 다른 창과 조작 중인 창에서 복원", expected="해당 창에 최신 상태를 응답하고 같은 버전의 좌표만 반영, 전환 시 한 항목 해제와 폴더 복원" },
 ]
@@ -208,7 +209,7 @@ scope = "Q14"
 runner = "windows"
 source = "tests/ci/native/q14.cjs"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/workspace.css","src/favorites.js","src/favorite-list.js","src/favorite-model.js","src/favorite-reader.js","src/favorites.css","src/article.js","src/article.html","src/workspace.html","src/keymap.js","src/graph-history.js","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs"]
-decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q14-013","Q04-015"]
+decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q14-013","Q04-015","Q15-019"]
 given = "비활성 데스크톱에서 분리된 개발판과 발전 설비 사본"
 keep = "앱 200%에서 작업하고 입력 데스크톱과 원본 유지"
 cases = [

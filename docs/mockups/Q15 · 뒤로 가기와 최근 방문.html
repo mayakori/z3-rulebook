@@ -286,7 +286,7 @@
 #rg-workbench #library .entry-icon { flex:none; display:inline-flex; justify-content:center; align-items:center; width:25px; height:24px; color:var(--soft) }
 #rg-workbench #library .entry-icon .rg-i { width:17px; height:17px }
 #rg-workbench #library .rg-lib-row:focus-within { background:var(--wash) }
-#rg-workbench #library .pin-indicator,#rg-workbench .recent .remove,#rg-workbench #recent-more {
+#rg-workbench #library .pin-indicator,#rg-workbench .recent .remove {
   display:inline-flex; flex:none; align-items:center; justify-content:center; border-radius:3px;
   width:23px; height:25px; color:var(--soft) }
 #rg-workbench #library .pin-indicator { color:var(--amber) }
@@ -302,9 +302,8 @@
 #rg-workbench #list .open:disabled small { color:var(--hot) }
 #rg-workbench #list .empty { display:block; padding:10px; color:var(--soft); font-size:12px; line-height:1.6 }
 #rg-workbench #list .empty strong { color:var(--ink); font-weight:590 }
-#rg-workbench #recent-more:is(:hover,[aria-expanded=true]) { color:var(--main); background:var(--wash) }
 #rg-workbench .recent { position:relative }
-#rg-workbench #recent-menu { position:absolute; top:31px; right:3px; z-index:10; width:calc(100% - 6px);
+#rg-workbench #recent-menu { position:absolute; top:2px; right:3px; z-index:10; width:calc(100% - 6px);
   background:var(--paper); border:1px solid var(--line); box-shadow:0 3px 9px var(--shadow); border-radius:4px; padding:3px }
 #rg-workbench #recent-menu button { display:flex; width:100%; justify-content:flex-start; min-height:30px; font-size:12px; gap:7px; padding:0 7px }
 #rg-workbench #recent-menu button:hover:enabled { background:var(--wash); color:var(--main) }
@@ -563,7 +562,7 @@
       <p><b>현재 베어본</b>　명제 행의 ↗와 본문에 연결된 노드 이름으로 새 상세 창을 엽니다. 아래 ‘활성 창’에서 창을 전환합니다.</p>
       <p><b>시트 경로 · 확정</b>　노드 카드를 더블클릭하면 해당 노드와 직접 이웃을 독립 시트에 펼칩니다. 같은 노드로 계속 들어갈 수 있습니다. 상단 경로의 이름을 누르면 해당 단계의 배치·숨김·선택·시점으로 돌아갑니다.</p>
       <p><b>방문 기록 · 확정</b>　메인 윈도우는 탭별로, 상세 창은 창별로 ← → 목록을 따로 둡니다. 첫 위치에서 ←로 창을 옮기지 않습니다(1A). 새 창을 열어도 원래 창의 목록은 그대로입니다(3A).</p>
-      <p><b>노드 리스트</b>　최근 방문은 문서명과 시각을 한 줄에 표시합니다. 행에 마우스를 올리거나 키보드로 포커스를 옮기면 시각 자리에 ×가 나타납니다. 문서 이름은 열기, ×는 한 건 삭제입니다. 시각과 함께 표시하면 문서명이 잘리는 행만 시각을 숨깁니다. 제목 옆 ⋯에서 저장 중지와 전체 삭제를 선택합니다.</p>
+      <p><b>노드 리스트</b>　최근 방문은 문서명과 시각을 한 줄에 표시합니다. 행에 마우스를 올리거나 키보드로 포커스를 옮기면 시각 자리에 ×가 나타납니다. 문서 이름은 열기, ×는 한 건 삭제입니다. 시각과 함께 표시하면 문서명이 잘리는 행만 시각을 숨깁니다. 최근 방문 탭을 우클릭하거나 탭에서 Shift+F10을 눌러 저장 중지와 전체 삭제를 선택합니다.</p>
       <p><b>최근 방문 · 확정</b>　직접 읽은 세부 문서만 한 문서당 한 줄로 모읍니다. 구절·스크롤 위치는 저장하지 않습니다. 창을 오가도 순서는 그대로이고, 문서를 다시 열면 맨 위로 올라갑니다(25A).</p>
       <p><b>작업 이력 · 확정</b>　화면 이동·그래프 배율은 작업 이력에만 남고 연속 Ctrl+휠은 한 단계입니다.</p>
       <p><b>상세 창 · 확정</b>　밑줄 친 링크로 다른 문서를 열면 이 창에 한 단계가 생깁니다. ← →는 문서 사이를 이동합니다. 같은 문서 안의 검색·구절 이동·스크롤은 읽던 위치만 갱신합니다.</p>
@@ -767,7 +766,7 @@
               <div id="library-tabs" role="tablist" aria-label="노드 리스트">
                 <button role="tab" id="elements-tab" aria-controls="elements-panel" aria-selected="false" tabindex="-1" title="요소" aria-label="요소"><i data-rg-icon="layers"></i><span>요소</span></button>
                 <button role="tab" id="favorites-tab" aria-controls="favorite-panel" aria-selected="false" tabindex="-1" title="즐겨찾기" aria-label="즐겨찾기"><i data-rg-icon="star"></i><span>즐겨찾기</span></button>
-                <button role="tab" id="recent-tab" aria-controls="recent-panel" aria-selected="true" title="최근 방문" aria-label="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+                <button role="tab" id="recent-tab" aria-controls="recent-panel" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" aria-selected="true" title="최근 방문" aria-label="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
               </div>
               <section id="elements-panel" role="tabpanel" aria-labelledby="elements-tab" hidden>
               <h2>
@@ -791,14 +790,9 @@
                 <div id="favorite-list"></div>
               </section>
               <section id="recent-panel" class="recent" role="tabpanel" aria-labelledby="recent-tab">
-                <h2>
-                  <i data-rg-icon="clock"></i>최근 방문
-                  <span class="rg-tally" id="quantity" aria-live="polite"></span>
-                  <button id="recent-more" aria-label="최근 방문 관리" title="최근 방문 관리" aria-controls="recent-menu" aria-expanded="false"><i data-rg-icon="more"></i></button>
-                </h2>
-                <div id="recent-menu" role="group" aria-label="최근 방문 관리" hidden>
-                  <button data-q="pause" id="record"></button>
-                  <button data-q="erase" id="erase"><i data-rg-icon="trash"></i>전체 삭제</button>
+                <div id="recent-menu" role="menu" aria-label="최근 방문 관리" hidden>
+                  <button data-q="pause" role="menuitem" id="record"></button>
+                  <button data-q="erase" role="menuitem" id="erase"><i data-rg-icon="trash"></i>전체 삭제</button>
                 </div>
                 <div id="paused" hidden>저장 중지 중 <button data-q="pause">저장 재개</button></div>
                 <div id="list"></div>
@@ -1011,7 +1005,6 @@ const $$ = (s) => Array.from(root.querySelectorAll(s));
 const paths = {
   star:"M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z",
   clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6.5V12l3.5 2",
-  more:"M5.5 12a.7.7 0 1 1-1.4 0 .7.7 0 1 1 1.4 0 M12.7 12a.7.7 0 1 1-1.4 0 .7.7 0 1 1 1.4 0 M19.9 12a.7.7 0 1 1-1.4 0 .7.7 0 1 1 1.4 0",
   pause:"M8 5v14M16 5v14", resume:"m7 4 12 8-12 8Z",
   copy: "M9 9h12v12H9ZM15 5V3H3v12h2",
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.65c-1 .55-1.4 1-1.4 2.35M12 17.4h.01",
@@ -2656,7 +2649,7 @@ function showDrawer() {
     if(index==null)recent=[];else recent.splice(index,1);
     paint(`최근 방문 ${count}건 삭제 · 열린 문서와 창별 방문 기록, 최근 검색은 유지됩니다.`);
     const row=index==null?null:$('#list').children[Math.min(index,recent.length-1)];
-    (row?.querySelector('.open:enabled,.remove')||more).focus({preventScroll:true});
+    (row?.querySelector('.open:enabled,.remove')||recentTab).focus({preventScroll:true});
   }
   function togglePause(){
     scene='';
@@ -2766,11 +2759,11 @@ function showDrawer() {
 
   // Q14와 같은 노드 리스트 탭 안에서 전환한다. 탭 A·B와 시트 경로는 그대로 둔다.
   const railTabs=$$('#library-tabs [role=tab]');
-  const menu=$('#recent-menu'),more=$('#recent-more');
+  const menu=$('#recent-menu'),recentTab=$('#recent-tab');
   let rail='elements';
   function closeRecentMenu(restore=false){
-    menu.hidden=true;more.setAttribute('aria-expanded','false');
-    if(restore)more.focus({preventScroll:true});
+    menu.hidden=true;recentTab.setAttribute('aria-expanded','false');
+    if(restore)recentTab.focus({preventScroll:true});
   }
   function selectRail(which,focus=true){
     closeRecentMenu();
@@ -2796,10 +2789,15 @@ function showDrawer() {
     if(dest===undefined)return;
     ev.preventDefault();selectRail(railTabs[dest].id.replace('-tab',''));
   });
-  more.addEventListener('click',()=>{
-    if(!menu.hidden){closeRecentMenu(true);return}
-    menu.hidden=false;more.setAttribute('aria-expanded','true');
+  function openRecentMenu(ev){
+    ev.preventDefault();
+    if(rail!=='recent')selectRail('recent');
+    menu.hidden=false;recentTab.setAttribute('aria-expanded','true');
     $('#record').focus({preventScroll:true});
+  }
+  recentTab.addEventListener('contextmenu',openRecentMenu);
+  recentTab.addEventListener('keydown',ev=>{
+    if(ev.key==='ContextMenu'||(ev.shiftKey&&ev.key==='F10'))openRecentMenu(ev);
   });
   $('#recent-panel').addEventListener('keydown',ev=>{
     if(menu.hidden)return;
@@ -2816,10 +2814,10 @@ function showDrawer() {
     }
   });
   document.addEventListener('pointerdown',ev=>{
-    if(!menu.hidden&&!menu.contains(ev.target)&&!more.contains(ev.target))closeRecentMenu();
+    if(!menu.hidden&&!menu.contains(ev.target)&&!recentTab.contains(ev.target))closeRecentMenu();
   });
   document.addEventListener('focusin',ev=>{
-    if(!menu.hidden&&!menu.contains(ev.target)&&ev.target!==more)closeRecentMenu();
+    if(!menu.hidden&&!menu.contains(ev.target)&&ev.target!==recentTab)closeRecentMenu();
   });
   function entryIcon(ref){
     const doc=rule(ref);
@@ -2874,9 +2872,7 @@ function showDrawer() {
   new ResizeObserver(fitRecent).observe($('#list'));
   document.fonts.ready.then(fitRecent);
   function renderRecent(){
-    $('#quantity').textContent=recent.length;
-    $('#quantity').title=`${recent.length} / ${RECENT_LIMIT}건 · 기간 제한 없음`;
-    $('#recent-tab').title=`최근 방문 ${recent.length}건${paused?' · 저장 중지 중':''}`;
+    $('#recent-tab').title=`최근 방문 ${recent.length}건${paused?' · 저장 중지 중':''} · 우클릭으로 관리`;
     $('#record').innerHTML=paused?ic('resume')+'저장 재개':ic('pause')+'저장 중지';
     $('#paused').hidden=!paused;
     $('#erase').disabled=!recent.length;
@@ -3514,7 +3510,6 @@ function showDrawer() {
     const b=event.target.closest('button,[data-act=hide]'),d=b?.dataset||{};
     if(modal.open&&!modal.contains(event.target))return;
     if(d.scene){play(d.scene);return}
-    if(b===more)return;
     if(b?.getAttribute('role')==='tab'){
       if(query)dismissFind();
       selectRail(b.id.replace('-tab',''));

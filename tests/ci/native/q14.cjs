@@ -20,6 +20,18 @@ single(
     }
     const dir = await example(app, "즐겨찾기");
     const p = app.page;
+    // This disposable profile starts with one existing folder. Exercise
+    // actual creation through that folder's management menu.
+    await p.evaluate(async () => {
+      const { invoke } = window.__TAURI__.core;
+      const { project } = await invoke("refresh_folder", { project: "", revision: 0, force: false });
+      const folders = [{ id: "parent", parent: "", name: "발전", collapsed: false }];
+      await invoke("save_personal", { project, change: { pins: { version: 1, folders, items: [] } } });
+    });
+    await selectFolder(app, fixture("준비-" + app.pid));
+    await selectFolder(app, dir);
+    await p.locator("[data-el=t].rg-active").waitFor();
+    await p.locator("#rg-board").focus();
     const errors = [];
     const listen = (page) =>
       page.on("pageerror", (err) => errors.push(err.name + ": " + err.message.slice(0, 120)));
@@ -75,10 +87,13 @@ single(
     await p.keyboard.press("Control+z");
     row.undo = await ids();
     assert.deepEqual(row.undo, ["t"]);
-    await p.locator("#favorite-new").click();
+    assert.equal(await p.locator("#favorite-new, #library-nav button:not([role=tab])").count(), 0);
+    await p.locator("[data-manage=parent]").click();
+    await p.locator("[data-graph-action=child]").click();
     await p.locator("#favorite-title").fill("설비");
     await p.locator("#favorite-title").press("Enter");
-    await p.locator("[data-pin-folder]").first().waitFor();
+    const child = p.locator('[data-section="parent"] [data-section] [data-pin-folder]').filter({ hasText: "설비" });
+    await child.waitFor();
     const r = await openReader(app);
     listen(r.page);
     row.readerZoom = await r.page.evaluate(async () => {
@@ -131,9 +146,7 @@ single(
     await selectFolder(app, dir);
     await p.locator("#favorites-tab").click();
     row.restored = (await ids()).join() === "t,c";
-    row.folder = await p
-      .locator("[data-pin-folder]")
-      .first()
+    row.folder = await child
       .textContent()
       .then((t) => t.includes("설비"));
     assert.ok(row.restored && row.folder);
@@ -150,7 +163,7 @@ single(
     await shot(again.page, "cursor");
     await closeReader(app, again);
     const item = p.locator('[data-pin-id="t"]');
-    const folder = p.locator("[data-pin-folder]").first();
+    const folder = child;
     await shot(p, "before-drag");
     await item.dragTo(folder);
     await p.locator('[data-section]:not([data-section=""]) [data-pin-id="t"]').waitFor();

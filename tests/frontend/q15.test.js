@@ -73,7 +73,8 @@ test("Q15 recent visits share tabs without mutating favorites or the graph", asy
   expect(ipc).toHaveBeenCalledWith("open_article", expect.objectContaining({ id: "c" }));
   find("[data-visit-remove=gone]").click();
   expect(list()).toEqual(["c"]);
-  find("#recent-more").click();
+  press(find("#recent-tab"), "F10", {shiftKey:true});
+  expect(document.activeElement).toBe(find("#recent-pause"));
   find("#recent-pause").click();
   await flushPersonal();
   expect(saves("visits").at(-1)).toEqual({ version: 1, paused: true, items: [visit("c", 100)] });
@@ -83,6 +84,24 @@ test("Q15 recent visits share tabs without mutating favorites or the graph", asy
   expect(find("[data-pin-id=t]")).toBeTruthy();
   press(find("#favorites-tab"), "Home");
   expect(find("#elements-tab").getAttribute("aria-selected")).toBe("true");
+});
+test("Q15 recent tab starts with visits and manages the list without a second header", async () => {
+  await open({visits:{version:1,paused:false,items:[visit("c",Date.now())]}});
+  const tab = find("#recent-tab");
+  tab.click();
+  expect(find("#recent-panel > h2, #recent-more, #recent-count")).toBeNull();
+  expect(find("#recent-rows").firstElementChild.querySelector("[data-visit-id=c]")).toBeTruthy();
+  expect(tab.title).toContain("1건");
+  expect(find("#recent-menu").hidden).toBe(true);
+  press(tab, "ContextMenu");
+  expect(find("#recent-menu").hidden).toBe(false);
+  press(find("#recent-pause"), "Escape");
+  expect(find("#recent-menu").hidden).toBe(true);
+  expect(document.activeElement).toBe(tab);
+  press(tab, "F10", {shiftKey:true});
+  find("#favorites-tab").click();
+  expect(find("#recent-menu").hidden).toBe(true);
+  expect(saves("visits")).toEqual([]);
 });
 test("Q15 tabs restore independent repeated sheets and leave single clicks out of history", async () => {
   await open();
@@ -199,7 +218,8 @@ test("Q15 uncertain documents and clearing preserve unconfirmed visits", async (
     expect(find("[data-visit-id=gone] small").textContent).toBe("확인 필요");
     expect(find("[data-visit-id=gone]").disabled).toBe(true);
     const prompt = () => {
-      find("#recent-more").click();
+      find("#recent-tab").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
+      expect(find("#recent-menu").hidden).toBe(false);
       find("#recent-erase").click();
     };
     prompt();

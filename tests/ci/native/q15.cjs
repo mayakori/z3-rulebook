@@ -82,10 +82,17 @@ single("Q15.NAV", async (app, row) => {
     [false, false],
     [true, true],
   ]);
+  assert.equal(await p.locator("#recent-panel > h2, #recent-count, #recent-more, #favorite-new").count(), 0);
+  const gap = await p.evaluate(() => {
+    const bottom = document.getElementById("library-nav").getBoundingClientRect().bottom;
+    return document.querySelector(".visit-row").getBoundingClientRect().top - bottom;
+  });
+  assert.ok(Math.abs(gap) <= 1, "unexpected space above first visit: " + gap);
+  row.firstRowGap = gap;
   await capture(p, "recent");
   row.visits = await ids();
   assert.deepEqual(row.visits, ["t", "c"]);
-  await p.locator("#recent-more").click();
+  await p.locator("#recent-tab").click({ button: "right" });
   await p.locator("#recent-pause").click();
   await selectFolder(app, fixture("빈목록-" + app.pid));
   await selectFolder(app, dir);

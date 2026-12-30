@@ -141,7 +141,8 @@ test("Q14 compact tabs retain a single element heading and keep both source cont
   find("#favorites-tab").click();
   expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
   expect(find("#favorite-panel > h2")).toBeNull();
-  expect(find("#library-nav #favorite-new")).toBeTruthy();
+  expect(find("#favorite-new")).toBeNull();
+  expect(all("#library-nav button:not([role=tab])")).toHaveLength(0);
   find("#elements-tab").click();
   expect(find("#elements-tab").getAttribute("aria-selected")).toBe("true");
 });
@@ -189,7 +190,8 @@ test("Q14 partial recovery never queues a stale snapshot during folder switching
   await open(pinData([basic("a")]), docs, true);
   fav();
   expect(pin("a").textContent).toContain("가");
-  expect(find("#favorite-new").disabled).toBe(true);
+  expect(find("#favorite-new")).toBeNull();
+  expect(find("#favorite-form").hidden).toBe(true);
   expect(find("[data-unpin]").disabled).toBe(true);
   expect(await flushPersonal()).toBe(true);
   expect(ipc.mock.calls.filter(([cmd, args]) => cmd === "save_personal" && args.change.pins)).toEqual(
@@ -270,15 +272,17 @@ test("Q14 folder hierarchy preserves children and rejects duplicate siblings", a
   expect(s.items[0].folder).toBe("p");
 });
 
-test("Q14 submitting the folder form creates a folder and rejects a duplicate name", () => {
+test("Q14 submitting the folder form creates a folder and rejects a duplicate name", async () => {
+  await open(pinData([], [{id:"parent",name:"발전",parent:"",collapsed:false}]));
   fav();
   const create = () => {
-    find("#favorite-new").click();
+    find("[data-manage=parent]").click();
+    find("[data-graph-action=child]").click();
     find("#favorite-title").value = "설비";
     find("#favorite-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   };
   create();
-  expect(find("[data-pin-folder]")?.textContent).toContain("설비");
+  expect(find('[data-section="parent"] [data-section] [data-pin-folder]')?.textContent).toContain("설비");
   expect(find("#favorite-form").hidden).toBe(true);
   create();
   expect(find("#favorite-form").hidden).toBe(false);

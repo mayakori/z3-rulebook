@@ -70,9 +70,8 @@
               <div id="library-tabs" role="tablist" aria-label="노드 리스트">
                 <button id="elements-tab" role="tab" aria-selected="true" aria-controls="rg-lib" aria-label="요소" title="요소"><i data-rg-icon="layers"></i><span>요소</span><b id="count">0</b></button>
                 <button id="favorites-tab" role="tab" aria-selected="false" aria-controls="favorite-panel" tabindex="-1" aria-label="즐겨찾기" title="즐겨찾기"><i data-rg-icon="star"></i><span>즐겨찾기</span><b id="favorite-count">0</b></button>
-                <button id="recent-tab" role="tab" aria-selected="false" aria-controls="recent-panel" tabindex="-1" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+                <button id="recent-tab" role="tab" aria-selected="false" aria-controls="recent-panel" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
               </div>
-              <button id="favorite-new" title="새 즐겨찾기 폴더" aria-label="새 즐겨찾기 폴더"><i data-rg-icon="folderPlus"></i></button>
             </div>
             <div class="filter">
               <input
@@ -96,12 +95,9 @@
               <div id="favorite-note" role="status"></div>
             </section>
             <section id="recent-panel" role="tabpanel" aria-labelledby="recent-tab" hidden>
-              <h2><i data-rg-icon="clock"></i>최근 방문<b id="recent-count" class="rg-tally"></b>
-                <button id="recent-more" aria-controls="recent-menu" aria-expanded="false" title="최근 방문 관리" aria-label="최근 방문 관리">⋯</button>
-              </h2>
-              <div id="recent-menu" role="group" aria-label="최근 방문 관리" hidden>
-                <button id="recent-pause">저장 중지</button>
-                <button id="recent-erase">전체 삭제</button>
+              <div id="recent-menu" role="menu" aria-label="최근 방문 관리" hidden>
+                <button id="recent-pause" role="menuitem" tabindex="-1">저장 중지</button>
+                <button id="recent-erase" role="menuitem" tabindex="-1">전체 삭제</button>
               </div>
               <div id="recent-status" role="status"></div>
               <div id="recent-rows"></div>

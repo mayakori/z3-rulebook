@@ -13,7 +13,7 @@ export function recordVisit(model, id, at = Date.now()) {
 export function installRecent({ current, blocked, notice }) {
   const panel = $("#recent-panel"),
     rows = $("#recent-rows"),
-    more = $("#recent-more");
+    tab = $("#recent-tab");
   const menu = $("#recent-menu"),
     confirm = $("#recent-confirm");
   let channel,
@@ -37,12 +37,8 @@ export function installRecent({ current, blocked, notice }) {
   function render() {
     const { index, catalog, writer } = current();
     const { items, paused } = model;
-    const count = $("#recent-count");
-    count.textContent = items.length;
-    count.title = `${items.length} / ${LIMIT} · 기간 제한 없음`;
-    $("#recent-tab").title = `최근 방문 ${items.length}건${paused ? " · 저장 중지" : ""}`;
+    tab.title = `최근 방문 ${items.length}건${paused ? " · 저장 중지" : ""}${readOnly ? "" : " · 우클릭으로 관리"}`;
     $("#recent-pause").textContent = paused ? "저장 재개" : "저장 중지";
-    more.disabled = readOnly;
     $("#recent-erase").disabled = !items.length;
     $("#recent-status").innerHTML = readOnly
       ? "저장 파일 확인 필요 · 읽기 전용"
@@ -88,21 +84,30 @@ export function installRecent({ current, blocked, notice }) {
   }
   function closeMenu(focus = false) {
     menu.hidden = true;
-    more.setAttribute("aria-expanded", "false");
-    if (focus) more.focus({ preventScroll: true });
+    tab.setAttribute("aria-expanded", "false");
+    if (focus) tab.focus({ preventScroll: true });
   }
   function pause() {
     closeMenu(true);
     update({ ...model, paused: !model.paused });
   }
-  more.onclick = () => {
-    if (!menu.hidden) return closeMenu(true);
+  function openMenu(ev) {
+    ev.preventDefault();
+    if (readOnly || blocked()) return;
+    if (panel.hidden) tab.click();
     menu.hidden = false;
-    more.setAttribute("aria-expanded", "true");
-    $("#recent-pause").focus();
-  };
+    tab.setAttribute("aria-expanded", "true");
+    $("#recent-pause").focus({ preventScroll: true });
+  }
+  tab.addEventListener("contextmenu", openMenu);
+  tab.addEventListener("keydown", ev => {
+    if (shortcuts.widgetBlocked(ev)) return;
+    if (ev.key === "ContextMenu" || (ev.shiftKey && ev.key === "F10")) openMenu(ev);
+  });
+  tab.addEventListener("click", () => closeMenu());
+  window.addEventListener("blur", () => closeMenu());
   menu.onkeydown = (ev) => {
-    if (ev.key === "Escape") {
+    if (ev.key === "Escape" || ev.key === "Tab") {
       ev.preventDefault();
       closeMenu(true);
     }
@@ -113,7 +118,7 @@ export function installRecent({ current, blocked, notice }) {
   };
   for (const type of ["pointerdown", "focusin"])
     document.addEventListener(type, (ev) => {
-      if (!menu.hidden && !menu.contains(ev.target) && !more.contains(ev.target)) closeMenu();
+      if (!menu.hidden && !menu.contains(ev.target)) closeMenu();
     });
   $("#recent-pause").onclick = pause;
   $("#recent-status").onclick = (ev) => {
@@ -133,7 +138,7 @@ export function installRecent({ current, blocked, notice }) {
     const items = model.items.filter(row => !confirmed.has(row));
     confirm.close();
     update({ ...model, items });
-    more.focus();
+    tab.focus();
   };
   rows.onclick = (ev) => {
     if (blocked()) return;
@@ -144,7 +149,7 @@ export function installRecent({ current, blocked, notice }) {
       const i = model.items.findIndex((v) => v.id === visitRemove);
       update({ ...model, items: model.items.filter((v) => v.id !== visitRemove) });
       const next = rows.children[Math.min(i, model.items.length - 1)];
-      (next?.querySelector("button:enabled") || more).focus({ preventScroll: true });
+      (next?.querySelector("button:enabled") || tab).focus({ preventScroll: true });
       return;
     }
     const doc = current().index.byId.get(visitId);

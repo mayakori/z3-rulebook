@@ -1,4 +1,3 @@
-/* The available tab width also accounts for the favorites folder button. */
 #rg-workbench #library-tabs {
   container: library-tabs / inline-size;
 }
@@ -39,33 +38,10 @@
   flex-direction: column;
   position: relative;
 }
-#rg-workbench #recent-panel > h2 {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  font-size: 12.5px;
-}
-#rg-workbench #recent-count {
-  display: inline-flex;
-  font-size: 11px;
-}
-#rg-workbench #recent-panel {
-  container: recent-panel / inline-size;
-}
-@container recent-panel (width < 152px) {
-  #rg-workbench #recent-panel > h2 > .rg-i {
-    display: none;
-  }
-}
-#rg-workbench #recent-more {
-  margin-left: auto;
-  width: 25px;
-  height: 24px;
-  border-radius: 3px;
-}
 #rg-workbench #recent-menu {
   position: absolute;
   z-index: 3;
-  top: 34px;
+  top: 2px;
   right: 5px;
   min-width: 104px;
   border: var(--hair);
@@ -228,7 +204,6 @@
   opacity: 0.44;
 }
 #rg-workbench :is(#sheet-nav, #article-nav, #recent-menu, #recent-confirm) button:enabled:hover,
-#rg-workbench #recent-more:is(:hover, [aria-expanded="true"]),
 #rg-workbench #sheet-tabs [aria-selected="true"] {
   background: var(--wash);
   color: var(--main);

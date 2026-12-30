@@ -59,7 +59,6 @@ export function installFavoriteList({
 
   function render() {
     const { model, index, state, writer, readOnly } = get();
-    $("#favorite-new").disabled = readOnly;
     if (!index) return;
     $("#favorite-count").textContent = model.items.length;
     $("#favorites-tab").title = "즐겨찾기 " + model.items.length + "개";
@@ -193,9 +192,8 @@ export function installFavoriteList({
   function close() {
     form.hidden = true;
     editing = null;
-    $("#favorite-new").focus();
+    $("#favorites-tab").focus({ preventScroll: true });
   }
-  $("#favorite-new").onclick = () => edit();
   $("#favorite-cancel").onclick = close;
   title.onkeydown = (ev) => {
     if (ev.key === "Escape") {
