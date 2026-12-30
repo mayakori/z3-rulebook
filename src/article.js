@@ -9,7 +9,7 @@ import {
   problem,
 } from "./project.js";
 import { solverReport } from "./verification.js";
-import { bindFolderZoom } from "./app-zoom.js";
+import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
 import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
 import { installReaderNavigation } from "./reader-navigation.js";
@@ -214,6 +214,11 @@ async function reload() {
   busy = true;
   try {
     const data = await invoke("read_article", { revision });
+    if (data && !current) {
+      // A first click on text or its bookmark must use the reader's final zoom.
+      bindFolderZoom(data.project, data.appZoom);
+      await waitForZoom();
+    }
     if (data && generation===navigation.generation()) display(data);
   } catch (err) {
     if(generation!==navigation.generation())return;

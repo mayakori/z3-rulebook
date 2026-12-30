@@ -102,12 +102,12 @@ id = "Q15_READER"
 scope = "Q15"
 runner = "vitest"
 source = "tests/frontend/q15-reader.test.js"
-dependencies = ["src/article.js","src/article.html","src/reader-navigation.js","src/favorite-reader.js","src/navigation.js","src/project.js","src/keymap.js","src/visits.css"]
+dependencies = ["src/article.js","src/article.html","src/reader-navigation.js","src/favorite-reader.js","src/navigation.js","src/project.js","src/keymap.js","src/app-zoom.js","src/visits.css"]
 decisions = ["Q15-009","Q15-013"]
 given = "서로 연결된 문서와 누락된 대상"
 keep = "창별 독립 경로와 읽던 위치"
 cases = [
-  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="명제에서 링크를 거쳐 복귀하고 실패 후 재이동", expected="같은 창과 스크롤, 실패 시 앞뒤 경로 유지" },
+  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="초기 배율 적용 지연, 명제에서 링크를 거쳐 복귀하고 실패 후 재이동", expected="배율 적용 후 본문 표시, 같은 창과 스크롤·선택, 실패 시 앞뒤 경로 유지" },
 ]
 
 [[behavior]]

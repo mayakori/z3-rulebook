@@ -9,7 +9,8 @@ single(
   "Q14.PINS",
   async (app, row, attempt) => {
     async function shot(page, file) {
-      if (attempt !== 1) return;
+      if (attempt !== 1 && !file.endsWith("-failure")) return;
+      if (file.endsWith("-failure")) file += "-" + attempt;
       const cdp = await page.context().newCDPSession(page);
       try {
         const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
@@ -44,6 +45,20 @@ single(
     await p.locator("[data-pin-folder]").first().waitFor();
     const r = await openReader(app);
     listen(r.page);
+    // Observe the actual click and any intervening zoom or rejected request.
+    // Only fixture state and event types are retained, never document text.
+    await r.page.evaluate(() => {
+      const events = window.pinEvents = [];
+      for (const type of ["pointerdown", "pointerup", "click"])
+        document.addEventListener(type, ev => {
+          events.push([type, ev.target.closest("button")?.id || ev.target.tagName,
+            innerWidth, document.querySelector("#position-star").disabled]);
+        }, true);
+      const status = document.querySelector("#position-state");
+      new MutationObserver(() => {
+        if (status.textContent.includes("다시 시도")) events.push(["retry"]);
+      }).observe(status, { childList: true });
+    });
     const paragraph = r.page.locator(".markdown p").first();
     await paragraph.click();
     try {
@@ -54,6 +69,7 @@ single(
         errors,
         ids: await ids(),
         reader: await r.page.locator("#position-state").textContent(),
+        events: await r.page.evaluate(() => window.pinEvents),
         pressed: await r.page.locator("#position-star").getAttribute("aria-pressed"),
         main: await p.locator("#favorite-status").textContent(),
       };

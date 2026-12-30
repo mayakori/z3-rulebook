@@ -27,7 +27,11 @@ const detail = (id, kind) => ({
 });
 test("Q15 readers follow document links in place and preserve position and the forward path on failure", async () => {
   let fail = false;
+  vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [Q15]");
+  const zoom = Promise.withResolvers();
   ipc.mockImplementation(async (cmd, args) => {
+    if (cmd === "dev_zoom") return 200;
+    if (cmd === "set_app_zoom") return zoom.promise;
     if (cmd === "read_article") return args.revision ? null : detail("c", "relation");
     if (cmd === "navigate_article") {
       if (fail) throw Error("연결 끊김");
@@ -36,6 +40,9 @@ test("Q15 readers follow document links in place and preserve position and the f
     return null;
   });
   await import("../../src/article.js");
+  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("set_app_zoom", { percent: 200 }));
+  expect(find(".reading")).toBeNull();
+  zoom.resolve();
   await vi.waitFor(() => expect(find(".reading")).toBeTruthy());
   const shown = async (id) => vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
   const back = () => find("#article-back").click();
