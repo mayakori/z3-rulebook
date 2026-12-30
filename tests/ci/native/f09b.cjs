@@ -138,6 +138,15 @@ single("F09B.PALETTE",async(app,row)=>{
   assert.equal(await q.inputValue(),"공급망");
   await q.press("Escape");
   row.cancel=await visible();
+  await page.keyboard.press("Control+f");
+  await focus(page);
+  await q.fill("wrxq");
+  row.englishInitials=await page.locator("[data-result]").evaluateAll(els=>els.map(el=>el.dataset.result));
+  assert.deepEqual(row.englishInitials,["t","def-t"]);
+  assert.equal(await q.inputValue(),"wrxq");
+  assert.deepEqual(await visible(),[]);
+  await capture(page,"english-initials");
+  await q.press("Escape");
   const other=reader.page;
   await other.locator(".reading").focus();
   await other.keyboard.press("Control+f");
@@ -149,7 +158,8 @@ single("F09B.PALETTE",async(app,row)=>{
   const highlighted=()=>other.evaluate(()=>[...CSS.highlights.get("rulegraph-reader-find") || []]
     .map(range=>range.toString()).join(""));
   row.readerBody=await localIds();
-  assert.deepEqual(row.readerBody,["c","supply"]);
+  assert.deepEqual(row.readerBody,["c","supply","supply"]);
+  assert.equal(await highlighted(),"공급망".repeat(3));
   await local.press("Tab");
   assert.equal(await localMode(),"codex");
   await local.fill("문서 초안");
@@ -163,7 +173,7 @@ single("F09B.PALETTE",async(app,row)=>{
   assert.equal(await localMode(),"find");
   await focus(other);
   await other.locator("[data-result=c]").click();
-  assert.ok((await highlighted()).includes("공급망"));
+  assert.equal(await highlighted(),"공급망".repeat(3));
   await capture(other,"reader-text");
   await local.fill("20%");
   assert.deepEqual(await localIds(),["simulation"]);
@@ -173,7 +183,22 @@ single("F09B.PALETTE",async(app,row)=>{
   await local.fill("이 창에는 없는 문구");
   assert.deepEqual(await localIds(),[]);
   await local.fill("130kW");
-  assert.deepEqual(await localIds(),["c","simulation"]);
+  assert.deepEqual(await localIds(),["c","c","simulation"]);
+  assert.equal(await highlighted(),"130kW130kW");
+  assert.equal((await other.locator(".facts mark.palette-hit").allTextContents()).join(""),"130kW");
+  await local.fill("석유");
+  const oil=other.locator("[data-result=c]");
+  row.oilMatches=await localIds();
+  assert.deepEqual(row.oilMatches,["c","c","c","c","c","simulation","supply","supply"]);
+  const linked=oil.first().locator(".palette-name small");
+  row.nodeNames=await linked.textContent();
+  assert.equal(row.nodeNames,"증기터빈 · 석유 발전기");
+  assert.ok(await linked.isVisible());
+  assert.equal(await other.locator("[data-more]").count(),0);
+  await capture(other,"reader-oil-results");
+  await oil.first().click();
+  assert.equal(await highlighted(),"석유".repeat(6));
+  await capture(other,"reader-oil-all");
   await local.press("Escape");
   assert.equal(await highlighted(),"");
   await other.evaluate(()=>{

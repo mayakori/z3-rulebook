@@ -16,8 +16,25 @@ const syllable = c => /[가-힣]/.test(c)
   ? initials[Math.floor((c.charCodeAt(0)-44032)/588)] : c;
 export const normalize = text => text.toLowerCase().replace(/\s+/gu, "");
 const collator = new Intl.Collator("ko");
+const dubeolsik = {
+  r:"ㄱ", R:"ㄲ", s:"ㄴ", e:"ㄷ", E:"ㄸ", f:"ㄹ", a:"ㅁ", q:"ㅂ", Q:"ㅃ",
+  t:"ㅅ", T:"ㅆ", d:"ㅇ", w:"ㅈ", W:"ㅉ", c:"ㅊ", z:"ㅋ", x:"ㅌ", v:"ㅍ", g:"ㅎ",
+};
 
-function match(text, field, needle, initial) {
+// Translate consonant keys only for matching names. Retain the literal query
+// for English names, units, the input field, and search history.
+function keyboardInitials(text) {
+  if (!/[a-z]/i.test(text)) return [];
+  const compact=text.replace(/\s+/gu,"");
+  const keys=new Set();
+  for (const spelling of [compact, compact.toLowerCase()]) {
+    const converted=initialKey(spelling.replace(/[a-z]/gi, c=>dubeolsik[c] || dubeolsik[c.toLowerCase()] || c));
+    if (converted.length>=2) keys.add(converted);
+  }
+  return [...keys];
+}
+
+function match(text, field, needle, initial, all) {
   if (!text) return [];
   const title = field === "name" || field === "heading";
   if (initial && !title) return [];
@@ -34,7 +51,7 @@ function match(text, field, needle, initial) {
     rows.push({rank, field, text, indices: [...new Set(indices.map(i=>offsets[i]))]});
   }
   function continuous(q, partial) {
-    for (let i=folded.indexOf(q); i>=0; i=folded.indexOf(q,i+q.length)) {
+    for (let i=folded.indexOf(q); i>=0; i=folded.indexOf(q,i+(all ? 1 : q.length))) {
       add(partial ? (title ? 4 : 5) : !title ? 3 : folded===q ? 0 : i===0 ? 1 : 2,
         Array.from({length:q.length},(_,k)=>i+k));
     }
@@ -43,27 +60,46 @@ function match(text, field, needle, initial) {
   if (!rows.length && /^[가-힣]{3,}$/.test(needle)) continuous(needle.slice(0,-1),true);
   if (!rows.length && !initial && needle.length>1) {
     // Ordered subsequence, confined to a single field. Never interpret a number.
-    const found=[];
-    for (let i=0; i<folded.length && found.length<needle.length; i++)
-      if (folded[i]===needle[found.length]) found.push(i);
-    if (found.length===needle.length) {
+    let start=0;
+    do {
+      const found=[];
+      for (let i=start; i<folded.length && found.length<needle.length; i++)
+        if (folded[i]===needle[found.length]) found.push(i);
+      if (found.length!==needle.length) break;
       // Keep the earliest end, then tighten the span backwards. In
       // "100 kW × 1.3 = 130 kW", 13kW belongs to the final number.
       for (let i=found.length-2; i>=0; i--)
         found[i]=folded.lastIndexOf(needle[i],found[i+1]-1);
       add(6 + found.at(-1)-found[0]-found.length+1 + found[0]/folded.length, found);
-    }
+      start=found[0]+1;
+    } while (all && start<folded.length);
   }
   return rows;
 }
 
-export function findTargets({docs, report, mode, hidden=new Set(), placed=new Set(), composing=false, sections}, text) {
+export function findTargets({docs, report, mode, hidden=new Set(), placed=new Set(), composing=false, sections, nodes=[]}, text) {
   const raw = normalize(text);
   const key = initialKey(raw);
   const initial = key.length >= 2 || (composing && key.length===1);
   const needle = initial ? key : raw;
   if (!needle && !["add","remove"].includes(mode)) return [];
+  const alternates=keyboardInitials(text);
+  const reader=mode==="find" && !!sections;
+  function search(value,field) {
+    const hits=match(value,field,needle,initial,reader);
+    if (field==="name" || field==="heading") {
+      for (const [i,alt] of alternates.entries()) {
+        for (const hit of match(value,field,alt,true,reader)) {
+          // Literal matches (ranks 0–3) precede alternate keyboard spellings.
+          hits.push({...hit,rank:3.1+(hit.rank+i*3)/10});
+        }
+      }
+    }
+    return hits;
+  }
   const byId = new Map(docs.filter(d=>!d.conflict).map(d=>[d.id,d]));
+  // The reader supplies participating nodes for labels, not as extra targets.
+  const names = new Map(nodes.filter(d=>!d.conflict).map(d=>[d.id,d.name]));
   const equations = new Map();
   for (const issue of report?.issues || []) {
     if (!issue.evidence || !/[=<>≤≥×]/.test(issue.evidence)) continue;
@@ -83,17 +119,17 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
         ids.some(id=>hidden.has(id) || byId.get(id)?.kind!=="node"))) continue;
     if (mode==="remove" && (!node || !placed.has(d.id))) continue;
     const hits = !needle ? [] : [
-      ...match(d.name,"name",needle,initial),
-      ...match(node ? (mode==="find" ? d.intro?.definition : "") : d.text,"text",needle,initial),
-      ...[...(equations.get(d.id)||[])].flatMap(t=>match(t,"formula",needle,initial)),
+      ...search(d.name,"name"),
+      ...search(node ? (mode==="find" ? d.intro?.definition : "") : d.text,"text"),
+      ...[...(equations.get(d.id)||[])].flatMap(t=>search(t,"formula")),
       ...(section?.blocks.flatMap((block,i) =>
-        match(block.text,block.heading ? "heading" : "body",needle,initial)
+        search(block.text,block.heading ? "heading" : "body")
           .map(hit=>({...hit,block:i}))) || []),
     ].sort((a,b)=>a.rank-b.rank);
     if (needle && !hits.length) continue;
     const kind=node ? "노드" : note ? "세부 문서" : d.kind==="relation" ? "관계 명제" : "정의 명제";
     rows.push({id:d.id,doc:d,ids,kind,hits,section,rank:hits[0]?.rank ?? (node ? 0 : 1),
-      context:node || note ? d.file : ids.map(id=>byId.get(id)?.name || id).join(" · ")});
+      context:node || note ? d.file : ids.map(id=>names.get(id) || byId.get(id)?.name || "연결 노드 미확인").join(" · ")});
   }
   const counts = new Map();
   for (const r of rows) {
@@ -101,8 +137,13 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
     counts.set(r.key,1+(counts.get(r.key) || 0));
   }
   for (const r of rows) if(counts.get(r.key)>1) r.context=r.doc.file;
-  return rows.sort((a,b)=>a.rank-b.rank || collator.compare(a.doc.name,b.doc.name) ||
+  rows.sort((a,b)=>a.rank-b.rank || collator.compare(a.doc.name,b.doc.name) ||
     (a.id<b.id ? -1 : a.id>b.id ? 1 : 0));
+  // In a reader each location is selectable. In the main window keep one
+  // result per object so a placement can still be confirmed only once.
+  return reader ? rows.flatMap(row=>row.hits.map((hit,occurrence)=>({
+    ...row, hits:[hit], occurrence, occurrences:row.hits.length,
+  }))) : rows;
 }
 
 export const emptySearch = () => ({version:1,paused:false,items:[],commands:[]});

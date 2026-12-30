@@ -102,6 +102,7 @@ cases = [
   {key="PREEDIT",test="F09A previews an uncommitted first consonant without changing the IME selection",input="130kW 선택 후 ㅈ과 ㅈㄱㅌㅂ 조합, Enter·Tab 및 조합 취소",expected="첫 자음부터 이름 후보 표시, 원래 선택·포커스 유지, 기록 없음"},
   {key="RANGE",test="F09A replaces only the composing range and ignores duplicate input notifications",input="ㅈㅇㅌㅂ 가운데 ㅇ을 ㄱ으로 조합하고 입력 이벤트 수신",expected="앞뒤 초성 보존, 결과 중복 생성과 카드 확정 없음"},
   {key="JAMO",test="F09A Korean IME jamo forms match titles at their original syllables",input="첫소리 자모와 겹받침으로 구성된 초성 검색",expected="해당 이름 음절만 강조하고 확정 초성 두 글자 기준 유지"},
+  {key="LATIN",test="F09A accepts Dubeolsik initials typed in English while keeping literal matches",input="wrxq·WRXQ·tdqwr·Rc를 고급 검색과 명령 모드에 입력",expected="영문 원문 우선, 두벌식 초성 일치와 원래 입력 보존"},
 ]
 
 [[behavior]]
@@ -111,10 +112,10 @@ runner = "vitest"
 source = "tests/frontend/f09a-reader.test.js"
 dependencies = ["src/palette.js","src/palette-view.js","src/palette-model.js","src/article.js","src/reader-navigation.js","src/reader-search.js"]
 decisions = ["Q06-003","Q06-006","Q15-013"]
-given = "출력 상한 원문의 총출력 두 곳"
-keep = "다른 문서와 설계 의도 본문 제외"
+given = "출력 상한 원문의 총출력 두 곳과 본문 한 곳"
+keep = "열린 창의 일치를 모두 표시하고 다른 창 위치 보존"
 cases = [
-  {key="OCCURRENCE",test="F09A a second occurrence scrolls to the chosen phrase and Escape restores the reader",input="외 1곳의 둘째 구절 클릭 후 취소",expected="두 곳을 같은 강도로 표시하고 둘째로 이동, 원래 위치와 포커스 복원"},
+  {key="OCCURRENCE",test="F09A a second occurrence scrolls to the chosen phrase and Escape restores the reader",input="세 행 중 둘째 구절 선택 후 취소",expected="세 곳을 바로 표시하고 둘째로 이동, 원래 위치와 포커스 복원"},
 ]
 
 [[behavior]]
@@ -131,6 +132,8 @@ cases = [
   {key="TABLE",test="F09A reader searches attached titles and table cells and scrolls to the selected source",input="추가 문서 제목과 표의 130kW 검색",expected="현재 창에서 표 셀로 이동, 새 창 없음"},
   {key="MODES",test="F09A reader Tab and icon cycle only between find and the independent Codex draft",input="상세 창 검색과 Codex를 Tab 및 아이콘으로 왕복",expected="두 입력만 순환, 검색과 초안 보존, 메인 호출 없음"},
   {key="NOTE",test="F09A reader switches the content index when opening a standalone note",input="본문 링크로 세부 문서로 이동",expected="새 문서의 본문만 검색"},
+  {key="ALL",test="F09A lists and highlights all reader occurrences across documents including overlaps",input="문단과 추가 문서의 반복 구절, 가가가에서 가가, 반복된 수치",expected="위치별 행과 동시 강조, 선택과 재검색 정확성"},
+  {key="NAMES",test="F09A reader context names the linked nodes without indexing their records",input="출력 상한의 t·o 참조와 영문 자판 초성",expected="연결 순서대로 증기터빈·석유 발전기, 검색 범위는 본문 유지"},
 ]
 
 [[behavior]]
@@ -814,7 +817,7 @@ decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
-  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합, 공급망 한 행씩 이동·Tab 순환, 상세에서 설계 의도와 표 검색·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 중 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 본문과 추가 문서 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
+  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합과 wrxq 검색, 공급망 한 행씩 이동·Tab 순환, 상세에서 석유·설계 의도와 표 검색·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 및 영문 키로 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 연결 노드 이름과 위치별 행, 본문과 추가 문서 전체 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
 ]
 
 [[behavior]]

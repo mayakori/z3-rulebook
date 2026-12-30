@@ -2,10 +2,11 @@ import { $, $$, e, ic } from "./common.js";
 import { clearReaderMatches, paintReaderMatches } from "./reader-search.js";
 
 // Encoded before insertion. Match offsets always refer to the source text.
-function snippet(hit) {
+function snippet(hit,cache) {
   const points = new Set(hit.indices);
-  const text = [...hit.text];
-  const start = Math.max(0,hit.indices[0]-32);
+  const text = cache?.get(hit.text) || [...hit.text];
+  cache?.set(hit.text,text);
+  const start = Math.max(0,hit.indices[0]-(cache ? 12 : 32));
   const end = Math.min(text.length,hit.indices.at(-1)+48);
   return (start ? "…" : "") + text.slice(start,end).map((ch,i) =>
     points.has(start+i) ? "<mark>"+e(ch)+"</mark>" : e(ch)).join("") + (end<text.length ? "…" : "");
@@ -104,6 +105,8 @@ export function mountPalette(reader) {
   function show(rows, mode, text, expanded) {
     if (mode==="find") count.textContent = text.trim() ? "고급 검색 · "+rows.filter(r=>!r.disabled).length+"건" : "최근 검색";
     const offset = list.scrollTop;
+    // A long paragraph can contribute many rows. Split it into code points once.
+    const excerpts = reader ? new Map() : null;
     list.innerHTML = rows.map((r,i)=>{
       const attr = `id="palette-opt-${i}" role="option" data-option="${i}" aria-selected="false" aria-disabled="${!!r.disabled}"`;
       if (r.command || r.previous) {
@@ -118,13 +121,15 @@ export function mountPalette(reader) {
       }
       const [first,...others] = r.hits;
       const opened = expanded.has(r.id);
-      const title = first?.field==="name" ? snippet(first) : e(r.doc.name);
+      const title = first?.field==="name" ? snippet(first,excerpts) : e(r.doc.name);
+      const hint = r.context && r.context!==r.doc.file ? r.context+" · "+r.doc.file : r.doc.file;
+      const position = r.occurrences>1 ? `<small>${r.occurrence+1} / ${r.occurrences}</small>` : "";
       const extra = r.disabled ? "삭제됨" : others.length ?
-        `<button type="button" data-more tabindex="-1" aria-expanded="${opened}">${opened?"접기":"외 "+others.length+"곳"}</button>` : "";
+        `<button type="button" data-more tabindex="-1" aria-expanded="${opened}">${opened?"접기":"외 "+others.length+"곳"}</button>` : position;
       return `<div ${attr} data-result="${e(r.id)}" class="palette-option">
         <span class="palette-group">${mode==="remove" ? "시트에서 제거" : r.kind}</span>
-        <span class="palette-name" title="${e(r.doc.file)}">${title}<small>${e(r.context)}</small></span>${extra}
-        ${first && first.field!=="name" ? '<span class="palette-snippet" data-hit="0">'+snippet(first)+'</span>' : ""}
+        <span class="palette-name" title="${e(hint)}">${title}<small>${e(r.context)}</small></span>${extra}
+        ${first && first.field!=="name" ? '<span class="palette-snippet" data-hit="0">'+snippet(first,excerpts)+'</span>' : ""}
         ${opened ? others.map((hit,i)=>'<span class="palette-snippet" data-hit="'+(i+1)+'">'+snippet(hit)+'</span>').join("") : ""}
         </div>`;
     }).join("") || '<div class="palette-none">'+(text.trim() ? "결과 없음" : "검색어를 입력하세요")+"</div>";
@@ -190,13 +195,15 @@ function highlightText(container,hits,chosen) {
   return destination;
 }
 
-export function highlightResult(row,reader,scroll,spot=0) {
-  const {id,doc,hits}=row;
-  const chosen=hits[spot] || hits[0];
+export function highlightResult(row,reader,scroll,spot=0,results=[row]) {
+  const {id,doc}=row;
+  const chosen=row.hits[spot] || row.hits[0];
+  const hits=reader ? results.filter(r=>!r.disabled && !r.section?.title)
+    .flatMap(r=>r.hits).filter(h=>h.block===undefined) : row.hits;
   const target = (selector,key)=>$$(selector).find(el=>el.dataset[key]===id);
   const destinations=[];
   if (reader) {
-    if (!row.section?.title && hits.some(hit=>hit.field==="name")) destinations.push($("#document-title"));
+    if (hits.some(hit=>hit.field==="name")) destinations.push($("#document-title"));
     if (hits.some(hit=>hit.field==="text" || hit.field==="formula")) destinations.push($(".facts"));
   } else if (doc.kind==="node") {
     const elements=$("#elements-tab")?.getAttribute("aria-selected")==="true";
@@ -217,10 +224,10 @@ export function highlightResult(row,reader,scroll,spot=0) {
     if (local.length) destination=highlightText(el,local,chosen) || destination;
   }
   if (reader) {
-    if (!row.section?.title) paint($("#document-title"),"name");
+    paint($("#document-title"),"name");
     paint($(".facts .original"),"text");
     for (const el of $$(".facts .incident > p, .facts .line > p:not(.original)")) paint(el,"formula");
-    if (paintReaderMatches(row,chosen,scroll)) return;
+    if (paintReaderMatches(results,chosen,scroll)) return;
   } else if (doc.kind==="node") {
     for (const el of found) paint(el.querySelector(".rg-node-name,.entry-name"),"name");
   } else {

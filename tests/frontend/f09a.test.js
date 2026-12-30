@@ -192,3 +192,27 @@ test("F09A Korean IME jamo forms match titles at their original syllables",()=>{
   expect(matches("ㄳ")).toEqual([["g",[0,1]]]);
   expect(matches("ㅈ")).toEqual([]);
 });
+
+test("F09A accepts Dubeolsik initials typed in English while keeping literal matches",async()=>{
+  await open();
+  press("f",true);
+  type("wrxq");
+  expect(results()).toEqual(["t","def"]);
+  expect(field.value).toBe("wrxq");
+  expect([...document.querySelectorAll("[data-result=t] mark")].map(el=>el.textContent).join("")).toBe("증기터빈");
+  type("WRXQ");
+  expect(results()).toEqual(["t","def"]);
+  type("tdqwr");
+  expect(results()).toEqual(["o"]);
+  press("Escape");
+  press("p",true);
+  type("wrxq");
+  expect(results()).toEqual(["t","def"]);
+  const docs=[node("t","증기터빈"),node("en","WRXQ"),node("gg","까치"),node("g","가치")];
+  const ids=text=>findTargets({docs,mode:"find"},text).map(row=>row.id);
+  expect(ids("wrxq")).toEqual(["en","t"]);
+  expect(ids("Rc")[0]).toBe("gg");
+  expect(ids("rc")).toEqual(["g"]);
+  expect(ids("w")).toEqual(["en"]);
+  expect(ids("130kW")).toEqual([]);
+});

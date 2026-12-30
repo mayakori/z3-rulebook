@@ -108,6 +108,7 @@
 #rg-workbench #palette-confirm [data-yes] { color:white; background:var(--brand); }
 @container palette (max-width:420px) {
   #rg-workbench .palette-name small, #rg-workbench #palette-key { display:none; }
+  #rg-workbench.article .palette-option[data-result] .palette-name small { display:inline; }
   #rg-workbench .palette-group { width:auto; }
   #rg-workbench .palette-snippet { padding-left:0; }
   #rg-workbench .palette-option { padding-inline:6px; }

@@ -174,7 +174,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     // Keep the identity used for commit validation tied to the live index.
     if (reader) sections ??= readerSections($("#body"),data);
     const docs=reader ? [...sections.values()].map(s=>s.doc) : [...index.byId.values()];
-    const targets=findTargets({docs,sections,report:data.report,
+    const targets=findTargets({docs,sections,nodes:reader ? data.nodes : undefined,report:data.report,
       hidden:state?.hidden,placed:state?.placed,mode:action,composing:!!composing},text);
     return action==="command" ? [...commandRows(history,options(),text),...targets] : targets;
   }
@@ -209,7 +209,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
         for (const el of board.querySelectorAll(".palette-preview[data-el]")) el.classList.add("palette-remove");
       }
     }
-    if (mode()==="find") highlightResult(item,reader,scroll,session.spot);
+    if (mode()==="find") highlightResult(item,reader,scroll,session.spot,session.rows);
     say(item.doc.name);
   }
   function update(text) {
@@ -421,14 +421,14 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       if (missing(row)) fresh.splice(Math.min(i,fresh.length),0,{...row,disabled:true});
     }
     session.rows=fresh;
-    const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id :
+    const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id && r.occurrence===previous.occurrence :
       r.command ? r.command===previous.command : r.text===previous.text) : -1;
     // The report can replace an equation while the document stays identical.
     // Compare the chosen field, not a serialization of every repeated excerpt.
     const oldHit=previous?.hits?.[session.spot], newHit=fresh[indexNow]?.hits?.[session.spot];
     const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc) ||
       (mode()==="find" && (oldHit?.field!==newHit?.field || oldHit?.text!==newHit?.text ||
-        oldHit?.block!==newHit?.block)));
+        oldHit?.block!==newHit?.block || oldHit?.indices[0]!==newHit?.indices[0])));
     session.index=changed && !missing(previous) ? -1 : indexNow;
     if (changed && mode()==="find") {
       session.reselect=true;

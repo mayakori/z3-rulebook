@@ -24,10 +24,13 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     press("f",true);
     const input=find("#palette-query");
     input.value="총출력";input.dispatchEvent(new Event("input"));
-    expect(find("#palette-count").textContent).toContain("1건");
-    find("[data-more]").click();
+    expect(find("#palette-count").textContent).toContain("3건");
+    expect(find("[data-more]")).toBeNull();
     const snippets=document.querySelectorAll(".palette-snippet");
     expect(snippets).toHaveLength(3);
+    expect(document.querySelectorAll("[data-result=c]")).toHaveLength(3);
+    press("ArrowDown");
+    expect(snippets[1].closest("[aria-selected=true]")).toBeTruthy();
     snippets[1].click();
     const words=[...facts.querySelectorAll(".original mark")];
     expect(words.map(m=>m.textContent)).toEqual(["총출력","총출력"]);

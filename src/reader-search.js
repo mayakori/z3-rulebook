@@ -53,11 +53,12 @@ function rangeFor(block, first, last) {
   return range;
 }
 
-export function paintReaderMatches(row, chosen, scroll) {
-  if (!row.section) return false;
+export function paintReaderMatches(rows, chosen, scroll) {
   const paint = globalThis.CSS?.highlights && new Highlight();
   let destination, location;
-  for (const hit of row.hits) {
+  for (const row of rows) {
+    if (!row.section || row.disabled) continue;
+    const [hit] = row.hits;
     const block = hit.field==="name" ? row.section.title : row.section.blocks[hit.block];
     if (!block?.el.isConnected) continue;
     const indices = hit.indices;
