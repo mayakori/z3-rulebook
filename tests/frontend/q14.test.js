@@ -154,6 +154,37 @@ afterEach(async () => {
   await flushPersonal();
 });
 
+test("Q14 the same footer survives pinning, saving, unpinning and feedback expiry", async () => {
+  const bar = find("footer");
+  const feedback = find("#favorite-status");
+  const check = (message) => {
+    expect(bar.hidden).toBe(false);
+    expect(find("footer")).toBe(bar);
+    expect(bar.contains(feedback)).toBe(true);
+    expect(feedback.textContent).toBe(message);
+  };
+  check("");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    find('[data-star="a"]').click();
+    check("즐겨찾기 추가 1개");
+    await flushPersonal();
+    check("즐겨찾기 추가 1개");
+    vi.advanceTimersByTime(1200);
+    fav();
+    find("[data-unpin]").click();
+    await flushPersonal();
+    vi.advanceTimersByTime(1000);
+    check("고정 해제");
+    expect(ids()).toEqual([]);
+    vi.advanceTimersByTime(1100);
+    check("");
+    expect(find("#status").textContent).toBe("");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("Q14 partial recovery never queues a stale snapshot during folder switching", async () => {
   await open(pinData([basic("a")]), docs, true);
   fav();

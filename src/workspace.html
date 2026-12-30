@@ -91,7 +91,7 @@
                 <span role="alert"></span>
               </form>
               <div id="favorite-list"></div>
-              <div id="favorite-status" role="status"></div>
+              <div id="favorite-note" role="status"></div>
             </section>
           </nav>
           <div id="library-divider" class="pane-divider" role="separator" tabindex="0"
@@ -143,12 +143,13 @@
         </section>
         <div class="rg-ghost" aria-hidden="true" hidden></div>
         <div class="rg-sr" id="rg-announcer" role="status" aria-live="polite"></div>
-        <button id="help" class="corner-help" aria-label="도움말" aria-haspopup="dialog"
-          aria-controls="help-sheet" title="도움말">
-          <i data-rg-icon="help"></i>
-        </button>
-        <footer hidden>
+        <footer>
+          <button id="help" class="corner-help" aria-label="도움말" aria-haspopup="dialog"
+            aria-controls="help-sheet" title="도움말">
+            <i data-rg-icon="help"></i>
+          </button>
           <span id="status" role="status"></span>
+          <span id="favorite-status" role="status"></span>
           <button id="retry-save" class="rg-tool" hidden>다시 시도</button>
           <button id="warnings" hidden></button>
         </footer>

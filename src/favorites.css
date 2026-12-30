@@ -80,7 +80,7 @@
   overflow: auto;
   flex: 1;
 }
-#rg-workbench #favorite-status {
+#rg-workbench #favorite-note {
   font-size: 11px;
   color: var(--soft);
   padding: 4px 7px;
@@ -88,7 +88,7 @@
   max-height: 3.4em;
   overflow: auto;
 }
-#rg-workbench #favorite-status:empty {
+#rg-workbench #favorite-note:empty {
   display: none;
 }
 #rg-workbench #favorite-form {

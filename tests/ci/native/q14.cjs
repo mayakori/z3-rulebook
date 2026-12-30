@@ -29,7 +29,44 @@ single(
     );
     assert.equal(row.appZoom, 200);
     const ids = () => p.locator("[data-pin-id]").evaluateAll((a) => a.map((x) => x.dataset.pinId));
+    // Sample every frame, including the short interval before the writer returns.
+    const watch = await p.evaluateHandle(async () => {
+      await document.fonts.ready;
+      const elements = ["footer", "#help", "#library", "#rg-board", "#rg-inspect"].map((s) =>
+        document.querySelector(s),
+      );
+      const measure = () => elements.flatMap((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, y, width, height];
+      });
+      const initial = measure();
+      let frame, maxShift = 0;
+      function sample() {
+        measure().forEach((value, i) => {
+          maxShift = Math.max(maxShift, Math.abs(value - initial[i]));
+        });
+        frame = requestAnimationFrame(sample);
+      }
+      sample();
+      return () => {
+        cancelAnimationFrame(frame);
+        const [bar, help] = elements.map((el) => el.getBoundingClientRect());
+        return {
+          height: bar.height,
+          bottom: bar.bottom === innerHeight,
+          helpInside: help.top >= bar.top && help.bottom <= bar.bottom,
+          maxShift,
+        };
+      };
+    });
     await p.keyboard.press("Control+d");
+    assert.equal(await p.locator("footer #favorite-status").textContent(), "즐겨찾기 추가 1개");
+    await shot(p, "footer");
+    await p.waitForFunction(() => !document.querySelector("#favorite-status").textContent);
+    row.footer = await watch.evaluate((finish) => finish());
+    await watch.dispose();
+    assert.ok(row.footer.height > 0 && row.footer.bottom && row.footer.helpInside);
+    assert.equal(row.footer.maxShift, 0);
     await p.locator("[data-rule=c]").click();
     await p.keyboard.press("Control+d");
     await p.locator("#favorites-tab").click();
