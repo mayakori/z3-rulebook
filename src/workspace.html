@@ -17,20 +17,11 @@
     <main id="rg-workbench" class="workspace" lang="ko">
       <div class="rg-window">
         <header class="rg-header">
-          <div class="rg-worktop">
+          <div class="rg-worktop project-slot" role="group" aria-label="프로젝트">
             <strong id="folder-path"><span id="folder-parent"></span><span id="folder-separator"></span><span id="folder" hidden></span></strong>
             <button id="choose" class="rg-tool" title="데이터 폴더 열기">
               <i data-rg-icon="folderOpen"></i><span>폴더 열기</span>
             </button>
-          </div>
-          <div class="rg-actions">
-            <button id="issues" class="rg-viol" aria-controls="review" aria-expanded="false" disabled>
-              <i data-rg-icon="check"></i><span id="summary">검증 결과</span
-              ><i data-rg-icon="down"></i>
-            </button>
-            <section id="review" class="rg-issues" aria-label="검증 결과" tabindex="-1" hidden>
-              <div id="entries"></div>
-            </section>
           </div>
         </header>
         <section id="welcome" class="rg-board">
@@ -155,7 +146,18 @@
           <div id="inspector-divider" class="pane-divider" role="separator" tabindex="0"
             aria-controls="rg-inspect" aria-label="설명 패널 너비" aria-orientation="vertical"
             title="드래그로 너비 조절 · 더블클릭으로 초기화"></div>
-          <aside class="rg-side" id="rg-inspect" aria-label="설명 패널"></aside>
+          <aside class="rg-side" id="rg-inspect" aria-label="설명 패널">
+            <div class="rg-verification">
+              <button id="issues" class="rg-viol" aria-controls="review" aria-expanded="false" disabled>
+                <i data-rg-icon="check"></i><span id="summary">검증 결과</span
+                ><i data-rg-icon="down"></i>
+              </button>
+              <section id="review" class="rg-issues" aria-label="검증 결과" tabindex="-1" hidden>
+                <div id="entries"></div>
+              </section>
+            </div>
+            <div id="rg-inspect-body"></div>
+          </aside>
         </section>
         <div class="rg-ghost" aria-hidden="true" hidden></div>
         <div class="rg-sr" id="rg-announcer" role="status" aria-live="polite"></div>
@@ -180,8 +182,10 @@
           <div><button id="recent-cancel" autofocus>취소</button><button id="recent-clear">전체 삭제</button></div>
         </dialog>
         <dialog id="settings-sheet" aria-labelledby="settings-title">
-          <h2 id="settings-title" hidden>설정</h2>
-          <button data-close-settings aria-label="설정 닫기" title="닫기"><i data-rg-icon="close"></i></button>
+          <header class="strip">
+            <h2 id="settings-title">설정</h2>
+            <button data-close-settings aria-label="설정 닫기" title="닫기"><i data-rg-icon="close"></i></button>
+          </header>
           <div class="settings-layout">
             <nav role="tablist" aria-label="설정 항목" aria-orientation="vertical">
               <button role="tab" id="appearance-tab" aria-controls="appearance-panel" aria-selected="true" title="외형">

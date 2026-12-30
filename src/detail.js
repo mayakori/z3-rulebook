@@ -1,4 +1,4 @@
-import { $, root, ic, detailId, openNativeDocument } from "./common.js";
+import { $, ic, detailId, openNativeDocument } from "./common.js";
 import { rule, statements, subjects, documents } from "./model.js";
 import { includePhoto, panelContent } from "./render.js";
 
@@ -24,7 +24,7 @@ function showMenu(visible) {
   if (visible) choices.querySelector("button")?.focus({ preventScroll: true });
 }
 function mediaView(kind) {
-  const scroller = window.__RULEGRAPH_CAPTION__ ? root : window;
+  const scroller = window.__RULEGRAPH_CAPTION__ ? paper : window;
   if (!media) scrollPosition = scroller.scrollTop ?? window.scrollY;
   media = media ? "" : kind;
   draw();

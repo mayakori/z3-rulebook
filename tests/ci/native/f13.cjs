@@ -51,13 +51,12 @@ async function wideMap(page, zoom) {
 
 single("F13.SETTINGS", async (app, row) => {
   const main = app.page;
-  for (let i=0;i<10;i++) await main.keyboard.press("Control+=");
   await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1")==="200");
   await main.locator("#welcome").waitFor();
   row.corner = [await settingsBesideHelp(main)];
   await capture(main, "welcome");
   const start = await openSettings(app, main);
-  await start.page.waitForFunction(() => document.documentElement.style.getPropertyValue("--caption-scale") === "0.5");
+  await start.page.waitForFunction(() => document.documentElement.style.getPropertyValue("--app-zoom") === "2");
   row.opening = await start.page.evaluate(async () => {
     await document.fonts.ready;
     const body = document.querySelector(".appearance-scroll");
@@ -112,11 +111,11 @@ single("F13.SETTINGS", async (app, row) => {
   await sheet.locator("#zoom").blur();
   await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1") === "150");
   await page.waitForFunction(() =>
-    Math.abs(Number(document.documentElement.style.getPropertyValue("--caption-scale")) - 2/3) < 0.00001);
+    Number(document.documentElement.style.getPropertyValue("--app-zoom")) === 1.5);
   await sheet.locator("#zoom").fill("200");
   await sheet.locator("#zoom").blur();
   await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1") === "200");
-  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--caption-scale") === "0.5");
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--app-zoom") === "2");
   await sheet.locator("#shortcut-tab").click();
   assert.equal(await slot("settings.open").innerText(), "Ctrl + ,");
   row.desktop = await state();
@@ -179,7 +178,7 @@ single("F13.SETTINGS", async (app, row) => {
   }
   row.narrow = await narrowView(scale, "narrow");
   await main.keyboard.press("Control+0");
-  await page.waitForFunction(()=>document.documentElement.style.getPropertyValue("--caption-scale")==="1");
+  await page.waitForFunction(async () => (await import(new URL("app-zoom.js", location.href).href)).currentZoom() === 100);
   assert.ok(Math.abs(await page.evaluate(() => innerWidth) - 2 * row.opening.width) <= 2);
   row.mapWidths.push(await wideMap(page, 100));
   assert.deepEqual(row.mapWidths, [1080, 1080]);

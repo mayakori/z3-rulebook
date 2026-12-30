@@ -34,19 +34,21 @@ test("F15 the outer frame uses the quiet divider in both activation states", () 
   }
 });
 
-test("F15 caption follows the native task and routes only local controls", async () => {
+test("F15 keeps the task in the OS title and routes only local controls", async () => {
   const bar = find(".titlebar");
   expect(bar).toBeTruthy();
-  expect(bar.querySelector("span").textContent).toBe(title);
+  expect(document.title).toBe(title);
+  expect(bar.textContent).not.toContain(title);
+  expect(bar.querySelector("img, .caption-name")).toBeNull();
   expect(bar.querySelector("제목")).toBeNull();
-  const buttons = [...bar.querySelectorAll("button")];
+  const buttons = [...bar.querySelectorAll("button[data-action]")];
   expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["최소화", "최대화", "닫기"]);
   for (const button of buttons) button.click();
   expect(ipc.mock.calls.filter(([k]) => k === "caption_action")).toEqual(
     ["minimize", "toggle", "close"].map(action => ["caption_action", { action }]),
   );
   ipc.mockClear();
-  bar.querySelector("span").dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail:2 }));
+  bar.querySelector(".rg-worktop").dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail:2 }));
   expect(ipc).toHaveBeenCalledWith("caption_action", {action:"toggle"});
 });
 
@@ -61,15 +63,41 @@ test("F15 unsaved installed sessions answer late zoom subscribers without profil
   await changeZoom(100);
 });
 
-test("F15 compensates only committed WebView zoom including failed steps", async () => {
-  const zoom = () => +document.documentElement.style.getPropertyValue("--caption-scale");
+test("F15 merges the toolbar and keeps tools out of caption actions", () => {
+  const bar = find(".titlebar");
+  expect(bar.parentElement).toBe(find(".rg-window"));
+  expect(bar.contains(find("#choose"))).toBe(true);
+  expect(bar.contains(find("#settings"))).toBe(false);
+  expect(bar.contains(find("#help"))).toBe(false);
+  expect(find("#rg-inspect").firstElementChild.contains(find("#issues"))).toBe(true);
+  expect(find("#rg-inspect").contains(find("#review"))).toBe(true);
+  const styles = document.createElement("style");
+  styles.textContent = readFileSync(resolve(import.meta.dirname, "../../src/workspace.css"), "utf8");
+  document.head.append(styles);
+  try {
+    expect(getComputedStyle(find("#rg-inspect-body")).getPropertyValue("scrollbar-gutter")).toBe("stable");
+  } finally {
+    styles.remove();
+  }
+  const choose = find("#choose");
+  for (const detail of [1, 2])
+    choose.dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail }));
+  choose.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true }));
+  expect(ipc.mock.calls.some(([name])=>name==="caption_action")).toBe(false);
+  bar.dispatchEvent(new MouseEvent("mousedown", {bubbles:true, detail:1}));
+  expect(ipc).toHaveBeenCalledWith("caption_action",{action:"drag"});
+});
+
+test("F15 the shared bar follows committed WebView zoom including failed steps", async () => {
+  const { currentZoom } = await import("../../src/app-zoom.js");
   for (const percent of [200, 50, 110, 100, 200]) {
     await changeZoom(percent);
-    expect(zoom()).toBeCloseTo(100 / percent, 6);
+    expect(currentZoom()).toBe(percent);
+    expect(document.documentElement.style.getPropertyValue("--caption-scale")).toBe("");
   }
   ipc.mockRejectedValueOnce(Error("failed"));
   await expect(changeZoom(50)).rejects.toThrow("APPLY_UNCONFIRMED");
-  expect(zoom()).toBe(0.5);
+  expect(currentZoom()).toBe(200);
 });
 
 test("F15 settings are a separate reusable window and preserve CLI exclusion", async () => {
@@ -159,8 +187,10 @@ test("F15 recent confirmation keeps caption active while blocking workspace inpu
 
 test("F15 releasing help never steals the next verification focus", async () => {
   const help = find("#help"), dialog = find("#help-sheet"), issues = find("#issues");
-  const header = issues.closest(".rg-header");
+  const header = find("#choose").closest(".rg-header");
   const disabled = issues.disabled;
+  const work = find("#work"), hidden = work.hidden;
+  work.hidden = false;
   issues.disabled = false;
   dialog.show = () => { dialog.open = true; };
   // Native close events arrive on a later task, after the open attribute
@@ -170,11 +200,13 @@ test("F15 releasing help never steals the next verification focus", async () => 
     help.focus();
     help.click();
     expect(header.inert).toBe(true);
+    expect(work.inert).toBe(true);
     expect(find(".titlebar").closest("[inert]")).toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
     await Promise.resolve();
     expect(dialog.open).toBe(false);
     expect(header.inert).toBe(false);
+    expect(work.inert).toBe(false);
     expect(document.activeElement).toBe(help);
     issues.focus();
     dialog.dispatchEvent(new Event("close"));
@@ -182,8 +214,85 @@ test("F15 releasing help never steals the next verification focus", async () => 
   } finally {
     dialog.dispatchEvent(new Event("close"));
     issues.disabled = disabled;
+    work.hidden = hidden;
     delete dialog.show;
     delete dialog.close;
+  }
+});
+
+test("F15 recent history confirmation blocks the workspace but keeps window controls available", async () => {
+  const dialog = find("#recent-confirm"), work = find("#work"), tab = find("#recent-tab");
+  const hidden = work.hidden;
+  work.hidden = false;
+  dialog.showModal = vi.fn();
+  dialog.show = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  try {
+    find("#recent-erase").click();
+    expect(dialog.showModal).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+    expect(dialog.parentElement).toBe(find(".rg-window"));
+    expect(work.inert).toBe(true);
+    expect(find("footer").inert).toBe(true);
+    expect(find(".titlebar header").inert).toBe(true);
+    const toggle = find(".titlebar [data-action=toggle]");
+    toggle.click();
+    expect(ipc).toHaveBeenCalledWith("caption_action", {action:"toggle"});
+    expect(dialog.open).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
+    await Promise.resolve();
+    expect(dialog.open).toBe(false);
+    expect(work.inert).toBe(false);
+    expect(find("footer").inert).toBe(false);
+    expect(document.activeElement).toBe(tab);
+  } finally {
+    dialog.open = false;
+    work.hidden = hidden;
+    delete dialog.showModal;
+    delete dialog.show;
+    delete dialog.close;
+  }
+});
+
+test("F15 titlebar input dismisses the graph menu without swallowing the window action", async () => {
+  const { graphMenu } = await import("../../src/graph-menu.js");
+  const menu = graphMenu(vi.fn());
+  const bar = vi.spyOn(find(".titlebar"), "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 800, 41));
+  const press = (el, type) => el.dispatchEvent(new MouseEvent(type, {
+    bubbles:true, cancelable:true, button:0, detail:1,
+  }));
+  for (const [selector, direct] of [
+    ["#rg-board", false], ["#choose", false], [".project-slot", true], ["[data-action=toggle]", true],
+  ]) {
+    const target = find(selector);
+    menu.open({x:10, y:10}, "노드", [["hide","숨기기",vi.fn()]]);
+    expect(parseFloat(find(".rg-graph-menu").style.top)).toBeGreaterThanOrEqual(41);
+    expect(press(target, "pointerdown")).toBe(direct);
+    expect(menu.visible()).toBe(false);
+    if (direct) press(target, "mousedown");
+    expect(press(target, "click")).toBe(direct);
+  }
+  expect(ipc.mock.calls.filter(([cmd])=>cmd==="caption_action")).toEqual([
+    ["caption_action",{action:"drag"}], ["caption_action",{action:"toggle"}],
+  ]);
+  bar.mockRestore();
+});
+
+test("F15 closing settings preserves a new workspace focus", async () => {
+  const settings = find("#settings"), board = find("#rg-board");
+  const work = find("#work"), hidden = work.hidden;
+  ipc.mockResolvedValue(true);
+  work.hidden = false;
+  try {
+    settings.focus();
+    expect(await shortcuts.commands.run("settings.open")).toBe(true);
+    board.focus();
+    expect(document.activeElement).toBe(board);
+    window.dispatchEvent(new Event("settings-closed"));
+    expect(document.activeElement).toBe(board);
+  } finally {
+    work.hidden = hidden;
   }
 });
 

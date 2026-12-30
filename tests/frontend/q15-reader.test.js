@@ -55,6 +55,9 @@ test("Q15 readers follow document links in place and preserve position and the f
   );
   vi.stubGlobal("__RULEGRAPH_CAPTION__", "상세");
   vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [Q15]");
+  const compact = new EventTarget();
+  compact.matches = false;
+  vi.stubGlobal("matchMedia", () => compact);
   const zoom = Promise.withResolvers();
   ipc.mockImplementation(async (cmd, args) => {
     if (cmd === "dev_zoom") return 200;
@@ -71,7 +74,16 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(find(".reading")).toBeNull();
   zoom.resolve();
   await vi.waitFor(() => expect(find(".reading")).toBeTruthy());
-  const shown = async (id) => vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
+  const status = find("#article-state");
+  expect(find("header #article-state")).toBe(status);
+  compact.matches = true;
+  compact.dispatchEvent(new Event("change"));
+  expect(find(".facts #article-state")).toBe(status);
+  expect(status.textContent).toBe("c.md");
+  const shown = async (id) => {
+    await vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
+    expect(find("#document-title").title).toBe(id);
+  };
   const back = () => find("#article-back").click();
   const forward = () => find("#article-forward").click();
   expect(find("#article-back")?.disabled).toBe(true);
@@ -97,16 +109,30 @@ test("Q15 readers follow document links in place and preserve position and the f
   find("#rg-workbench").scrollTop = 44;
   find(".reading").scrollTop = 76;
   find(".facts").scrollTop = 12;
+  // The last page is shorter while the favorite tools are hidden. Like a
+  // real scroll container, clamp the offset at the time of assignment.
+  let top = 144;
+  Object.defineProperty(find("#body"), "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set: value => { top = Math.min(value, find("#pin-tools").hidden ? 110 : 144); },
+  });
   const range = document.createRange();
   range.selectNodeContents(find(".markdown p").firstChild);
   document.getSelection().addRange(range);
   find("[data-doc-link=sim]").click();
   await shown("sim");
+  expect(find(".facts #article-state")).toBe(status);
+  expect(status.textContent).toBe("sim.md");
+  compact.matches = false;
+  compact.dispatchEvent(new Event("change"));
+  expect(find("header #article-state")).toBe(status);
   expect(find("#article-star").disabled).toBe(true);
   sync(3);
   expect(find("#article-star").disabled).toBe(false);
   expect(find(".reading").scrollTop).toBe(0);
-  expect(find(".titlebar span").textContent).toBe("sim — Rulegraph [Q15]");
+  expect(find(".titlebar #document-title").textContent).toBe("sim");
+  expect(document.title).toBe("sim — Rulegraph [Q15]");
   expect(find("#rg-workbench").scrollTop).toBe(0);
   find("[data-doc-link=other]").click();
   await shown("other");
@@ -114,10 +140,13 @@ test("Q15 readers follow document links in place and preserve position and the f
   await shown("sim");
   back();
   await shown("c");
-  expect(find(".titlebar span").textContent).toBe("c — Rulegraph [Q15]");
+  expect(find(".titlebar #document-title").textContent).toBe("c");
+  expect(document.title).toBe("c — Rulegraph [Q15]");
   expect(find("#rg-workbench").scrollTop).toBe(44);
   expect(find(".reading").scrollTop).toBe(76);
   expect(find(".facts").scrollTop).toBe(12);
+  expect(find("#body").scrollTop).toBe(144);
+  delete find("#body").scrollTop;
   sync(3);
   expect(find("#article-star").disabled).toBe(true);
   sync(4);
@@ -151,4 +180,8 @@ test("Q15 readers follow document links in place and preserve position and the f
   find("#article-back").focus();
   window.dispatchEvent(new CustomEvent("rulegraph-return", { detail: "reader-child" }));
   expect(document.activeElement).toBe(replacement);
+  ipc.mockRejectedValueOnce(Error("복귀할 창 없음"));
+  find("#article-return").click();
+  await vi.waitFor(() => expect(find("#article-state").textContent).toContain("복귀할 창 없음"));
+  expect(find("#article-state").title).toBe(find("#article-state").textContent);
 });

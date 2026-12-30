@@ -10,6 +10,7 @@ const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, sele
 const { chromium } = require(path.resolve("A/tests/frontend/node_modules/playwright-core"));
 const ffi = require(path.resolve("A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll"), kernel = ffi.load("kernel32.dll");
+const dpi = user.func("uint32 __stdcall GetDpiForWindow(void*)");
 const setText = user.func("intptr_t __stdcall SendMessageTimeoutW(void*,uint32,uintptr_t,str16,uint32,uint32,void*)");
 const open = kernel.func("void* __stdcall OpenProcess(uint32,int,uint32)");
 const image = kernel.func("int __stdcall QueryFullProcessImageNameW(void*,uint32,void*,_Inout_ uint32*)");
@@ -85,8 +86,12 @@ async function choose(s, folder) {
   await s.page.waitForFunction((name) => !document.querySelector("#choose").disabled &&
     document.querySelector("#folder").textContent === name, path.basename(folder), { timeout: 3000 });
   assert.equal(await s.page.evaluate(() => window.__RULEGRAPH_SESSION_ID__), s.id);
-  // Only this test WebView. Keep the shared installed profile untouched.
-  await s.page.evaluate(() => window.__TAURI__.core.invoke("set_app_zoom", { percent: 200 }));
+  // The installed profile is disposable. Update the command state as well
+  // as WebView2, so subsequent readers receive the same 200% factor.
+  await s.page.evaluate(async () => {
+    const zoom = await import(new URL("app-zoom.js", location.href).href);
+    await zoom.changeZoom(200);
+  });
 }
 
 const pages = (browser) => browser.contexts().flatMap((c) => c.pages())
@@ -95,12 +100,16 @@ const sessionId = (page) => page.evaluate(() => window.__RULEGRAPH_SESSION_ID__)
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 
 async function liveZoom(a, b) {
-  const initial = await a.page.evaluate(() => devicePixelRatio);
+  await Promise.all([a.page.keyboard.press("Control+0"),b.page.keyboard.press("Control+0")]);
+  for (const app of [a,b]) await app.page.waitForFunction(async () =>
+    (await import(new URL("app-zoom.js", location.href).href)).currentZoom() === 100);
+  const initial = dpi(a.handle) / 96;
   const check = (page, percent) => page.waitForFunction(({initial,percent}) =>
     Math.abs(devicePixelRatio - initial * percent / 100) < 0.01 &&
     Math.abs(document.querySelector(".titlebar").getBoundingClientRect().height *
-      devicePixelRatio / initial - 32) < 1, {initial,percent}, {timeout:5000});
-  await a.page.locator("#rg-inspect [data-open=c]").click();
+      devicePixelRatio / initial - 41 * percent / 100) < 1, {initial,percent}, {timeout:5000});
+  await Promise.all([check(a.page,100),check(b.page,100)]);
+  await a.page.locator("#rg-inspect-body [data-open=c]").click();
   const reader = await wait("installed reader", () => a.browser.contexts().flatMap(c=>c.pages())
     .find(p => p.url().endsWith("/article.html")));
   const win = await wait("installed reader HWND", () => children(a.pid).find(w=>w.title.includes("출력 상한")));
@@ -118,6 +127,10 @@ async function liveZoom(a, b) {
   await check(a.page,100);
   for (const p of [settings.page,reader]) {
     await Promise.all([p.waitForEvent("close"),p.locator(".titlebar [data-action=close]").click()]);
+  }
+  for (const app of [a,b]) {
+    await app.page.evaluate(async () => (await import(new URL("app-zoom.js", location.href).href)).changeZoom(200));
+    await check(app.page,200);
   }
 }
 

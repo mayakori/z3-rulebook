@@ -231,6 +231,10 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
 export function settingsClient(installEditor) {
   const channel = connect();
   const sheet = $("#settings-sheet");
+  const lockEditor = locked => {
+    // Folder changes suspend editing. The native controls must keep working.
+    sheet.querySelector(".settings-layout").inert = locked;
+  };
   const entries = new Map();
   let project, sequence = 0;
   const send = message => channel.postMessage({ ...message, project });
@@ -257,6 +261,7 @@ export function settingsClient(installEditor) {
       if (fresh) ui.stopInput();
       project = data.project;
       sequence = data.sequence;
+      $("#settings-title").textContent = data.folder ? "설정 — " + data.folder : "설정";
       document.title = "설정 — " + (data.folder || "Rulegraph") + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
       entries.clear();
       for (const command of data.commands) entries.set(command.id, command);
@@ -266,7 +271,7 @@ export function settingsClient(installEditor) {
       if (!fresh) editor.refresh();
       ui.feedback(data.appearanceStatus ?? {text:"",failed:false});
       status(data.feedback);
-      sheet.inert = data.locked;
+      lockEditor(data.locked);
     } else if (data.project === project) {
       if (data.type === "appearance-status") ui.feedback(data.appearanceStatus);
       if (data.type === "zoom-error") {
@@ -276,7 +281,7 @@ export function settingsClient(installEditor) {
       if (data.type === "status" && data.feedback.sequence === sequence) status(data.feedback);
       if (data.type === "lock") {
         ui.stopInput();
-        sheet.inert = data.locked;
+        lockEditor(data.locked);
         if (data.locked) send({type:"locked"});
       }
     }

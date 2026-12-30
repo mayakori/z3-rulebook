@@ -42,7 +42,7 @@ const pages = (s) =>
     .flatMap((ctx) => ctx.pages())
     .filter((p) => p.url() === s.url + "/article.html");
 
-async function openReader(s, selector = "#rg-inspect [data-open=c]") {
+async function openReader(s, selector = "#rg-inspect-body [data-open=c]") {
   const previous = new Set(readers(s).map((w) => fmt(w.h)));
   const prior = new Set(pages(s));
   const time = Date.now();
