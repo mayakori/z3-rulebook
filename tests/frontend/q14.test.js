@@ -56,28 +56,69 @@ async function open(pins = null, source = docs, pinsReadOnly = false) {
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
 }
 const toggle = () => key(board, "d");
+test("Q14 deferred reader relocation updates the original pin without changing its folder", async () => {
+  let channel;
+  const calls = [];
+  const Previous = globalThis.BroadcastChannel;
+  globalThis.BroadcastChannel = class {
+    constructor() {
+      channel = this;
+    }
+    close() {}
+    postMessage(msg) {
+      calls.push(msg);
+    }
+  };
+  try {
+    const point = { line: 7, column: 1, left: "", right: "증기터빈" };
+    const item = { ...basic("c", "position", "f"), origin: "c", point };
+    await open(pinData([item], [{ id: "f", parent: "", name: "설비", collapsed: false }]));
+    ipc.mockImplementation(async (cmd) => (cmd === "open_article" ? "reader-target" : null));
+    fav();
+    pin("c").click();
+    await vi.waitFor(() => expect(calls.at(-1)?.type).toBe("locate"));
+    const moved = { ...point, line: 15, column: 4, left: "고압 " };
+    const send = (args) => channel.onmessage({ data: { label: "reader-target", revision: 1, ...args } });
+    send({ type: "located", point: moved, label: "reader-other" });
+    expect(pin("c").textContent).toContain("7행");
+    find("#choose").disabled = true;
+    send({ type: "located", point: moved });
+    expect(pin("c").textContent).toContain("7행");
+    find("#choose").disabled = false;
+    await vi.waitFor(() => expect(pin("c").textContent).toContain("15행 4열"));
+    expect(pin("c").closest("[data-section]").dataset.section).toBe("f");
+    send({ type: "toggle", item: { ...item, point: moved } });
+    expect(ids()).toEqual([]);
+    key(board, "z");
+    expect(pin("c").textContent).toContain("15행 4열");
+  } finally {
+    globalThis.BroadcastChannel = Previous;
+  }
+});
 test("Q14 a slow favorites redraw cannot turn a library drag into a click", () => {
   const lib = find("#rg-lib");
   lib.setPointerCapture = () => {};
   lib.hasPointerCapture = () => false;
   lib.getBoundingClientRect = () => new DOMRect(0, 50, 180, 400);
   find("#rg-lib .rg-group").getBoundingClientRect = () => new DOMRect(0, 50, 180, 140);
-  all("#rg-lib .rg-lib-row").forEach((row,i) => {
-    row.getBoundingClientRect = () => new DOMRect(0, 75 + 35*i, 180, 35);
+  all("#rg-lib .rg-lib-row").forEach((row, i) => {
+    row.getBoundingClientRect = () => new DOMRect(0, 75 + 35 * i, 180, 35);
   });
-  const clock=vi.spyOn(performance,"now").mockReturnValue(100);
-  try{
-    pointer(button("d"),"down",60,160);
-    pointer(window,"move",60,83);
-    pointer(window,"up",60,83);
+  const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+  try {
+    pointer(button("d"), "down", 60, 160);
+    pointer(window, "move", 60, 83);
+    pointer(window, "up", 60, 83);
     clock.mockReturnValue(800);
-    click(button("d"),{detail:1});
+    click(button("d"), { detail: 1 });
     expect(all("[data-el]")).toHaveLength(0);
-    pointer(button("d"),"down",60,83);
-    pointer(window,"up",60,83);
-    click(button("d"),{detail:1});
+    pointer(button("d"), "down", 60, 83);
+    pointer(window, "up", 60, 83);
+    click(button("d"), { detail: 1 });
     expect(find("[data-el=d]")).toBeTruthy();
-  }finally{clock.mockRestore();}
+  } finally {
+    clock.mockRestore();
+  }
 });
 test("Q14 compact tabs retain a single element heading and keep both source controls accessible", () => {
   expect(find("#library > h2")).toBeNull();
