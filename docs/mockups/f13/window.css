@@ -300,6 +300,7 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   stroke-width: 2;
 }
 #rg-workbench #shortcut-map .lucide { width: 1.3em; height: 1.3em; }
+#rg-workbench #shortcut-map .lucide-delete { width: 1.6em; height: 1.6em; }
 /* Selection takes precedence over hover and assignment colors. */
 #rg-workbench #editor #shortcut-map button[aria-pressed=true] {
   background: var(--brand);
@@ -445,15 +446,18 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   width: var(--icon);
   height: var(--icon);
   padding: 0;
-  background: transparent;
-  color: color-mix(in srgb, var(--ink) 68%, var(--main));
-  border: 1px solid color-mix(in srgb, var(--edge) 80%, var(--main));
+  background: color-mix(in srgb, var(--main) 18%, var(--paper));
+  color: color-mix(in srgb, var(--ink) 76%, var(--main));
+  border: 1px solid var(--main);
   border-radius: 4px;
 }
-#rg-workbench #shortcut-list .ks-actions .rg-i { width: 17px; height: 17px; stroke-width: 2; }
-#rg-workbench #shortcut-list .ks-actions button:is(:hover,:focus-visible) {
-  border-color: var(--main);
-  background: color-mix(in srgb, var(--main) 9%, transparent);
+#rg-workbench #shortcut-list .ks-actions .rg-i { width: 20px; height: 20px; stroke-width: 2.5; }
+#rg-workbench #shortcut-list .ks-actions [data-add-key] .rg-i { width: 22px; height: 22px; stroke-width: 2.8; }
+#rg-workbench #shortcut-list .ks-actions button:not([data-capturing=true]):is(:hover,:focus-visible) {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: white;
+  outline-color: var(--ink);
 }
 #rg-workbench #shortcut-list .ks-controls [data-bind]:is(:hover,[data-capturing=true]) { color: var(--main); }
 #key-tip {

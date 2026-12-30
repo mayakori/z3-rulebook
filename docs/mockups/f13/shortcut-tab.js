@@ -547,7 +547,7 @@ function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = () => ({
   };
 }
 // Lucide 1.96.0 — see lucide-LICENSE.txt.
-const windowsIcon = "<svg class=\"rg-i lucide lucide-layout-grid\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></svg>";
+const keyIcons = new Map([["Meta","<svg class=\"rg-i lucide lucide-layout-grid\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></svg>"],["Backspace","<svg class=\"rg-i lucide lucide-delete\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z\"/><path d=\"m12 9 6 6\"/><path d=\"m18 9-6 6\"/></svg>"]]);
 const resetIcon = "<svg class=\"rg-i lucide lucide-rotate-ccw\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/></svg>";
 const combinations = createCombinationEditor({ e, ic, resetIcon, normKey });
 const shortcuts = createShortcuts();
@@ -630,7 +630,7 @@ function keyButton(item) {
     ? "disabled" : attr + '="' + e(key.toLowerCase()) + '" aria-pressed="false"';
   return '<button type="button" tabindex="-1" ' + style + " " + control +
     ' aria-label="' + (key === "Meta" ? "Windows 키 (Meta)" : e(key)) + '" value="' + e(key) + '">' +
-    (key === "Meta" ? windowsIcon : e(label(key))) + "<small hidden></small></button>";
+    (keyIcons.get(key) ?? e(label(key))) + "<small hidden></small></button>";
 }
 
 function keyboardMap(board, pick) {

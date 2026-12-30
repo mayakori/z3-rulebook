@@ -24,10 +24,13 @@ function adapt(source, edits) {
 }
 
 // Inline Lucide 1.96.0 SVGs for file://, using the workbench's currentColor.
-// Sources: lucide-static/icons/{layout-grid,rotate-ccw}.svg. See lucide-LICENSE.txt.
+// Sources: lucide-static/icons/{layout-grid,delete,rotate-ccw}.svg. See lucide-LICENSE.txt.
 const windowsIcon = '<svg class="rg-i lucide lucide-layout-grid" aria-hidden="true" viewBox="0 0 24 24">' +
   '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>' +
   '<rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>';
+const backspaceIcon = '<svg class="rg-i lucide lucide-delete" aria-hidden="true" viewBox="0 0 24 24">' +
+  '<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/>' +
+  '<path d="m12 9 6 6"/><path d="m18 9-6 6"/></svg>';
 const resetIcon = '<svg class="rg-i lucide lucide-rotate-ccw" aria-hidden="true" viewBox="0 0 24 24">' +
   '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
 
@@ -58,7 +61,7 @@ const keymap = adapt(script("keymap.js"), [
 const rawMap = script("shortcut-map.js");
 const map = rawMap
   .replace(between(rawMap, "function caps(", "function heldModifiers("), "const caps = spec => e(combinations.format(spec));\n\n")
-  .replace('e(label(key)) +', '(key === "Meta" ? windowsIcon : e(label(key))) +')
+  .replace('e(label(key)) +', '(keyIcons.get(key) ?? e(label(key))) +')
   .replace('aria-label="\' + e(key)', 'aria-label="\' + (key === "Meta" ? "Windows 키 (Meta)" : e(key))');
 const rawTab = script("shortcut-settings.js");
 const tab = adapt(rawTab, [
@@ -101,7 +104,7 @@ const output = [
   "// keymap.js — multi-shortcut prototype", keymap,
   "// shortcuts.js", script("shortcuts.js"),
   "// Lucide 1.96.0 — see lucide-LICENSE.txt.",
-  "const windowsIcon = " + JSON.stringify(windowsIcon) + ";",
+  "const keyIcons = new Map(" + JSON.stringify([["Meta", windowsIcon], ["Backspace", backspaceIcon]]) + ");",
   "const resetIcon = " + JSON.stringify(resetIcon) + ";",
   "const combinations = createCombinationEditor({ e, ic, resetIcon, normKey });",
   "const shortcuts = createShortcuts();",
