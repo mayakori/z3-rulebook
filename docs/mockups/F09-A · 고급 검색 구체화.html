@@ -21,10 +21,19 @@
               <option value="main">전체 흐름 · 130kW</option>
               <option value="detail">상세 창에서 130kW 찾기</option>
               <option value="start">처음부터 직접 찾기</option>
+            </optgroup>
+            <optgroup label="공용 입력란과 검색 범위">
+              <option value="mode">명령과 고급 검색 전환</option>
+              <option value="available">배치 가능한 명제 · 공급망</option>
+              <option value="definitions">노드 정의와 정의 명제</option>
+              <option value="partial">퍼지 매칭 · 13kW</option>
+              <option value="initials">초성 매칭 · ㅈㄱㅌㅂ</option>
+              <option value="unplaced-initials">미배치 명제 · ㅅㅇㄱㄱㅈㄱ</option>
+            </optgroup>
+            <optgroup label="창과 결과">
               <option value="twins">같은 상세 창 두 개</option>
               <option value="repeat">총출력 · 한 명제의 두 곳</option>
               <option value="zero">공급망 · 상세 창 0건</option>
-              <option value="initials">ㅈㄱㅌㅂ · 노드와 정의</option>
               <option value="extra">석유 공급 조건 · 패널 밖 명제</option>
             </optgroup>
             <optgroup label="석유 발전기의 위치">
@@ -47,7 +56,7 @@
         </label>
         <button id="restart" title="현재 장면을 같은 조건에서 다시 시작"><i data-rg-icon="undo"></i>다시 시연</button>
         <div id="windows" role="group" aria-label="모의 창 전환"></div>
-        <button id="invoke" aria-keyshortcuts="Control+f"><i data-rg-icon="search"></i>고급 검색 <kbd>Ctrl+F</kbd></button>
+        <div class="shortcuts"><kbd>Ctrl+P</kbd> 명령　<kbd>Ctrl+F</kbd> 고급 검색</div>
       </div>
       <nav class="flow" aria-label="130kW 검색 흐름 시연">
         <strong>전체 흐름</strong>
@@ -69,19 +78,10 @@
             </nav>
             <div class="rg-centerhead">
               <div class="rg-project"><span class="rg-dim">공장 자동화</span><i data-rg-icon="right"></i>발전 설비 <span class="demo-flag">예시</span></div>
-              <div class="rg-bar">
-                <div class="rg-tools">
-                  <div class="rg-cluster rg-hist">
-                    <button class="rg-tool" disabled aria-label="실행 취소"><i data-rg-icon="undo"></i></button>
-                    <button class="rg-tool" disabled aria-label="다시 실행"><i data-rg-icon="redo"></i></button>
-                  </div>
-                  <button class="rg-tool" data-act="clear" disabled><i data-rg-icon="trash"></i>전부 제거</button>
-                  <button class="rg-tool rg-viewrule" id="drawer">명제</button>
-                </div>
-              </div>
             </div>
           </div>
           <div class="rg-actions">
+            <button class="rg-tool rg-viewrule" id="drawer">명제</button>
             <span class="rg-read" data-active="true"><i data-rg-icon="lock"></i><span>읽기 전용</span></span>
             <button class="rg-viol" id="issue" title="출력 상한 위반 위치 확인"><i data-rg-icon="warn"></i><span>전체 위반 1건</span></button>
           </div>
@@ -131,21 +131,27 @@
         <div class="rg-panel" id="paper" tabindex="0" aria-label="명제 설명과 설계 의도"></div>
         <footer id="detail-foot"><span class="rg-read"><i data-rg-icon="lock"></i>읽기 전용</span><span id="feedback"></span></footer>
       </div>
-      <section id="finder" role="dialog" aria-label="고급 검색" hidden>
+      <section id="dock" role="search" aria-label="커맨드 팔레트와 고급 검색">
         <div class="searchline">
-          <i data-rg-icon="search"></i>
-          <input id="query" type="text" aria-label="검색어" aria-controls="results" placeholder="노드 이름, 명제 제목·원문·식 검색" autocapitalize="off" autocomplete="off" spellcheck="false">
-          <button id="erase" aria-label="검색어 지우기" title="최근 검색 보기"><i data-rg-icon="close"></i></button>
-          <span id="count" aria-live="polite"></span>
-          <button id="expand" aria-label="결과 목록 열기" title="결과 목록 열기"><i data-rg-icon="down"></i></button>
-          <button id="cancel" aria-label="검색 닫기" title="검색 닫기 (Esc)"><i data-rg-icon="close"></i></button>
+          <div class="switcher" role="group" aria-label="입력 모드">
+            <button id="command" data-tool="command" aria-pressed="false" aria-label="커맨드 팔레트" aria-keyshortcuts="Control+p" title="커맨드 팔레트 · Ctrl+P"><i data-rg-icon="terminal"></i></button>
+            <button id="invoke" data-tool="find" aria-pressed="false" aria-label="고급 검색" aria-keyshortcuts="Control+f" title="고급 검색 · Ctrl+F"><i data-rg-icon="search"></i></button>
+          </div>
+          <input id="query" type="text" role="combobox" aria-label="검색어" aria-expanded="false" aria-controls="results" placeholder="노드 또는 명제 찾기" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <button id="erase" aria-label="입력 지우기" title="입력 지우기" hidden><i data-rg-icon="close"></i></button>
+          <span id="tool-state" aria-live="polite"></span>
+          <kbd id="hint">Ctrl P</kbd>
+          <button id="expand" aria-label="결과 목록 열기" title="결과 목록 열기" hidden><i data-rg-icon="down"></i></button>
+          <button id="cancel" aria-label="입력 닫기" title="닫기 (Esc)" hidden><i data-rg-icon="close"></i></button>
         </div>
-        <div id="scope"></div>
-        <div id="results" aria-label="검색 결과"></div>
-        <footer>
-          <span id="keys"></span>
-          <button id="confirm">찾기 <kbd>Enter</kbd></button>
-        </footer>
+        <div id="finder" hidden>
+          <div class="scope-line"><span id="scope"></span><span id="count" aria-live="polite"></span></div>
+          <div id="results" aria-label="검색 결과"></div>
+          <footer>
+            <span id="keys"></span>
+            <button id="confirm">찾기 <kbd>Enter</kbd></button>
+          </footer>
+        </div>
       </section>
     </section>
     <footer id="evidence" aria-label="목업 상태">

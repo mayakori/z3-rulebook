@@ -6,10 +6,11 @@
   const {query, marked, key} = findInWindow;
   const main = $("#main-window"), detail = $("#detail-window"), board = $("#rg-board");
   const side = $("#rg-inspect"), paper = $("#paper"), finder = $("#finder"), input = $("#query");
-  const scene = $("#scene"), log = $("#history"), message = $("#message");
+  const scene = $("#scene"), log = $("#history"), message = $("#message"), dock = $("#dock");
   const label = w => w.doc ? rule(w.doc).name + " #" + w.id : "메인 윈도우";
-  const nodes = ids.map(id => ({id, name:name(id), node:true}));
-  let windows, active, serial, sheet, recent, visits, saving, source;
+  // 프리뷰에서 한 문장을 노드 정의와 별도 정의 명제 원문 양쪽에 쓴다.
+  const nodes = ids.map(id => ({id, name:name(id), node:true, definition:items[id].definition}));
+  let windows, active, serial, sheet, recent, visits, saving, source, command;
   let composing = false, held = false;
 
   function createWindow(doc, origin = null) {
@@ -63,17 +64,26 @@
     if (show) renderHistory();
   }
 
-  // 노드 이름은 목록에도 있다. 명제는 이 창의 노드 뷰와 설명 패널에서 수집한다.
+  // 배치 가능 여부와 화면에 그릴 수 있는지는 다르다. 검색 중에는 배치를 변경하지 않는다.
   function visible(id) {
     return sheet.placed.includes(id) && !sheet.hidden.includes(id) &&
       (!sheet.limited || sheet.selected === id);
   }
   const onBoard = r => subjects(r).every(visible);
+  const placeable = r => !sheet.hidden.includes(r.id) &&
+    (r.node || subjects(r).every(id => !sheet.hidden.includes(id)));
   function objects(w) {
     const available = w.doc ? [rule(w.doc)] :
-      nodes.concat(statements.filter(r => onBoard(r) || subjects(r).includes(sheet.selected)));
+      nodes.concat(statements.filter(r => onBoard(r) || placeable(r) || subjects(r).includes(sheet.selected)));
     return available.filter(r => r.id !== "c" || source !== "deleted")
       .map(r => r.id === "c" && source === "changed" ? {...r, body:r.body.replaceAll("총출력","출력")} : r);
+  }
+  function locationLabel(r) {
+    if (active.doc) return "";
+    if (!placeable(r)) return r.node ? "목록" : "설명 패널";
+    if (r.node ? visible(r.id) : onBoard(r)) return "배치됨";
+    return (r.node ? [r.id] : subjects(r)).every(id => sheet.placed.includes(id)) ?
+      "선택만 보기로 가림" : "배치 가능";
   }
   function displayedHit() {
     const {find, hit} = active;
@@ -160,7 +170,9 @@
 
   function renderPanel() {
     const id = sheet.selected, node = items[id], def = rule("def-"+id);
-    const match = displayedHit()?.row.object.id;
+    const hit = displayedHit();
+    const match = hit?.row.object.id;
+    const definition = hit?.row.hits[hit.index].field === "definition" ? hit.row.object : null;
     const all = objects(active);
     const rows = all.filter(r => r.a && subjects(r).includes(id))
       .sort((a,b) => (b.id==="c") - (a.id==="c") || a.name.localeCompare(b.name,"ko"));
@@ -186,7 +198,9 @@
         ${match===def.id ? `<span class="rg-rule-line">${hitText(def.id,"name",def.name)}</span>` : ""}
         <span class="rg-rule-caption">${hitText(def.id,"body",def.body)}</span>
       </button>${open(def)}</section>
-      ${extra ? `<div class="rg-rule-heading">검색으로 찾은 명제</div>${row(extra,true)}` : ""}
+      ${definition ? `<section class="definition-hit" tabindex="-1"><strong>${e(definition.name)} · 노드 정의</strong>
+        <p>${hitText(definition.id,"definition",definition.definition)}</p></section>` : ""}
+      ${extra ? `<div class="rg-rule-heading">검색으로 찾은 명제 · ${locationLabel(extra)}</div>${row(extra,true)}` : ""}
       <div class="rg-between rg-rule-heading"><h3>관련 명제 <span class="rg-tally">${rows.length}</span></h3></div>
       <div class="rg-rules">${rows.map(r => row(r)).join("")}</div>`;
     $("#issue").disabled = source === "deleted";
@@ -226,16 +240,17 @@
   function matchButton(row, rowIndex, index) {
     const {object:r, hits} = row, hit = hits[index], f = active.find;
     const here = f.current === rowIndex && f.spot === index;
-    const kind = r.node ? "노드" : r.owner ? "정의 명제" : "관계 명제";
+    const kind = r.node ? (hit.field === "definition" ? "노드 정의" : "노드") : r.owner ? "정의 명제" : "관계 명제";
     const nameHtml = hit.field === "name" ? marked(r.name,[hit]) : e(r.name);
-    const title = index ? "" : `<strong>${nameHtml}</strong>${hit.rank === 4 ? "<small>유사</small>" : ""}`;
+    const title = index ? "" : `<strong>${nameHtml}</strong>${hit.rank === 4 ? "<small>유사</small>" : ""}` +
+      (active.doc || row.deleted ? "" : `<small class="place">${locationLabel(r)}</small>`);
     const snippet = hit.field !== "name" || index ?
       `<span class="snippet">${marked(hit.original,[hit])}</span>` : "";
     const isDeleted = row.deleted;
     const expanded = f.expanded.has(r.id);
     return `<div class="hit ${here ? "active" : ""} ${index ? "sub" : ""}">
       <button class="pick" data-row="${rowIndex}" data-spot="${index}" aria-current="${here}" ${isDeleted ? "disabled" : ""}>
-        <span class="kind">${index ? (index+1) + "번째" : ic(r.node ? "cube" : r.owner ? "plan" : "graph") + kind}</span>
+        <span class="kind">${index ? (hit.field==="definition" ? kind : (index+1) + "번째") : ic(r.node ? "cube" : r.owner ? "plan" : "graph") + kind}</span>
         <span>${title}${snippet}</span>
       </button>
       ${isDeleted ? '<span class="rg-pill rg-fail">삭제됨</span>' :
@@ -245,24 +260,53 @@
       </div>`;
   }
 
+  // F09-B와 입력 위치를 비교하는 장면이다. 명령 실행과 임시 배치는 F09-B에서 다룬다.
+  function renderCommands() {
+    const terms = objects(windows[0]).filter(placeable).map(r =>
+      r.node ? {id:r.id, name:r.name, node:true} : r);
+    const rows = query(terms, command.raw);
+    $("#scope").innerHTML = "<b>커맨드 팔레트</b>　·　노드 추가 후보";
+    $("#count").textContent = "";
+    $("#results").innerHTML = rows.map(({object:r,hits}) => {
+      const h = hits[0];
+      const kind = r.node ? "노드" : r.owner ? "정의 명제" : "관계 명제";
+      const body = h.field === "name" ? "" : " · " + marked(h.original,[h]);
+      return `<div class="command-example"><small>${kind}</small>${h.field==="name" ? marked(r.name,[h]) : e(r.name)}${body}</div>`;
+    }).join("") || `<p class="blank">${key(command.raw) ? "일치하는 후보가 없습니다." : "이름이나 명제를 입력하세요."}</p>`;
+    $("#keys").textContent = "입력 위치 시연 · 미리보기와 배치는 F09-B에서 다룹니다.";
+  }
   function renderFind() {
     const f = active.find;
-    finder.hidden = !f;
-    $("#invoke").setAttribute("aria-expanded", String(!!f));
-    if (!f) return;
-    if (input.value !== f.raw) input.value = f.raw;
+    const mode = command ? "command" : f ? "find" : "idle";
+    const raw = command?.raw ?? f?.raw ?? "";
+    dock.dataset.mode = mode;
+    for (const b of $$("[data-tool]")) b.setAttribute("aria-pressed", String(b.dataset.tool === mode));
+    $("#tool-state").textContent = command ? "명령" : f ? "검색 중" : "";
+    $("#hint").hidden = mode !== "idle";
+    $("#hint").textContent = active.doc ? "Ctrl F" : "Ctrl P";
+    $("#erase").hidden = !raw;
+    $("#expand").hidden = !!command || !f?.compact;
+    $("#cancel").hidden = mode === "idle";
+    $("#confirm").hidden = !!command;
+    finder.hidden = !command && (!f || f.compact);
+    input.setAttribute("aria-expanded", String(!finder.hidden));
+    input.setAttribute("aria-label", command ? "커맨드 팔레트" : f ? "고급 검색" : "커맨드 팔레트와 고급 검색");
+    input.placeholder = command ? "배치할 노드 또는 명제" : active.doc ? "이 명제에서 찾기" :
+      f ? "노드·명제·정의 검색" : "노드 또는 명제 찾기";
+    if (input.value !== raw) input.value = raw;
+    if (command) return renderCommands();
+    if (!f) {
+      $("#results").replaceChildren();
+      return;
+    }
     const empty = !key(f.raw), count = f.rows.filter(r => !r.deleted).length;
-    finder.classList.toggle("compact", f.compact);
-    finder.style.setProperty("--anchor", $(active.doc ? ".rg-explanation" : ".rg-library").offsetWidth+"px");
-    $("#count").textContent = f.pending ? "검색 중" : empty ? "최근 검색" :
-      f.compact ? (f.current+1)+" / "+count : count+"건";
-    $("#erase").hidden = !f.raw;
+    $("#count").textContent = f.pending ? "검색 중" : empty ? "최근 검색" : count+"건";
     $("#scope").innerHTML = `<b>${label(active)}</b>　·　` +
-      (active.doc ? "이 명제의 제목·원문·식" : "노드 리스트 · 현재 시트 · 설명 패널");
+      (active.doc ? "명제 제목·원문·식" : "배치된 대상과 배치 가능한 대상 · 정의 포함");
     $("#results").innerHTML = f.pending ? '<p class="blank">현재 입력을 확인하고 있습니다.</p>' :
       empty ? recentRows() || '<p class="blank">최근 검색어가 없습니다.</p>' :
       !f.rows.length ? `<div class="blank"><strong>일치하는 결과가 없습니다.</strong>${
-        active.doc ? "설계 의도와 사례 표는 검색하지 않습니다." : "이 창의 노드 이름과 명제를 확인해 보세요."}</div>` :
+        active.doc ? "설계 의도와 사례 표는 검색하지 않습니다." : "노드 이름, 정의, 명제 원문과 식에서 찾습니다."}</div>` :
       f.rows.map((row,i) => matchButton(row,i,0) + (f.expanded.has(row.object.id) && !row.deleted ?
         row.hits.slice(1).map((_,j) => matchButton(row,i,j+1)).join("") : "")).join("");
     $("#keys").textContent = f.notice || (empty ? "최근 검색을 누르면 이 창에서 다시 찾습니다." :
@@ -322,8 +366,34 @@
     }
     return active.focus;
   }
+  function openCommand(raw = null) {
+    toggleHistory(false);
+    if (command) return focusQuery(true);
+    const origin = active;
+    const caller = document.activeElement;
+    const returnTo = (origin.doc ? detail : main).contains(caller) ? callerSelector(caller) : origin.focus;
+    if (origin.doc) activate(windows[0]);
+    command = {origin, returnTo, raw:raw ?? origin.find?.raw ?? ""};
+    renderFind();
+    focusQuery(true);
+    status("명령 모드 · 같은 입력란의 돋보기나 Ctrl+F로 고급 검색을 엽니다.");
+  }
+  function closeCommand() {
+    const {origin, returnTo} = command;
+    command = null;
+    if (origin !== active) activate(origin);
+    else renderFind();
+    if (origin.find) focusQuery();
+    else ($(returnTo) || board).focus({preventScroll:true});
+    status("명령을 실행하지 않고 원래 창으로 돌아왔습니다.");
+  }
   function openFind(raw = null) {
     toggleHistory(false);
+    const fromCommand = !!command;
+    if (command) {
+      raw ??= command.raw;
+      command = null;
+    }
     const w = active;
     if (!w.find) {
       const caller = document.activeElement;
@@ -337,6 +407,7 @@
       if (raw !== null) change(raw);
       else renderFind();
     }
+    if (fromCommand) status("고급 검색 · 현재 창에서 일치 위치만 확인합니다. 배치와 숨김은 유지합니다.");
     focusQuery(true);
   }
   function cancelFind() {
@@ -383,7 +454,13 @@
       } else {
         if (onBoard(obj)) sheet.x = 0;
         w.focus = `[data-document="${obj.id}"]`;
-        where = !obj.owner && onBoard(obj) ? "연결선과 라벨, 설명 패널을 함께 강조" : "설명 패널에서 찾음";
+        where = !obj.owner && onBoard(obj) ? "연결선과 라벨, 설명 패널을 함께 강조" :
+          locationLabel(obj) === "배치 가능" ? "배치하지 않고 설명 패널에서 확인" : "설명 패널에서 찾음";
+        if (root.clientWidth <= 605) $(".rg-main").classList.add("rg-show");
+      }
+      if (target.field === "definition") {
+        w.focus = ".definition-hit";
+        where = "노드 정의 · 설명 패널의 일치 구절 확인 · 선택과 배치 유지";
         if (root.clientWidth <= 605) $(".rg-main").classList.add("rg-show");
       }
     } else {
@@ -393,14 +470,14 @@
     }
     renderWindow();
     const el = $(w.focus);
-    if (!obj.node || !visible(obj.id)) el?.scrollIntoView({block:"nearest",inline:"nearest"});
+    if (!obj.node || !visible(obj.id) || target.field === "definition") el?.scrollIntoView({block:"nearest",inline:"nearest"});
     if (focus) el?.focus({preventScroll:true});
     status(obj.name + " · " + where + (focus && !obj.node && !w.doc ? " · ↗로 새 상세 창 열기" : ""));
   }
 
   function confirm(rowIndex, spot) {
     const w = active, f = w.find;
-    if (!f || composing || f.pending || !key(f.raw) || input.value !== f.raw) return;
+    if (command || !f || composing || f.pending || !key(f.raw) || input.value !== f.raw) return;
     if (rowIndex !== undefined) {
       f.current = rowIndex;
       f.spot = spot;
@@ -454,6 +531,7 @@
 
   function activate(w) {
     if (!w || active === w) return;
+    command = null;
     if (active) active.scroll = (active.doc ? paper : side).scrollTop;
     active = w;
     toggleHistory(false);
@@ -529,7 +607,7 @@
   }
 
   function currentStep() {
-    if (!["main","detail","start"].includes(scene.value)) return 0;
+    if (command || !["main","detail","start"].includes(scene.value)) return 0;
     const f = active.find;
     if (f && key(f.raw) !== "130kw") return 0;
     if (active.doc === "c") return f ? 3 : active.hit && key(active.hit.raw)==="130kw" ? 4 : 0;
@@ -564,10 +642,15 @@
     sheet = {selected:"t", direct:"", folded:new Set(), x:0, y:0, zoom:1,
       placed:ids.filter(id => id !== "o" || which !== "unplaced"),
       hidden:which === "hidden" ? ["o"] : [], limited:which === "limited"};
+    if (["mode","available","definitions","unplaced-initials"].includes(which)) sheet.placed = ["t","u"];
     if (which === "outside") sheet.x = -.58;
     $("#rg-input").value = "";
     $(".rg-main").classList.remove("rg-show");
     activate(createWindow(null));
+    if (which === "mode") {
+      openCommand("공급망");
+      return;
+    }
     if (which === "start") {
       status("설비에서 증기터빈을 선택하고 Ctrl+F를 누르세요. ‘130kW’를 찾은 뒤 ‘출력 상한’의 ↗를 여세요.");
       return;
@@ -584,6 +667,10 @@
     }
     const examples = {
       main:["130kW","위 1~5단계를 누르거나 Enter로 ‘출력 상한’을 찾고 오른쪽 ↗를 여세요."],
+      available:["공급망","증기터빈과 출력 강화만 놓여 있습니다. ‘석유 공급 조건’을 확인해도 배치는 2개입니다."],
+      definitions:["석유를 태워","같은 구절이 노드 정의와 독립된 정의 명제에 있습니다. 행을 골라 오른쪽에서 읽으세요."],
+      partial:["13kW","‘130 kW’에서 실제로 맞은 13과 kW만 강조합니다."],
+      "unplaced-initials":["ㅅㅇㄱㄱㅈㄱ","배치 가능한 ‘석유 공급 조건’의 제목을 초성으로 찾습니다. 확정해도 시트는 그대로입니다."],
       detail:["130kW","Enter로 왼쪽 비교식만 찾습니다. 같은 숫자가 있는 카드와 오른쪽 표는 제외됩니다."],
       twins:["130kW","Enter로 찾은 뒤 상단에서 #2로 전환하세요. 같은 문서도 창마다 검색 표시가 다릅니다."],
       repeat:["총출력","‘외 1곳’을 펼쳐 두 번째 구절을 누르세요. 원문 두 곳이 같은 강도로 표시됩니다."],
@@ -620,9 +707,10 @@
 
   scene.onchange = () => prepare(scene.value);
   $("#restart").onclick = () => prepare(scene.value);
-  $("#invoke").onclick = () => openFind();
-  $("#cancel").onclick = () => cancelFind();
-  $("#erase").onclick = () => { change(""); focusQuery(); };
+  $("#invoke").onclick = () => { if (!composing) openFind(); };
+  $("#command").onclick = () => { if (!composing) openCommand(); };
+  $("#cancel").onclick = () => command ? closeCommand() : cancelFind();
+  $("#erase").onclick = () => { updateQuery(""); focusQuery(); };
   $("#expand").onclick = () => openFind();
   $("#confirm").onclick = () => confirm();
   $("#history-toggle").onclick = () => toggleHistory(log.hidden);
@@ -636,17 +724,27 @@
       status(saving ? "검색어 저장을 재개했습니다." : "기존 검색어를 유지하고 새 기록을 중지했습니다.");
     }
   };
+  function updateQuery(raw) {
+    if (command) {
+      command.raw = raw;
+      renderFind();
+    } else if (active.find) change(raw);
+  }
+  input.addEventListener("focus", () => {
+    if (!command && !active.find) active.doc ? openFind() : openCommand();
+  });
   input.addEventListener("compositionstart", () => { composing = true; renderFind(); });
   input.addEventListener("compositionend", () => {
     composing = false;
-    if (active.find) change(input.value);
+    updateQuery(input.value);
   });
-  // 브라우저의 텍스트 실행 취소는 닫힌 입력란에도 input을 보낼 수 있다.
+  // 브라우저의 텍스트 실행 취소가 이전 입력을 대기 상태에 되살리지 않게 한다.
   input.oninput = () => {
-    if (active.find && !finder.hidden) change(input.value);
+    if (!command && !active.find) input.value = "";
+    else updateQuery(input.value);
   };
   input.onclick = () => {
-    if (active.find?.compact) { active.find.compact = false; renderFind(); }
+    if (!command && active.find?.compact) { active.find.compact = false; renderFind(); }
   };
 
   root.addEventListener("click", event => {
@@ -688,25 +786,35 @@
   document.addEventListener("keydown", ev => {
     if (composing || ev.isComposing || ev.keyCode === 229) return;
     if (ev.key === "Enter" && held && ev.repeat) { ev.preventDefault(); return; }
-    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "f") {
+    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ["p","f"].includes(ev.key.toLowerCase())) {
       ev.preventDefault();
       if (ev.target === $("#rg-input")) {
-        status("요청 입력 중 호출은 Q23 검토 대상입니다. 위 고급 검색 버튼으로 시험하세요.");
+        status("요청 입력 중 호출은 Q23 검토 대상입니다. 상단 입력란의 아이콘을 사용하세요.");
         return;
       }
-      if (!ev.repeat) openFind();
+      if (!ev.repeat) ev.key.toLowerCase() === "f" ? openFind() : openCommand();
       return;
     }
     if (ev.key === "Escape" && !log.hidden) {
       ev.preventDefault(); toggleHistory(false);
-      if (active.find) focusQuery();
+      if (command || active.find) focusQuery();
+      return;
+    }
+    if (command) {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        if (!ev.repeat) closeCommand();
+      } else if (ev.key === "Enter" && ev.target === input) {
+        ev.preventDefault();
+        status("F09-A에서는 입력 모드만 전환합니다. 배치 시연은 F09-B에 있습니다.");
+      }
       return;
     }
     if (!active.find) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
       if (!ev.repeat) cancelFind();
-    } else if (finder.contains(ev.target) && ev.key === "Enter") {
+    } else if (dock.contains(ev.target) && ev.key === "Enter") {
       if (ev.target !== input && !ev.ctrlKey && !ev.shiftKey && !ev.altKey && !ev.metaKey) return;
       ev.preventDefault();
       if (ev.ctrlKey || ev.shiftKey || ev.altKey || ev.metaKey || ev.repeat) return;
@@ -717,13 +825,12 @@
     }
   });
   document.addEventListener("keyup", ev => { if (ev.key === "Enter") held = false; });
-  new ResizeObserver(() => {
-    if (!main.hidden) {
-      renderGraph();
-      finder.style.setProperty("--anchor",$(".rg-library").offsetWidth+"px");
-    }
-  }).observe(board);
-  const entry = location.hash.slice(1);
-  if (/^step[1-5]$/.test(entry)) showStep(+entry.at(-1));
-  else prepare([...scene.options].some(o => o.value === entry) ? entry : "main");
+  new ResizeObserver(renderGraph).observe(board);
+  function openScene() {
+    const entry = location.hash.slice(1);
+    if (/^step[1-5]$/.test(entry)) showStep(+entry.at(-1));
+    else prepare([...scene.options].some(o => o.value === entry) ? entry : "main");
+  }
+  window.addEventListener("hashchange", openScene);
+  openScene();
 })();

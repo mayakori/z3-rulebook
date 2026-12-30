@@ -70,7 +70,7 @@ const findInWindow = (() => {
     if (!q) return [];
     const rows = [];
     for (const object of objects) {
-      const hits = ["name", "body", "result"].flatMap(field =>
+      const hits = ["name", "definition", "body", "result"].flatMap(field =>
         object[field] ? matches(field, object[field], q) : []).sort(order);
       if (hits.length) rows.push({ object, hits });
     }
