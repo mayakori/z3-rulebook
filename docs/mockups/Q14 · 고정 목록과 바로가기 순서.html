@@ -131,6 +131,23 @@ body.dashboard{height:100dvh;overflow:auto}
 #rg-workbench .qrelocate:disabled{color:var(--soft)}
 #rg-workbench .qpart{scroll-margin:60px;line-height:1.65}
 #rg-workbench .qpart .qpin{vertical-align:middle}
+#rg-workbench #paper .qcursor-row{display:block;position:relative;padding:1px 0 1px 28px;min-height:25px;text-align:left}
+#rg-workbench #paper .qcursor-text{cursor:text;user-select:text;overflow-wrap:anywhere}
+#rg-workbench #paper .qcursor-row:is(:hover,:focus-within){background:var(--wash)}
+#rg-workbench #paper .qcursor-text:focus-visible{outline:1px dotted var(--main)}
+#rg-workbench .qcursor-mark{position:absolute;width:2px;background:var(--amber);pointer-events:none}
+#rg-workbench .qcursor-mark.is-current{background:var(--main);box-shadow:0 0 0 1px var(--paper)}
+#rg-workbench .qcursor-mark.is-current::after{position:absolute;top:-2px;left:-2px;content:"";width:6px;height:3px;background:inherit}
+#rg-workbench .qcursor-star{position:absolute;left:0;transform:translateY(-50%)}
+#rg-workbench .qcursor-star .qpin{color:var(--main);border:1px solid var(--line);background:var(--paper)}
+#rg-workbench .qcursor-star .qpin[aria-pressed=true]{color:var(--amber);border-color:transparent;background:transparent}
+#rg-workbench #qdetail .qcursor-star .qrelocate{display:flex;align-items:center;justify-content:center;width:24px;height:24px}
+#rg-workbench #qdetail #qdstatus{min-width:0;line-height:16px;overflow-wrap:anywhere}
+#rg-workbench #qdetail .qcursor-sample{padding:2px 6px;background:var(--wash);color:var(--main);font-size:12px;white-space:nowrap}
+@container rg (max-width:715px){
+ #rg-workbench #qdetail #detail-foot .rg-read{display:none}
+ #rg-workbench #qdetail .qcursor-sample{font-size:10px;padding:1px 3px}
+}
 #rg-workbench .qlostnote{color:var(--hot);font-weight:600}
 @container rg (max-width:900px){
  #rg-workbench :is(#rg-lib,#qpins) .rg-lib-item{padding-left:10px;gap:4px}
@@ -300,6 +317,7 @@ body.dashboard{height:100dvh;overflow:auto}
       <option value="order">5A · 일괄 고정 순서</option>
       <option value="twins">동명 노드</option>
       <option value="parts">한 명제의 두 문단</option>
+      <option value="cursor">8C · 본문 커서 위치</option>
       <option value="move">순서 변경</option>
       <option value="lost">위치 유실과 삭제</option>
     </select></label>
@@ -685,7 +703,7 @@ body.dashboard{height:100dvh;overflow:auto}
 <dialog id="qdetail" aria-label="상세 창">
  <div class="detail-window rg-window">
   <header class="detail-head"><h1 id="document-title"></h1>
-   <div class="detail-actions"><button data-q="docback" id="qback" hidden>본문</button><span id="qtopmark"></span><button data-q="close" aria-label="상세 창 닫기"><i data-rg-icon="close"></i></button></div>
+   <div class="detail-actions"><span class="qcursor-sample" hidden>8C · 커서 위치 시험</span><button data-q="docback" id="qback" hidden>본문</button><span id="qtopmark"></span><button data-q="close" aria-label="상세 창 닫기"><i data-rg-icon="close"></i></button></div>
   </header>
   <div class="rg-panel" id="paper"></div>
   <footer id="detail-foot"><span class="rg-read"><i data-rg-icon="lock"></i>읽기 전용</span><span id="qdstatus" role="status"></span><button data-q="undo" aria-label="상세 창에서 실행 취소"><i data-rg-icon="undo"></i>실행 취소</button><button data-q="close">닫기</button></footer>
@@ -3914,7 +3932,7 @@ Object.assign(paths,{
  pin:'m15 3 6 6m-5-5-6 5-4 .5-1.5 1.5 8.5 8.5 1.5-1.5.5-4 5-6M9 15l-6 6',moveup:'M12 20V4M5 11l7-7 7 7',movedown:'M12 4v16m-7-7 7 7 7-7'
 });
 const qControls=[
- ['unit','8. 문단 안의 위치',['문단별','원본 줄별'],1],
+ ['unit','8. 문단 안의 위치',['문단별','원본 줄별','커서 위치별'],1],
  ['group','7. 한 문서의 위치',['개별 바로가기','문서별 묶음']],
  ['near','10. 같은 문서 추가',['기본 위치 · 맨 아래','기존 항목 뒤','원본 순서']],
  ['label','9. 문단 표시',['소제목','소제목과 첫 구절','줄 번호','직접 정한 별칭'],1],
@@ -3932,6 +3950,7 @@ const intro={
  order:'확정 · Ctrl+D로 고정하면 기존 증기터빈 다음에 증기 → 출력 강화 → 출력 상한 → 강화 효과 순으로 추가됩니다.',
  twins:'두 증기터빈의 경로를 비교하고 하나를 해제한 뒤 실행 취소해 보세요. 두 항목이 원래 순서로 돌아옵니다.',
  parts:'설계 의도와 경계 사례를 각각 열어 보세요. 문단·원본 줄 구분과 캔버스에 놓기는 시험 중입니다.',
+ cursor:'8C 시험 · 본문에서 위치를 클릭하고 왼쪽 별을 누르세요. 닫은 뒤 즐겨찾기에서 해당 위치를 다시 열어 보세요.',
  move:'6번 · 일반 목록의 Alt+↑/↓도 시험할 수 있습니다. 노드·명제 행은 끌어 정렬하거나 캔버스에 놓으세요.',
  lost:'위치 유실을 눌러 새 문단을 지정하거나 삭제된 바로가기를 해제해 보세요.'
 };
@@ -3940,14 +3959,18 @@ const qmenu=$('#qmenu'),qdialog=$('#qdetail'),qpanel=$('#qpins');
 let q,scene='base',scenarioCache={},lastOrder='',unitMap={},sets={},menuTarget=null,menuIDs=[],documentId='',activeLine='',repairKey='',media='',lastFocus=null;
 const copy=x=>JSON.parse(JSON.stringify(x));
 const qbtn=(a,k,inner,cls='',title='',attr='')=>'<button type="button" data-q="'+a+'" data-k="'+k+'" class="'+cls+'" '+(title?'title="'+e(title)+'" aria-label="'+e(title)+'" ':'')+attr+'>'+inner+'</button>';
-const isNode=k=>!!items[k],isPos=k=>k.includes('@'),baseKey=k=>k.split('@')[0],lineOf=k=>Number(k.split('@')[1]);
+const isNode=k=>!!items[k],isPos=k=>k.includes('@'),baseKey=k=>k.split('@')[0];
+const lineKey=k=>k.split(':')[0],lineOf=k=>Number(lineKey(k).split('@')[1]);
+const columnOf=k=>Number(k.split(':')[1]||1);
+const locationText=k=>lineOf(k)+'행'+(opts.unit===2||k.includes(':')?' '+columnOf(k)+'열':'');
+const cursorExample='c@33:'+(sections[33][1].indexOf('석유 발전기')+1);
 const qpath=k=>k==='t'?'초기설비/터빈.md':k==='x'?'고급설비/터빈.md':'';
 const withPath=k=>!!qpath(k)&&(scene==='twins'||k==='x');
 const pData=k=>baseKey(k)==='c'?sections[lineOf(k)]:[lineOf(k)===18?'의미':'설계 의도',lineOf(k)===18?documents[baseKey(k)].meaning:documents[baseKey(k)].intent];
 function qname(k){
  if(isNode(k))return name(k)+(withPath(k)?' · '+qpath(k):'');
  const base=rule(baseKey(k));
- return base.name+(isPos(k)?' · '+pData(k)[0]+' '+lineOf(k)+'행':'')+(base.owner&&withPath(base.owner)?' · '+qpath(base.owner):'');
+ return base.name+(isPos(k)?' · '+pData(k)[0]+' '+locationText(k):'')+(base.owner&&withPath(base.owner)?' · '+qpath(base.owner):'');
 }
 const keyFor=k=>opts.unit===0&&k==='c@33'&&!q.broken['c@30']?'c@30':k;
 const resolveKey=k=>q.pins.find(v=>keyFor(v)===keyFor(k)&&!q.broken[v])||k;
@@ -4035,10 +4058,18 @@ function pinrow(k,slot,nested=false){
  const node=isNode(k),doc=baseKey(k),t=rule(doc);
  let a=node?name(k):t.name,b=withPath(k)?qpath(k):'';
  if(isPos(k)){
-  const [head,body]=pData(k),number=lineOf(k)+'행';
+  const [head,body]=pData(k),number=locationText(k);
   b=opts.label===0?head:opts.label===1?head+' · '+body.slice(0,15)+'…':opts.label===2?number:q.alias[k]||head+' · '+number;
   if(opts.label===0&&q.pins.some(v=>v!==k&&isPos(v)&&baseKey(v)===doc&&pData(v)[0]===head))b+=' · '+number;
   if(nested){a=opts.label===3?b:head;b=opts.label===1?body.slice(0,15)+'…':number}
+  if(opts.unit===2&&!q.broken[k]){
+   const offset=columnOf(k)-1,text=[...body];
+   const snippet=text.slice(offset,offset+12).join('')||'줄 끝';
+   if(opts.label===0)b=head+' · '+number;
+   if(opts.label===1)b=number+' · '+snippet+(offset+12<text.length?'…':'');
+   if(opts.label===2)b=number;
+   if(opts.label===3)b=(q.alias[k]||head)+' · '+number;
+  }
  }else if(nested)a='명제 전체';
  if(t?.owner&&withPath(t.owner))b=qpath(t.owner)+(b?' · '+b:'');
  if(q.broken[k])b=(isPos(k)?pData(k)[0]+' · ':withPath(k)?qpath(k)+' · ':'')+q.broken[k];
@@ -4179,7 +4210,7 @@ function decorateRules(){
 function repaintPins(){
  drawPins();
  $$('#rg-lib .qpin,#rg-inspect .qpin,#paper .qpin,#qtopmark .qpin').forEach(b=>{b.outerHTML=qpin(b.dataset.k)});
- if(qdialog.open&&documentId)$('#qtopmark').innerHTML=qpin(documentId)
+ if(qdialog.open&&documentId){$('#qtopmark').innerHTML=qpin(documentId);paintCursors()}
 }
 function pinSnapshot(){
  const {pins,alias,prior,broken,pinFolders,pinParent,fold}=q;
@@ -4198,6 +4229,7 @@ function travelPin(act){
  pushStep(to,pinSnapshot());
  Object.assign(q,from.pop());
  updateHistory();repaintPins();if(qdialog.open)drawDoc();
+ if(qdialog.open&&opts.unit===2)retainReview();
  qinfo(prev?'실행 취소 · 이전 순서 복원':'다시 실행 · 변경한 순서 복원');return true
 }
 function removePins(ids){
@@ -4218,7 +4250,7 @@ function modifyPins(keys,adding,exact=false){
    if(opts.near&&raw.length===1&&isPos(head)){
      const same=k=>pinSection(k)==='fav'&&baseKey(k)===baseKey(head);
      const last=q.pins.findLastIndex(same);
-     const later=q.pins.findIndex(k=>same(k)&&lineOf(k)>lineOf(head));
+     const later=q.pins.findIndex(k=>same(k)&&(lineOf(k)>lineOf(head)||(lineOf(k)===lineOf(head)&&columnOf(k)>columnOf(head))));
      if(last>=0)at=opts.near===2&&later>=0?later:last+1;
    }
    listOrder(raw).forEach((k,i)=>{
@@ -4282,11 +4314,74 @@ function moveUnit(key,to,dest){
  focusPin(item.k,item.slot==='pinFolders'||item.k.startsWith('doc-'))
 }
 
+// The sample lines contain plain text. Derive display coordinates again after wrapping.
+function paintCursors(){
+ if(!qdialog.open||media||opts.unit!==2)return;
+ for(const row of $$('#paper .qcursor-row')){
+  const key=row.dataset.pos,source=row.querySelector('.qcursor-text').firstChild;
+  const points=q.pins.filter(k=>lineKey(k)===key&&!q.broken[k]);
+  if(activeLine&&lineKey(activeLine)===key)points.push(activeLine);
+  const box=row.getBoundingClientRect(),range=document.createRange();
+  const marks=[],controls=new Map();
+  for(const point of new Set(points)){
+   const offset=columnOf(point)-1;
+   if(offset<0||offset>[...source.data].length)continue;
+   const prefix=[...source.data].slice(0,offset).join('');
+   range.setStart(source,prefix.length);range.collapse(true);
+   const rect=range.getBoundingClientRect();
+   if(!rect.height)continue;
+   const current=point===activeLine,top=rect.top-box.top;
+   marks.push('<span class="qcursor-mark'+(current?' is-current':'')+'" aria-hidden="true" data-point="'+point+'" style="left:'+(rect.left-box.left)+'px;top:'+top+'px;height:'+rect.height+'px"></span>');
+   // Multiple anchors can share a visual row. The active one owns its gutter star.
+   const y=Math.round(top+rect.height/2);
+   if(current||!controls.has(y))controls.set(y,point);
+  }
+  for(const [y,point] of controls){
+   const button=repairKey?qbtn('replace',point,ic('check'),'qrelocate',locationText(point)+'으로 다시 지정',hasPin(point)?'disabled':''):qpin(point);
+   marks.push('<span class="qcursor-star" style="top:'+y+'px">'+button+'</span>')
+  }
+  const layer=row.querySelector('.qcursor-layer');
+  const focused=layer.contains(document.activeElement);
+  layer.innerHTML=marks.join('');
+  if(focused)layer.querySelector('button')?.focus({preventScroll:true})
+ }
+}
+function setCursor(text,offset){
+ const key=text.closest('[data-pos]').dataset.pos;
+ const index=cap(offset,0,[...text.textContent].length);
+ activeLine=key+(index?':'+(index+1):'');
+ paintCursors();
+ $('#qdstatus').textContent=cursorStatus()
+}
+function cursorStatus(){
+ if(!activeLine)return repairKey?'위치 유실 · 새 위치를 클릭한 뒤 왼쪽 체크를 누르세요.':'본문을 클릭한 뒤 왼쪽 별을 누르세요.';
+ const action=repairKey?'왼쪽 체크로 다시 지정':hasPin(activeLine)?'★ 고정됨 · 별을 누르면 해제':'왼쪽 ☆로 이 위치 고정';
+ return locationText(activeLine)+' · '+action
+}
+$('#paper').addEventListener('click',ev=>{
+ const text=ev.target.closest('.qcursor-text');
+ if(!text||!window.getSelection().isCollapsed)return;
+ const pos=document.caretPositionFromPoint?.(ev.clientX,ev.clientY);
+ const range=pos?null:document.caretRangeFromPoint?.(ev.clientX,ev.clientY);
+ const node=pos?.offsetNode||range?.startContainer;
+ if(node!==text.firstChild)return;
+ setCursor(text,[...node.data.slice(0,pos?.offset??range.startOffset)].length)
+});
+$('#paper').addEventListener('keydown',ev=>{
+ const text=ev.target.closest('.qcursor-text');
+ if(!text||ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey)return;
+ const current=lineKey(activeLine)===text.closest('[data-pos]').dataset.pos?columnOf(activeLine)-1:0;
+ const step={Home:0,End:[...text.textContent].length,ArrowLeft:current-1,ArrowRight:current+1,Enter:current};
+ if(!Object.hasOwn(step,ev.key))return;
+ ev.preventDefault();ev.stopPropagation();setCursor(text,step[ev.key])
+});
+const cursorLayout=new ResizeObserver(paintCursors);
 function markRows(){
  const id=documentId;
  const block=(num,body)=>{
   const key=id+'@'+num;
   if(q.broken[key])return '<span class="qlostnote">[삭제된 문단]</span>';
+  if(opts.unit===2)return '<span data-pos="'+key+'" class="qpart qcursor-row"><span class="qcursor-text" tabindex="0" aria-label="원본 '+num+'행 · 클릭 또는 방향키로 위치 지정">'+e(body)+'</span><span class="qcursor-layer"></span></span>';
   const control=repairKey?qbtn('replace',key,hasPin(key)?'고정됨':'여기로 지정','qrelocate','원본 '+num+'행으로 연결',hasPin(key)?' disabled':''):qpin(key);
   return '<span data-pos="'+key+'" class="qpart '+(activeLine&&keyFor(activeLine)===keyFor(key)?'qactive':'')+'">'+e(body)+'<span class="qlinepin">'+num+'행 '+control+'</span></span>'
  };
@@ -4301,12 +4396,18 @@ function markRows(){
 }
 function drawDoc(){
  const id=documentId;
+ cursorLayout.disconnect();
+ $('.qcursor-sample').hidden=opts.unit!==2||!!media;
  $('#document-title').innerHTML=ic('page')+e(rule(id).name);
  $('#qtopmark').innerHTML=qpin(id);
  $('#qback').hidden=!media;
  $('#paper').innerHTML=panelContent({id,media});includePhoto($('#paper'));
  if(!media)markRows();
- $('#qdstatus').textContent=repairKey?'위치 유실 · 새 위치를 지정하세요.':activeLine?qname(activeLine):'문단 옆 별을 눌러 즐겨찾기에 추가';
+ $('#qdstatus').textContent=opts.unit===2&&!media?cursorStatus():repairKey?'위치 유실 · 새 위치를 지정하세요.':activeLine?qname(activeLine):'문단 옆 별을 눌러 즐겨찾기에 추가';
+ if(opts.unit===2&&!media){
+  for(const row of $$('#paper .qcursor-row'))cursorLayout.observe(row);
+  paintCursors()
+ }
  $('#qdetail [data-q=undo]').disabled=!past.length;
 }
 function openNativeDocument(id,at='',repair=''){
@@ -4315,7 +4416,10 @@ function openNativeDocument(id,at='',repair=''){
  if(!qdialog.open)qdialog.showModal();
  updatePinShortcut();
  $('#paper').scrollTop=0;
- requestAnimationFrame(()=>$('#paper .qactive')?.scrollIntoView({block:'center'}))
+ requestAnimationFrame(()=>{
+  paintCursors();
+  $('#paper .qcursor-mark.is-current,#paper .qactive')?.scrollIntoView({block:'center'})
+ })
 }
 function presentSelection(){
  $$('.rg-vertex').forEach(v=>{
@@ -4369,6 +4473,7 @@ function openPin(k,ev={}){
 }
 function preset(which){
  const pins={
+  cursor:['c@30'],
   folders:['t','o','c','c@30','u'],
   base:['t','o'],mixed:[],order:['t'],
   twins:['t','x'],parts:['t','c@30','c@48'],batch:['t'],
@@ -4391,6 +4496,8 @@ function arrangeScene(which,reset=false){
  closeQMenu();$('#qopts').hidden=true;$('[data-q=settings]').setAttribute('aria-expanded','false');
  if(qdialog.open)qdialog.close();hideDrawer();stopPeek();closeIssues();
  q=cached?.q||preset(scene);
+ if(!trial&&!cached)Object.assign(opts,baseOptions);
+ if(!cached&&scene==='cursor')opts.unit=2;
  clearTimeout(pinResultTimer);$('#qpinResult').hidden=true;
  folders=folderKeys.map(key=>({key,entries:ids.filter(id=>defaultFolder(id)===key&&(id!=='x'||scene==='twins'))}));
  sel=q.sel.at(-1)||'';selected=q.marked.at(-1)||'';inspectOnly=false;roots=scene==='twins'?['o','t','x']:['o','t'];
@@ -4506,9 +4613,16 @@ document.addEventListener('click',ev=>{
  if(dismissMenu&&ev.detail){dismissMenu=false;ev.preventDefault();ev.stopImmediatePropagation()}
 },true);
 window.addEventListener('blur',()=>closeQMenu());
-$('#qscene').onchange=ev=>arrangeScene(ev.target.value);
+$('#qscene').onchange=ev=>{
+ arrangeScene(ev.target.value);
+ if(scene==='cursor')openNativeDocument('c',cursorExample)
+};
 $('#qfields').onchange=ev=>{
  const k=ev.target.dataset.opt;if(!k)return;
+ if(k==='unit'&&ev.target.value!=='2'&&q.pins.some(v=>v.includes(':'))){
+  ev.target.value=String(opts.unit);
+  qinfo('글자 위치가 고정돼 있습니다. 8번에서 같은 시작 상태로 비교하세요.');return
+ }
  if(k==='unit'&&ev.target.value==='0'&&hasPin('c@30')&&hasPin('c@33')){
   ev.target.value=String(opts.unit);
   qinfo('30행과 33행을 따로 고정한 상태입니다. 한 줄을 해제하거나 8번에서 두 안을 비교하세요.');return
@@ -4547,13 +4661,17 @@ root.addEventListener('click',ev=>{
  case 'settings':$('#qopts').hidden=!$('#qopts').hidden;$('[data-q=settings]').setAttribute('aria-expanded',!$('#qopts').hidden);break;
  case 'guide':root.classList.toggle('foldguide');b.innerHTML=ic(root.classList.contains('foldguide')?'expand':'shrink');b.title=root.classList.contains('foldguide')?'검토 안내 펼치기':'검토 안내 접기';b.setAttribute('aria-label',b.title);break;
  case 'theme':document.documentElement.style.colorScheme=document.documentElement.style.colorScheme==='light'?'dark':'light';b.textContent=document.documentElement.style.colorScheme==='dark'?'밝은 테마':'어두운 테마';break;
- case 'reset':arrangeScene(scene,true);break;
+ case 'reset':arrangeScene(scene,true);if(scene==='cursor')openNativeDocument('c',cursorExample);break;
  case 'restart':if(opts.again!==2)q.prior={};resetHistory();drawPins();qinfo('재시작 예시 · 실행 취소 기록을 비웠습니다.');break;
  case 'tab':showTab(k);break;
  case 'quick':quickPin();break;
  case 'object':pickObject(k,ev);break;
  case 'multi':q.multi=!q.multi;if(!q.multi)q.sel=sel?[sel]:[];render();qinfo(q.multi?'노드 카드를 눌러 선택을 추가하거나 뺄 수 있습니다.':'다중 선택 해제');break;
- case 'pin':modifyPins([k],!hasPin(k));break;
+ case 'pin':
+  if(qdialog.open&&opts.unit===2&&isPos(k))activeLine=k;
+  modifyPins([k],!hasPin(k));
+  if(qdialog.open&&opts.unit===2&&isPos(k))$('#qdstatus').textContent=cursorStatus();
+  break;
  case 'remove':modifyPins([k],false,true);break;
  case 'open':openPin(k,ev);break;
  case 'add':case 'removeBatch':modifyPins(selectionKeys(),a==='add');break;
@@ -4613,8 +4731,8 @@ root.addEventListener('lostpointercapture',ev=>{
 });
 // The demo controls exercise the same rows, bookmark targets and mutations as free mode.
 const trials=[
- {n:8,name:'같은 문단의 다른 줄',title:'설계 의도 30행이 이미 고정돼 있을 때 같은 문단의 33행도 고정하면 몇 개가 남을까요?',
-  scene:'parts',pins:['c@30'],choices:['문단별','원본 줄별'],start:'같은 문단에 있는 원본 33행을 추가해 봅니다. 행을 열어 상세 창의 강조 범위를 비교하세요.'},
+ {n:8,name:'문단·줄·커서 위치',title:'설계 의도 30행을 고정한 뒤 같은 문단의 33행 ‘석유 발전기’ 앞을 찍으면 어디로 돌아올까요?',
+  scene:'parts',pins:['c@30'],choices:['문단별','원본 줄별','커서 위치별'],start:'30행이 고정돼 있습니다. C는 33행의 글자 위치까지 기억합니다. 본문을 클릭한 뒤 왼쪽 별로 직접 시험하세요.'},
  {n:7,number:'7·10',name:'문단 묶음과 추가 위치',title:'‘출력 상한’의 경계 사례가 이미 있다면 설계 의도를 따로 둘까요, 문서별로 묶을까요?',
   scene:'parts',pins:['c@48','b'],choices:['개별 바로가기','문서별 묶음'],start:'7번을 먼저 고르면 10번의 가능한 위치를 비교할 수 있습니다. 설계 의도 30행은 경계 사례 48행보다 앞섭니다.'},
  {n:9,name:'문단 구별 문구',title:'같은 ‘출력 상한’의 두 문단을 노드 리스트에서 어떤 문구로 구별할까요?',
@@ -4743,10 +4861,13 @@ function demonstrate(n,a,near){
     lightTrial(['c@30','c@48'],false,a?['doc-fav-c']:[]);break
    }
    case 8:{
-    change('unit',a);modifyPins(['c@33'],true);
+    const target=a===2?cursorExample:'c@33';
+    change('unit',a);modifyPins([target],true);
     const count=entries().filter(isPos).length;
-    noteTrial(count===1?'warn':'positive',count+'개 고정',count===1?'같은 문단 · 기존 30행 유지':'30행과 33행을 따로 열기');
-    lightTrial(count===1?['c@30']:['c@33'],count===1);break
+    noteTrial(count===1?'warn':'positive',count+'개 고정',a===2?locationText(target)+' · 석유 발전기 앞':count===1?'같은 문단 · 기존 30행 유지':'30행과 33행을 따로 열기');
+    lightTrial(count===1?['c@30']:[target],count===1);
+    if(a===2)openPin(target);
+    break
    }
    case 9:{
     change('label',a);
@@ -4805,7 +4926,7 @@ for(const el of [$('.rg-library'),qpanel,$('#rg-lib')])railObserver.observe(el);
 const route=location.hash.slice(1),restoredReview=history.state?.q14;
 const agreedRoutes={'q5-1':'mixed','q5-2':'batch',q4:'base',q5:'order',q6:'move'};
 const sceneName=route==='detail'?'parts':Object.hasOwn(intro,route)?route:agreedRoutes[route]||'base';
-const reviewVersion=8;
+const reviewVersion=9;
 if(restoredReview?.version===reviewVersion&&Object.hasOwn(intro,restoredReview.scene)){
  scenarioCache=restoredReview.scenes;
  if(restoredReview.light)$('[data-q=theme]').click();
@@ -4827,6 +4948,7 @@ if(restoredReview?.version===reviewVersion&&Object.hasOwn(intro,restoredReview.s
 }else{
  showModes();arrangeScene(sceneName);
  if(route==='detail')openPin('c@30');
+ else if(route==='cursor')openNativeDocument('c',cursorExample);
  else if(route==='q10')prepareTrial(7);
  else if(!Object.hasOwn(intro,route)&&!Object.hasOwn(agreedRoutes,route))prepareTrial(trials.find(t=>'q'+t.n===route)?.n||trials[0].n);
 }
@@ -4838,7 +4960,7 @@ function retainReview(){
 }
 let reviewTimer;
 function queueReview(){
- clearTimeout(reviewTimer);reviewTimer=setTimeout(retainReview,130)
+ clearTimeout(reviewTimer);reviewTimer=setTimeout(retainReview,opts.unit===2?0:130)
 }
 for(const kind of ['click','change','pointerup','keydown'])document.addEventListener(kind,queueReview,true);
 window.addEventListener('pagehide',retainReview);
