@@ -15,6 +15,8 @@ from pathlib import Path
 JOB = "Z3-Rulebook-Local-Main"
 HERE = Path(__file__).resolve().parent
 OID = re.compile("[0-9a-f]{40}")
+ZERO = "0" * 40
+MAIN = "refs/heads/main"
 TICKET = re.compile("[0-9a-f]{32}")
 REQUIRED = {"pytest", "vitest", "node", "rust", "windows", "win_dev"}
 APPROVAL = "Z3_RULEBOOK_MERGE_BUILD"
@@ -26,26 +28,78 @@ def require(condition, message):
 
 
 def oid(value):
-    require(
-        OID.fullmatch(value) and value != "0" * 40, "Invalid or deleted main target"
-    )
+    require(OID.fullmatch(value) and value != ZERO, "Invalid or deleted main target")
     return value
+
+
+def packing_main(old, new, count):
+    """Prove the files backend is copying or pruning the same direct main."""
+    pruning = new == ZERO
+    value = oid(old if pruning else new)
+    directory, backend, current = git(
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+        "--show-ref-format",
+        "--verify",
+        MAIN + "^{commit}",
+    ).splitlines()
+    if backend != "files" or current != value:
+        return False
+    common = Path(directory)
+    loose = common / MAIN
+    if loose.is_symlink() or loose.read_bytes() != f"{value}\n".encode():
+        return False
+
+    # Git 2.54 files_optimize commits packed-refs.new before prune_ref locks
+    # one loose ref. A real delete also locks packed-refs, even with both copies.
+    loose_lock = loose.with_suffix(".lock")
+    packed_lock = common / "packed-refs.lock"
+    pending = common / "packed-refs.new"
+    if pruning:
+        if count != 1 or packed_lock.exists() or pending.exists():
+            return False
+        lock, packed = loose_lock, common / "packed-refs"
+    else:
+        if loose_lock.exists():
+            return False
+        lock, packed = packed_lock, pending
+    if (
+        not lock.is_file()
+        or lock.is_symlink()
+        or lock.stat().st_size
+        or packed.is_symlink()
+    ):
+        return False
+    suffix = f" {MAIN}\n".encode()
+    with packed.open("rb") as stream:
+        return [row for row in stream if row.endswith(suffix)] == [
+            value.encode() + suffix
+        ]
 
 
 def main_update(phase, lines):
     if phase != "prepared":
         return None
     found = None
-    for line in lines:
-        old, new, ref = line.rstrip("\r\n").split(" ", 2)
-        if ref != "refs/heads/main":
+    for count, line in enumerate(lines, 1):
+        old, new, ref = line.rstrip("\r\n").split(" ")
+        require(
+            old and new and re.fullmatch(r"[^\x00-\x20\x7f]+", ref),
+            "Invalid ref update",
+        )
+        if ref != MAIN:
             continue
         require(found is None, "Unexpected multiple main updates")
-        require(OID.fullmatch(old), "Unexpected main base")
-        oid(new)
-        if old != new:
-            found = (old, new)
-    return found
+        require(OID.fullmatch(old) and OID.fullmatch(new), "Invalid main update")
+        found = (old, new)
+    if found is None:
+        return None
+    old, new = found
+    if ZERO in found:
+        require(packing_main(old, new, count), "Invalid or deleted main target")
+        return None
+    return found if old != new else None
 
 
 def manifest(blob):
@@ -386,9 +440,7 @@ def approve(old, revision):
 
 
 def clean_main():
-    require(
-        git("symbolic-ref", "HEAD") == "refs/heads/main", "Run from the main worktree"
-    )
+    require(git("symbolic-ref", "HEAD") == MAIN, "Run from the main worktree")
     require(
         not git("status", "--porcelain"),
         "Commit or save existing changes before merging",
