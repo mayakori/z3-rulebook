@@ -32,12 +32,21 @@ def oid(value):
     return value
 
 
-def is_main(ref):
-    if ref == MAIN:
-        return True
+def check_ref(ref):
+    # Reject ambiguous paths before deciding whether the update concerns main.
+    require(
+        ref
+        and ref != "@"
+        and not re.search(
+            r"^[./]|[\x00-\x20\x7f~^:?*\[\\]|//|/\.|\.\.|@\{|\.lock(?:/|$)|[./]$", ref
+        ),
+        "Invalid ref name",
+    )
     # A differently cased loose ref can shadow a packed main on Windows.
-    require(os.name != "nt" or ref.upper() != MAIN.upper(), "Ambiguous main spelling")
-    return False
+    require(
+        os.name != "nt" or ref == MAIN or ref.upper() != MAIN.upper(),
+        "Ambiguous main spelling",
+    )
 
 
 def entry_present(path):
@@ -49,40 +58,35 @@ def entry_present(path):
     return True
 
 
-def packed_main(path, value):
+def packed_main(path, expected):
     """Check the sorted, fully peeled file written by Git 2.54's files backend."""
-    found = False
     previous = b""
-    objects, peeled = [], []
+    last_object = None
+    objects, peeled = {}, []
     with path.open("rb") as stream:
         if stream.readline() != b"# pack-refs with: peeled fully-peeled sorted \n":
             return False
         for row in stream:
             target = re.fullmatch(rb"\^([0-9a-f]{40})\n", row)
             if target:
-                if not objects or objects[-1] != peeled[-1] or target[1] == objects[-1]:
+                if last_object is None or target[1] == last_object:
                     return False
                 peeled[-1] = target[1]
+                last_object = None
                 continue
-            entry = re.fullmatch(
-                rb"([0-9a-f]{40}) (refs/[^\x00-\x20\x7f~^:?*\[\\]+)\n", row
-            )
+            entry = re.fullmatch(rb"([0-9a-f]{40}) (refs/.+)\n", row)
             if not entry:
                 return False
             raw, name = entry.groups()
             # Git binary-searches sorted packed refs after the loose copy goes away.
-            if name <= previous or re.search(
-                rb"//|/\.|\.\.|@\{|\.lock(?:/|$)|[./]$", name
-            ):
+            if name <= previous:
                 return False
             previous = name
-            if is_main(name.decode("utf8", errors="surrogateescape")):
-                if raw != value.encode():
-                    return False
-                found = True
-            objects.append(raw)
+            ref = name.decode("utf8", errors="surrogateescape")
+            check_ref(ref)
+            objects[ref] = last_object = raw
             peeled.append(raw)
-    if not found:
+    if any(objects.get(ref) != value.encode() for ref, value in expected.items()):
         return False
     # Validate tag targets (including nested tags) in one local, read-only batch.
     actual = subprocess.run(
@@ -93,18 +97,20 @@ def packed_main(path, value):
             "cat-file",
             "--batch-check=%(objectname)",
         ],
-        input=b"".join(obj + b"^{}\n" for obj in objects),
+        input=b"".join(obj + b"^{}\n" for obj in objects.values()),
         stdout=subprocess.PIPE,
         check=True,
     )
     return actual.stdout.splitlines() == peeled
 
 
-def packing_main(old, new, count):
+def packing_main(updates):
     """Prove the files backend is copying or pruning the same direct main."""
+    old, new = updates[MAIN]
     pruning = new == ZERO
     value = oid(old if pruning else new)
     directory, backend, current = git(
+        "--no-lazy-fetch",
         "rev-parse",
         "--path-format=absolute",
         "--git-common-dir",
@@ -125,13 +131,17 @@ def packing_main(old, new, count):
     packed_lock = common / "packed-refs.lock"
     pending = common / "packed-refs.new"
     if pruning:
-        if count != 1 or entry_present(packed_lock) or entry_present(pending):
+        if len(updates) != 1 or entry_present(packed_lock) or entry_present(pending):
             return False
         lock, packed = loose_lock, common / "packed-refs"
+        expected = {MAIN: value}
     else:
-        if entry_present(loose_lock):
+        if entry_present(loose_lock) or any(
+            before != ZERO for before, _ in updates.values()
+        ):
             return False
         lock, packed = packed_lock, pending
+        expected = {ref: oid(after) for ref, (_, after) in updates.items()}
     if (
         not lock.is_file()
         or lock.is_symlink()
@@ -139,31 +149,30 @@ def packing_main(old, new, count):
         or packed.is_symlink()
     ):
         return False
-    return packed_main(packed, value)
+    return packed_main(packed, expected)
 
 
 def main_update(phase, lines):
     if phase != "prepared":
         return None
-    found = None
-    for count, line in enumerate(lines, 1):
-        old, new, ref = line.rstrip("\r\n").split(" ")
-        require(
-            old and new and re.fullmatch(r"[^\x00-\x20\x7f]+", ref),
-            "Invalid ref update",
-        )
-        if not is_main(ref):
-            continue
-        require(found is None, "Unexpected multiple main updates")
-        require(OID.fullmatch(old) and OID.fullmatch(new), "Invalid main update")
-        found = (old, new)
-    if found is None:
+    updates = {}
+    for line in lines:
+        old, new, ref = line.removesuffix("\n").removesuffix("\r").split(" ")
+        check_ref(ref)
+        require(ref not in updates, "Duplicate ref update")
+        for value in (old, new):
+            if ref != MAIN and value.startswith("ref:"):
+                check_ref(value[4:])
+            else:
+                require(OID.fullmatch(value), "Invalid ref value")
+        updates[ref] = (old, new)
+    if MAIN not in updates:
         return None
-    old, new = found
-    if ZERO in found:
-        require(packing_main(old, new, count), "Invalid or deleted main target")
+    old, new = updates[MAIN]
+    if ZERO in (old, new):
+        require(packing_main(updates), "Invalid or deleted main target")
         return None
-    return found if old != new else None
+    return (old, new) if old != new else None
 
 
 def manifest(blob):
@@ -579,9 +588,12 @@ def configure():
 
 def main(args):
     if args[:1] == ["hook"] and len(args) == 2:
+        rows = sys.stdin.buffer.readlines()
+        if args[1] == "prepared" and rows:
+            require(rows[-1].endswith(b"\n"), "Truncated ref transaction")
         change = main_update(
             args[1],
-            sys.stdin.buffer.read().decode("utf8", errors="replace").splitlines(),
+            (row.decode("utf8", errors="surrogateescape") for row in rows),
         )
         if change:
             approve(*change)

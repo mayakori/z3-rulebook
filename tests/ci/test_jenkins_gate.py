@@ -51,12 +51,26 @@ def test_malformed_or_duplicate_main_cannot_hide_an_update(tmp_path, monkeypatch
         [change + " extra"],
         [change.replace(" refs/", "  refs/")],
         [change + "\0"],
+        [change.replace("heads/", "heads//")],
+        [same, change.replace("/", "\\")],
+        [change.replace("heads/", "heads/../heads/")],
+        [change + "."],
         [f"{ZERO} {ZERO} refs/heads/main"],
         [f"{ZERO} {TIP} refs/heads/main"],
         [f"ref:refs/heads/topic {TIP} refs/heads/main"],
     ):
         with pytest.raises(ValueError):
             gate.main_update("prepared", lines)
+    # In the raw Git protocol a truncated final ref must not become a non-main row.
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", gate.__file__, "hook", "prepared"],
+        input=change[:-1].encode(),
+        check=False,
+        env=git_env(),
+        capture_output=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    assert result.returncode == 1 and b"main update blocked" in result.stderr
 
 
 def sample():
@@ -305,16 +319,27 @@ def test_pack_requires_exact_pending_main_and_no_loose_update(tmp_path, monkeypa
     repo = init(tmp_path / "pending")
     monkeypatch.chdir(repo)
     base = git(repo, "rev-parse", "main")
+    git(repo, "branch", "topic")
     git(repo, "pack-refs", "--all", "--no-prune")
     common = repo / ".git"
     pending = common / "packed-refs.new"
-    rows = [f"{ZERO} {base} refs/heads/main", f"{ZERO} {TIP} refs/heads/topic"]
+    rows = [f"{ZERO} {base} refs/heads/main", f"{ZERO} {base} refs/heads/topic"]
     record = (common / "packed-refs").read_bytes()
     pending.write_bytes(record)
     with pytest.raises(ValueError):
         gate.main_update("prepared", rows)
     (common / "packed-refs.lock").touch()
     assert gate.main_update("prepared", rows) is None
+    for other in (
+        f"{ZERO} {TIP} refs/heads/topic",
+        f"{ZERO} {base} refs/heads/missing",
+        f"{TIP} {base} refs/heads/topic",
+        f"{base} {ZERO} refs/heads/topic",
+    ):
+        with pytest.raises(ValueError):
+            gate.main_update("prepared", [other, rows[0]])
+    with pytest.raises(ValueError):
+        gate.main_update("prepared", rows + [rows[1]])
     with pytest.raises(ValueError):
         gate.main_update("prepared", [f"{ZERO} {TIP} refs/heads/main"])
     different = f"{TIP} refs/heads/main\n".encode()
@@ -330,6 +355,29 @@ def test_pack_requires_exact_pending_main_and_no_loose_update(tmp_path, monkeypa
     (common / "refs/heads/main.lock").touch()
     with pytest.raises(ValueError):
         gate.main_update("prepared", rows)
+
+
+def test_maintenance_proof_never_fetches_a_missing_commit(tmp_path, monkeypatch):
+    donor = init(tmp_path / "donor")
+    base = git(donor, "rev-parse", "main")
+    git(donor, "pack-refs", "--all", "--no-prune")
+    repo = tmp_path / "partial"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "remote", "add", "origin", str(donor))
+    git(repo, "config", "core.repositoryFormatVersion", "1")
+    git(repo, "config", "extensions.partialClone", "origin")
+    git(repo, "config", "remote.origin.promisor", "true")
+    common = repo / ".git"
+    (common / "refs/heads/main").write_bytes(f"{base}\n".encode())
+    (common / "packed-refs.lock").touch()
+    shutil.copyfile(donor / ".git/packed-refs", common / "packed-refs.new")
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    git(repo, "--no-lazy-fetch", "cat-file", "-e", base, ok=False)
+    with pytest.raises((ValueError, subprocess.CalledProcessError)):
+        gate.main_update("prepared", [f"{ZERO} {base} refs/heads/main"])
+    git(repo, "--no-lazy-fetch", "cat-file", "-e", base, ok=False)
 
 
 def test_packed_proof_requires_git_order_and_valid_peels(tmp_path, monkeypatch):
