@@ -9,7 +9,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   const board=$("#rg-board");
   const {commands}=shortcuts;
   let session, history=emptySearch(), project, channel, composing=false, draft="";
-  let grabbing, pending, callerFocus, lastPointer, clickedFrom;
+  let grabbing, pending, callerFocus, lastPointer;
   const mode = ()=>session?.mode;
   const active = ()=>session?.rows[session.index];
   const focus = el=>el?.isConnected && el.focus({preventScroll:true});
@@ -186,13 +186,10 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       }
     } else if (changed) focus(board);
   }
-  function open(action,caller=null) {
+  function open(action,caller=null,previous=document.activeElement) {
     if (!ready()) return;
     if (!session) {
-      const el=document.activeElement;
-      const previous = clickedFrom || el;
-      clickedFrom=null;
-      session={text:"",rows:[],index:0,expanded:new Set(),caller,previous:origin(host.contains(previous) || previous===document.body ?
+      session={text:"",rows:[],index:0,expanded:new Set(),caller,previous:origin(!previous || host.contains(previous) || previous===document.body ?
         board || $(".reading") : previous)};
     } else if (caller) session.caller=caller;
     if (mode()!==action) {
@@ -348,8 +345,47 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     show();preview();
     if (changed) say("원본이 바뀌었습니다. 결과를 다시 선택하세요.");
   }
-  input.onpointerdown=()=>{if (!session) clickedFrom=document.activeElement;};
-  input.onfocus=()=>{if (!session) open(reader ? "find" : "command");};
+  // Delay pointer focus until a click. While the prompt is closed, its whole
+  // line can start the same native move as the surrounding title bar.
+  const line=host.querySelector(".palette-line");
+  const defaultMode=reader ? "find" : "command";
+  let press, suppressClick=false;
+  function endPress() {
+    const old=press;
+    press=null;
+    if (old?.target.hasPointerCapture?.(old.id)) old.target.releasePointerCapture(old.id);
+  }
+  const moved=ev=>Math.hypot(ev.clientX-press.x,ev.clientY-press.y)>=5;
+  line.onpointerdown=ev=>{
+    if (ev.button!==0 || ev.isPrimary===false) return;
+    suppressClick=!session;
+    if (session) return;
+    ev.preventDefault();
+    const target=tool.contains(ev.target) ? tool : ev.target;
+    press={id:ev.pointerId,x:ev.clientX,y:ev.clientY,target};
+    target.setPointerCapture?.(ev.pointerId);
+  };
+  line.onpointermove=ev=>{
+    if (!press || ev.pointerId!==press.id || !moved(ev)) return;
+    endPress();
+    if (!session && (ev.buttons&1)) void invoke("caption_action",{action:"drag"});
+  };
+  line.onpointerup=ev=>{
+    if (!press || ev.pointerId!==press.id) return;
+    suppressClick=moved(ev);
+    endPress();
+  };
+  line.onlostpointercapture=line.onpointercancel=ev=>{
+    if (ev.pointerId===press?.id) endPress();
+  };
+  line.addEventListener("click",ev=>{
+    // A native move can still produce a trailing click, even on the mode icon.
+    if (ev.detail && suppressClick) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    } else if (!session && !tool.contains(ev.target)) open(defaultMode);
+  },true);
+  input.onfocus=ev=>{if (!session) open(defaultMode,null,ev.relatedTarget);};
   input.oninput=()=>update(input.value);
   input.addEventListener("compositionstart",()=>{composing=true;});
   input.addEventListener("compositionend",()=>{
@@ -418,6 +454,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   document.addEventListener("visibilitychange",windowFocus);
   window.addEventListener("blur",()=>{
     host.classList.add("inactive");
+    endPress();
     composing=false;
     cancelDrag();
   });

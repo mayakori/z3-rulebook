@@ -28,11 +28,19 @@ async function open(personal = {}) {
   await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
   find("#rg-board").focus();
   expect(field()).toBeTruthy();
+  // jsdom does not register dispatched pointer events as active hardware.
+  for (const el of [field(),find("#palette-tool")]) {
+    const captured=new Set();
+    vi.spyOn(el,"setPointerCapture").mockImplementation(id=>captured.add(id));
+    vi.spyOn(el,"hasPointerCapture").mockImplementation(id=>captured.has(id));
+    vi.spyOn(el,"releasePointerCapture").mockImplementation(id=>captured.delete(id));
+  }
 }
 afterEach(async()=>{
   press("Escape");
   await flushPersonal();
   window.dispatchEvent(new Event("blur"));
+  vi.restoreAllMocks();
 });
 
 test("F09B previews just one relation without writing and undoes the committed pair",async()=>{
@@ -58,6 +66,63 @@ test("F09B previews just one relation without writing and undoes the committed p
   expect(stateKeys()).not.toContain("visits");
   press("z",{ctrlKey:true});
   expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B drags a closed prompt as a caption and opens only on click",async()=>{
+  await open();
+  const host=find("#command-palette"), tool=find("#palette-tool");
+  const dragCalls=()=>ipc.mock.calls.filter(([cmd,a])=>cmd==="caption_action" && a.action==="drag");
+  const send=(el,type,x,options={})=>el.dispatchEvent(new PointerEvent(type,{
+    bubbles:true,cancelable:true,pointerId:6,isPrimary:true,clientX:x,clientY:20,
+    buttons:type==="pointerup" ? 0 : 1,...options,
+  }));
+  const click=el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,detail:1}));
+  const isOpen=()=>host.hasAttribute("data-open");
+  for (const target of [field(),tool]) {
+    const before=dragCalls().length;
+    expect(send(target,"pointerdown",100)).toBe(false);
+    expect(target.hasPointerCapture(6)).toBe(true);
+    expect(isOpen()).toBe(false);
+    send(target,"pointermove",104);
+    expect(dragCalls()).toHaveLength(before);
+    send(target,"pointermove",105);
+    expect(target.hasPointerCapture(6)).toBe(false);
+    send(target,"pointermove",130);
+    send(target,"pointerup",100);
+    click(target);
+    expect(dragCalls()).toHaveLength(before+1);
+    expect(isOpen()).toBe(false);
+  }
+  find("#find").focus();
+  send(field(),"pointerdown",80);
+  send(field(),"pointerup",83);
+  expect(isOpen()).toBe(false);
+  click(field());
+  expect(isOpen()).toBe(true);
+  expect(document.activeElement).toBe(field());
+  input("공급망");
+  expect(send(field(),"pointerdown",80)).toBe(true);
+  send(field(),"pointermove",108);
+  send(field(),"pointerup",108);
+  expect(dragCalls()).toHaveLength(2);
+  expect(field().value).toBe("공급망");
+  press("Escape");
+  expect(document.activeElement).toBe(find("#find"));
+  for (const cancel of ["pointercancel","lostpointercapture","blur"]) {
+    send(field(),"pointerdown",80);
+    if (cancel==="blur") window.dispatchEvent(new Event("blur"));
+    else send(field(),cancel,80);
+    send(field(),"pointermove",110);
+    send(field(),"pointerup",110);
+    click(field());
+    expect(isOpen()).toBe(false);
+  }
+  expect(dragCalls()).toHaveLength(2);
+  send(tool,"pointerdown",40);
+  send(tool,"pointerup",40);
+  click(tool);
+  expect(host.dataset.mode).toBe("find");
+  expect(document.activeElement).toBe(field());
 });
 
 test("F09B fits two new cards above the zoom tools on a short stacked canvas",async()=>{

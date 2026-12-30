@@ -39,6 +39,20 @@ single("F09B.PALETTE",async(app,row)=>{
   const visible=()=>page.locator("[data-el]").evaluateAll(a=>a.map(x=>x.dataset.el).sort());
   await page.locator("#sheet-new").click();
   assert.deepEqual(await visible(),[]);
+  const closed=()=>page.locator("#command-palette").evaluate(el=>
+    !el.hasAttribute("data-open") && document.activeElement!==el.querySelector("input"));
+  const field=await q.boundingBox();
+  const x=field.x+field.width/2, y=field.y+field.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  try {
+    assert.ok(await closed(),"pressing the title bar must not focus the input");
+    await page.mouse.move(x+32,y,{steps:4});
+  } finally {
+    await page.mouse.up();
+  }
+  row.closedAfterDrag=await closed();
+  assert.ok(row.closedAfterDrag,"a title drag must not open the palette");
   await q.click();
   await focus(page);
   await page.locator("#palette-results [data-operation=add]").waitFor();
@@ -47,6 +61,16 @@ single("F09B.PALETTE",async(app,row)=>{
   row.aligned=Math.abs(rect.x-bar.x)<1 && Math.abs(rect.width-bar.width)<1;
   await capture(page,"commands");
   await q.fill("공급망");
+  await page.mouse.move(field.x+1,y);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(field.x+Math.min(90,field.width-2),y,{steps:5});
+  } finally {
+    await page.mouse.up();
+  }
+  row.textSelection=await q.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+  assert.equal(row.textSelection,"공급망");
+  await q.press("End");
   row.matches=await page.locator("[data-result]").evaluateAll(a=>a.map(x=>x.dataset.result));
   // The on-disk example also says "공급하는" in the oil definition.
   assert.deepEqual(row.matches,["d","m","def-f"]);

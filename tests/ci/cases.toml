@@ -93,6 +93,7 @@ given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
   { key="PAIR", test="F09B previews just one relation without writing and undoes the committed pair", input="한 관계 이동·확정·취소", expected="임시 저장 없음, 두 카드 한 단계" },
+  { key="CAPTION", test="F09B drags a closed prompt as a caption and opens only on click", input="닫힌 입력줄·모드 버튼에서 클릭, 5px 드래그, 캡처 취소, 열린 입력란 선택", expected="드래그는 창 이동 한 번, 클릭은 입력, 취소는 복귀, 편집 중에는 텍스트 선택" },
   { key="SHORT", test="F09B fits two new cards above the zoom tools on a short stacked canvas", input="폭 480 높이 146과 결과 목록", expected="양쪽 카드를 가로로 묶고 배율 90% 이상 유지" },
   { key="EXCERPT", test="F09B unplaced find results show the original sentence once and leave the sheet alone", input="빈 시트에서 명제 제목 검색", expected="제목과 원문, 상세 창 열기, 배치 변화 없음" },
   { key="MODE", test="F09B cycles one input and never records IME or Codex drafts", input="조합·Tab·Enter", expected="초안과 검색 분리, 전송 없음" },
@@ -739,7 +740,7 @@ decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
-  { key="PALETTE", test="F09B.PALETTE", input="공급망 한 행씩 이동·Tab 순환·상세에서 Ctrl+P 취소·한 건 추가·실행 취소", expected="두 공급 관계 교체, 명령·검색·초안 분리, 원래 상세 창 복귀, 석유 쌍만 선택·취소" },
+  { key="PALETTE", test="F09B.PALETTE", input="제목 표시줄 드래그·클릭·문자 선택, 공급망 한 행씩 이동·Tab 순환·상세에서 Ctrl+P 취소·한 건 추가·실행 취소", expected="드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 두 공급 관계 교체, 명령·검색·초안 분리, 원래 상세 창 복귀, 석유 쌍만 선택·취소" },
 ]
 
 [[behavior]]

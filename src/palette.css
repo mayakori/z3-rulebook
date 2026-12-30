@@ -37,6 +37,8 @@
   flex: 1; height: 100%; color: var(--ink); outline: none; padding: 0 8px 0 0;
   font-size: 13.5px; user-select: text;
 }
+#rg-workbench #command-palette:not([data-open]) .palette-line { touch-action:none; }
+#rg-workbench #command-palette:not([data-open]) #palette-query { cursor:default; user-select:none; }
 #rg-workbench #palette-query:not(:focus),
 #rg-workbench #command-palette.inactive #palette-query { caret-color:transparent; }
 #rg-workbench #palette-query::placeholder { color:var(--soft); }

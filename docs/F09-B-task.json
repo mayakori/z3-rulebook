@@ -6,6 +6,7 @@
   },
   "acceptance_criteria": [
     "Ctrl+P targets the active main sheet, Ctrl+F reads the focused window, and unmodified Tab cycles into an unsent Codex draft. Do not expose a close cross or right-hand mode label.",
+    "Keep the palette width unchanged. A closed prompt should trigger native title-bar dragging at 5 CSS pixels of movement, open only on click, and allow text selection while editing.",
     "Show recent actions or available commands. Preview exactly one candidate without persisting changes. Confirm one target, undo placement, or restore focus, camera and selection on Escape.",
     "Filter hidden and invalid subjects, handle IME and changed results, keep search history separate from direct visits, and restore the calling reader only for cancellation or a no-op.",
     "Register regression cases, run the locked harness and isolated CI, and document the current branch and verification limits."
