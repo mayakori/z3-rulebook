@@ -15,7 +15,15 @@ single("F13.SETTINGS", async (app, row) => {
     keys: el.querySelectorAll("[data-key]").length,
     tab: el.querySelector('[role=tab][aria-selected=true]')?.textContent.trim(),
   }));
-  const shot = (name) => page.screenshot({ path: path.join(global.runFolder, name + ".png") });
+  const shot = async (name) => {
+    const session = await page.context().newCDPSession(page);
+    try {
+      const { data } = await session.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(global.runFolder, name + ".png"), Buffer.from(data, "base64"));
+    } finally {
+      await session.detach();
+    }
+  };
   assert.equal(await open.count(), 1, "settings button in the main window");
   await open.click();
   await sheet.waitFor();
@@ -54,12 +62,15 @@ single("F13.SETTINGS", async (app, row) => {
   assert.equal(files.length, 1);
   const bindings = () => JSON.parse(fs.readFileSync(files[0], "utf8"));
   assert.deepEqual(bindings(), [{ command: "graph.zoomIn", key: "F8", global: false }]);
+  // The emulated viewport is expressed before WebView2 app zoom.
+  const scale = await page.evaluate(() => Number(localStorage.getItem("rulegraph.preview.appZoom.v1") || 100) / 100);
+  assert.equal(scale, 2);
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
-      mobile: false, width: 480, height: 610, deviceScaleFactor: 1,
+      mobile: false, width: 480 * scale, height: 610 * scale, deviceScaleFactor: 1,
     });
-    await page.waitForFunction(() => innerWidth === 480);
+    await page.waitForFunction(() => innerWidth === 480 && innerHeight === 610);
     row.narrow = await state();
     assert.ok(row.narrow.overflow <= 1);
     await shot("narrow");

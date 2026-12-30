@@ -212,6 +212,37 @@ def compatibility(row):
 
 
 def validate(name, row):
+    if name == "WIN.F07.MULTI":
+        expected = {
+            "appZoom": 200,
+            "labelPush": True,
+            "labelUndo": True,
+            "nodePush": True,
+            "listOrder": ["u", "o", "t"],
+            "listDrop": ["o", "t"],
+            "selected": ["o", "t"],
+            "moved": ["o", "t"],
+            "mixed": ["o", "t"],
+            "claim": "true",
+            "hidden": 0,
+            "restored": ["o", "t"],
+            "remaining": 0,
+        }
+        if not expected.keys() <= row.keys() or not {"deltas", "labelGap"} <= row.keys():
+            return "BLOCKED"
+        gap = row["labelGap"]
+        if type(gap) not in (int, float) or not math.isfinite(gap) or gap < 5.5:
+            return "FAIL"
+        deltas = row["deltas"]
+        if not isinstance(deltas, list) or len(deltas) != 2:
+            return "FAIL"
+        for delta in deltas:
+            if not isinstance(delta, list) or len(delta) != 2 or any(
+                type(n) not in (int, float) or not math.isfinite(n) or abs(n - want) > 1
+                for n, want in zip(delta, (12, 8))
+            ):
+                return "FAIL"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F14.CLI":
         expected = {
             "sessions": 2, "readers": 1, "line": 15, "batch": 1,

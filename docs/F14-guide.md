@@ -89,6 +89,23 @@ gamerules document.links --session $sid --document c
 | 설정·기록·작업 공간 | `personal.get`으로 지정한 소유 범위와 항목만 확인한다. 저장 성공 여부를 별도로 검사한다. |
 | 검증 | `verification.get`의 회차, 최신 여부, 문제 대상과 근거를 대조한다. `model.export`로 현재 전체 입력과 지문을 읽는다. |
 
+## 노드 뷰 다중선택
+
+증기터빈과 석유 발전기를 함께 선택하고 ‘출력 상한’을 강조하는 예다. `app.state`에서 확인한 실행 ID, 프로젝트, 상태 번호를 사용한다. 다음 변경은 새 상태 번호와 새 요청 ID로 보낸다.
+
+```json
+{"v":2,"sessionId":"29bbd17e-43a8-4b20-9ecc-bcf328378203","project":"folder-a-17","ifRevision":17,"requestId":"select-01","command":"selection.set","args":{"ids":["t","o"],"claims":["c"]}}
+```
+
+| 명령 | 대상과 결과 |
+| --- | --- |
+| `selection.set` | `id` 한 개 또는 `ids` 배열로 노드 선택을 교체한다. 마지막 노드가 대표다. `claims`를 생략하면 명제 강조를 해제한다. `{"ids":[]}`로 모두 해제한다. |
+| `claim.highlight` | 노드는 그대로 두고 명제 `id` 또는 `ids`만 강조한다. `ids: []`로 강조를 해제한다. |
+| `node.hide` | `id` 또는 비어 있지 않은 `ids`에 있는 배치 노드만 함께 숨긴다. 선택한 다른 카드는 남는다. |
+| `sheet.get` · `app.state` | `selected`와 `marks`는 노드와 명제 ID 배열이다. `representative`는 설명 패널의 노드, `mark`는 단일 문서 명령의 대상 명제다. 대상이 없으면 해당 값은 `null`이다. |
+
+인자 방식은 기존 단일 대상에 `--node`, 복수 대상에 `--ids`, 함께 강조할 명제에 `--claims`를 쓴다. 배열은 JSON으로 입력한다. `id`와 `ids` 동시 지정, 중복 ID, 빈 문자열을 거절한다. 요청한 대상 중 한 건이라도 찾지 못하면 전체 조작을 중단한다. `gamerules help selection.set --json`에서 스키마와 예시를 확인할 수 있다.
+
 ## 앱 직접 시작
 
 `gamerules folder.open --folder <절대경로>`처럼 폴더만 지정하면 설치판을 기본으로 한다. 기존 작업이 있어 대상이 모호하면 `TARGET_REQUIRED`(3)와 후보가 반환된다. 기존 창은 전체 ID를 쓰고 새 실행은 `session.open`으로 명시한다. 기존 작업이 없으면 지정한 폴더로 바로 시작한다. 앱을 먼저 실행하거나 확인창을 조작할 필요가 없다. 아래는 `gamerules call --stdin`의 한 줄 JSON을 읽기 쉽게 펼친 예시다.

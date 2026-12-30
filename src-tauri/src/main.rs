@@ -340,6 +340,8 @@ mod folder_tests;
 
 #[cfg(test)]
 mod f04_tests;
+#[cfg(test)]
+mod f07_tests;
 
 #[cfg(test)]
 mod tests {

@@ -244,8 +244,56 @@
   min-height: 0;
   overflow: auto;
 }
+#rg-workbench.workspace .rg-library h2 {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-inline: 7px;
+}
+#rg-workbench.workspace #list-select,
+#rg-workbench.workspace #list-place {
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+}
+#rg-workbench.workspace #list-select {
+  margin-left: auto;
+  background: var(--wash);
+  color: var(--main);
+}
+#rg-workbench.workspace #list-select[aria-pressed="true"] {
+  background: var(--subtle);
+  color: var(--soft);
+}
+#rg-workbench.workspace #list-place {
+  flex: none;
+  margin: 4px 7px;
+  background: var(--main);
+  color: var(--paper);
+}
+#rg-workbench.workspace #list-place:disabled {
+  opacity: 0.55;
+}
+#rg-workbench.workspace #rg-lib.is-picking .rg-lib-item:enabled::before {
+  content: "";
+  display: inline-grid;
+  place-content: center;
+  flex: 0 0 13px;
+  height: 13px;
+  border: 1px solid var(--soft);
+  border-radius: 3px;
+  font-size: 11px;
+}
+#rg-workbench.workspace #rg-lib.is-picking .is-picked .rg-lib-item:enabled::before {
+  content: "✓";
+  background: var(--main);
+  color: var(--paper);
+  border-color: var(--main);
+}
+#rg-workbench.workspace #rg-lib.is-picking .rg-lib-item .rg-art {
+  display: none;
+}
 #rg-workbench.workspace .rg-folder {
-  cursor: pointer;
   padding: 0 9px 0 6px;
   gap: 4px;
   justify-content: flex-start;
@@ -258,11 +306,30 @@
   margin-left: auto;
 }
 #rg-workbench.workspace .rg-lib-item {
-  cursor: pointer;
   justify-content: flex-start;
   white-space: normal;
   width: 100%;
   word-break: keep-all;
+}
+#rg-workbench.workspace .rg-lib-item:disabled,
+#rg-workbench.workspace .rg-folder:disabled {
+  cursor: default;
+}
+#rg-workbench.workspace .rg-lib-item .rg-kind {
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+#rg-workbench.workspace .rg-ghost {
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-ghost div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-board:has(.rg-dropzone:not([hidden])) #empty-graph {
+  visibility: hidden;
 }
 #rg-workbench .entry-name {
   min-width: 0;
@@ -306,6 +373,49 @@
 #rg-workbench.workspace #rg-board {
   min-height: 0;
   outline: none;
+  touch-action: none;
+  user-select: none;
+}
+#rg-workbench.workspace .rg-marquee {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--main) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--main);
+}
+#rg-workbench.workspace .rg-graph-menu {
+  position: fixed;
+  z-index: 100;
+  display: grid;
+  min-width: min(188px, 94vw);
+  max-width: min(320px, 94vw);
+  max-height: 96vh;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 4px 16px var(--shadow);
+}
+#rg-workbench.workspace .rg-graph-menu strong {
+  color: var(--soft);
+  font-size: 12px;
+  padding: 5px 8px 7px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 3px;
+}
+#rg-workbench.workspace .rg-graph-menu button {
+  padding: 6px 9px;
+  min-height: 30px;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#rg-workbench.workspace .rg-graph-menu button:is(:hover, :focus-visible) {
+  background: var(--subtle);
+  color: var(--main);
 }
 #rg-workbench.workspace #rg-board:focus-visible {
   box-shadow: inset 0 0 0 1px var(--main);
@@ -390,6 +500,23 @@
 }
 #rg-workbench.workspace .rg-rule-pair {
   position: relative;
+}
+#rg-workbench.workspace .rg-rule-pair.obscured .rg-rule {
+  opacity: 0.65;
+}
+#rg-workbench.workspace #claim-sort {
+  max-width: 50%;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+#rg-workbench.workspace .rg-identity h2 {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 #rg-workbench.workspace .rg-rule-line {
   display: flex;

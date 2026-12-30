@@ -1,0 +1,34 @@
+{
+  "task_id": "F07-canvas",
+  "objective": "Implement multi-selection on the canvas and in the node list, including batch placement, ordering and pushing cards with labels in the single-sheet Rulegraph workspace. Other windows, favorites, navigation and deployment remain separate.",
+  "scope": {
+    "allowed_paths": [
+      "src/",
+      "src-tauri/src/",
+      "tests/ci/",
+      "tests/frontend/",
+      "docs/F07-task.json",
+      "docs/F07.md",
+      "docs/node-view.md",
+      "docs/barebone.md",
+      "docs/F14-guide.md"
+    ]
+  },
+  "acceptance_criteria": [
+    "Select rows across groups and reorder or place the chosen nodes in one action. Preserve personal order and the single-row shortcuts from F07-P01.",
+    "Claim labels push other labels and cards. Reserve room between connected endpoints and undo the entire displacement together.",
+    "Apply docs/node-view.md and Q03, Q09, Q10 and Q11 to left click, Ctrl toggle, Shift add, positive-area rectangles over cards and labels, pointerdown modifiers and the inclusive Euclidean 5px boundary.",
+    "Preserve representative, ordered ranges, consistent claim highlights, camera and cancellation. Right clicks retain or replace mixed selections as specified. Right drags only pan.",
+    "Move and hide the selected nodes together. Check the documented chain and axis examples, label-only movement, graph undo and redo, and protection of original data.",
+    "Maintain single-ID compatibility, multi-ID validation and all-or-nothing changes in F03 storage and F14 direct command schemas, help and state reads. Keep shortcuts focus-safe.",
+    "Register F07_CANVAS cases, retain the mutation test, and run native checks only on the existing isolated Win32 runner. Evaluate the implementation separately from the CI evidence and final integration."
+  ],
+  "required_checks": [
+    "tests",
+    "lint",
+    "rust",
+    "frontend"
+  ],
+  "max_retries": 0,
+  "review_required": true
+}

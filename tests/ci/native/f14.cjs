@@ -58,12 +58,21 @@ async function run(row){
   fs.copyFileSync(path.join(baseline,"verification.json"),path.join(folder,".gamerules/verification.json"));
   const a=await start(folder),b=await start(folder);
   assert.notEqual(a.sessionId,b.sessionId);
+  for (const app of [a,b]) assert.equal(cli("app.zoomSet",{percent:200},app).result.appZoom,200);
   row.sessions=2;
   const b0=cli("app.state",{},b).result;
   const state=cli("node.show",{ids:["o","t"]},a);
   assert.deepEqual(state.result.placed,["o","t"]);
+  const selection=cli("selection.set",{ids:["o","t"],claims:["c"]},a);
+  assert.deepEqual(selection.result.selected,["o","t"]);
+  const sheet=cli("sheet.get",{sheetId:"main"},a).result;
+  assert.deepEqual(sheet.selected,["o","t"]);
+  assert.deepEqual(sheet.marks,["c"]);
+  assert.equal(sheet.representative,"t");
+  const single=cli("selection.set",{id:"t"},a);
+  assert.deepEqual(single.result.selected,["t"]);
   const q={v:2,requestId:randomUUID(),sessionId:a.sessionId,project:a.result.project,
-    ifRevision:state.revision,command:"document.open",args:{documentId:"c",line:15}};
+    ifRevision:single.revision,command:"document.open",args:{documentId:"c",line:15}};
   const opened=send(q);
   assert.equal(opened.result.focused,true);
   assert.equal(opened.result.highlighted,true);

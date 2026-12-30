@@ -37,6 +37,10 @@ pub struct Document {
     pub nodes: Vec<String>,
     pub notes: Vec<String>,
     pub conflict: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    created: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modified: Option<u64>,
     #[serde(skip)]
     pub body: String,
     #[serde(skip)]
@@ -199,6 +203,8 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         nodes,
         notes,
         conflict: false,
+        created: None,
+        modified: None,
         path: path.to_owned(),
         body,
         hash: digest(header),
@@ -390,6 +396,7 @@ impl Catalog {
         let mut warnings = vec![];
         let mut counts = BTreeMap::new();
         let mut paths = vec![];
+        let mut times = vec![];
         let mut files = WalkDir::new(root)
             .follow_links(false)
             .sort_by_file_name()
@@ -459,11 +466,29 @@ impl Catalog {
             }
             let p = f.path().strip_prefix(root).map_err(|e| e.to_string())?;
             paths.push(p.to_owned());
+            // File times affect the inspector sort only, never the document
+            // fingerprint or the verification input. Some volumes lack birth time.
+            let millis = |time: io::Result<std::time::SystemTime>| {
+                Some(
+                    time.ok()?
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .ok()?
+                        .as_millis() as u64,
+                )
+            };
+            times.push(
+                f.metadata()
+                    .ok()
+                    .map(|m| (millis(m.created()), millis(m.modified()))),
+            );
         }
         let loaded = ordered_load(&paths, |p| load(root, p));
-        for (p, result) in paths.iter().zip(loaded) {
+        for ((p, result), time) in paths.iter().zip(loaded).zip(times) {
             match result {
-                Ok(Some(doc)) => {
+                Ok(Some(mut doc)) => {
+                    if doc.kind == Kind::Relation {
+                        (doc.created, doc.modified) = time.unwrap_or_default();
+                    }
                     *counts.entry(doc.id.clone()).or_insert(0usize) += 1;
                     docs.push(doc)
                 }

@@ -147,19 +147,48 @@ export function indexDocs(docs) {
   return { byId, links, names, nodes };
 }
 
-export function pickNode(state, index, id, fromList, single) {
+export function neighbours(state, index, id) {
+  const linked = new Set();
+  for (const claim of index.links.get(id) || [])
+    for (const key of claim.nodes)
+      if (key !== id && !state.hidden.has(key) && index.byId.get(key)?.kind === "node")
+        linked.add(key);
+  return linked;
+}
+
+export function pickNode(state, index, id, { fromList, single, place } = {}) {
   const doc = index.byId.get(id);
   if (doc?.kind !== "node") return;
-  const expand =
-    fromList && !single && (!state.placed.has(id) || state.selected === id);
+  const expand = place || (fromList && !single && (!state.placed.has(id) || state.selected === id));
   state.placed.add(id);
   state.hidden.delete(id);
-  if (expand)
-    for (const claim of index.links.get(id) || [])
-      for (const key of claim.nodes) {
-        if (!state.hidden.has(key) && index.byId.get(key)?.kind === "node")
-          state.placed.add(key);
-      }
+  if (expand) {
+    state.companions.delete(id);
+    state.expanded.add(id);
+    for (const key of neighbours(state, index, id)) {
+      if (!state.placed.has(key)) state.companions.add(key);
+      state.placed.add(key);
+    }
+  }
   state.selected = id;
+  state.mark = null;
+}
+
+// Shift removes a centre, not every card it ever brought into the sheet.
+// Keep standalone placements and the neighbours of other expanded centres.
+export function togglePlacement(state, index, id) {
+  if (!state.placed.has(id) || state.companions.has(id))
+    return pickNode(state, index, id, { place: true });
+  const remove = state.expanded.delete(id) ? neighbours(state, index, id) : new Set();
+  state.companions.add(id);
+  remove.add(id);
+  for (const centre of state.expanded) {
+    if (!state.placed.has(centre)) continue;
+    for (const linked of neighbours(state, index, centre)) remove.delete(linked);
+  }
+  for (const key of remove)
+    if (state.companions.delete(key)) state.placed.delete(key);
+  if (!state.placed.has(state.selected) || state.companions.has(state.selected))
+    state.selected = [...state.placed].find((key) => !state.companions.has(key)) ?? null;
   state.mark = null;
 }
