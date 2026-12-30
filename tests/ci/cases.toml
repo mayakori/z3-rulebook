@@ -586,11 +586,17 @@ id = "F07_CANVAS_UI"
 scope = "F07_CANVAS"
 runner = "vitest"
 source = "tests/frontend/f07-selection.test.js"
-dependencies = ["src/workspace.js","src/workspace.css","src/board.js","src/selection.js","src/graph-menu.js","src/graph-movement.js","src/personal.js"]
+dependencies = ["src/workspace.js","src/workspace.css","src/board.js","src/selection.js","src/graph-menu.js","src/graph-movement.js","src/graph-history.js","src/personal.js","src-tauri/src/catalog.rs"]
 decisions = ["Q03-003","Q03-005","Q03-008","Q03-011","Q03-013","Q09-004","Q09-009","Q09-012","Q10-018","Q10-026","Q10-030","Q10-032","Q11-009","F14-001"]
 given = "발전 설비 네 카드와 관계 네 건, 증기터빈을 선택한 시트와 포인터 캡처"
 keep = "원본 ID와 검증 결과, 창 밖에서 마친 조작과 취소한 조작을 구분한다."
 cases = [
+  { key="GONE", test="F07 a removed menu target cancels the whole command and reports the change", input="두 노드의 메뉴를 연 상태에서 원본 한 건 삭제 후 이전 명령 호출", expected="대상 변경 안내, 묶음 중 한 건만 숨기는 일 없음" },
+  { key="LIMIT", test="F07 extreme valid centre coordinates stay within the personal snapshot limits", input="CLI로 노드 중심을 (1e8,-1e8)에 배치하고 작업 공간 다시 열기", expected="위치와 시트 범위가 저장 한도 안에 남고 중심 좌표 유지" },
+  { key="ANCHOR", test="F07 live refresh and reload keep the range anchor distinct from the document target", input="출력 상한에서 Shift로 증기 공급까지 강조 후 갱신·재시작, Shift로 강화 효과 선택", expected="단일 명령 대상은 증기 공급, 연속 선택 기준은 출력 상한 유지" },
+  { key="SCALE", test="F07 legacy sheets preserve graph travel at four percent beyond the viewport", input="이전 배치에서 그래프 4%로 24×12px 이동 후 취소", expected="화면 경계를 배치 경계로 쓰지 않고 600×300 이동, 취소 후 원점" },
+  { key="WIRE", test="F07 wire context uses four screen pixels and does not leak hover or text focus", input="200%에서 선 중심과 4px·5px 떨어진 위치, 노드 호버와 우클릭 취소", expected="4px만 명제 선택, 검색 포커스 및 명제 단독 선택 복원" },
+  { key="TRANSIENT", test="F07 cancelled camera and layout previews never escape into the persisted view", input="노드 이동과 영역 선택 중 분류 접기 후 Esc·비활성화", expected="확정된 카메라와 좌표만 개인 시트에 기록" },
   { key="CLICK", test="F07 canvas clicks freeze modifiers and count nodes only", input="Shift로 4px 뒤 Ctrl 해제와 Ctrl+Shift 반전, 빈 곳 클릭", expected="석유 발전기 대표와 선택 수, 해제 시 목록 순서와 무선택 확인" },
   { key="BOX", test="F07 mixed rectangles use positive area and never select a wire", input="카드의 모서리·변·일부와 라벨·선, 50% 역방향", expected="면적이 양수인 카드와 라벨만 선택" },
   { key="TOGGLE", test="F07 toggle rectangle always recomputes from the press and sticks after five pixels", input="노드에서 3×4px, 라벨에서 Ctrl+Shift로 영역 반복", expected="처음 선택 기준으로 반전하고 키가 바뀌어도 이동 없음" },
@@ -621,11 +627,24 @@ cases = [
 ]
 
 [[behavior]]
+id = "F07_CANVAS_PROOF"
+scope = "F07_CANVAS"
+runner = "pytest"
+source = "tests/ci/test_f07.py"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/native/f07.cjs","tests/ci/win_dev.py"]
+decisions = ["Q28-013","Q09-002","Q10-024"]
+given = "격리된 실앱의 두 노드 선택·이동·숨김과 종료 관측값"
+keep = "실앱을 열지 않고 측정 기록만 대조한다."
+cases = [
+  { key="OBSERVED", test="test_canvas_multiselect_requires_every_observation", input="항목별 누락 및 각 카드의 이동 오차 1px와 2px, 잘못된 ID와 잔존", expected="누락 보류, 1px 허용, 불일치와 잔존 실패" },
+]
+
+[[behavior]]
 id = "WIN.F07"
 scope = "F07_CANVAS"
 runner = "windows"
 source = "tests/ci/native/f07.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/board.js","src/workspace.js","src/workspace.html","src/workspace.css","src/styles.css","src/selection.js","src/graph-movement.js","src/graph-menu.js","src/keymap.js","src/personal.js","src-tauri/src/personal.rs"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/board.js","src/workspace.js","src/workspace.html","src/workspace.css","src/styles.css","src/selection.js","src/graph-movement.js","src/graph-menu.js","src/graph-history.js","src/keymap.js","src/personal.js","src-tauri/src/personal.rs"]
 decisions = ["Q09-001","Q09-004","Q10-024","Q10-030","Q11-009"]
 given = "비활성 데스크톱의 독립 발전 설비 사본과 메인 WebView"
 keep = "조작은 지정된 WebView에만 보내며 사용자 화면과 입력을 유지한다."

@@ -73,6 +73,115 @@ async function start(work = view, source = docs) {
   return call;
 }
 
+test("F07 legacy sheets preserve graph travel at four percent beyond the viewport", async () => {
+  const call = await start({ ...view, placed: ["t"], board: {
+    positions: [["t", {x:0,y:0}]], fitted: false, camera: {x:0,y:0,z:0.04},
+  }});
+  down(card("t"), 0, 0);
+  move(5, 0);
+  expect(card("t").style.left).toBe("125px");
+  move(24, 12);
+  expect(card("t").style.left).toBe("600px");
+  expect(card("t").style.top).toBe("300px");
+  key("Escape");
+  up(24, 12);
+  expect((await call()).board.positions).toEqual([["t",{x:0,y:0}]]);
+});
+
+test("F07 wire context uses four screen pixels and does not leak hover or text focus", async () => {
+  const call = await start();
+  await call("graph.zoomSet", {percent:200});
+  find("#find").focus();
+  move(-170,4);
+  expect(label("c").classList.contains("hot")).toBe(true);
+  point("over", 0, 0, {}, label("c"));
+  point("move", 0, 0, {}, label("c"));
+  expect(find("[data-wire=c]").classList.contains("hot")).toBe(true);
+  point("out", 0, 0, {}, label("c"));
+  point("move", -360, 0, {}, card("t"));
+  expect(label("c").classList.contains("hot")).toBe(false);
+  down(board, -170, 5, right);
+  up(-170, 5, right);
+  expect(find("[data-graph-action=fit]")).toBeTruthy();
+  key("Escape");
+  expect(document.activeElement).toBe(find("#find"));
+  down(board, -170, 4, right);
+  up(-170, 4, right);
+  expect(marked("mark")).toEqual(["c"]);
+  expect(active()).toEqual([]);
+  key("Escape");
+  expect(marked("mark")).toEqual(["c"]);
+  expect(document.activeElement).toBe(find("#find"));
+  await workspace.flushPersonal();
+  await start(saved().at(-1));
+  expect(marked("mark")).toEqual(["c"]);
+  expect(active()).toEqual([]);
+});
+
+test("F07 cancelled camera and layout previews never escape into the persisted view", async () => {
+  const call = await start();
+  const before = (await call()).board;
+  down(card("o"), 180, 0);
+  move(242, 37);
+  find("[data-group]").click();
+  key("Escape");
+  up(242, 37);
+  await workspace.flushPersonal();
+  expect(saved().at(-1).board.positions).toEqual(positions);
+  expect((await call()).board).toEqual(before);
+  expect(active()).toEqual(["t"]);
+  down(board,-260,-60);
+  move(-840,100);
+  find("[data-group]").click();
+  window.dispatchEvent(new Event("blur"));
+  up(-840,100);
+  await workspace.flushPersonal();
+  expect(saved().at(-1).board.camera).toEqual(before.camera);
+  expect(active()).toEqual(["t"]);
+});
+
+test("F07 live refresh and reload keep the range anchor distinct from the document target", async () => {
+  const call = await start();
+  click(row("c"));
+  click(label("m"), shift);
+  expect((await call()).mark).toBe("m");
+  await call.refresh(docs);
+  expect((await call()).mark).toBe("m");
+  await workspace.flushPersonal();
+  const savedRange = saved().at(-1);
+  click(row("b"), shift);
+  expect(marked("rule")).toEqual(["b","c"]);
+  const reloaded = await start(savedRange);
+  expect((await reloaded()).mark).toBe("m");
+  click(row("b"), shift);
+  expect(marked("rule")).toEqual(["b","c"]);
+});
+
+test("F07 extreme valid centre coordinates stay within the personal snapshot limits", async () => {
+  const call = await start();
+  await call("node.move", { id: "t", x: 1e8, y: -1e8 });
+  await workspace.flushPersonal();
+  const sheet = saved().at(-1);
+  expect(Object.values(sheet.board.bounds).every(n => Math.abs(n) <= 1e8)).toBe(true);
+  const reload = await start(sheet);
+  expect((await reload()).board.positions).toContainEqual(["t", {x:1e8, y:-1e8}]);
+});
+
+test("F07 a removed menu target cancels the whole command and reports the change", async () => {
+  const call = await start();
+  click(card("o"), shift);
+  down(card("o"), 180, 0, right);
+  up(180, 0, right);
+  const oldHide = find("[data-graph-action=hide]");
+  expect(oldHide).toBeTruthy();
+  await call.refresh(docs.filter((d) => d.id !== "o"));
+  expect(find("[data-graph-action=hide]")).toBeNull();
+  expect(find("#status").textContent).toContain("대상");
+  oldHide.click();
+  expect((await call()).hidden).toEqual([]);
+  expect(card("t")).toBeTruthy();
+});
+
 test("F07 canvas clicks freeze modifiers and count nodes only", async () => {
   await start();
   down(card("o"), 180, 0, shift);

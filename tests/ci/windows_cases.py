@@ -222,8 +222,17 @@ def validate(name, row):
             "restored": ["o", "t"],
             "remaining": 0,
         }
-        if not expected.keys() <= row.keys():
+        if not expected.keys() <= row.keys() or "deltas" not in row:
             return "BLOCKED"
+        deltas = row["deltas"]
+        if not isinstance(deltas, list) or len(deltas) != 2:
+            return "FAIL"
+        for delta in deltas:
+            if not isinstance(delta, list) or len(delta) != 2 or any(
+                type(n) not in (int, float) or not math.isfinite(n) or abs(n - want) > 1
+                for n, want in zip(delta, (12, 8))
+            ):
+                return "FAIL"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F14.CLI":
         expected = {

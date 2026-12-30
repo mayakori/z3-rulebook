@@ -34,6 +34,10 @@ test("F07 the four pixel preference is inclusive and locks until separation", as
 });
 
 test("F07 group movement limits only blocked axes and preserves six pixels", async () => {
+  const touching = await scene([[378,100],[528,186]], "to");
+  expect(touching(13,-5)).toEqual([[378,95],[528,181]]);
+  const vertical = await scene([[200,228],[346,318]], "to");
+  expect(vertical(-5,13)).toEqual([[195,228],[341,318]]);
   const first = await scene([[130,130],[468,270]],"to");
   expect(first(160,-60)).toEqual([[290,70],[528,210]]);
   const second = await scene([[122,88],[486,262]],"to");
