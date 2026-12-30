@@ -94,6 +94,8 @@ cases = [
   { key="SHEET", test="Q15 tabs restore independent repeated sheets and leave single clicks out of history", input="세 단계 진입 후 경로·탭 전환", expected="상위 시트와 앞으로 가기 유지" },
   { key="LIMIT", test="Q15 orders only direct reads, caps at 200 and respects paused and deleted history", input="201건·재방문·저장 중지", expected="한 문서 한 행, 최대 200건" },
   { key="FOCUS", test="Q15 pointer navigation keeps complete tab snapshots and returns to the opener", input="마우스 4·5, 최근 방문 열기, 새 탭과 복귀, 행 삭제", expected="현재 탭 경로와 원래 행 또는 최근 방문 탭 포커스, 유효한 시트만 저장" },
+  { key="ERASE", test="Q15 uncertain documents and clearing preserve unconfirmed visits", input="검사 중 읽기 오류, 삭제 확인·취소·다른 창의 신규 방문", expected="삭제 단정 없음, 확인한 항목만 삭제하고 재방문 유지" },
+  { key="HIDDEN", test="Q15 offscreen undo preserves hidden and missing positions", input="다른 시트에서 이동 취소·재실행", expected="숨김·원본 누락으로 보이지 않는 좌표 보존" },
   { key="UNDO", test="Q15 pan and wheel use 256 undo steps independently of sheet navigation", input="300회 이동·연속 휠", expected="마지막 256단계, 휠 한 번 취소" },
 ]
 
@@ -115,13 +117,13 @@ id = "Q15_STORE"
 scope = "Q15"
 runner = "rust"
 source = "src-tauri/src/personal_tests.rs"
-dependencies = ["src-tauri/src/personal.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/markdown.rs"]
+dependencies = ["src-tauri/src/personal.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/catalog.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/markdown.rs"]
 decisions = ["Q15-010","Q15-012","Q15-013","Q02-022"]
 given = "임시 등록 프로필과 분리된 두 원본"
 keep = "등록·소유권·문서 ID 확인"
 cases = [
   { key="STORE", test="workspace::personal_tests::q15_visits_survive_reopen_without_sharing_or_mutating_pin_files", input="저장 후 손상·재열기", expected="손상 보존, 고정 파일 독립" },
-  { key="TARGET", test="workspace::personal_tests::q15_reader_rebinds_only_after_a_successful_current_project_read", input="잘못된 토큰, 누락, 정상 이동", expected="현재 창의 유효한 대상만 변경" },
+  { key="TARGET", test="workspace::personal_tests::q15_reader_rebinds_only_after_a_successful_current_project_read", input="잘못된 토큰, 새 폴링 전 원본 삭제·ID 중복, 정상 이동", expected="현재 창의 유효한 대상만 변경" },
   { key="PATH", test="workspace::personal_tests::q15_sheet_path_rejects_invalid_parents_and_keeps_legacy_shape", input="탭별 독립 경로 저장 검증", expected="범위를 벗어난 탭 거부" },
 ]
 
@@ -130,12 +132,12 @@ id = "WIN.Q15"
 scope = "Q15"
 runner = "windows"
 source = "tests/ci/native/q15.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/recent.js","src/navigation.js","src/reader-navigation.js","src/article.js","src/library-tabs.js","src/workspace.html","src/article.html","src/board.js","src/graph-history.js","src/keymap.js","src/common.js","src/project.js","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs","src-tauri/src/markdown.rs","src/visits.css"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/recent.js","src/navigation.js","src/reader-navigation.js","src/article.js","src/library-tabs.js","src/workspace.html","src/article.html","src/board.js","src/graph-history.js","src/keymap.js","src/common.js","src/project.js","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/catalog.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs","src-tauri/src/markdown.rs","src/visits.css"]
 decisions = ["Q15-009","Q15-010","Q15-013","Q15-014","Q15-015","Q15-016","Q15-017"]
 given = "비활성 Win32 데스크톱의 발전 설비 사본"
 keep = "앱 200%, 입력 데스크톱과 원본 불변"
 cases = [
-  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 기록 저장 중지와 폴더 전환", expected="같은 창에서 읽던 위치와 탭 복귀, 최근 방문 순서와 중지 유지, 폭 128·101·128에서 시각 복원과 × 겹침, 종료 잔존 0", repeats=1 },
+  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 기록 저장 중지와 폴더 전환", expected="같은 창에서 읽던 위치와 탭 복귀, 자식 창에서 출발 버튼 복귀, 최근 방문 순서와 중지 유지, 폭 128·101·128에서 시각 복원과 × 겹침, 종료 잔존 0", repeats=1 },
 ]
 
 [[behavior]]

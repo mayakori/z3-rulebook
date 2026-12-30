@@ -1,6 +1,44 @@
 //! In-place reader changes keep the window label, its opener and the folder lease.
 use super::*;
 
+pub(super) fn content_version(doc: &Document) -> String {
+    format!("{}:{}", doc.hash, crate::catalog::digest(&doc.body))
+}
+
+impl Folder {
+    // A link may be clicked after a filesystem notification but before the
+    // next main-window poll. Refresh the shared catalog while holding its lease.
+    pub(super) fn prepare_destination(&mut self, id: &str) -> Result<(), String> {
+        if self.dirty.swap(false, Ordering::AcqRel)
+            || self.catalog.needs_retry
+            || self.watcher.is_none()
+        {
+            return self.update();
+        }
+        // A second file with the same ID may exist before the watcher fires.
+        // Reuse the folder's checked scan only on actual transitions, never on
+        // periodic reader polls. An unchanged target keeps its current revision.
+        if let Some(store) = &self.personal {
+            store.current()?;
+        }
+        let fresh = Self::read_catalog(&self.root, self.binding.as_ref())?;
+        let Some(actual) = fresh.find(id) else {
+            self.dirty.store(true, Ordering::Release);
+            return Err("문서를 읽을 수 없거나 ID가 겹칩니다.".into());
+        };
+        if !self.catalog.find(id).is_some_and(|doc| {
+            actual.path == doc.path
+                && actual.kind == doc.kind
+                && actual.hash == doc.hash
+                && actual.body == doc.body
+        }) {
+            self.dirty.store(true, Ordering::Release);
+            return Err("문서가 변경되었습니다. 갱신 후 다시 시도하세요.".into());
+        }
+        Ok(())
+    }
+}
+
 impl Workspace {
     pub(super) fn navigate(
         &self,
@@ -9,9 +47,9 @@ impl Workspace {
         from: &str,
         id: &str,
     ) -> Result<Detail, String> {
-        let state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = state
-            .as_ref()
+            .as_mut()
             .filter(|f| f.id == project && !f.unavailable)
             .ok_or("원래 데이터 폴더가 닫혔습니다.")?;
         validate_binding(folder)?;
@@ -20,6 +58,7 @@ impl Workspace {
             return Err("상세 창의 문서가 변경되었습니다.".into());
         }
         // Never repoint a live reader on failed lookup, ambiguous IDs or read errors.
+        folder.prepare_destination(id)?;
         let detail = folder.detail(id)?;
         let mut readers = self.readers.lock().map_err(|_| LOCK_ERROR)?;
         let live = readers
@@ -89,38 +128,38 @@ pub(crate) fn restore_origin(app: &AppHandle, label: &str) -> Result<(), String>
     Err("복귀할 창이 없습니다.".into())
 }
 
-// Keep the main-tab receipt for a closed opener while a descendant still needs it.
+// A closed opener's receipt stays valid until its last descendant closes.
 pub(crate) fn release_origin(app: &AppHandle, label: &str) {
     let workspace = app.state::<Workspace>();
     let Ok(reader) = workspace.binding(label) else {
         return;
     };
-    let root = reader
-        .origin
-        .iter()
-        .rev()
-        .find(|name| *name != "main")
-        .map_or(label, String::as_str);
     workspace.forget(label);
-    let Ok(live) = workspace.readers.lock() else {
-        return;
-    };
-    if live.contains_key(root)
-        || live
-            .values()
-            .any(|r| r.origin.iter().any(|name| name == root))
-    {
-        return;
-    }
-    drop(live);
-    if let (Some(target), Some(id)) = (
-        app.get_webview_window("main"),
-        root.strip_prefix("reader-")
-            .and_then(|s| Uuid::parse_str(s).ok()),
-    ) {
-        let _ = target.eval(format!(
-            "window.dispatchEvent(new CustomEvent('rulegraph-released',{{detail:'reader-{id}'}}))"
-        ));
+    let mut child = label;
+    for parent in &reader.origin {
+        let Ok(live) = workspace.readers.lock() else {
+            return;
+        };
+        if live.contains_key(child)
+            || live
+                .values()
+                .any(|r| r.origin.iter().any(|name| name == child))
+        {
+            return;
+        }
+        drop(live);
+        if let (Some(target), Some(id)) = (
+            app.get_webview_window(parent),
+            child
+                .strip_prefix("reader-")
+                .and_then(|s| Uuid::parse_str(s).ok()),
+        ) {
+            let _ = target.eval(format!(
+                "window.dispatchEvent(new CustomEvent('rulegraph-released',{{detail:'reader-{id}'}}))"
+            ));
+            return;
+        }
+        child = parent;
     }
 }
 

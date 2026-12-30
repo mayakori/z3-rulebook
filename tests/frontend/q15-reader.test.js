@@ -13,7 +13,7 @@ const make = (id, kind = "note") => ({
 });
 const detail = (id, kind) => ({
   project: "abc",
-  revision: 3,
+  revision: 3, contentVersion: "r1",
   appZoom: 200,
   keybindings: [],
   doc: make(id, kind),
@@ -35,7 +35,7 @@ test("Q15 readers follow document links in place and preserve position and the f
     if (cmd === "read_article") return args.revision ? null : detail("c", "relation");
     if (cmd === "navigate_article") {
       if (fail) throw Error("연결 끊김");
-      return args.id === "c" ? detail("c", "relation") : detail(args.id);
+      return args.id === "c" ? {...detail("c", "relation"),revision:4} : detail(args.id);
     }
     return null;
   });
@@ -78,4 +78,17 @@ test("Q15 readers follow document links in place and preserve position and the f
   await shown("other");
   expect(find("#article-forward").disabled).toBe(true);
   expect(ipc.mock.calls.some(([c]) => c === "open_article")).toBe(false);
+  back();
+  await shown("c");
+  const button = find("[data-open=sim]");
+  button.focus();
+  ipc.mockResolvedValueOnce("reader-child");
+  button.click();
+  await vi.waitFor(()=>expect(ipc).toHaveBeenCalledWith("open_article",{id:"sim",project:"abc"}));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const replacement = button.cloneNode(true);
+  button.replaceWith(replacement);
+  find("#article-back").focus();
+  window.dispatchEvent(new CustomEvent("rulegraph-return",{detail:"reader-child"}));
+  expect(document.activeElement).toBe(replacement);
 });

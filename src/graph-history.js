@@ -1,4 +1,5 @@
 import { selectionSnapshot, restoredSelection } from "./selection.js";
+import { snapshotSheet, restoreSheet } from "./personal.js";
 
 // Layout and personal shortcuts share chronology, not snapshots. Undoing a
 // shortcut must not roll back any selection, pan or camera changes.
@@ -81,8 +82,8 @@ export function graphHistory({ commands, graph, list, current, render, remember 
         if(elsewhere) {
           // Retain the active tab and both navigation stacks.
           const saved=step.page.view;
-          const {missing,library,...layout}=view;
-          step.page.view={...saved,...layout,board:{...saved.board,...view.board}};
+          const layout=restoreSheet(view,index);
+          step.page.view=snapshotSheet(layout,{...saved.board,...view.board},saved,index);
           remember();
           return;
         }

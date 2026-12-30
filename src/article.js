@@ -235,6 +235,7 @@ shortcuts.setContext(() => ({
 }));
 registerArticleCommand({
   project: () => project,
+  opener: navigation.opener,
   onError(message) { status.textContent = message; },
 });
 root.addEventListener("click", (ev) => {

@@ -93,6 +93,18 @@ single("Q15.NAV", async (app, row) => {
   await p.locator("#recent-resume").waitFor();
   row.restored = await ids();
   assert.deepEqual(row.restored, row.visits);
+  const parent = await openReader(app, '[data-visit-id="c"]');
+  parent.page.on("pageerror", e=>errors.push(e.name));
+  await parent.page.locator('[data-doc-link="t"]').first().click();
+  await parent.page.locator(".facts .source").filter({hasText: /· t$/}).waitFor();
+  const child = await openReader({...app,page:parent.page}, '.claim-link [data-open="c"]');
+  await parent.page.locator("#article-back").focus();
+  await child.page.locator("#article-return").click();
+  await parent.page.waitForFunction(()=>document.activeElement?.dataset.open==="c");
+  row.childReturned = await parent.page.locator("#article-back").isEnabled();
+  await closeReader(app, child);
+  await closeReader(app, parent);
+  assert.deepEqual(await ids(), row.visits);
   await p.locator('[data-visit-id="c"]').hover();
   row.shared = await p.locator('[data-visit-id="c"]').evaluate((button) => {
     const stamp = button.querySelector("small"),

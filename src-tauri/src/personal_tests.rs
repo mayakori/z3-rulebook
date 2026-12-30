@@ -94,6 +94,27 @@ fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
     assert!(browse("other","a","b").is_err());
     assert!(browse(&view.project,"a","gone").is_err());
     assert_eq!(app.binding("reader-a").unwrap().id,"a");
+    let path = f.root.join("b.md");
+    let original = fs::read(&path).unwrap();
+    let notify = || app.current.lock().unwrap().as_ref().unwrap()
+        .dirty.store(true,Ordering::Release);
+    fs::remove_file(&path).unwrap();
+    notify();
+    assert!(browse(&view.project,"a","b").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"a");
+    fs::write(&path,&original).unwrap();
+    {
+        let mut guard=app.current.lock().unwrap();
+        let folder=guard.as_mut().unwrap();
+        folder.update().unwrap();
+        // Delay notifications: the watcher still holds the old flag.
+        folder.dirty=Arc::new(AtomicBool::new(false));
+    }
+    fs::write(f.root.join("duplicate.md"), &original).unwrap();
+    assert!(browse(&view.project,"a","b").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"a");
+    fs::remove_file(f.root.join("duplicate.md")).unwrap();
+    notify();
     let d=browse(&view.project,"a","b").unwrap();
     assert!(d.html.contains("data-doc-link=\"b\""));
     assert!(!d.html.contains("https://"));

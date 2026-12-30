@@ -33,7 +33,7 @@ const saves = (key) =>
 const visit = (id, at) => ({ id, at });
 const list = () => all("[data-visit-id]").map((b) => b.dataset.visitId);
 const state = () => all("[data-sheet-index]").map((b) => b.textContent);
-const open = async (personal = {}) => {
+const open = async (personal = {}, extra = {}) => {
   const project = crypto.randomUUID();
   const data = {
     project,
@@ -43,7 +43,7 @@ const open = async (personal = {}) => {
     watching: true,
     warnings: [],
     report: { issues: [], checks: {}, state: "none", message: "없음" },
-    personal: { appZoom: 200, ...personal },
+    personal: { appZoom: 200, ...personal }, ...extra,
   };
   ipc.mockImplementation(async (name) => (name === "choose_folder" ? data : null));
   find("#choose").click();
@@ -171,6 +171,70 @@ test("Q15 pointer navigation keeps complete tab snapshots and returns to the ope
   find("[data-visit-remove=c]").click();
   window.dispatchEvent(new CustomEvent("rulegraph-return", { detail: "reader-child" }));
   expect(document.activeElement).toBe(find("#recent-tab"));
+});
+test("Q15 uncertain documents and clearing preserve unconfirmed visits", async () => {
+  const original = globalThis.BroadcastChannel;
+  let visits;
+  globalThis.BroadcastChannel = class {
+    constructor(name){if(name.startsWith("rulegraph.visits."))visits=this}
+    postMessage(){}
+    close(){}
+  };
+  const modal = find("#recent-confirm");
+  modal.showModal = function(){this.open=true;};
+  modal.close = function(){this.open=false;};
+  try {
+    await open({visits:{version:1,paused:false,items:[visit("c",100),visit("gone",20)]}},
+      {warnings:["일부 문서를 읽지 못했습니다."],incompleteScan:true});
+    find("#recent-tab").click();
+    expect(find("[data-visit-id=gone] small").textContent).toBe("확인 필요");
+    expect(find("[data-visit-id=gone]").disabled).toBe(true);
+    const prompt = () => {find("#recent-more").click();find("#recent-erase").click()};
+    prompt();
+    expect(find("#recent-dialog-title").textContent).toContain("2건");
+    find("#recent-cancel").click();
+    expect(list()).toEqual(["c","gone"]);
+    prompt();
+    visits.onmessage({data:{type:"visit",id:"t"}});
+    visits.onmessage({data:{type:"visit",id:"c"}});
+    find("#recent-clear").click();
+    expect(list()).toEqual(["c","t"]);
+    prompt();
+    find("#recent-clear").click();
+    expect(list()).toEqual([]);
+    await flushPersonal();
+    expect(saves("visits").at(-1).items).toEqual([]);
+    expect(saves("pins")).toEqual([]);
+  } finally {
+    globalThis.BroadcastChannel=original;
+    delete modal.showModal;
+    delete modal.close;
+  }
+});
+test("Q15 offscreen undo preserves hidden and missing positions",async()=>{
+  const {graphHistory}=await import("../../src/graph-history.js");
+  const {snapshotSheet}=await import("../../src/personal.js");
+  const state={placed:new Set(["o"]),hidden:new Set(["t"]),missing:new Map(),folded:new Set(),
+    selected:"o",mark:null,expanded:new Set(),companions:new Set()};
+  const index={byId:new Map(docs.map(d=>[d.id,d]))};
+  const before={positions:[["o",{x:12,y:10}]], labels:[],camera:{x:0,y:0,z:1},fitted:false};
+  const after={...before, positions:[["o",{x:54,y:42}]]};
+  const home={view:snapshotSheet(state,after,{placed:["gone"],board:{positions:[
+    ["t",{x:822,y:-10}],["gone",{x:-822,y:10}]]}},index)};
+  let page=home;
+  const actions=new Map(),noDrag={dragging:()=>false};
+  const history=graphHistory({commands:{register:d=>actions.set(d.id,d)},
+    graph:{...noDrag,snapshot:()=>after},list:noDrag,current:()=>({state,index,page}),render(){}});
+  history.record(history.snapshot(before));
+  page={center:"o"};
+  for (const [id,pos] of [["undo",before],["redo",after]]) {
+    actions.get("graph."+id).run();
+    const positions = new Map(home.view.board.positions);
+    expect(positions.get("o")).toEqual(pos.positions[0][1]);
+    expect(positions.get("t")).toEqual({x:822,y:-10});
+    expect(positions.get("gone")).toEqual({x:-822,y:10});
+    expect(home.view.placed).toContain("gone");
+  }
 });
 test("Q15 pan and wheel use 256 undo steps independently of sheet navigation", async () => {
   const { graphHistory } = await import("../../src/graph-history.js");

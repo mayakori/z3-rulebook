@@ -19,6 +19,7 @@ export function installRecent({ current, blocked, notice }) {
   let channel,
     model = blank(),
     readOnly = false;
+  let confirmed = new Set();
   function fit() {
     if (!rows.clientWidth || panel.hidden) return;
     const links = $$("[data-visit-id]:enabled");
@@ -54,7 +55,7 @@ export function installRecent({ current, blocked, notice }) {
         .map(({ id, at }) => {
           const doc = index.byId.get(id);
           const name = doc?.name || id;
-          const unavailable = conflicts.has(id) ? "ID 충돌" : !doc ? "삭제됨" : "";
+          const unavailable = conflicts.has(id) ? "ID 충돌" : doc ? "" : catalog.incompleteScan ? "확인 필요" : "삭제됨";
           const date = new Date(at),
             elapsed = Math.floor((Date.now() - at) / 86400000);
           const time =
@@ -120,12 +121,18 @@ export function installRecent({ current, blocked, notice }) {
   };
   $("#recent-erase").onclick = () => {
     closeMenu(true);
+    // A reader may open or revisit a document during the confirmation.
+    // Immutable rows let us erase exactly the visits the user saw.
+    confirmed = new Set(model.items);
+    $("#recent-dialog-title").textContent = `최근 방문 ${confirmed.size}건을 삭제할까요?`;
     confirm.showModal();
   };
+  confirm.onclose = () => { if (!confirm.open) confirmed.clear(); };
   $("#recent-cancel").onclick = () => confirm.close();
   $("#recent-clear").onclick = () => {
+    const items = model.items.filter(row => !confirmed.has(row));
     confirm.close();
-    update({ ...model, items: [] });
+    update({ ...model, items });
     more.focus();
   };
   rows.onclick = (ev) => {

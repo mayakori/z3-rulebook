@@ -68,6 +68,8 @@ impl Document {
 pub struct Catalog {
     #[serde(skip)]
     pub needs_retry: bool,
+    #[serde(rename = "incompleteScan")]
+    pub incomplete_scan: bool,
     pub folder: String,
     pub docs: Vec<Document>,
     pub warnings: Vec<String>,
@@ -499,7 +501,9 @@ impl Catalog {
                 Err(e) => warnings.push(format!("{} · {e}", p.display())),
             }
         }
-        let mut blocked = !warnings.is_empty();
+        // Unknown IDs on a partial scan may still refer to unreadable documents.
+        let incomplete_scan = !warnings.is_empty();
+        let mut blocked = incomplete_scan;
         let mut types = BTreeMap::new();
         let mut sources = BTreeMap::new();
         let mut claims = BTreeSet::new();
@@ -548,6 +552,7 @@ impl Catalog {
         };
         Ok(Self {
             needs_retry,
+            incomplete_scan,
             folder: root
                 .file_name()
                 .unwrap_or(root.as_os_str())

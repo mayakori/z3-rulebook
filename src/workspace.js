@@ -494,7 +494,7 @@ function apply(data, background = false) {
   // when a scan finishes just after a drag has been cancelled.
   if (background && !reset && !stale && data.folder === catalog.folder &&
       data.watching === catalog.watching &&
-      ["docs", "report", "warnings", "pinSources"].every(key =>
+      ["docs", "report", "warnings", "pinSources", "incompleteScan"].every(key =>
         JSON.stringify(data[key]) === JSON.stringify(catalog[key]))) {
     pendingScan = null;
     shortcutSettings.bindProject(data, writer);

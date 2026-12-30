@@ -215,7 +215,7 @@ def validate(name, row):
     if name == "WIN.Q15.NAV":
         expected = {
             "appZoom": 200, "sheets": True, "link": True, "remaining": 0,
-            "reading": 44, "returned": True, "shared": True,
+            "reading": 44, "returned": True, "shared": True, "childReturned": True,
             "inline": [[True, True], [False, False], [True, True]],
             "visits": ["t", "c"], "restored": ["t", "c"], "after": ["t"],
         }
