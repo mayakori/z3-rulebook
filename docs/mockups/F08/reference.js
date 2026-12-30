@@ -2,6 +2,8 @@
 // SVG symbols from src/common.js (a36c5db), icon paths from db87e58 (star and clock).
 const F08 = (() => {
 const paths = {
+  pencil: "M4 16 16 4l4 4L8 20l-5 1 1-5ZM13 7l4 4",
+  book: "M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14",
   star: "M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z",
   search: "M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5",
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.65c-1 .55-1.4 1-1.4 2.35M12 17.4h.01",
