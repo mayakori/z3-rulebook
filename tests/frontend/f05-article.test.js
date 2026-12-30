@@ -37,4 +37,8 @@ test("F05 reader uses its own context and the same command for link and key", as
   const { shortcuts } = await import("../../src/common.js");
   expect(shortcuts.commands.get("node.hide")).toBeUndefined();
   expect(shortcuts.commands.get("folder.open")).toBeUndefined();
+  ipc.mockRejectedValueOnce(Error("연결할 수 없는 문서"));
+  link.click();
+  await vi.waitFor(() => expect(find("#article-state").title).toContain("연결할 수 없는 문서"));
+  expect(find("#article-state").textContent).toBe(find("#article-state").title);
 });

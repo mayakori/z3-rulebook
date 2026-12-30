@@ -140,7 +140,7 @@ export function installReaderNavigation({ current, display, status }) {
     try {
       await invoke("return_to_origin");
     } catch (err) {
-      status.textContent = String(err);
+      status.title = status.textContent = String(err);
     }
   };
   // Use the original button while it is live. After a refresh, match its

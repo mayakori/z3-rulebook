@@ -74,29 +74,44 @@
 #rg-workbench #favorite-status {
   flex: 1 1 auto;
 }
-#rg-workbench .rg-worktop {
+#rg-workbench #discard-exit {
+  color: var(--hot);
+  padding: 4px 6px;
+  border-radius: 3px;
+}
+#rg-workbench #discard-exit:hover { background: var(--hotbg); }
+#rg-workbench.workspace .rg-header .project-slot {
+  container: project / inline-size;
+  flex: 0 1 var(--left);
+  max-width: calc(100% - 96px);
   align-items: center;
   min-width: 0;
+  border-right: var(--hair);
 }
-#rg-workbench .rg-worktop .rg-tool {
+#rg-workbench #choose {
   flex: none;
+  border: 0;
+}
+#rg-workbench #folder-path:has(#folder:not([hidden])) + #choose {
+  margin-left: auto;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border-radius: 4px;
+}
+#rg-workbench #choose:hover:enabled {
+  color: var(--main);
+  background: var(--wash);
 }
 #rg-workbench #folder-path:has(#folder[hidden]) {
   display: none;
 }
-#rg-workbench #folder-path:has(#folder[hidden]) + #choose {
-  border-left: 0;
-}
-#rg-workbench #choose {
-  color: var(--main);
-  border-right: var(--hair);
-}
 #rg-workbench #folder-path {
   display: flex;
-  min-width: 0;
   overflow: hidden;
-  max-width: min(48cqi, 520px);
-  padding: 0 11px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px 0 10px;
   font-size: 13px;
   font-weight: 620;
 }
@@ -105,8 +120,30 @@
   font-weight: 500;
 }
 #rg-workbench #folder-parent {
+  min-width: 0;
+  max-width: 40%;
+}
+#rg-workbench #folder {
   flex: none;
-  max-width: min(20cqi, 210px);
+  max-width: 100%;
+}
+#rg-workbench #folder-path:has(#folder-parent:not(:empty)) #folder {
+  max-width: calc(100% - 28px);
+}
+/* Keep the project name readable in a compact or resized library column. */
+@container project (max-width: 167px) {
+  #rg-workbench #folder-path:has(#folder-parent:not(:empty)) {
+    flex-wrap: wrap;
+    line-height: 16px;
+  }
+  #rg-workbench #folder-path :is(#folder-parent, #folder-separator) {
+    font-size: 11px;
+    max-width: calc(100% - 1em);
+  }
+  #rg-workbench #folder-path:has(#folder-parent:not(:empty)) #folder {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
 }
 #rg-workbench :is(#folder, #folder-parent, #status, #favorite-status, #summary, #article-state) {
   white-space: nowrap;
@@ -134,20 +171,15 @@
 }
 #rg-workbench #issues:is(:hover:enabled,[aria-expanded=true]) {
   background: var(--subtle);
-  box-shadow: inset 0 -2px currentColor;
 }
 #rg-workbench #issues.bad:is(:hover:enabled,[aria-expanded=true]) {
   background: var(--hotpill);
 }
 #rg-workbench #review {
-  max-height: calc(100dvh - var(--bar) - 8px);
+  max-height: calc(100% - var(--bar));
   overflow: auto;
   overscroll-behavior: contain;
-  border-top-color: var(--line);
   overflow-wrap: anywhere;
-}
-#rg-workbench #review[data-tone=bad] {
-  border-top-color: var(--hotline);
 }
 #rg-workbench #review .incident {
   background: var(--paper);
@@ -159,6 +191,7 @@
 #rg-workbench #review .issue-brief {
   padding: 8px 11px;
   background: var(--hotbg);
+  box-shadow: inset 2px 0 var(--hotline);
   border-block: var(--hair);
 }
 #rg-workbench #review .issue-brief p {
@@ -187,10 +220,6 @@
 }
 #rg-workbench #review .rg-issue[data-related] > .rg-i:first-child {
   color: var(--soft);
-}
-#rg-workbench .rg-actions {
-  min-width: 0;
-  height: 100%;
 }
 #rg-workbench #welcome {
   display: grid;
@@ -454,7 +483,7 @@
   display: grid;
   min-width: min(188px, 94vw);
   max-width: min(320px, 94vw);
-  max-height: 96vh;
+  max-height: min(96vh, 100dvh - var(--bar) - 4px);
   overflow: auto;
   padding: 4px;
   border-radius: 7px;
@@ -555,10 +584,6 @@
 }
 #rg-workbench.workspace g.hot {
   stroke-width: 3.6;
-}
-#rg-workbench.workspace .rg-side {
-  min-height: 0;
-  overflow-y: auto;
 }
 #rg-workbench.workspace .rg-aside-heading {
   min-height: 40px;
@@ -707,6 +732,13 @@
 }
 #rg-workbench dialog::backdrop {
   background: #10131e66;
+}
+.rg-framed #rg-workbench dialog[aria-modal=true][open] {
+  position: fixed;
+  inset: var(--bar) 0 0;
+  margin: auto;
+  z-index: 151;
+  box-shadow: 0 8px 36px var(--shadow), 0 0 0 100vmax #10131e66;
 }
 #rg-workbench dialog .strip {
   position: sticky;
@@ -864,6 +896,13 @@
   font-size: 12px;
   min-width: 0;
 }
+#rg-workbench.article .facts #article-state {
+  display: block;
+  max-width: none;
+  padding: 6px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #rg-workbench.article #document-title {
   flex-shrink: 0;
   max-width: 70%;
@@ -1012,7 +1051,7 @@
     --right: 240px;
   }
   #rg-workbench.workspace .rg-header #folder-path {
-    padding-inline: 7px;
+    padding-left: 8px;
     font-size: 12px;
   }
 }
@@ -1032,9 +1071,6 @@
   #rg-workbench.workspace .rg-header {
     grid-template-columns: 0 auto minmax(0, 1fr);
   }
-  #rg-workbench.workspace .rg-header #folder-path {
-    max-width: 42cqi;
-  }
   #rg-workbench.workspace .rg-header .rg-tool {
     padding-inline: 6px;
     font-size: 12px;
@@ -1044,6 +1080,7 @@
   }
   #rg-workbench.workspace .rg-main {
     --stacked: 1;
+    container-type: size;
     grid-template-columns: var(--left) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) var(--bottom, 40%);
   }
@@ -1067,37 +1104,26 @@
     border-top: var(--hair);
     border-left: 0;
   }
-  #rg-workbench.workspace #issues {
-    font-size: 12px;
-    padding: 0 5px;
-  }
-  #rg-workbench.workspace #issues .rg-i:first-child {
-    display: none;
-  }
-  #rg-workbench.workspace #issues .rg-i:last-child {
-    display: inline-block;
-  }
-}
-@container rg (max-width: 475px) {
-  #rg-workbench.workspace .rg-header #folder-path {
-    max-width: 50cqi;
-  }
-  #rg-workbench.workspace .rg-header #choose span {
-    display: none;
+  /* The compact inspector is under the board. Open into the space above. */
+  #rg-workbench.workspace #review {
+    top: auto;
+    bottom: 100%;
+    max-height: calc(100cqh - 100% - 4px);
+    transform-origin: bottom;
   }
 }
 @container rg (max-width: 670px) {
   #rg-workbench.article .rg-window {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
+    height: 100dvh;
   }
   #rg-workbench .paper {
     display: flex;
     flex-direction: column;
+    overflow: auto;
   }
   #rg-workbench .paper .facts,
   #rg-workbench .paper .reading {
+    flex: none;
     overflow: visible;
   }
 }

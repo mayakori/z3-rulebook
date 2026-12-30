@@ -26,6 +26,7 @@ SUITES = {
     "Q14.PINS": "q14",
     "Q15.NAV": "q15",
     "F13.SETTINGS": "f13",
+    "F15.CAPTION": "f15",
     "F14.CLI": "f14",
     "WIN_DEV-SHARED": "shared",
     "WIN_DEV-REBUILD": "rebuild",
@@ -100,6 +101,8 @@ def validate(case, state, events, attempts):
     # F14 must open the requested folder directly, without a native picker.
     required = {"automation", "Tauri", "WebView2 child"}
     required.add("reader" if case["case"] == "WIN.F14.CLI" else "folder picker")
+    if case["case"] == "WIN.F15.CAPTION":
+        required.update({"reader", "settings", "caption"})
     if not required <= {
         e["role"] for e in events
     }:

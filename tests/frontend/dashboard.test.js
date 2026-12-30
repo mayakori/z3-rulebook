@@ -26,6 +26,28 @@ test("the preview also uses the shared toolbar dropdown and plain wheel", () => 
   rect.mockRestore();
 });
 
+test("the preview keeps the verification dropdown inside the open inspector", () => {
+  const toggle=find("[data-act=violation]");
+  const list=find("#rg-issues");
+  const drawer=find("[data-act=drawer]");
+  expect(find(".rg-logo")).toBeNull();
+  expect(find("#rg-inspect").firstElementChild.contains(toggle)).toBe(true);
+  drawer.click();
+  toggle.click();
+  expect(drawer.getAttribute("aria-expanded")).toBe("true");
+  expect(list.hidden).toBe(false);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  list.querySelector("button").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+  expect(list.hidden).toBe(true);
+  expect(document.activeElement).toBe(toggle);
+  expect(drawer.getAttribute("aria-expanded")).toBe("true");
+  toggle.click();
+  list.querySelector("button").click();
+  expect(list.hidden).toBe(true);
+  expect(drawer.getAttribute("aria-expanded")).toBe("true");
+  find(".rg-backdrop").click();
+});
+
 test("app zoom handles main and keypad keys without changing the graph zoom", async () => {
   const board = find("#rg-board");
   const rect = vi.spyOn(board, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));

@@ -35,18 +35,32 @@ single("Q15.NAV", async (app, row) => {
   const r = reader.page;
   r.on("pageerror", (e) => errors.push(e.name));
   await capture(r, "reader");
-  const first = await r.evaluate(() => {
-    document.scrollingElement.scrollTop = 44;
-    return document.scrollingElement.scrollTop;
+  // The narrow reader scrolls the two columns together below its fixed caption.
+  const paper = r.locator("#body");
+  const first = await paper.evaluate(el => {
+    el.scrollTop = 44;
+    return el.scrollTop;
   });
   assert.equal(first, 44);
+  assert.equal((await r.locator(".titlebar").boundingBox()).y, 0);
   await r.locator('[data-doc-link="t"]').first().click();
   await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
   await r.keyboard.press("Alt+ArrowLeft");
   await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
   row.link = await r.locator("#article-forward").isEnabled();
-  row.reading = await r.evaluate(() => document.scrollingElement.scrollTop);
+  row.reading = await paper.evaluate(el => el.scrollTop);
   assert.equal(row.reading, first);
+  assert.equal((await r.locator(".titlebar").boundingBox()).y, 0);
+  const end = await paper.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  });
+  assert.ok(end >= first);
+  await r.locator("#article-forward").click();
+  await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
+  await r.locator("#article-back").click();
+  await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
+  assert.equal(await paper.evaluate(el => el.scrollTop), end);
   await p.locator("#sheet-new").click();
   await p.locator("[data-work-tab='1'][aria-selected=true]").waitFor();
   await r.locator("#article-return").click();
@@ -125,5 +139,28 @@ single("Q15.NAV", async (app, row) => {
   await p.locator('[data-visit-remove="c"]').click();
   row.after = await ids();
   assert.deepEqual(row.after, ["t"]);
+  const confirm = async () => {
+    await p.locator("#recent-tab").click({ button: "right" });
+    await p.locator("#recent-erase").click();
+    await p.locator("#recent-confirm[open]").waitFor();
+    await p.waitForFunction(() => document.activeElement?.id === "recent-cancel");
+  };
+  await confirm();
+  const toggle = p.locator(".titlebar [data-action=toggle]");
+  const before = await toggle.getAttribute("aria-label");
+  await toggle.click();
+  await p.locator('.titlebar [data-action=toggle][aria-label="' + (before === "최대화" ? "복원" : "최대화") + '"]').waitFor();
+  await toggle.click();
+  await p.locator('.titlebar [data-action=toggle][aria-label="' + before + '"]').waitFor();
+  assert.ok(await p.locator("#recent-confirm[open]").isVisible());
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(() => document.activeElement?.id === "recent-tab");
+  assert.deepEqual(await ids(), row.after);
+  await confirm();
+  await p.locator("#recent-cancel").click();
+  assert.deepEqual(await ids(), row.after);
+  await confirm();
+  await p.locator("#recent-clear").click();
+  assert.deepEqual(await ids(), []);
   assert.deepEqual(errors, []);
 });

@@ -82,6 +82,8 @@ test("quiet footer and a single help button until warnings need attention", asyn
   expect(count(".rg-window > footer > #help.corner-help")).toBe(1);
   expect(count(".rg-header #settings")).toBe(0);
   expect(find("#help").nextElementSibling).toBe(find("#settings"));
+  expect(count('button[aria-label="설정"]')).toBe(1);
+  expect(count(".rg-window > footer > #help + #settings.corner-help")).toBe(1);
   expect(find("#settings").textContent.trim()).toBe("");
   expect(find("#settings").getAttribute("aria-label")).toBe("설정");
   expect(find("#settings svg")).toBeTruthy();
@@ -136,6 +138,12 @@ test("switching folders keeps the current view until another folder opens", asyn
   await start({ ...data(), project: "first" });
   const change = find("#choose");
   expect(change.textContent.trim()).toBe("폴더 변경");
+  expect(change.parentElement).toBe(find("#folder-path").parentElement);
+  expect(find("#folder-path").contains(find("#folder"))).toBe(true);
+  expect(change.getAttribute("aria-label")).toBe("폴더 변경");
+  expect(change.querySelector("span").classList.contains("rg-sr")).toBe(true);
+  expect(change.querySelector("svg")).not.toBeNull();
+  expect(change.title).toContain("발전 설비");
   expect(find("#folder").hidden).toBe(false);
   expect(find("#folder").textContent).toBe("발전 설비");
   find("[data-list=a]").click();

@@ -27,6 +27,9 @@ function savedPercent(value) {
 export function installAppZoom(root, commands) {
   const dev = Boolean(window.__RULEGRAPH_DEV_SUFFIX__);
   const installed = !dev && root.matches(".workspace, .article");
+  const live = installed && window.__RULEGRAPH_SESSION_ID__ &&
+    "session." + window.__RULEGRAPH_SESSION_ID__;
+  const owner = live && root.matches(".workspace") && !window.__RULEGRAPH_SETTINGS__;
   let channel, current, saveZoom;
   const badge = document.createElement("span");
   badge.className = "rg-app-zoom";
@@ -60,6 +63,7 @@ export function installAppZoom(root, commands) {
         return;
       }
       percent = next;
+      window.dispatchEvent(new Event("app-zoom"));
     }
     if (local && !disposed) {
       show(`앱 배율 ${percent}%`);
@@ -111,6 +115,10 @@ export function installAppZoom(root, commands) {
     if (window.BroadcastChannel) {
       channel = new BroadcastChannel("rulegraph.zoom." + project);
       channel.onmessage = ({ data }) => {
+        if (data === "request" && owner && current === live)
+          return pending.then(() => {
+            if (!disposed && current === live) channel.postMessage(percent);
+          });
         if (disposed || current !== project || data !== savedPercent(data)) return;
         pending = pending.then(() => apply(data, false));
         save?.(data);
@@ -118,6 +126,12 @@ export function installAppZoom(root, commands) {
     }
     pending = pending.then(() => apply(savedPercent(zoom), false));
   };
+  // An installed session without a writable profile still has live zoom.
+  // A later profile binding replaces this channel with the project channel.
+  if (live) {
+    bind(live, 100);
+    if (!owner) channel?.postMessage("request");
+  }
   function receive(event) {
     if (installed || event.key !== storageKey) return;
     receivedZoom = true;

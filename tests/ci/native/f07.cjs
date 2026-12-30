@@ -101,6 +101,14 @@ single("F07.MULTI", async (app, row, attempt) => {
   await shot("menu.png");
   await p.keyboard.press("Escape");
   await p.locator("[data-graph-action=related]").waitFor({state:"hidden"});
+  await p.locator(t).click({button:"right"});
+  await p.locator("[data-graph-action=related]").waitFor();
+  const maximize = p.locator(".titlebar [data-action=toggle]");
+  await maximize.click();
+  await p.locator("[data-graph-action=related]").waitFor({state:"hidden"});
+  await p.locator('.titlebar [data-action=toggle][aria-label="복원"]').waitFor();
+  await maximize.click();
+  await p.locator('.titlebar [data-action=toggle][aria-label="최대화"]').waitFor();
   await p.locator("#rg-board").focus();
   await p.keyboard.press("Delete");
   row.hidden = await p.locator(t + "," + o).count();

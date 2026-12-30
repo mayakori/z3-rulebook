@@ -20,6 +20,14 @@ let project = "",
   busy = false;
 const body = $("#body"),
   status = $("#article-state");
+const header = status.parentElement;
+const compact = window.matchMedia?.("(max-width: 280px)");
+function placeStatus() {
+  // Keep one live status node when navigation replaces the document.
+  const target = (compact?.matches && body.querySelector(".facts")) || header;
+  if (status.parentElement !== target) target.append(status);
+}
+compact?.addEventListener("change", placeStatus);
 
 const link = (id,name) => '<a href="#document" data-doc-link="'+e(id)+'">'+e(name)+'</a>';
 
@@ -156,6 +164,7 @@ function display(data, position) {
   const oldScroll = position ? position.reading || 0 : body.querySelector(".reading")?.scrollTop || 0;
   const leftScroll = position ? position.facts || 0 : body.querySelector(".facts")?.scrollTop || 0;
   $("#document-title").innerHTML = ic(node ? "layers" : "page") + e(doc.name);
+  $("#document-title").title = doc.name;
   document.title = doc.name + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
   status.textContent = status.title = doc.file;
   const description =
@@ -194,19 +203,21 @@ function display(data, position) {
       )
       .join("") +
     "</div>";
-  body.querySelector(".reading").scrollTop = oldScroll;
-  body.querySelector(".facts").scrollTop = leftScroll;
-  if (position) {
-    body.scrollTop = position.top || 0;
-    // At narrow widths the two columns share the document scrollbar.
-    if (document.scrollingElement) document.scrollingElement.scrollTop = position.windowTop || 0;
-  }
+  placeStatus();
   if (project !== data.project || Object.hasOwn(data, "keybindings"))
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;
   navigation.bind(data);
+  // Restore the final scroll range first, including the bottom pin toolbar.
   bindFavorites(data);
+  body.querySelector(".reading").scrollTop = oldScroll;
+  body.querySelector(".facts").scrollTop = leftScroll;
+  if (position) {
+    body.scrollTop = position.top || 0;
+    // A preview may also use the document scrollbar outside the framed reader.
+    if (document.scrollingElement) document.scrollingElement.scrollTop = position.windowTop || 0;
+  }
 }
 async function reload() {
   if (busy || navigation.pending()) return;
@@ -223,8 +234,9 @@ async function reload() {
   } catch (err) {
     if(generation!==navigation.generation())return;
     bindFavorites(null);
-    status.textContent = "원본 확인 불가";
+    status.title = status.textContent = "원본 확인 불가";
     body.textContent = String(err);
+    placeStatus();
     revision = 0;
   } finally {
     busy = false;
@@ -236,7 +248,7 @@ shortcuts.setContext(() => ({
 registerArticleCommand({
   project: () => project,
   opener: navigation.opener,
-  onError(message) { status.textContent = message; },
+  onError(message) { status.title = status.textContent = message; },
 });
 root.addEventListener("click", (ev) => {
   const btn = ev.target.closest("[data-open],[data-node-open]");
