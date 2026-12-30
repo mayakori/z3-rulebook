@@ -43,6 +43,45 @@ afterEach(async()=>{
   vi.restoreAllMocks();
 });
 
+test("F09B favorites a temporary card by shortcut without committing the preview",async()=>{
+  await open();
+  find("#favorites-tab").click();
+  find("#rg-board").focus();
+  press("p",{ctrlKey:true});input("공급망");
+  const context=()=>find("[data-el=f]").dispatchEvent(new PointerEvent("pointerdown",{
+    button:2,bubbles:true,cancelable:true,isPrimary:true,pointerId:9,clientX:215,clientY:200,
+  }));
+  context();
+  expect(find("[data-graph-action=detail]")).toBe(document.activeElement);
+  expect(find("[data-graph-action=favorite]")).toBeNull();
+  press("Escape");
+  expect(document.activeElement).toBe(field());
+  context();
+  const board=find("#rg-board");
+  const capture=vi.spyOn(board,"setPointerCapture").mockImplementation(()=>{});
+  pointer("pointerdown",find("[data-el=o]"),330,208);
+  pointer("pointerup",board,330,208);
+  expect(capture).not.toHaveBeenCalled();
+  expect(find(".rg-graph-menu")).toBeNull();
+  expect(document.activeElement).toBe(field());
+  expect((await snapshot()).placed).toEqual([]);
+  expect(stateKeys()).not.toContain("search");
+  context();
+  press("d",{ctrlKey:true});
+  expect(document.activeElement).toBe(field());
+  expect(all("[data-pin-id]").map(el=>el.dataset.pinId)).toEqual(["f"]);
+  expect((await snapshot()).placed).toEqual([]);
+  context();
+  expect(find("[data-graph-action=favorite]").textContent).toContain("해제");
+  find("[data-graph-action=favorite]").click();
+  expect(find("[data-pin-id]")).toBeNull();
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe("공급망");
+  expect(all("[data-temporary]")).toHaveLength(2);
+  press("Escape");
+  expect((await snapshot()).placed).toEqual([]);
+});
+
 test("F09B previews just one relation without writing and undoes the committed pair",async()=>{
   await open();
   const before = await snapshot();
@@ -151,6 +190,24 @@ test("F09B unplaced find results show the original sentence once and leave the s
   expect(match.querySelector("div").textContent).toBe("석유 공급 조건 원문");
   expect(match.querySelector("[data-open]").dataset.open).toBe("oil");
   expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B shows unplaced search evidence while the library stays folded",async()=>{
+  await open();
+  press("b",{ctrlKey:true});
+  try {
+    expect(find("#library").hidden).toBe(true);
+    expect(find("[data-list=o]")).toBeTruthy();
+    press("f",{ctrlKey:true});input("석유 발전기");press("Enter");
+    await vi.waitFor(()=>expect(find("#palette-popup").hidden).toBe(true));
+    expect(find("#library .palette-hit")).toBeNull();
+    expect(find("#palette-evidence strong").textContent).toBe("석유 발전기");
+    expect(find("#library").hidden).toBe(true);
+    expect((await snapshot()).placed).toEqual([]);
+  } finally {
+    press("Escape");
+    if (find("#library").hidden) find("#library-toggle").click();
+  }
 });
 
 test("F09B cycles one input and never records IME or Codex drafts",async()=>{

@@ -39,6 +39,16 @@ single("F09B.PALETTE",async(app,row)=>{
   const visible=()=>page.locator("[data-el]").evaluateAll(a=>a.map(x=>x.dataset.el).sort());
   await page.locator("#sheet-new").click();
   assert.deepEqual(await visible(),[]);
+  await page.keyboard.press("Control+b");
+  await page.locator("#library[hidden]").waitFor({state:"attached"});
+  await page.waitForFunction(()=>{
+    const choose=document.querySelector("#choose");
+    const r=choose.getBoundingClientRect();
+    const prompt=document.querySelector("#command-palette").getBoundingClientRect();
+    return prompt.left>=r.right && choose.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  });
+  await page.keyboard.press("Control+b");
+  await page.locator("#library").waitFor({state:"visible"});
   const closed=()=>page.locator("#command-palette").evaluate(el=>
     !el.hasAttribute("data-open") && document.activeElement!==el.querySelector("input"));
   const field=await q.boundingBox();

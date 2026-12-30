@@ -25,6 +25,7 @@ export function mountPalette(reader) {
   const popup = $("#palette-popup"), count = $("#palette-count"), key = $("#palette-key");
   const bar = host.closest(".titlebar") || $(".rg-window");
   const scene = $(".rg-scene");
+  const project = bar.querySelector(".project-slot");
   const controls = bar.querySelector("[data-action=minimize]");
   function layout() {
     const rect = bar.getBoundingClientRect();
@@ -48,7 +49,8 @@ export function mountPalette(reader) {
       }
     } else {
       const canvas = scene.getBoundingClientRect();
-      start=canvas.left;
+      // Ctrl+B hides the library, but its folder picker stays in the title bar.
+      start=Math.max(canvas.left,project?.getBoundingClientRect().right ?? rect.left);
       end=canvas.right;
       host.style.setProperty("--caption-reserve",Math.max(0,end-right)+"px");
       host.style.setProperty("--palette-limit",Math.max(32,canvas.height-118)+"px");
@@ -60,7 +62,7 @@ export function mountPalette(reader) {
     host.style.width=Math.max(0,end-start)+"px";
   }
   const observer = new ResizeObserver(layout);
-  for (const el of [bar,scene,controls,$("#library"),$("#rg-inspect")]) if (el) observer.observe(el);
+  for (const el of [bar,scene,project,controls,$("#library"),$("#rg-inspect")]) if (el) observer.observe(el);
   window.addEventListener("app-zoom",layout);
   window.addEventListener("pagehide",()=>{
     observer.disconnect();
@@ -191,7 +193,8 @@ export function highlightResult(row,reader,scroll) {
     destinations.push(target("[data-wire]","wire"),target("[data-mark]","mark"),
       target("[data-rule]","rule"));
   }
-  const found=destinations.filter(Boolean);
+  // A folded library keeps its buttons in the DOM. They cannot show a hit.
+  const found=destinations.filter(el=>el && !el.closest("[hidden]"));
   for(const el of found) {
     el.classList.add("palette-found");
     if (el instanceof HTMLElement) highlightText(el,hits);

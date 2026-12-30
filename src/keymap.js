@@ -4,6 +4,7 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
+  { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
   { command: "settings.open", key: "Ctrl+,", fallback: true },
   { command: "graph.fit", key: "F", fallback: true },
   { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },

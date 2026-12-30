@@ -1,9 +1,24 @@
 import { $, $$ } from "./common.js";
 
+// The two primary tabs stay readable. Only replace Recent with its named
+// clock icon when the three full labels would actually clip.
+export function fitLibraryTabs(strip) {
+  strip.classList.remove("compact-recent");
+  const labels = strip.querySelectorAll("[role=tab] span");
+  if ([...labels].some((label) => label.scrollWidth > label.clientWidth))
+    strip.classList.add("compact-recent");
+}
+
 // One controller owns tab selection. Personal records stay in their own modules.
 export function installLibraryTabs(changed) {
   const tabs = $$("#library-tabs [role=tab]");
   const library = $("#library");
+  const strip = $("#library-tabs");
+  const fit = () => fitLibraryTabs(strip);
+  const observer = new ResizeObserver(fit);
+  observer.observe(strip);
+  document.fonts?.ready.then(fit);
+  window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
   function show(selected, reset = false) {
     for (const tab of tabs) {
       const active = selected === tab;

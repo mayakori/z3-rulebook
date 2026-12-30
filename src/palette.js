@@ -473,7 +473,8 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     return {node,label};
   }
   function pointerDown(ev) {
-    if (!session || pending || host.contains(ev.target) || dialog.contains(ev.target) ||
+    // The graph menu consumes an outside press before this capture listener.
+    if (ev.defaultPrevented || !session || pending || host.contains(ev.target) || dialog.contains(ev.target) ||
         ev.target.closest(".rg-graph-menu")) return;
     if (!board?.contains(ev.target) || ev.target.closest(".rg-zoom") || mode()==="codex" ||
         mode()==="find" || !active()?.doc || active()?.disabled) {
