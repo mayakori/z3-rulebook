@@ -295,11 +295,17 @@
     clearTimeout(fadeTimer);
     $('#toast').hidden = true;
   }
-  function inform(text, link = '') {
+  function inform(text, link = '', direction = '') {
     dismiss();
     owner().note = text;
     const toast = $('#toast');
-    toast.innerHTML = `<span>${text}</span>` + (link ? `<button data-act="go">${link}</button>` : '');
+    const windowEl = s.detail ? $('#detail') : $('#main-window');
+    if (toast.parentElement !== windowEl) windowEl.append(toast);
+    const message = document.createElement('span');
+    message.textContent = text;
+    toast.innerHTML = icon(direction || 'warn');
+    toast.append(message);
+    if (link) toast.insertAdjacentHTML('beforeend', `<button data-act="go">${link}${icon('right')}</button>`);
     toast.hidden = false;
     toast.classList.remove('fade');
     toastTimer = setTimeout(() => {
@@ -391,7 +397,7 @@
       }
     }
     const extra = partial ? ' · ' + applied.ids.length + '/' + entry.ids.length + '개 복원' : '';
-    inform(`${action} · ${title(applied)}${extra}`, jump);
+    inform(`${action} · ${title(applied)}${extra}`, jump, redo ? 'redo' : 'undo');
   }
   function resolve(act) {
     const {redo} = s.pending;
@@ -954,6 +960,7 @@
       if (data.option !== undefined) option=+data.option;
       return seek(config().ready+1);
     }
+    if (s.pending && act==='dismiss') return apply('cancel');
     if (s.pending && !button.closest('#resolution')) return;
     if (data.node && event.detail > 0) return; // Pointer release already handled the card.
     endWheel();
