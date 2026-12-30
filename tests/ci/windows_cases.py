@@ -211,7 +211,55 @@ def compatibility(row):
     return {"status": status, "reason": reason, "dpi": readings, "transfers": transfers}
 
 
+def caption_verdict(row):
+    views = ["main", "reader", "settings"]
+    required = {(v, p) for v in views for p in (50, 100, 200)}
+    if not {"remaining", "controls", "measurements"} <= row.keys():
+        return "BLOCKED"
+    if type(row["remaining"]) is not int:
+        return "BLOCKED"
+    if row["remaining"] != 0 or row["controls"] != views:
+        return "FAIL"
+    fields = {
+        "name", "percent", "scale", "dpr", "hits", "hit", "bar", "buttons",
+        "icon", "glyph", "loaded", "titleX",
+    }
+    for item in row["measurements"]:
+        if not fields <= item.keys():
+            return "BLOCKED"
+        key = item["name"], item["percent"]
+        scale = item["scale"]
+        if key not in required or not math.isfinite(scale) or scale <= 0:
+            return "FAIL"
+        required.remove(key)
+        if (
+            item["hits"] != [2, 8, 9, 20]
+            or item["hit"] is not True
+            or item["loaded"] is not True
+            or not abs(item["titleX"] - scale * 34) <= 1
+            or not abs(item["dpr"] - scale * key[1] / 100) < 0.01
+            or len(item["bar"]) != 4
+            or item["bar"][:2] != [0, 0]
+            or len(item["icon"]) != 4
+            or len(item["glyph"]) != 4
+            or not abs(item["icon"][0] - scale * 10) <= 1
+            or not all(abs(v - scale * 16) <= 1 for v in item["icon"][2:])
+            or not all(abs(v - scale * 15) <= 1 for v in item["glyph"][2:])
+            or not abs(item["bar"][3] - scale * 32) <= 1
+            or len(item["buttons"]) != 3
+        ):
+            return "FAIL"
+        for i, box in enumerate(item["buttons"]):
+            x = item["bar"][2] - scale * 44 * (3 - i)
+            target = (x, 0, scale * 44, scale * 32)
+            if len(box) != 4 or not all(abs(a - b) <= 1 for a, b in zip(box, target)):
+                return "FAIL"
+    return "BLOCKED" if required else "PASS"
+
+
 def validate(name, row):
+    if name == "WIN.F15.CAPTION":
+        return caption_verdict(row)
     if name == "WIN.F14.CLI":
         expected = {
             "sessions": 2, "readers": 1, "line": 15, "batch": 1,
@@ -222,6 +270,10 @@ def validate(name, row):
             return "BLOCKED"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F13.SETTINGS":
+        if type(row.get("exitEditMs")) is not int:
+            return "BLOCKED"
+        if not 0 <= row["exitEditMs"] < 300:
+            return "FAIL"
         expected = {
             "search": ["app.zoomReset"],
             "conflict": 2,

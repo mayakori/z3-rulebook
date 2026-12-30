@@ -3,12 +3,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { single, example } = require("./windows.cjs");
+const openSettings = require("./settings.cjs");
 
 single("F13.SETTINGS", async (app, row) => {
   await example(app, "키 설정");
-  const page = app.page;
-  const sheet = page.locator("#settings-sheet");
-  const open = page.locator("#settings");
+  const main = app.page;
+  for (let i=0;i<10;i++) await main.keyboard.press("Control+=");
+  await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1")==="200");
+  const open = main.locator("#settings");
+  assert.equal(await open.count(), 1, "settings button in the main window");
+  let { page } = await openSettings(app);
+  let sheet = page.locator("#settings-sheet");
   const slot = (id) => sheet.locator('[data-command="' + id + '"] [data-bind]');
   const state = () => sheet.evaluate((el) => ({
     overflow: el.scrollWidth - el.clientWidth,
@@ -16,8 +21,6 @@ single("F13.SETTINGS", async (app, row) => {
     tab: el.querySelector('[role=tab][aria-selected=true]')?.textContent.trim(),
   }));
   const shot = (name) => page.screenshot({ path: path.join(global.runFolder, name + ".png") });
-  assert.equal(await open.count(), 1, "settings button in the main window");
-  await open.click();
   await sheet.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   row.desktop = await state();
@@ -54,6 +57,8 @@ single("F13.SETTINGS", async (app, row) => {
   assert.equal(files.length, 1);
   const bindings = () => JSON.parse(fs.readFileSync(files[0], "utf8"));
   assert.deepEqual(bindings(), [{ command: "graph.zoomIn", key: "F8", global: false }]);
+  await main.keyboard.press("Control+0");
+  await page.waitForFunction(()=>document.documentElement.style.getPropertyValue("--caption-scale")==="1");
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -67,17 +72,18 @@ single("F13.SETTINGS", async (app, row) => {
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     await cdp.detach();
   }
-  await sheet.locator("[data-close-settings]").click();
-  await sheet.waitFor({ state: "hidden" });
-  row.focus = await page.evaluate(() => document.activeElement.id);
+  await Promise.all([page.waitForEvent("close"), page.locator(".titlebar [data-action=close]").click()]);
+  await main.waitForFunction(() => document.activeElement.id === "settings");
+  row.focus = await main.evaluate(() => document.activeElement.id);
   assert.equal(row.focus, "settings");
-  await page.reload();
-  await page.locator("#work:not([hidden])").waitFor();
-  await page.locator("[data-camera=reset]").click();
-  await page.keyboard.press("F8");
-  row.zoom = await page.locator(".rg-ratio").innerText();
+  await main.reload();
+  await main.locator("#work:not([hidden])").waitFor();
+  await main.locator("[data-camera=reset]").click();
+  await main.keyboard.press("F8");
+  row.zoom = await main.locator(".rg-ratio").innerText();
   assert.equal(row.zoom, "115%");
-  await open.click();
+  ({ page } = await openSettings(app));
+  sheet = page.locator("#settings-sheet");
   await sheet.locator("[data-reset-keys]").focus();
   await page.keyboard.down("Space");
   try {
@@ -88,9 +94,22 @@ single("F13.SETTINGS", async (app, row) => {
   }
   await saved();
   assert.deepEqual(bindings(), []);
-  await page.keyboard.press("Escape");
-  await sheet.waitFor({ state: "hidden" });
-  await page.keyboard.press("F8");
-  row.afterReset = await page.locator(".rg-ratio").innerText();
+  await Promise.all([page.waitForEvent("close"), page.keyboard.press("Escape")]);
+  await main.keyboard.press("F8");
+  row.afterReset = await main.locator(".rg-ratio").innerText();
   assert.equal(row.afterReset, "115%");
+  ({page} = await openSettings(app));
+  await page.locator('[data-command="graph.zoomIn"] [data-bind]').click();
+  let editTime;
+  return {
+    async beforeClose() {
+      editTime = Date.now();
+      await page.keyboard.press("F9");
+    },
+    afterClose() {
+      row.exitEditMs = app.stopAt - editTime;
+      assert.ok(row.exitEditMs >= 0 && row.exitEditMs < 300);
+      assert.deepEqual(bindings(), [{command:"graph.zoomIn",key:"F9",global:false}]);
+    },
+  };
 });

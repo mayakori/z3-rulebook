@@ -1,0 +1,82 @@
+/* WebView2 zoom still owns the entire document. Undo its factor only on
+   the chrome. The remaining flex item is the scrollport, even in a reader. */
+html.rg-framed body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+.rg-framed #rg-workbench {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: auto;
+}
+.rg-framed #rg-workbench .rg-window { border: 0; }
+.rg-framed #rg-workbench .rg-app-zoom { top: calc(12px + var(--caption-space)); }
+.rg-framed #rg-workbench .rg-help-shade { top: var(--caption-space); }
+.rg-framed {
+  --caption-scale: 1;
+  --caption-space: calc(32px * var(--caption-scale));
+}
+.rg-framed .titlebar {
+  zoom: var(--caption-scale);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 32px;
+  padding-left: 10px;
+  background: var(--paper);
+  color: var(--soft);
+  font: 12px "Segoe UI", "Malgun Gothic", sans-serif;
+  letter-spacing: normal;
+  user-select: none;
+  cursor: default;
+  touch-action: none;
+  z-index: 1;
+}
+.rg-framed .titlebar.active { color: var(--ink); }
+.rg-framed .titlebar img { width: 16px; height: 16px; margin-right: 8px; }
+.rg-framed .titlebar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-framed .titlebar button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 100%;
+  color: inherit;
+  background: none;
+  padding: 0;
+  border: 0;
+}
+.rg-framed .titlebar .rg-i {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.rg-framed .titlebar button:hover { background: var(--stroke); }
+.rg-framed .titlebar button:last-child:hover { background: #c42b1c; color: white; }
+.rg-framed .titlebar button:focus-visible { outline: 2px solid var(--main); outline-offset: -3px; }
+.rg-framed .titlebar::before, .rg-framed .titlebar::after {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  inset: 0;
+}
+.rg-framed .titlebar::before { box-shadow: inset 0 0 0 1px var(--stroke); }
+.rg-framed .titlebar::after {
+  top: 32px;
+  bottom: auto;
+  height: 1px;
+  background: var(--stroke);
+}
+@media (forced-colors: active) {
+  .rg-framed .titlebar::after { background: CanvasText; }
+  .rg-framed .titlebar button:hover, .rg-framed .titlebar button:last-child:hover { background: Highlight; color: HighlightText; }
+}

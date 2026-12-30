@@ -1,3 +1,4 @@
+@import url("./titlebar.css");
 /* Variable Noto Sans KR. Bundled with its SIL license in fonts/OFL.txt. */
 @font-face {
   font-family: "Noto Sans KR";
@@ -42,7 +43,7 @@ body {
   min-height: 100%;
   background: light-dark(#ffffff, #20232c);
 }
-#rg-workbench {
+#rg-workbench, .rg-framed .titlebar {
   --paper: light-dark(#ffffff, #20232c);
   --surface: light-dark(#f6f7fb, #181b22);
   --subtle: light-dark(#f4f5f9, #2a2e39);
@@ -67,6 +68,8 @@ body {
   --sky: light-dark(#197fa5, #76cbed);
   --shadow: light-dark(#17274912, #0000003d);
   --shadow2: light-dark(#17274908, #00000018);
+}
+#rg-workbench {
   --font: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
   font: 14px/1.5 var(--font);
   letter-spacing: -0.018em;
@@ -3337,9 +3340,9 @@ body {
   font-weight: 600;
   white-space: nowrap;
 }
-/* Keep the same 1px edge under the system title bar and on all three sides. */
+/* The frame owns the viewport and reserves space for the caption. */
 #rg-workbench .rg-window {
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--caption-space, 0px));
 }
 .dashboard #rg-workbench .rg-window {
   display: grid;
@@ -3391,7 +3394,7 @@ body {
 #rg-workbench .rg-menu {
   right: 0;
   top: 100%;
-  max-height: calc(100dvh - 54px);
+  max-height: calc(100dvh - var(--caption-space, 0px) - 54px);
   width: 215px;
   overflow-y: auto;
   z-index: 12;

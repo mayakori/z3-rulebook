@@ -10,6 +10,7 @@ def test_f13_native_evidence():
         "focus": "settings",
         "zoom": "115%",
         "afterReset": "115%",
+        "exitEditMs": 25,
         "remaining": 0,
     }
     case = "WIN.F13.SETTINGS"
@@ -23,4 +24,5 @@ def test_f13_native_evidence():
     assert validate(case, dict(row, conflict=1)) == "FAIL"
     assert validate(case, dict(row, zoom="132%")) == "FAIL"
     assert validate(case, dict(row, afterReset="132%")) == "FAIL"
+    assert validate(case, dict(row, exitEditMs=300)) == "FAIL"
     assert validate(case, dict(row, remaining=1)) == "FAIL"
