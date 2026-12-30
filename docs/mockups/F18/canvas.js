@@ -19,7 +19,7 @@
   const compareName = "출력 비교";
   const folderName = "밸런스";
   const choices = {1:"A", 2:"A"};
-  let tabs, tab, sequence, folders, library, recent, folded, selectedFolder, selectedCanvas;
+  let tabs, tab, sequence, library, recent, folded;
   let panel, anchor, follow, timer, drag, picks, pinned, sort;
   const resetSizes = installMockPanes($("#work"), () => !!panel);
 
@@ -80,8 +80,7 @@
   // may be linked for trial 2B, but neither trial mutates the saved snapshot.
   function saveCanvas(folder, name, target = tab) {
     const pages = included(target);
-    const record = {name, saved:structuredClone(snapshot(pages))};
-    folder.items.push(record);
+    const record = tree.add(structuredClone(snapshot(pages)),name,folder);
     // A fresh name starts its own layout, even if the source came from a linked pair.
     if (target.canvas && choices[2] === "B") {
       for (const page of pages) page.layout = structuredClone(page.layout);
@@ -89,15 +88,12 @@
     target.canvas = record;
     target.source = true;
     target.savedPages = pages;
-    folder.open = true;
-    selectedFolder = folder;
-    selectedCanvas = record;
     return record;
   }
   function openCanvas(record) {
     const live = choices[2] === "B" && tabs.find(t => t.canvas === record);
     let parent = null;
-    for (const [index, saved] of record.saved.entries()) {
+    for (const [index, saved] of record.view.entries()) {
       const page = {...structuredClone(saved), parent};
       if (live) {
         page.layout = live.savedPages[index].layout;
@@ -107,18 +103,17 @@
     }
     addTab(parent, record);
     tab.savedPages = path();
-    selectedCanvas = record;
+    tree.setCurrent(record);
     explorer(false);
   }
-  function openSaved(folder, record) {
-    selectedFolder = folder;
+  function openSaved(record) {
     openCanvas(record);
     stage(5);
     render();
     showRange(record);
   }
   function showRange(record, label = "다시 열기") {
-    if (record.saved.length > 1) {
+    if (record.view.length > 1) {
       cue(label, `${pathText()} · ‘노드 뷰’를 누르면 상위 배치가 보입니다.`,
         "상위 배치 보기", () => travel(path()[0]));
     } else {
@@ -151,12 +146,12 @@
     review(false);
     // Compare the clicked tab's saveable state, even when it is in the background.
     const saved = target.canvas;
-    if (saved && JSON.stringify(snapshot(included(target))) === JSON.stringify(saved.saved)) {
+    if (saved && JSON.stringify(snapshot(included(target))) === JSON.stringify(saved.view)) {
       removeTab(target,keyboard);
       return;
     }
-    const folder = [rootFolder,...folders].find(f => f.items.includes(saved)) || selectedFolder;
-    const name = availableName(folder,saved?.name || "새 캔버스");
+    const folder = saved?.parent ?? tree.folder;
+    const name = saved?.name || "새 캔버스";
     pendingClose = {target,keyboard,folder,name};
     $("#unsaved-title").textContent = saved
       ? `‘${saved.name}’의 변경 사항을 저장할까요?` : "새 캔버스를 저장할까요?";
@@ -173,7 +168,7 @@
     if (answer === "cancel" || !tabs.includes(target)) return;
     const record = answer === "save" ? saveCanvas(folder,name,target) : null;
     removeTab(target,keyboard);
-    if (record) nameSaved(folder,record);
+    if (record) nameSaved(record);
   });
   tabBar.addEventListener("mousedown", event => {
     if (event.button === 1 && event.target.closest(".canvas-tab")) event.preventDefault();
@@ -188,12 +183,13 @@
   function explorer(open) {
     const returnFocus = $("#explorer").contains(document.activeElement);
     if (open) review(false);
-    $(".rg-actions").hidden = open;
+    $(".rg-verification").hidden = open;
     $("#explorer").hidden = !open;
-    $("#rg-inspect").hidden = open;
+    $("#rg-inspect-body").hidden = open;
     $("#explore").setAttribute("aria-expanded",open);
     if (returnFocus && !open) $("#explore").focus({preventScroll:true});
-    if (open) renderTree();
+    if (open) tree.render(tree.current);
+    else {tree.dismissMenu(); tree.clear();}
   }
   function review(open) {
     $("#review").hidden = !open;
@@ -221,92 +217,47 @@
     if (restore && anchor?.isConnected) anchor.focus({preventScroll:true});
     anchor = null;
   }
-  const editing = installExplorerEditing(stop, treeAction);
-  let rootFolder;
-  const folderAt = index => +index === -1 ? rootFolder : folders[+index];
-  const children = folder => folders.filter(f => f.parent === folder);
-  const contents = folder => [...children(folder), ...folder.items];
-  function availableName(folder, base) {
-    const names = new Set(contents(folder).map(item => item.name));
-    let name = base;
-    for (let i = 2; names.has(name); i++) name = base+" ("+i+")";
-    return name;
-  }
-  function reveal(folder) {
-    for (let branch = folder; branch; branch = branch.parent) branch.open = true;
-    explorer(true);
-  }
-  function savedPath(folder, record) {
-    const parts = [record.name];
-    for (let f = folder; f !== rootFolder; f = f.parent) parts.unshift(f.name);
-    return parts.join(" › ");
-  }
-  function findCue() {
-    const folder = selectedFolder, record = selectedCanvas;
-    cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${savedPath(folder,record)}’를 누르면 저장한 배치가 새 탭에 열립니다.`,
-      "새 탭에서 열기", () => openSaved(folder, record));
-  }
-  function renameEntry(parent, entry) {
-    const index = folders.indexOf(parent);
-    const button = entry.saved
-      ? $(`#tree [data-folder="${index}"][data-open="${parent.items.indexOf(entry)}"]`)
-      : $(`#tree [data-branch="${folders.indexOf(entry)}"]`);
-    editing.rename(button, entry, contents(parent), error => {
-      // Keep the row under the pointer stable when blur confirms the name.
-      for (const t of tabs.filter(t => t.canvas === entry)) {
-        const label = $(`[data-tab="${t.number}"]`);
-        label.title = entry.name;
-        label.querySelector("span").textContent = entry.name;
-        label.nextElementSibling.setAttribute("aria-label",entry.name+" 탭 닫기");
-      }
-      $("#status").textContent = error ? error+" 원래 이름을 유지합니다." : "";
-      if (entry.saved) {
-        stage(4);
-        findCue();
-      } else {
-        cue("캔버스 폴더", `‘${entry.name}’에서 우클릭하면 새 캔버스와 하위 폴더를 만들 수 있습니다.`);
-      }
-    });
-  }
-  function saveCurrent(suggestion = tab.canvas?.name || "새 캔버스") {
-    const folder = selectedFolder;
-    const record = saveCanvas(folder,availableName(folder,suggestion));
-    renderTabs();
-    nameSaved(folder,record);
-  }
-  function nameSaved(folder, record) {
-    stage(3);
-    reveal(folder);
-    cue("캔버스 저장", "탐색기에 추가했습니다. 이름을 입력하고 Enter를 누르세요.");
-    renameEntry(folder,record);
-  }
-  function treeAction(action, row) {
-    const data = row?.dataset;
-    const folder = data?.branch !== undefined ? folderAt(data.branch)
-      : data?.folder !== undefined ? folderAt(data.folder) : rootFolder;
-    if (action === "folder") {
-      const entry = {name:availableName(folder,"새 폴더"), items:[], parent:folder, open:true};
-      folders.push(entry);
-      selectedFolder = entry;
-      selectedCanvas = null;
-      reveal(entry);
-      cue("새 폴더","탐색기에서 폴더 이름을 입력하세요.");
-      renameEntry(folder,entry);
-    } else if (action === "new") {
+  // The mockup and product share the explorer, including selection, drag and dialogs.
+  const tree = $("#explorer");
+  tree.setup({
+    icon:ic, escape, pause:stop, blocked:()=>!!panel || confirmClose.open,
+    dialog:dialog=>dialog.showModal(), close:()=>explorer(false), open:openSaved,
+    create() {
       addTab();
-      selectedFolder = folder;
-      picks = null;
+      picks=null;
       render();
       saveCurrent();
-      cue("새 캔버스","빈 캔버스를 새 탭에 열었습니다. 탐색기에서 이름을 입력하세요.");
-    } else if (action === "rename") {
-      const record = data.open !== undefined ? folder.items[+data.open] : null;
-      selectedCanvas = record;
-      selectedFolder = folder;
-      renderTree();
-      cue("이름 바꾸기","Enter로 이름을 적용하거나 Esc로 기존 이름을 유지하세요.");
-      renameEntry(record ? folder : folder.parent, record || folder);
-    }
+    },
+    changed(removed) {
+      if (removed) {
+        for (const t of tabs) if (removed.has(t.canvas?.id)) t.canvas=null;
+        cue("삭제", "저장본을 지웠습니다. 열어 둔 탭은 그대로입니다.");
+      } else if (tree.chosen.size) {
+        cue("폴더 이동", "선택한 항목의 위치를 변경했습니다.");
+      }
+      renderTabs();
+    },
+    named(item) {
+      if (tree.isFolder(item)) cue("캔버스 폴더","폴더를 우클릭해 새 캔버스나 하위 폴더를 만드세요.");
+      else { stage(4); findCue(); }
+    },
+  });
+  function findCue() {
+    const record = tree.find(tree.current);
+    if (!record || tree.isFolder(record)) return;
+    cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${tree.path(record)}’를 누르면 새 탭에 열립니다.`,
+      "새 탭에서 열기", () => { if (tree.find(record.id)) openSaved(record); });
+  }
+  function saveCurrent(suggestion = tab.canvas?.name || "새 캔버스") {
+    const record = saveCanvas(tree.folder,suggestion);
+    renderTabs();
+    nameSaved(record);
+  }
+  function nameSaved(record) {
+    stage(3);
+    explorer(true);
+    cue("캔버스 저장", "탐색기에 추가했습니다. 이름을 입력하고 Enter를 누르세요.");
+    tree.rename(record);
   }
   function showPanel(heading, body) {
     anchor = document.activeElement;
@@ -352,29 +303,6 @@
         ${ic("right")}${icon}<span>${escape(name)}</span><b class="rg-qty">${size}</b></button></h3>
       <div class="rg-entries" ${open ? "" : "hidden"}>${rows || '<span class="rg-folder-empty">저장한 캔버스 없음</span>'}</div>
     </section>`;
-  }
-  function renderTree() {
-    function rowsIn(folder) {
-      const i = folders.indexOf(folder);
-      const groups = children(folder).map(child => section(
-        child.name,contents(child).length,child.open,
-        `data-branch="${folders.indexOf(child)}" aria-current="${child===selectedFolder && !selectedCanvas}"`,
-        rowsIn(child),ic("folderOpen"))).join("");
-      const rows = folder.items.map((item,j) => `
-        <div class="rg-lib-row ${item===selectedCanvas ? "is-active" : ""}">
-          <button class="rg-lib-item" data-folder="${i}" data-open="${j}" title="${escape(item.name)} · 새 탭에서 열기">
-            ${ic("graph")}<span>${escape(item.name)}</span></button>
-        </div>`).join("");
-      return groups + rows;
-    }
-    $("#tree").innerHTML = rowsIn(rootFolder);
-    const current = $("#tree .is-active") || $("#tree [aria-current=true]");
-    const tree = $("#tree");
-    if (current?.offsetHeight) {
-      const row = current.getBoundingClientRect(), area = tree.getBoundingClientRect();
-      if (row.bottom > area.bottom) tree.scrollTop += row.bottom - area.bottom;
-      if (row.top < area.top) tree.scrollTop -= area.top - row.top;
-    }
   }
   function star(id) {
     const action = pinned.has(id) ? "즐겨찾기 해제" : "즐겨찾기에 추가";
@@ -425,7 +353,7 @@
     if (event.key === "Enter" && !event.isComposing) $("#rg-lib [data-add]")?.click();
   };
   function renderSide() {
-    const {selected,mark} = tab.page, n = nodes[selected], side = $("#rg-inspect");
+    const {selected,mark} = tab.page, n = nodes[selected], side = $("#rg-inspect-body");
     if (side.dataset.selected !== (selected || "")) side.scrollTop = 0;
     side.dataset.selected = selected || "";
     if (!n) {
@@ -532,7 +460,7 @@
   function render() {
     if (!visible(tab.page).includes(tab.page.selected)) tab.page.selected = tab.page.mark = null;
     renderTabs();
-    renderTree();
+    if (!tree.hidden && !tree.edit) tree.render();
     renderLibrary();
     renderBoard();
     renderSide();
@@ -552,7 +480,7 @@
   function start() {
     pendingClose = null;
     if (confirmClose.open) confirmClose.close();
-    editing.reset();
+    tree.bind({version:1,items:[],folders:[folderName,'공급 조건'].map((name,i)=>({id:'group'+i,parent:'',name,collapsed:false}))});
     dismiss(false);
     review(false);
     filter.value = "";
@@ -565,15 +493,13 @@
     library = "elements";
     recent = [];
     folded = new Set();
-    rootFolder = {items:[], open:true};
-    folders = [folderName,"공급 조건"].map(name => ({name, items:[], parent:rootFolder, open:true}));
     addTab();
     place(tab.page,"o",true);
     place(tab.page,"f",true);
     tab.page.layout.points = {o:[.58,.36], f:[.36,.67]};
-    saveCanvas(folders[1], "연료 공급");
-    selectedFolder = folders[0];
-    selectedCanvas = null;
+    saveCanvas("group1","연료 공급");
+    tree.setCurrent(null);
+    tree.folder="group0";
     addTab();
     explorer(false);
   }
@@ -601,8 +527,19 @@
       saveCurrent(compareName);
       return;
     } else {
-      const record = saveCanvas(folders[0],compareName);
-      if (number === 4) {
+      const record = saveCanvas('group0',compareName);
+      if (number === 6) {
+        const extra=structuredClone(record.view);
+        extra.at(-1).zoom=90;
+        tree.add(extra,"강화 효과","group0");
+        tree.add(structuredClone(record.view),"증기 공급 조건","group1");
+        tree.model.folders.push({id:"archive",name:"검토 완료",parent:"",collapsed:false});
+        tree.index.set("archive",tree.model.folders.at(-1));
+        tree.setCurrent(record);
+        tree.chosen=new Set(tree.model.items.filter(i=>i.parent==="group0").map(i=>i.id));
+        explorer(true);
+        cue("여러 캔버스 정리","선택한 두 항목을 ‘검토 완료’로 끌어 놓거나 이동·삭제를 누르세요. Ctrl과 Shift로 선택을 바꿉니다.");
+      } else if (number === 4) {
         explorer(true);
         findCue();
       } else {
@@ -616,7 +553,7 @@
     const [q,letter] = choice;
     choices[q] = letter;
     scene(5);
-    const record = selectedCanvas;
+    const record = tree.find(tree.current);
     if (q === "1") {
       showRange(record, choice + " 시험");
       return;
@@ -649,7 +586,7 @@
   }
   function play(index = 1) {
     scene(index);
-    if (index === 5) return stop();
+    if (index === 6) return stop();
     $("#play").innerHTML = ic("stop")+"정지";
     timer = setTimeout(() => play(index+1), index === 1 ? 1700 : 2450);
   }
@@ -702,7 +639,7 @@
     } else if (button.id === "reset") {
       choices[1] = choices[2] = "A";
       resetSizes();
-      scene(4);
+      scene(6);
     } else if (button.id === "reset-sizes") {
       resetSizes();
       dismiss();
@@ -710,7 +647,7 @@
     else if (d.choice) compare(d.choice);
     else if ("dismiss" in d) {
       dismiss();
-      cue("작업 탭", `${pathText()} · 저장한 캔버스 ${folders.reduce((n,f) => n+f.items.length,rootFolder.items.length)}개`);
+      cue("작업 탭", `${pathText()} · 저장한 캔버스 ${tree.model.items.length}개`);
     } else if (panel) {
       if (!button.closest(".floating")) dismiss();
     } else if (button.id === "follow") follow?.();
@@ -722,19 +659,8 @@
       <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>`);
     else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
     else if (button.id === "save") saveCurrent();
-    else if (button.id === "add-folder") treeAction("folder");
-    else if (button.id === "explore" || button.id === "hide-explorer") {
-      explorer($("#explorer").hidden);
-    } else if (d.branch !== undefined) {
-      selectedFolder = folderAt(d.branch);
-      selectedCanvas = null;
-      selectedFolder.open = !selectedFolder.open;
-      renderTree();
-      $(`#tree [data-branch="${d.branch}"]`).focus({preventScroll:true});
-    } else if (d.open !== undefined) {
-      const folder = folderAt(d.folder);
-      openSaved(folder, folder.items[+d.open]);
-    } else if (d.tab) selectTab(tabs.find(t => t.number === +d.tab));
+    else if (button.id === "explore") explorer(tree.hidden);
+    else if (d.tab) selectTab(tabs.find(t => t.number === +d.tab));
     else if (button.id === "sheet-new") {
       addTab();
       stage(1);
@@ -846,7 +772,7 @@
   };
   world.onpointercancel = world.onlostpointercapture = () => { drag = null; };
   document.onkeydown = event => {
-    if (event.isComposing || confirmClose.open) return;
+    if (event.isComposing || $("dialog[open]")) return;
     if (event.key === "Escape") {
       stop();
       if (panel) dismiss();
@@ -871,7 +797,7 @@
     stop();
     const code = location.hash.slice(1);
     if (/^[12][AB]$/.test(code)) compare(code);
-    else scene(/^[1-5]$/.test(code) ? Number(code) : 4);
+    else scene(/^[1-6]$/.test(code) ? Number(code) : 6);
   }
   window.addEventListener("hashchange",loadScene);
   loadScene();

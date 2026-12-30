@@ -2,7 +2,7 @@
 function installMockPanes(work, widgetBlocked) {
   const frame = work.parentElement;
   const library = work.querySelector("#library");
-  const inspector = work.querySelector("#right-pane");
+  const inspector = work.querySelector("#rg-inspect");
   const first = work.querySelector("#library-divider");
   const last = work.querySelector("#inspector-divider");
   const sizes = {};

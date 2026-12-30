@@ -3,6 +3,9 @@
 const example = (() => {
   const root = document.getElementById("rg-workbench");
   const paths = {
+    "minimal":"M4 16h16",
+    "maximum":"M4 4h16v16H4Z",
+    "trash":"M3 6h18M9 6V3h6v3M5 6l1.2 15h11.6L19 6M10 10v7m4-7v7",
     "page": "M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6",
     "pencil": "M4 16 16 4l4 4L8 20l-5 1 1-5ZM13 7l4 4M13 20h8",
     "help": "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4.4 2.65c-1 .55-1.4 1-1.4 2.35M12 17.4h.01",
