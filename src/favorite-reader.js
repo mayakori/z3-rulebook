@@ -293,19 +293,18 @@ export function installFavoriteReader() {
     }
     if (msg.type === "locate") {
       if (msg.item.lost || !locate(msg.item)) {
-        if (!msg.item.lost) send({ type: "lost", key: pinKey(msg.item) });
         active = range = null;
         repair = msg.item;
         title.disabled = true;
         paint();
         layout();
       }
-      send({ type: "located" });
+      send({ type: "located", point: active?.point, lost: !active });
     }
   }
   const observer = new ResizeObserver(layout);
   function bind(next) {
-    const old = active;
+    const old = data?.project === next?.project ? active : null;
     if (!next || data?.project !== next.project) {
       channel?.close();
       channel = null;
@@ -334,6 +333,8 @@ export function installFavoriteReader() {
     if (!old || !locate(old)) {
       paint();
       layout();
+    } else if (stars.has(pinKey(old))) {
+      send({ type: "relocated", from: pinKey(old), id: old.id, point: active.point });
     }
     send({ type: "ready" });
   }

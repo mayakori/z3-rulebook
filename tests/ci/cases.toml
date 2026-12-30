@@ -162,6 +162,7 @@ cases = [
   { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
   { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목·개수와 검색·선택 버튼, 탭 왕복", expected="겹치는 제목 없이 탭 한 줄과 필터 또는 폴더 생성 버튼 유지" },
   { key="TRAIL", test="Q14 a slow favorites redraw cannot turn a library drag into a click", input="목록 재정렬 뒤 700ms 지연된 후속 클릭 및 다음 누르기", expected="원래 제스처의 클릭은 무시하고 새 입력만 한 번 처리" },
+  { key="DEFERRED", test="Q14 deferred reader relocation updates the original pin without changing its folder", input="자동 점검 제외 문서를 다른 창과 조작 중인 창에서 복원", expected="해당 창의 좌표만 반영, 전환 시 한 항목 해제와 폴더 복원" },
 ]
 
 [[behavior]]

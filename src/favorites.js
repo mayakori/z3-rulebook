@@ -11,6 +11,26 @@ import {
 } from "./favorite-model.js";
 import { installFavoriteList } from "./favorite-list.js";
 
+function validPoint(p) {
+  return (
+    p &&
+    Number.isSafeInteger(p.line) &&
+    p.line > 0 &&
+    p.line <= 8388608 &&
+    Number.isSafeInteger(p.column) &&
+    p.column > 0 &&
+    p.column <= 8388608 &&
+    typeof p.left === "string" &&
+    typeof p.right === "string" &&
+    (p.left.length || p.right.length) &&
+    p.left.length <= 160 &&
+    p.right.length <= 160 &&
+    (p.stamp === undefined ||
+      (Number.isSafeInteger(p.stamp) && p.stamp >= 0 && p.stamp <= 0xffffffff)) &&
+    Object.keys(p).every((key) => ["line", "column", "left", "right", "stamp"].includes(key))
+  );
+}
+
 // Only the main window writes. Reader windows request operations on a
 // project-specific channel and receive their own document's marks.
 export function installFavorites({
@@ -31,6 +51,8 @@ export function installFavorites({
     channel,
     sources = {};
   const pending = new Map();
+  const deferred = new Map();
+  let wake;
   const byId = () => current().index.byId;
   const active = () =>
     !!project && !blocked() && !graph.dragging() && !list.dragging() && !panel.dragging();
@@ -177,6 +199,32 @@ export function installFavorites({
     run: () => command(selected())[2](),
   });
 
+  // A reader may resolve an off-budget anchor during a dialog or drag.
+  // Keep its original key until repainting the list is safe. A project
+  // change discards the queue before installing the next writer.
+  function settleLocations() {
+    clearTimeout(wake);
+    if (!deferred.size) return;
+    if (!active()) {
+      wake = setTimeout(settleLocations, 120);
+      return;
+    }
+    const revision = current().catalog.revision;
+    for (const [label, { data, key }] of deferred) {
+      if (data.revision > revision) continue; // main scan still outstanding
+      deferred.delete(label);
+      if (data.revision !== revision) continue; // wait for reader refresh
+      pending.delete(label);
+      const old = model.items.find((p) => p.point && !p.lost && pinKey(p) === key);
+      if (!old || readOnly || (data.type === "relocated" && old.id !== data.id)) continue;
+      if (!data.lost && !validPoint(data.point)) continue;
+      const moved = { ...old, point: data.point };
+      if (!data.lost && pinKey(moved) === pinKey(old) && old.point.stamp === data.point.stamp) continue;
+      const duplicate = model.items.some((p) => p !== old && pinKey(p) === pinKey(moved));
+      const next = data.lost || duplicate ? { ...old, lost: true } : moved;
+      publish({ ...model, items: model.items.map((p) => (p === old ? next : p)) });
+    }
+  }
   function receive({ data }) {
     if (!data || !project) return;
     if (data.type === "ready") {
@@ -184,8 +232,15 @@ export function installFavorites({
       if (pending.has(data.label)) channel.postMessage(pending.get(data.label));
       return;
     }
-    if (data.type === "located") {
-      pending.delete(data.label);
+    if (data.type === "located" || data.type === "relocated") {
+      // The reader also resolves positions in documents outside the main
+      // scan budget. Match the original key, never its old array index.
+      const request = pending.get(data.label);
+      const key = request ? pinKey(request.item) : data.type === "relocated" ? data.from : null;
+      if (key && Number.isSafeInteger(data.revision)) {
+        deferred.set(data.label, { data, key });
+        settleLocations();
+      }
       return;
     }
     if (readOnly) {
@@ -204,15 +259,9 @@ export function installFavorites({
       });
       return;
     }
+    settleLocations();
     if (data.type === "undo" || data.type === "redo") {
       history.travelPins(data.type === "redo");
-      return;
-    }
-    if (data.type === "lost") {
-      const item = pending.get(data.label)?.item;
-      if (item && data.key === pinKey(item) && data.revision === current().catalog.revision) {
-        publish({ ...model, items: model.items.map((p) => (p === item ? { ...p, lost: true } : p)) });
-      }
       return;
     }
     if (data.type !== "toggle" && data.type !== "repair") return;
@@ -232,10 +281,7 @@ export function installFavorites({
       if (
         !origin ||
         (origin.id !== doc.id && !origin.notes?.includes(doc.id)) ||
-        !Number.isSafeInteger(item.point?.line) ||
-        !Number.isSafeInteger(item.point?.column) ||
-        typeof item.point.left !== "string" ||
-        typeof item.point.right !== "string"
+        !validPoint(item.point)
       )
         return;
       target = { ...target, kind: "position", origin: origin.id, point: item.point };
@@ -274,6 +320,8 @@ export function installFavorites({
     if (reset) {
       channel?.close();
       pending.clear();
+      deferred.clear();
+      clearTimeout(wake);
       project = data.project;
       model = data.personal?.pins || emptyPins();
       readOnly = !!data.personal?.pinsReadOnly;
@@ -289,8 +337,16 @@ export function installFavorites({
     const next = reconcilePins(model, byId(), sources);
     if (JSON.stringify(next) !== JSON.stringify(model)) publish(next);
     else sync();
+    settleLocations();
   }
-  window.addEventListener("pagehide", () => channel?.close(), { once: true });
+  window.addEventListener(
+    "pagehide",
+    () => {
+      clearTimeout(wake);
+      channel?.close();
+    },
+    { once: true },
+  );
   return {
     bind,
     paint,
