@@ -50,6 +50,7 @@ export function snapshotSheet(state, board, previous, index) {
 export function personalWriter({ project, personal }, update) {
   const queued = new Map(), failures = new Map();
   const saved = new Map(Object.entries(personal));
+  let canvasRevision = personal.canvasRevision ?? null;
   let notice = personal.notice || "", running = null;
   function status() {
     const error = failures.values().next().value;
@@ -62,7 +63,11 @@ export function personalWriter({ project, personal }, update) {
       const [key, value] = item;
       queued.delete(key);
       try {
-        const result = await invoke("save_personal", { project, change: { [key]: value } });
+        // Coalesced edits must build on the last completed write, not on the
+        // revision that was current when the user started typing.
+        const payload = key === "canvases" ? { ...value, ifMatch: canvasRevision } : value;
+        const result = await invoke("save_personal", { project, change: { [key]: payload } });
+        if (key === "canvases" && result?.canvasRevision) canvasRevision = result.canvasRevision;
         saved.set(key, value);
         if (result?.notice != null) notice = result.notice;
       } catch (err) {

@@ -131,7 +131,8 @@ class CanvasExplorer extends HTMLElement {
     let value = base;
     for (let i=2; taken.has(value.toLowerCase()); i++) {
       const suffix = " ("+i+")";
-      value = base.slice(0,120-suffix.length).trimEnd()+suffix;
+      const stem = base.slice(0,120-suffix.length).replace(/[\uD800-\uDBFF]$/, "");
+      value = stem.trimEnd()+suffix;
     }
     return value;
   }

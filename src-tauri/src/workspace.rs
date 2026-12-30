@@ -220,6 +220,7 @@ impl Folder {
             return json!({
                 "available":false, "canvasesLocal":true,
                 "canvases":view["canvases"], "canvasesReadOnly":view["canvasesReadOnly"],
+                "canvasRevision":view["canvasRevision"],
                 "notice":format!("캔버스는 이 PC에 저장 · 다른 개인 설정은 임시로 유지합니다. {}",view["notice"].as_str().unwrap_or("")).trim()
             });
         }

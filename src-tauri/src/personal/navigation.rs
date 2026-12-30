@@ -54,7 +54,9 @@ pub(super) fn valid_workspace(mut value: Value) -> bool {
                 return false;
             }
             for (depth, item) in sheets.iter().enumerate() {
-                if item.as_object().is_none_or(|o| o.len() != 2)
+                let canvas = item.get("canvasId");
+                if item.as_object().is_none_or(|o| o.len() != 2 + usize::from(canvas.is_some()))
+                    || canvas.is_some_and(|id| !id.as_str().is_some_and(canvases::valid_id))
                     || (if depth == 0 {
                         item.get("center") != Some(&Value::Null)
                     } else {

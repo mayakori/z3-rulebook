@@ -591,10 +591,14 @@ impl Store {
             .join(", ");
         format!("{RECOVERY} · {names} {notice}")
     }
+    fn canvas_revision(&self) -> Value {
+        json!(self.files.get(&Canvases).map(|text| digest(text)))
+    }
     pub fn view(&self) -> Value {
         let mut value = json!({
             "workspace":self.value(Workspace),
             "canvases":self.value(Canvases),
+            "canvasRevision":self.canvas_revision(),
             "canvasesReadOnly":self.invalid.contains(&Canvases) || self.blocked,
             "keybindings":self.value(Keybindings),
             "appearance":self.value(Settings).get("appearance").cloned()
@@ -632,7 +636,17 @@ impl Store {
             self.load_pins();
         }
         let (key, value) = match change {
-            Change::Canvases(v) => (Canvases, v),
+            Change::Canvases(mut v) => {
+                let expected = v.as_object_mut()
+                    .and_then(|fields| fields.remove("ifMatch"))
+                    .unwrap_or(Value::Null);
+                // A project token outlives multiple updates of the same list.
+                // A lost acknowledgement may retry the exact current contents.
+                if expected != self.canvas_revision() && v != self.value(Canvases) {
+                    return Err("캔버스 목록이 변경되었습니다. 현재 작업을 유지합니다.".into());
+                }
+                (Canvases, v)
+            }
             Change::Pins(v) => return self.save_pins(v),
             Change::Visits(v) => return self.save_visits(v),
             Change::Workspace(v) => (Workspace, v),
@@ -725,7 +739,11 @@ impl Store {
             self.verify(loc, portable)
         })?;
         self.files.extend(changes);
-        Ok(json!({"notice":self.notice()}))
+        let mut response = json!({"notice":self.notice()});
+        if key == Canvases {
+            response["canvasRevision"] = self.canvas_revision();
+        }
+        Ok(response)
     }
 }
 

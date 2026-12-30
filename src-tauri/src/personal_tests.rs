@@ -136,12 +136,17 @@ fn f18_canvases_roundtrip_and_reject_cycles_bad_snapshots_and_stale_projects() {
     });
     save(&app, &view, json!({"canvases":data})).unwrap();
     let mut state = sheet(5);
-    state["navigation"] = json!({"version":1,"active":0,"links":["a"],"tabs":[[{"center":null,"view":sheet(5)}]]});
+    state["navigation"] = json!({"version":1,"active":0,"links":["a"],"tabs":[[{"center":null,"view":sheet(5),"canvasId":"a"}]]});
     save(&app, &view, json!({"workspace":state})).unwrap();
     let next = f.open(&app);
     assert_eq!(personal(&next)["canvases"],data);
     assert_eq!(personal(&next)["workspace"],state);
     assert!(save(&app, &view, json!({"canvases":data})).is_err());
+    let mut bad_link = state.clone();
+    bad_link["navigation"]["tabs"][0][0]["canvasId"] = json!("../a");
+    assert!(save(&app, &next, json!({"workspace":bad_link})).is_err());
+    let mut request = data.clone();
+    request["ifMatch"] = personal(&next)["canvasRevision"].clone();
     state["navigation"]["links"] = json!([]);
     assert!(save(&app, &next, json!({"workspace":state})).is_err());
     for (pointer, value) in [
@@ -149,14 +154,14 @@ fn f18_canvases_roundtrip_and_reject_cycles_bad_snapshots_and_stale_projects() {
         ("/items/0/parent",json!("missing")), ("/items/0/name",json!(" ")),
         ("/items/0/view/board/camera/z",json!(0)), ("/items/0/id",json!("../a")),
     ] {
-        let mut invalid = data.clone();
+        let mut invalid = request.clone();
         *invalid.pointer_mut(pointer).unwrap() = value;
         assert!(save(&app, &next, json!({"canvases":invalid})).is_err());
     }
-    let mut invalid = data.clone();
+    let mut invalid = request.clone();
     invalid["items"][0]["path"] = json!("test.md");
     assert!(save(&app, &next, json!({"canvases":invalid})).is_err());
-    let mut duplicate = data.clone();
+    let mut duplicate = request.clone();
     duplicate["items"][0]["parent"] = json!("");
     duplicate["items"][0]["name"] = json!("밸런스");
     assert!(save(&app, &next, json!({"canvases":duplicate})).is_err());

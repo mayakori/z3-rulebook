@@ -98,7 +98,7 @@
   color: var(--soft);
 }
 #rg-workbench .canvas-tab { display: flex; flex: none; max-width: 100%; border-right: var(--hair) }
-#rg-workbench #sheet-tabs [data-tab] { padding: 0 2px 0 10px; flex-shrink: 1; min-width: 0; max-width: 147px }
+#rg-workbench #sheet-tabs :is([data-tab],[data-work-tab]) { padding: 0 2px 0 10px; flex-shrink: 1; min-width: 0; max-width: 147px }
 #rg-workbench .canvas-tabs button:hover { background: var(--subtle); color: var(--ink) }
 #rg-workbench #sheet-tabs .canvas-tab:has([aria-selected=true]),
 #rg-workbench #sheet-tabs [aria-selected=true] {
@@ -127,7 +127,7 @@
   #rg-workbench .canvas-tabs #sheet-nav { padding: 0 }
   #rg-workbench #sheet-nav button,#rg-workbench #sheet-new { min-width: 23px; padding: 0 3px }
   #rg-workbench .canvas-tools { gap: 0; padding: 0 4px 0 0 }
-  #rg-workbench #sheet-tabs [data-tab] { padding-inline: 5px 1px }
+  #rg-workbench #sheet-tabs :is([data-tab],[data-work-tab]) { padding-inline: 5px 1px }
   #rg-workbench #sheet-tabs [data-close-tab] { margin-inline: 1px }
 }
 #rg-workbench #sheet-path {

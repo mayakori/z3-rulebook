@@ -86,6 +86,7 @@
       for (const page of pages) page.layout = structuredClone(page.layout);
     }
     target.canvas = record;
+    pages.forEach((page,index) => { page.origin = {id:record.id,index}; });
     target.source = true;
     target.savedPages = pages;
     return record;
@@ -94,7 +95,7 @@
     const live = choices[2] === "B" && tabs.find(t => t.canvas === record);
     let parent = null;
     for (const [index, saved] of record.view.entries()) {
-      const page = {...structuredClone(saved), parent};
+      const page = {...structuredClone(saved), parent, origin:{id:record.id,index}};
       if (live) {
         page.layout = live.savedPages[index].layout;
         if (!visible(page).includes(page.selected)) page.selected = page.mark = null;
@@ -131,6 +132,20 @@
   const confirmClose = $("#unsaved");
   const tabBar = $("#sheet-tabs");
   let pendingClose = null;
+  function pendingSheets(target) {
+    const visited = new Set(), changed = [];
+    for (const start of [target.page,...target.back,...target.forward]) {
+      for (let p=start; p && !visited.has(p); p=p.parent) {
+        visited.add(p);
+        const record = tree.find(p.origin?.id);
+        const saved = record?.view[p.origin.index];
+        if (saved ? JSON.stringify(snapshot([p]))!==JSON.stringify(snapshot([saved])) :
+          p===target.page || Object.keys(p.layout.points).length || p.zoom!==100 || p.dx || p.dy)
+          changed.push(p);
+      }
+    }
+    return changed;
+  }
   function removeTab(target, keyboard) {
     const index = tabs.indexOf(target);
     if (index < 0 || tabs.length === 1) return;
@@ -146,14 +161,16 @@
     review(false);
     // Compare the clicked tab's saveable state, even when it is in the background.
     const saved = target.canvas;
-    if (saved && JSON.stringify(snapshot(included(target))) === JSON.stringify(saved.view)) {
+    const pending = pendingSheets(target);
+    if (!pending.length) {
       removeTab(target,keyboard);
       return;
     }
     const folder = saved?.parent ?? tree.folder;
     const name = saved?.name || "새 캔버스";
-    pendingClose = {target,keyboard,folder,name};
-    $("#unsaved-title").textContent = saved
+    pendingClose = {target,keyboard,folder,name,pending};
+    $("#unsaved-title").textContent = pending.length>1 || pending[0]!==target.page
+      ? "이 탭에 남은 미저장 시트를 각각 저장할까요?" : saved
       ? `‘${saved.name}’의 변경 사항을 저장할까요?` : "새 캔버스를 저장할까요?";
     confirmClose.showModal();
   }
@@ -162,13 +179,17 @@
     event.stopPropagation();
     const answer = event.target.closest("[data-answer]")?.dataset.answer;
     if (!answer || !pendingClose) return;
-    const {target,keyboard,folder,name} = pendingClose;
+    const {target,keyboard,folder,name,pending} = pendingClose;
     pendingClose = null;
     confirmClose.close();
     if (answer === "cancel" || !tabs.includes(target)) return;
-    const record = answer === "save" ? saveCanvas(folder,name,target) : null;
+    const additions = answer !== "save" ? [] : choices[1]==="B" ? [saveCanvas(folder,name,target)] :
+      pending.map(sheet => {
+        const source = tree.find(sheet.origin?.id);
+        return tree.add(structuredClone(snapshot([sheet])),source?.name || "새 캔버스",source?.parent ?? folder);
+      });
     removeTab(target,keyboard);
-    if (record) nameSaved(record);
+    if (additions.length) { tree.setCurrent(additions[0]); nameSaved(additions[0]); }
   });
   tabBar.addEventListener("mousedown", event => {
     if (event.button === 1 && event.target.closest(".canvas-tab")) event.preventDefault();

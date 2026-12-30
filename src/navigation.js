@@ -114,7 +114,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     if (blocked()) return;
     save();
     const view = item && {...structuredClone(item.view),folded:page().view?.folded || []};
-    active = tabFor({center:null,view},item);
+    active = tabFor({center:null,view,canvasId:item?.id},item);
     tabs.push(active);
     setExplorer(false);
     show(page());
@@ -140,6 +140,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     if (explorer.readOnly || !get().writer) return;
     capture();
     const record = explorer.add(canvasView(target.current.view), target.canvas?.name || "새 캔버스", parent);
+    target.current.canvasId = record.id;
     target.canvas = record;
     changed();
     setExplorer(true);
@@ -149,7 +150,44 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   $("#save").onclick = () => {
     if (!blocked()) saveAs(active,explorer.folder);
   };
-  const dirty = t => !t.canvas || comparable(t.current.view)!==comparable(t.canvas.view);
+  function source(sheet) {
+    const record = explorer.find(sheet.canvasId);
+    return record?.view ? record : null;
+  }
+  // Closing a tab releases every live sheet in its navigation graph. A saved
+  // child must not hide an unsaved parent, or a branch reached via Back.
+  function unsaved(target) {
+    const seen = new Set();
+    const out = [];
+    for (const start of [target.current,...target.back,...target.forward]) {
+      for (let sheet=start; sheet && !seen.has(sheet); sheet=sheet.parent) {
+        seen.add(sheet);
+        const record=source(sheet);
+        if (record ? comparable(sheet.view)!==comparable(record.view) :
+          sheet===target.current || sheet.view.placed.length || sheet.view.hidden.length || !sheet.view.board.fitted)
+          out.push(sheet);
+      }
+    }
+    return out;
+  }
+  function savePending(target) {
+    if (explorer.readOnly || !get().writer) return;
+    capture();
+    const added=[];
+    for (const sheet of unsaved(target)) {
+      const old=source(sheet);
+      const record=explorer.add(canvasView(sheet.view),old?.name || "새 캔버스",
+        old?.parent ?? target.canvas?.parent ?? explorer.folder);
+      sheet.canvasId=record.id;
+      if (sheet===target.current) target.canvas=record;
+      added.push(record);
+    }
+    if (!added.length) return;
+    explorer.setCurrent(added[0]);
+    changed();
+    setExplorer(true);
+    explorer.rename(added[0]);
+  }
   function removeTab(target,focus) {
     const i=tabs.indexOf(target);
     if (i<0 || tabs.length<2) return;
@@ -170,15 +208,17 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     target.closing=false;
     if (!ok || !tabs.includes(target) || writer!==get().writer) return;
     capture();
-    if (!dirty(target)) removeTab(target,focus);
+    if (!unsaved(target).length) removeTab(target,focus);
   }
   function requestClose(target,focus=false) {
     if (!target || blocked() || target.closing || tabs.length<2) return;
     explorer.edit?.blur();
     capture();
-    if (!dirty(target)) return void finishClose(target,focus);
+    const pending=unsaved(target);
+    if (!pending.length) return void finishClose(target,focus);
     pendingClose={target,focus};
-    $("#unsaved-title").textContent=target.canvas
+    $("#unsaved-title").textContent=pending.length>1 || pending[0]!==target.current
+      ? "이 탭에 남은 미저장 시트를 각각 저장할까요?" : target.canvas
       ? "‘"+target.canvas.name+"’의 변경 사항을 저장할까요?" : "새 캔버스를 저장할까요?";
     confirm.querySelector('[data-answer="save"]').disabled=explorer.readOnly;
     showContentDialog(confirm);
@@ -195,7 +235,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     // focusing the inline editor. A failed write must keep the source tab.
     queueMicrotask(() => {
       if (blocked() || !tabs.includes(target)) return;
-      saveAs(target,target.canvas?.parent ?? explorer.folder);
+      savePending(target);
       void finishClose(target,false);
     });
   };
@@ -286,8 +326,12 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     pending.clear();
     const nav = stored?.navigation;
     tabs = nav
-      ? nav.tabs.map((items,i) => tabFor(items.reduce((parent, item) => ({ ...item, parent }), null),
-          explorer.model.items.find(item=>item.id===nav.links?.[i]) || null))
+      ? nav.tabs.map((items,i) => {
+          const current=items.reduce((parent,item)=>({...item,parent}),null);
+          const record=explorer.find(nav.links?.[i]);
+          if (record?.view && !items.some(item=>item.canvasId)) current.canvasId=record.id;
+          return tabFor(current,record?.view ? record : null);
+        })
       : [tabFor({ center: null, view: stored })];
     active = tabs[nav?.active ?? 0];
     return page().view;
@@ -296,14 +340,16 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     page().view = view;
     const links=tabs.map(t=>t.canvas?.id || null);
     const linked=links.some(Boolean);
-    if (tabs.length === 1 && !page().parent && !linked) return view;
+    if (tabs.length === 1 && !page().parent && !linked && !source(page())) return view;
     return {
       ...view,
       navigation: {
         version: 1,
         ...(linked && {links}),
         active: tabs.indexOf(active),
-        tabs: tabs.map((t) => chain(t.current).map(({ center, view }) => ({ center, view }))),
+        tabs: tabs.map(t=>chain(t.current).map(p=>({
+          center:p.center,view:p.view,...(source(p) && {canvasId:p.canvasId}),
+        }))),
       },
     };
   }
