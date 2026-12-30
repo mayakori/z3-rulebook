@@ -4,161 +4,332 @@ import { pinKey, pointAt, relocate, shortcut } from "./favorite-model.js";
 // Connect parser-provided literal text runs to the real text nodes. Skipping
 // markup here preserves the structure used by selection, copying and F14.
 function mapText(article, runs) {
-  const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT);
-  const parts=[];
+  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+  const parts = [];
   let node;
-  while ((node=walker.nextNode())) {
+  while ((node = walker.nextNode())) {
     if (!node.parentElement.closest(".node-description")) parts.push(node);
   }
-  const mapped=[];
-  let i=0,start=0;
-  for(const run of runs||[]){
-    while(i<parts.length && !parts[i].data.slice(start).trim() &&
-          !parts[i].data.slice(start).includes(run.text)){ i++;start=0; }
-    if(i===parts.length)break;
-    const at=parts[i].data.indexOf(run.text,start);
-    if(at<0)continue;
-    if(!run.unmapped) mapped.push({node:parts[i],start:at,run});
-    start=at+run.text.length;
-    if(start===parts[i].length){i++;start=0;}
+  const mapped = [];
+  let i = 0,
+    start = 0;
+  for (const run of runs || []) {
+    // A rejected image inserts a literal warning into the DOM. Search
+    // forwards without consuming the rest of the article on a mismatch.
+    let j = i,
+      at = -1;
+    while (j < parts.length && (at = parts[j].data.indexOf(run.text, j === i ? start : 0)) < 0) j++;
+    if (j === parts.length) continue;
+    i = j;
+    if (!run.unmapped) mapped.push({ node: parts[i], start: at, run });
+    start = at + run.text.length;
+    if (start === parts[i].length) {
+      i++;
+      start = 0;
+    }
   }
   return mapped;
 }
 
 export function installFavoriteReader() {
-  const title=$("#article-star"),tools=$("#pin-tools"),button=$("#position-star"),status=$("#position-state");
-  const caret=document.createElement("i"),margin=document.createElement("button");
-  caret.className="favorite-caret";caret.hidden=true;
-  margin.className="pin-star margin-star";margin.innerHTML=ic("star");margin.hidden=true;
-  const label=window.__TAURI__.window.getCurrentWindow().label;
-  let data,channel,active,repair,range,reading,documents=[],stars=new Set();
-  const speak=text=>{status.textContent=text;};
-  const send=message=>channel?.postMessage({...message,label,revision:data.revision});
-  const selected=()=>!document.getSelection()?.isCollapsed;
-  function paint(){
-    if(!data)return;
-    title.setAttribute("aria-pressed",String(stars.has(pinKey(data.doc))));
-    title.title=title.ariaPressed==="true"?"문서 전체 고정 해제":"문서 전체 고정";
-    const pinned=!!active&&stars.has(pinKey(active));
-    button.disabled=!active||(repair&&pinned);
-    button.setAttribute("aria-pressed",String(pinned));
-    margin.setAttribute("aria-pressed",String(pinned));
-    margin.disabled=button.disabled;
-    const text=repair?"여기로 지정":pinned?"위치 해제":"위치 고정";
-    button.querySelector("span").textContent=margin.title=text;
-    margin.setAttribute("aria-label",text);
-    speak(active?active.point.line+"행 "+active.point.column+"열 · "+(repair?"체크할 위치를 확인하세요.":"Ctrl+D"):
-      repair?"위치 유실 · 본문에서 새 위치를 클릭하세요.":"본문을 클릭하고 별 또는 Ctrl+D로 고정하세요.");
+  const title = $("#article-star"),
+    tools = $("#pin-tools"),
+    button = $("#position-star"),
+    status = $("#position-state");
+  const caret = document.createElement("i"),
+    margin = document.createElement("button");
+  caret.className = "favorite-caret";
+  caret.hidden = true;
+  margin.className = "pin-star margin-star";
+  margin.innerHTML = ic("star");
+  margin.hidden = true;
+  const label = window.__TAURI__.window.getCurrentWindow().label;
+  let data,
+    channel,
+    active,
+    repair,
+    range,
+    reading,
+    documents = [],
+    stars = new Set();
+  const markers = document.createElement("div");
+  markers.className = "saved-positions";
+  const speak = (text) => {
+    status.textContent = text;
+  };
+  const send = (message) => channel?.postMessage({ ...message, label, revision: data.revision });
+  const selected = () => !document.getSelection()?.isCollapsed;
+  function paint() {
+    if (!data) return;
+    title.setAttribute("aria-pressed", String(stars.has(pinKey(data.doc))));
+    title.title = title.ariaPressed === "true" ? "문서 전체 고정 해제" : "문서 전체 고정";
+    const pinned = !!active && stars.has(pinKey(active));
+    button.disabled = !active || (repair && pinned);
+    button.setAttribute("aria-pressed", String(pinned));
+    margin.setAttribute("aria-pressed", String(pinned));
+    margin.disabled = button.disabled;
+    const text = repair ? "여기로 지정" : pinned ? "위치 해제" : "위치 고정";
+    button.querySelector("span").textContent = margin.title = text;
+    margin.setAttribute("aria-label", text);
+    speak(
+      active
+        ? active.point.line +
+            "행 " +
+            active.point.column +
+            "열 · " +
+            (repair ? "체크할 위치를 확인하세요." : "Ctrl+D")
+        : repair
+          ? "위치 유실 · 본문에서 새 위치를 클릭하세요."
+          : "본문을 클릭하고 별 또는 Ctrl+D로 고정하세요.",
+    );
   }
-  function layout(){
-    caret.hidden=margin.hidden=true;
-    if(!range||!range.startContainer.isConnected||!range.getBoundingClientRect)return;
-    const rect=range.getBoundingClientRect(),box=reading.getBoundingClientRect();
-    if(!rect.height)return;
-    const y=rect.top-box.top+reading.scrollTop;
-    caret.style.cssText="left:"+(rect.left-box.left+reading.scrollLeft)+"px;top:"+y+"px;height:"+rect.height+"px";
-    margin.style.top=(y+rect.height/2)+"px";
-    caret.hidden=margin.hidden=false;
+  function layout() {
+    caret.hidden = margin.hidden = true;
+    markers.replaceChildren();
+    if (!reading?.isConnected) return;
+    const box = reading.getBoundingClientRect();
+    const rect = range?.startContainer.isConnected && range.getBoundingClientRect?.();
+    const occupied = new Set(rect ? [Math.round(rect.top)] : []);
+    for (const key of stars) {
+      const [kind, id, line, column] = JSON.parse(key);
+      if (kind !== "position" || (active && pinKey(active) === key)) continue;
+      const doc = documents.find((d) => d.info.id === id);
+      const entry = doc?.parts.find(
+        (p) =>
+          p.run.line === line &&
+          p.run.column <= column &&
+          column <= p.run.column + Array.from(p.run.text).length,
+      );
+      if (!entry) continue;
+      const at = Array.from(entry.run.text)
+        .slice(0, column - entry.run.column)
+        .join("").length;
+      const r = document.createRange();
+      r.setStart(entry.node, entry.start + at);
+      r.collapse(true);
+      const mark = document.createElement("i");
+      mark.className = "saved-position";
+      markers.append(mark);
+      const loc = r.getBoundingClientRect?.();
+      if (!loc?.height) continue;
+      const top = loc.top - box.top + reading.scrollTop;
+      mark.style.cssText =
+        "left:" +
+        (loc.left - box.left + reading.scrollLeft) +
+        "px;top:" +
+        top +
+        "px;height:" +
+        loc.height +
+        "px";
+      if (occupied.has(Math.round(loc.top))) continue;
+      occupied.add(Math.round(loc.top));
+      const star = document.createElement("button");
+      star.className = "pin-star margin-star";
+      star.setAttribute("aria-pressed", "true");
+      star.innerHTML = ic("star");
+      star.title = line + "행 " + column + "열 · 고정 해제";
+      star.setAttribute("aria-label", star.title);
+      star.style.top = top + loc.height / 2 + "px";
+      star.onclick = () => {
+        choose(doc, entry, at);
+        if (!repair) request(active);
+      };
+      markers.append(star);
+    }
+    if (!rect) return;
+    if (!rect.height) return;
+    const y = rect.top - box.top + reading.scrollTop;
+    caret.style.cssText =
+      "left:" +
+      (rect.left - box.left + reading.scrollLeft) +
+      "px;top:" +
+      y +
+      "px;height:" +
+      rect.height +
+      "px";
+    margin.style.top = y + rect.height / 2 + "px";
+    caret.hidden = margin.hidden = false;
   }
-  function choose(doc,entry,offset,reveal=false) {
-    const {node,start,run}=entry;
-    const prefix=run.text.slice(0,offset);
-    active={...shortcut(doc.info),kind:"position",origin:data.doc.id,point:pointAt(run,Array.from(prefix).length)};
-    range=document.createRange();
-    range.setStart(node,start+prefix.length);range.collapse(true);
-    paint();layout();
-    if(reveal)caret.scrollIntoView?.({block:"center",inline:"nearest"});
+  function choose(doc, entry, offset, reveal = false) {
+    const { node, start, run } = entry;
+    const prefix = run.text.slice(0, offset);
+    active = {
+      ...shortcut(doc.info),
+      kind: "position",
+      origin: data.doc.id,
+      point: pointAt(run, Array.from(prefix).length, doc.runs),
+    };
+    range = document.createRange();
+    range.setStart(node, start + prefix.length);
+    range.collapse(true);
+    paint();
+    layout();
+    if (reveal) caret.scrollIntoView?.({ block: "center", inline: "nearest" });
   }
   function locate(item) {
-    const doc=documents.find(d=>d.info.id===item.id);
-    if(!doc)return false;
-    const target=relocate(item.point,doc.parts.map(p=>p.run));
-    if(!target)return false;
-    const entry=doc.parts.find(({run})=>run.line===target.line&&run.column<=target.column&&
-      run.column+Array.from(run.text).length>=target.column);
-    if(!entry)return false;
-    const offset=Array.from(entry.run.text).slice(0,target.column-entry.run.column).join("").length;
-    choose(doc,entry,offset,true);
+    const doc = documents.find((d) => d.info.id === item.id);
+    if (!doc) return false;
+    const target = relocate(item.point, doc.runs);
+    if (!target) return false;
+    const entry = doc.parts.find(
+      ({ run }) =>
+        run.line === target.line &&
+        run.column <= target.column &&
+        run.column + Array.from(run.text).length >= target.column,
+    );
+    if (!entry) return false;
+    const offset = Array.from(entry.run.text)
+      .slice(0, target.column - entry.run.column)
+      .join("").length;
+    choose(doc, entry, offset, true);
     return true;
   }
   function pick(ev) {
-    if(!data||!ev.target.closest(".markdown")||selected())return;
-    const selection=document.getSelection();
-    const pos=ev.detail&&document.caretPositionFromPoint?.(ev.clientX,ev.clientY);
-    const cursor=!pos&&ev.detail&&document.caretRangeFromPoint?.(ev.clientX,ev.clientY);
-    const node=pos?.offsetNode||cursor?.startContainer||selection?.anchorNode;
-    const offset=pos?.offset??cursor?.startOffset??selection?.anchorOffset;
-    for(const doc of documents) {
-      const entry=doc.parts.find(p=>p.node===node&&p.start<=offset&&offset<=p.start+p.run.text.length);
-      if(entry){choose(doc,entry,offset-entry.start);return;}
-    }
-    active=range=null;paint();layout();speak("원본 위치를 확인할 수 없습니다.");
-  }
-  $("#body").addEventListener("click",pick);
-  $("#body").addEventListener("keydown",ev=>{
-    if(!active||!range||selected()||ev.altKey||ev.ctrlKey||ev.shiftKey||ev.metaKey||
-        !["ArrowLeft","ArrowRight","Home","End"].includes(ev.key))return;
-    const doc=documents.find(d=>d.info.id===active.id);
-    const entry=doc?.parts.find(p=>p.node===range.startContainer&&p.start<=range.startOffset&&
-      range.startOffset<=p.start+p.run.text.length);
-    if(!entry)return;
-    ev.preventDefault();
-    const chars=Array.from(entry.run.text);
-    const i=ev.key==="Home"?0:ev.key==="End"?chars.length:
-      Math.max(0,active.point.column-entry.run.column+(ev.key==="ArrowRight"?1:-1));
-    choose(doc,entry,chars.slice(0,i).join("").length,true);
-  });
-  function request(item){
-    if(!data||!item)return;
-    if(repair){
-      if(item.id!==repair.id||item.kind!=="position"){speak("같은 문서의 새 위치를 지정하세요.");return;}
-      send({type:"repair",item,key:pinKey(repair)});
-    }else send({type:"toggle",item});
-  }
-  title.onclick=()=>{if(!repair&&data)request(shortcut(data.doc));};
-  button.onclick=margin.onclick=()=>request(active);
-  shortcuts.commands.register({id:"favorites.toggle",title:"즐겨찾기 추가·해제",
-    enabled:ctx=>ctx.detailView&&!!data&&!repair&&!selected(),
-    run:()=>request(active||shortcut(data.doc))});
-  for(const type of ["undo","redo"])shortcuts.commands.register({id:"graph."+type,
-    title:type==="undo"?"고정 실행 취소":"고정 다시 실행",enabled:ctx=>ctx.detailView&&!!data,
-    run:()=>send({type})});
-  function receive({data:msg}){
-    if(!data||msg.label&&msg.label!==label)return;
-    if(msg.type==="state"){stars=new Set(msg.keys);paint();}
-    if(msg.type==="error")speak(msg.message);
-    if(msg.type==="repaired"){repair=null;title.disabled=false;paint();speak("위치를 다시 지정했습니다.");}
-    if(msg.type==="locate"){
-      send({type:"located"});
-      if(msg.item.lost||!locate(msg.item)){
-        active=range=null;repair=msg.item;title.disabled=true;paint();layout();
+    if (!data || !ev.target.closest(".markdown") || selected()) return;
+    const selection = document.getSelection();
+    const pos = ev.detail && document.caretPositionFromPoint?.(ev.clientX, ev.clientY);
+    const cursor = !pos && ev.detail && document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
+    const node = pos?.offsetNode || cursor?.startContainer || selection?.anchorNode;
+    const offset = pos?.offset ?? cursor?.startOffset ?? selection?.anchorOffset;
+    for (const doc of documents) {
+      const entry = doc.parts.find(
+        (p) => p.node === node && p.start <= offset && offset <= p.start + p.run.text.length,
+      );
+      if (entry) {
+        choose(doc, entry, offset - entry.start);
+        return;
       }
     }
+    active = range = null;
+    paint();
+    layout();
+    speak("원본 위치를 확인할 수 없습니다.");
   }
-  const observer=new ResizeObserver(layout);
-  function bind(next){
-    const old=active;
-    if(!next||data?.project!==next.project){
-      channel?.close();channel=null;stars.clear();repair=null;
-    }
-    data=next;active=range=null;observer.disconnect();
-    tools.hidden=!next;title.disabled=!next||!!repair;
-    if(!next)return;
-    reading=$("#body .reading");
-    const info=[next.doc,...next.extras.map(a=>({id:a.id,name:a.title,file:a.file}))];
-    documents=$$("#body .markdown").map((el,i)=>{
-      observer.observe(el);
-      el.tabIndex=0;
-      return {info:info[i],parts:mapText(el,i?next.extras[i-1].runs:next.runs)};
+  $("#body").addEventListener("click", pick);
+  $("#body").addEventListener("keydown", (ev) => {
+    if (
+      !active ||
+      !range ||
+      selected() ||
+      ev.altKey ||
+      ev.ctrlKey ||
+      ev.shiftKey ||
+      ev.metaKey ||
+      !["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)
+    )
+      return;
+    const doc = documents.find((d) => d.info.id === active.id);
+    const entry = doc?.parts.find(
+      (p) =>
+        p.node === range.startContainer &&
+        p.start <= range.startOffset &&
+        range.startOffset <= p.start + p.run.text.length,
+    );
+    if (!entry) return;
+    ev.preventDefault();
+    const chars = Array.from(entry.run.text);
+    const i =
+      ev.key === "Home"
+        ? 0
+        : ev.key === "End"
+          ? chars.length
+          : Math.max(0, active.point.column - entry.run.column + (ev.key === "ArrowRight" ? 1 : -1));
+    choose(doc, entry, chars.slice(0, i).join("").length, true);
+  });
+  function request(item) {
+    if (!data || !item) return;
+    if (repair) {
+      if (item.id !== repair.id || item.kind !== "position") {
+        speak("같은 문서의 새 위치를 지정하세요.");
+        return;
+      }
+      send({ type: "repair", item, key: pinKey(repair) });
+    } else send({ type: "toggle", item });
+  }
+  title.onclick = () => {
+    if (!repair && data) request(shortcut(data.doc));
+  };
+  button.onclick = margin.onclick = () => request(active);
+  shortcuts.commands.register({
+    id: "favorites.toggle",
+    title: "즐겨찾기 추가·해제",
+    enabled: (ctx) => ctx.detailView && !!data && !repair && !selected(),
+    run: () => request(active || shortcut(data.doc)),
+  });
+  for (const type of ["undo", "redo"])
+    shortcuts.commands.register({
+      id: "graph." + type,
+      title: type === "undo" ? "고정 실행 취소" : "고정 다시 실행",
+      enabled: (ctx) => ctx.detailView && !!data,
+      run: () => send({ type }),
     });
-    reading.append(caret,margin);
-    if(!channel && typeof BroadcastChannel!=="undefined"){
-      channel=new BroadcastChannel("rulegraph.favorites."+data.project);
-      channel.onmessage=receive;
+  function receive({ data: msg }) {
+    if (!data || (msg.label && msg.label !== label)) return;
+    if (msg.type === "state") {
+      stars = new Set(msg.keys);
+      paint();
+      layout();
     }
-    if(!old||!locate(old)){paint();layout();}
-    send({type:"ready"});
+    if (msg.type === "error") speak(msg.message);
+    if (msg.type === "repaired") {
+      repair = null;
+      title.disabled = false;
+      paint();
+      speak("위치를 다시 지정했습니다.");
+    }
+    if (msg.type === "locate") {
+      if (msg.item.lost || !locate(msg.item)) {
+        if (!msg.item.lost) send({ type: "lost", key: pinKey(msg.item) });
+        active = range = null;
+        repair = msg.item;
+        title.disabled = true;
+        paint();
+        layout();
+      }
+      send({ type: "located" });
+    }
   }
-  window.addEventListener("pagehide",()=>{observer.disconnect();channel?.close();},{once:true});
+  const observer = new ResizeObserver(layout);
+  function bind(next) {
+    const old = active;
+    if (!next || data?.project !== next.project) {
+      channel?.close();
+      channel = null;
+      stars.clear();
+      repair = null;
+    }
+    data = next;
+    active = range = null;
+    observer.disconnect();
+    tools.hidden = !next;
+    title.disabled = !next || !!repair;
+    if (!next) return;
+    reading = $("#body .reading");
+    const info = [next.doc, ...next.extras.map((a) => ({ id: a.id, name: a.title, file: a.file }))];
+    documents = $$("#body .markdown").map((el, i) => {
+      observer.observe(el);
+      el.tabIndex = 0;
+      const runs = (i ? next.extras[i - 1].runs : next.runs) || [];
+      return { info: info[i], runs, parts: mapText(el, runs) };
+    });
+    reading.append(caret, margin, markers);
+    if (!channel && typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel("rulegraph.favorites." + data.project);
+      channel.onmessage = receive;
+    }
+    if (!old || !locate(old)) {
+      paint();
+      layout();
+    }
+    send({ type: "ready" });
+  }
+  window.addEventListener(
+    "pagehide",
+    () => {
+      observer.disconnect();
+      channel?.close();
+    },
+    { once: true },
+  );
   return bind;
 }

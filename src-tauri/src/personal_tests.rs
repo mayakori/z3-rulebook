@@ -96,6 +96,21 @@ fn pin_data(name:&str)->Value{
 }
 
 #[test]
+fn q14_interrupted_first_pc_migration_keeps_the_portable_list(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    save(&app,&view,json!({"pins":pin_data("old")})).unwrap();
+    fs::write(f.root.join(".gitignore"),"!/.gamerules/personal/\n").unwrap();
+    personal::transaction::interrupt("replaced");
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||{
+        save(&app,&view,json!({"pins":pin_data("new")}))
+    }));
+    assert!(result.is_err());
+    assert_eq!(personal(&f.open(&Workspace::default()))["pins"],pin_data("old"));
+}
+
+#[test]
 fn q14_retry_never_overwrites_a_repaired_pin_file(){
     let f=Fixture::new();
     let app=Workspace::default();

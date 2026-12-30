@@ -53,7 +53,10 @@ fn valid_item(item: &Value) -> bool {
     let p = &item["point"];
     string(&item["origin"], false)
         && item.get("lost").is_none_or(Value::is_boolean)
-        && p.as_object().is_some_and(|o| o.len() == 4)
+        && p.as_object()
+            .is_some_and(|o| o.len() == 4 || (o.len() == 5 && o.contains_key("stamp")))
+        && p.get("stamp")
+            .is_none_or(|s| s.as_u64().is_some_and(|v| v <= u32::MAX as u64))
         && ["line", "column"]
             .iter()
             .all(|k| p[*k].as_u64().is_some_and(|n| (1..=8_388_608).contains(&n)))
@@ -183,12 +186,14 @@ impl Store {
         self.pins.files.clear();
         self.pins.local = self.portable.is_none();
         if self.portable.is_some() {
-            if let Some(dir) = self.pin_location(true).dir(false).map_err(|_| RECOVERY)? {
+            let pc = self.pin_location(true);
+            if let Some(dir) = pc.dir(false).map_err(|_| RECOVERY)? {
+                Self::check_leaf(&dir)?;
+                transaction::recover(&dir, &self.owner, &|| self.verify_pin_dir(&pc, false))?;
                 if dir
                     .join(Profile.name())
                     .try_exists()
                     .map_err(|_| RECOVERY)?
-                    || transaction::pending(&dir).map_err(|_| RECOVERY)?
                 {
                     self.pins.local = true;
                 }

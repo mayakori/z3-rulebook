@@ -84,7 +84,7 @@ id = "Q14_MAIN"
 scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14.test.js"
-dependencies = ["src/favorite-model.js","src/favorites.js","src/workspace.js","src/workspace.html","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md"]
+dependencies = ["src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md"]
 decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q10-033"]
 given = "개인 설정 대역과 노드·명제·본문 위치, 혼합 선택과 폴더"
 keep = "ID로 대상 구분, 원본과 기존 고정 보존"
@@ -95,6 +95,10 @@ cases = [
   { key="FORM", test="Q14 submitting the folder form creates a folder and rejects a duplicate name", input="폴더 생성 양식 확인, 중복 제출과 취소", expected="하나만 생성, 중복 경고, Escape로 닫기" },
   { key="ANCHOR", test="Q14 anchors follow the original right side and reject ambiguous or removed text", input="삽입, 중복, 삭제", expected="오른쪽 원문 추적, 모호하면 유실" },
   { key="DROP", test="Q14 folder placement deduplicates claims with positions and skips missing IDs", input="같은 명제와 본문, 사라진 노드", expected="중복 없는 대상, 제외 수" },
+  { key="GESTURE", test="Q14 favorite drops use the board, cancel cleanly and undo a complete folder", input="노드 배치 취소·드롭, 명제 폴더 배치와 취소", expected="노드만 남고 즐겨찾기 3개 유지" },
+  { key="MENU", test="Q14 canvas context wins over an unfinished library selection", input="목록 임시 선택 후 다른 노드 우클릭", expected="캔버스 대상만 고정" },
+  { key="RELINK", test="Q14 a lost point cannot be erased by a normal toggle and can be repaired in place", input="유실한 좌표와 같은 지점의 일반 고정, 재지정", expected="일반 요청에서는 위치 유실 보존, 재지정하면 같은 폴더 복구" },
+  { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
 ]
 
 [[behavior]]
@@ -107,7 +111,7 @@ decisions = ["Q14-002","Q04-015","Q04-016","Q04-017"]
 given = "한글 강조가 있는 상세 창"
 keep = "본문 위치와 명제 구분"
 cases = [
-  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="제목 별, 커서, Ctrl+D, 조합 중, 키 반복", expected="명제 전체와 원문 8행 7열 각각 한 번만" },
+  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="제목 별, 커서, Ctrl+D, 조합 중, 키 반복, 누락 이미지 뒤 추가 문서", expected="명제 전체와 원문 8행 7열 각각 한 번, 추가 설명 12행 3열과 기존 표시 유지" },
 ]
 
 [[behavior]]
@@ -124,6 +128,7 @@ cases = [
   { key="DAMAGE", test="workspace::personal_tests::q14_damaged_favorites_are_preserved_and_do_not_block_sheet_edits", input="고정 파일 손상", expected="손상 바이트 보존과 독립 시트 저장" },
   { key="SOURCE", test="workspace::personal_tests::q14_reader_reports_original_lines_and_unicode_columns_for_emphasis", input="CRLF와 한글 마크다운 강조", expected="원본 7행 6열" },
   { key="REPAIR", test="workspace::personal_tests::q14_retry_never_overwrites_a_repaired_pin_file", input="손상 후 외부 복원과 재시도", expected="복구한 바이트 유지" },
+  { key="INTERRUPT", test="workspace::personal_tests::q14_interrupted_first_pc_migration_keeps_the_portable_list", input="PC 첫 이관 중 완료 전 중단", expected="기존 휴대용 고정 목록 복원" },
   { key="NESTED", test="workspace::personal_tests::q14_profile_leaf_is_never_written_through_a_nested_git_boundary", input="프로필 내부 별도 Git 저장소", expected="저장소 안에 개인 파일 쓰기 0건" },
   { key="FALLBACK", test="workspace::personal_tests::q14_pins_follow_pc_fallback_and_protect_the_last_portable_copy", input="등록 프로필에서 제외 정책이 변경됨", expected="정상값을 읽고 이 PC에만 변경 저장" },
   { key="ENTITY", test="workspace::personal_tests::q14_source_runs_skip_decoded_boundaries_and_count_blank_header_lines", input="빈 행으로 끝난 헤더·엔티티·강조", expected="엔티티 내부는 지정 불가, 다음 강조의 원문 열은 일치" },
@@ -134,12 +139,12 @@ id = "WIN.Q14"
 scope = "Q14"
 runner = "windows"
 source = "tests/ci/native/q14.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/favorites.js","src/favorite-model.js","src/favorite-reader.js","src/favorites.css","src/article.js","src/article.html","src/workspace.html","src/keymap.js","src/graph-history.js","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/favorites.js","src/favorite-list.js","src/favorite-model.js","src/favorite-reader.js","src/favorites.css","src/article.js","src/article.html","src/workspace.html","src/keymap.js","src/graph-history.js","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs"]
 decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q04-015"]
 given = "비활성 데스크톱에서 분리된 개발판과 발전 설비 사본"
 keep = "앱 200%에서 작업하고 입력 데스크톱과 원본 유지"
 cases = [
-  { key="PINS", test="Q14.PINS", input="Ctrl+D, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문장 고정, 폴더 재선택", expected="t,c에서 t 복원, 본문 위치·폴더 복원, 종료 잔존 0", repeats=3 },
+  { key="PINS", test="Q14.PINS", input="Ctrl+D, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문장 고정, 폴더 재선택·본문 다시 열기·드래그", expected="t,c에서 t 복원, 본문 커서·폴더 복원, 폴더와 캔버스에 놓은 뒤 t 한 개, 종료 잔존 0", repeats=3 },
 ]
 
 # F04 v2 adopts the user's same-folder decision. 8d7b2e3 preserves the retired
@@ -1120,7 +1125,7 @@ scope = "F05"
 runner = "vitest"
 source = "tests/frontend/f05-keymap.test.js"
 dependencies = ["src/keymap.js"]
-decisions = ["Q20-001","Q20-002","Q20-007","B00-003","B00-009","Q28-002","Q28-046"]
+decisions = ["Q20-001","Q20-002","Q20-007","B00-003","B00-009","Q28-002","Q28-046","Q14-001","Q14-004"]
 given = "창 복원과 앱 배율 기본 키맵, 파일 본문 또는 개인 설정 항목"
 keep = "기본 목록과 미등록 항목 보존. 해석 중 파일 쓰기 없음."
 cases = [
@@ -1132,7 +1137,7 @@ cases = [
   { key = "LOAD", test = "F05 reads missing corrupt and mixed settings without rewriting them", input = "파일 누락, 잘못된 JSON, 배열에 정상·오류 혼합", expected = "기본값 복귀 또는 오류 항목만 제외, 원본 유지" },
   { key = "MERGE", test = "F05 patches defaults in place and respects explicit fields and unbinds", input = "기존 키 교체, 추가, 해제와 잘못된 항목", expected = "위치·생략 필드 유지, 명시한 값만 변경" },
   { key = "DELTA", test = "F05 keeps custom conditions and unknown entries through edits and reset", input = "충돌·직접 편집 when·미등록 키 및 해제, 변경과 초기화", expected = "양방향 충돌 표시, 편집 때 when 유지, 초기화 때 미등록 항목 보존" },
-  { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵 점검", expected = "배율·숨김과 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
+  { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵 점검", expected = "배율·숨김과 Ctrl+Alt+백틱 유지, Ctrl+D는 즐겨찾기 한 건, 브라우저 전용 키 및 검증 실행 없음" },
 ]
 
 [[behavior]]
@@ -1250,13 +1255,13 @@ scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-settings.test.js"
 dependencies = ["src/workspace.js","src/library.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js"]
-decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009"]
+decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009","Q14-001"]
 given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연계와 전역 가능 명령은 대역으로 검증한다."
 keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
 cases = [
   { key = "TAB", test = "F13 opens a single settings tab before folder selection and filters live commands", input = "시작 화면에서 설정 열기, 한국어 이름·ID·없는 명령 검색 후 닫기", expected = "단축키 탭 한 개, 등록 명령만 표시하고 설정 버튼으로 초점 복귀" },
   { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
-  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 실행 취소·다시 실행만 표시, Z·Y 바인딩 확인, 명령 실행 없음" },
+  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건, 실행 취소·다시 실행과 즐겨찾기만 표시, Z·Y 바인딩 확인, 명령 실행 없음" },
   { key = "CAPTURE", test = "F13 captures one full chord cancels with Escape and runs only after closing", input = "앱 확대 키 취소·한글 조합·F8 편집 후 닫고 재열기", expected = "Esc는 입력만 취소, 닫은 뒤 F8에 110% 한 번, 행 복원 가능" },
   { key = "CONFLICT", test = "F13 shows both conflicting commands and supports clearing and restoring a binding", input = "Ctrl+0을 다른 명령에도 지정, 한쪽 해제 후 복원", expected = "충돌 1건·두 명령·키보드 배지 2, 해제와 기본 복원 반영" },
   { key = "RESET", test = "F13 resets only registered rows after a continuous 900 ms hold", input = "899ms 포인터 취소, 900ms 키보드 유지", expected = "중단하면 유지, 성공 시 미등록 두 항목 보존" },

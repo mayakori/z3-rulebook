@@ -1,29 +1,85 @@
 import { expect, test, vi } from "vitest";
-import { mount,find } from "./fixture.js";
+import { mount, find } from "./fixture.js";
 
-const ipc = mount("article.html","reader-q14");
-test("Q14 reader separates the title from a text position and never toggles during composition",async()=>{
-  const sent=[];
-  vi.stubGlobal("BroadcastChannel",class {
-    postMessage(m){sent.push(m)}
-    close(){}
-  });
-  const data={project:"project-q14",revision:1,keybindings:[],appZoom:200,doc:{id:"r",kind:"relation",
-    nodes:[],name:"출력 상한",file:"r.md",text:"조건"},nodes:[],related:[],extras:[],
-    html:"<p>기존 <strong>증기터빈</strong></p>",runs:[{line:8,column:1,text:"기존 "},{line:8,column:6,text:"증기터빈"}],
-    report:{issues:[],checks:{},state:"none"}};
-  ipc.mockImplementation(async cmd=>cmd==="read_article"?data:null);
+const ipc = mount("article.html", "reader-q14");
+test("Q14 reader separates the title from a text position and never toggles during composition", async () => {
+  const sent = [];
+  let channel;
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class {
+      constructor() {
+        channel = this;
+      }
+      postMessage(m) {
+        sent.push(m);
+      }
+      close() {}
+    },
+  );
+  const data = {
+    project: "project-q14",
+    revision: 1,
+    keybindings: [],
+    appZoom: 200,
+    doc: { id: "r", kind: "relation", nodes: [], name: "출력 상한", file: "r.md", text: "조건" },
+    nodes: [],
+    related: [],
+    extras: [
+      {
+        id: "guide",
+        title: "출력 계산",
+        file: "guide.md",
+        html: "<p>[이미지 열기 불가] 사진</p><p>전력 비교</p>",
+        runs: [{ line: 12, column: 1, text: "전력 비교" }],
+      },
+    ],
+    html: "<p>기존 <strong>증기터빈</strong></p>",
+    runs: [
+      { line: 8, column: 1, text: "기존 " },
+      { line: 8, column: 6, text: "증기터빈" },
+    ],
+    report: { issues: [], checks: {}, state: "none" },
+  };
+  ipc.mockImplementation(async (cmd) => (cmd === "read_article" ? data : null));
   await import("../../src/article.js");
-  await vi.waitFor(()=>expect(find(".markdown strong")).toBeTruthy());
+  await vi.waitFor(() => expect(find(".markdown strong")).toBeTruthy());
   find("#article-star").click();
-  expect(sent.at(-1).item).toMatchObject({id:"r",kind:"relation"});
-  const text=find(".markdown strong").firstChild;
-  document.getSelection().collapse(text,1);
-  find(".markdown strong").dispatchEvent(new MouseEvent("click",{bubbles:true}));
-  const send=(opts={})=>document.body.dispatchEvent(new KeyboardEvent("keydown",
-    {key:"d",ctrlKey:true,bubbles:true,cancelable:true,...opts}));
+  expect(sent.at(-1).item).toMatchObject({ id: "r", kind: "relation" });
+  const text = find(".markdown strong").firstChild;
+  document.getSelection().collapse(text, 1);
+  find(".markdown strong").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  const send = (opts = {}) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "d",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+        ...opts,
+      }),
+    );
   send();
-  expect(sent.at(-1).item).toMatchObject({kind:"position",origin:"r",id:"r",point:{line:8,column:7}});
-  const count=sent.length;send({isComposing:true});send({repeat:true});
+  expect(sent.at(-1).item).toMatchObject({
+    kind: "position",
+    origin: "r",
+    id: "r",
+    point: { line: 8, column: 7 },
+  });
+  const count = sent.length;
+  send({ isComposing: true });
+  send({ repeat: true });
   expect(sent).toHaveLength(count);
+  const extra = find(".extra .markdown p:last-child");
+  document.getSelection().collapse(extra.firstChild, 2);
+  extra.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  send();
+  expect(sent.at(-1).item).toMatchObject({
+    kind: "position",
+    id: "guide",
+    origin: "r",
+    point: { line: 12, column: 3 },
+  });
+  channel.onmessage({ data: { type: "state", keys: [JSON.stringify(["position", "r", 8, 7])] } });
+  expect(find(".saved-position")).toBeTruthy();
 });
