@@ -236,12 +236,19 @@ async function narrowReader(app,view) {
     await page.waitForFunction(()=>innerWidth <= 260);
     const data = await measure(app,view,200);
     assert.ok(data.buttons[0][2] < data.dpr*44);
-    // Shrink past the configured 420 DIP client limit and check the actual minimum.
-    assert.ok(resize(Math.round(dpi(h)/96*400)));
-    await page.waitForFunction(()=>innerWidth <= 211);
+    // SetWindowPos takes an outer size and can bypass the interactive minimum.
+    // Account for the actual resize frame when targeting a precise client width.
+    const [left,,right] = bounds(h);
+    const frame = right-left-data.bar[2];
+    assert.ok(resize(frame+Math.round(data.scale*420)));
+    await page.waitForFunction(()=>Math.abs(innerWidth-210) <= 1);
     const minimum = await measure(app,view,200,20);
     assert.ok(Math.abs(minimum.bar[2]/minimum.scale-420) <= 1);
     await capture(page, "reader-minimum");
+    assert.ok(resize(frame+Math.round(data.scale*384)));
+    await page.waitForFunction(()=>Math.abs(innerWidth-192) <= 1);
+    const smaller = await measure(app,view,200,20);
+    assert.ok(Math.abs(smaller.bar[2]/smaller.scale-384) <= 1);
   } finally {
     assert.ok(resize(r-x));
   }
