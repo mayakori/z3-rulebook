@@ -1,0 +1,139 @@
+{
+  "v": 2,
+  "runId": "f7591b44-fe50-449f-8eb0-5c79552e32e6",
+  "state": "complete",
+  "sources": {
+    "f5d7ec60-6315-4962-a2f2-639a3ee29f28": "9d44d26275ce0ab0a271ce5b048b4d0f331cfe9ca5a9d37e1333ab0878726307",
+    "fa91a1ee-c79d-4071-9e6b-772c9cf6ab8b": "4ec55d35b985d309e2ef68deccd2a1ea4a7e401e1fb2e775fe9d43120f6e3b5b",
+    "80010479-349d-4239-a526-eab72874f62f": "eb1c8efa43b2d6176cf453955f903c949b7e706d3533df03afc7f37884ef3829",
+    "fc3eef2d-0193-402c-a29a-764ebf9b9257": "149da16f157a53127b3d16e3bf8ce7c09044038ce0ca3b9852062fbcd80e68c0",
+    "e294b32d-524f-4797-8f4c-a281cf5ac80b": "f4c071a0f3f7930197d937784726e25bbec3b196a21118dacebecaca875d8c19",
+    "90394c75-4e8d-4fab-8fd3-31ae40af5366": "5ff7b6f8435ecc8c1801ce0b4865533688ca8dc51d20c6c7612430e89601bf05",
+    "24cd12e9-071f-4f6c-816c-f41a5a26cde1": "75a4864f6622f8e3eb8e90d651ccea9862c6e04222fbbfadf1d41b3243b8ec84",
+    "90a6a5c1-feb9-4bfe-b018-537be34222d5": "6b13129fd376665d4b870dd2b4d902fdb30385f82d295c3078bf42a049c5ec37",
+    "a6df0bfc-a3e3-4362-a5e0-ae4a5519cffc": "bf2cea690e42c88fee5d384900b0513844de3b24aec5eb5d6e5b12c8757e1a31"
+  },
+  "engine": {
+    "name": "z3",
+    "version": "4.15.4",
+    "modelRef": "sha256:79ef6d1bf9aed85fa92c982e6bc7185fbb9061a01411adfeaac39cb80797a8db"
+  },
+  "scopes": {
+    "order": {
+      "context": "두 재료를 선택하는 순서",
+      "bounds": "재료 5종에서 같은 재료끼리는 제외한다. 서로 다른 10쌍마다 허용 여부를 정한다. 서로 다른 두 재료를 고르는 20가지 순서를 모두 비교한다."
+    },
+    "free": {
+      "context": "자유 조합 조건만 적용",
+      "bounds": "재료 5종에서 같은 재료끼리는 제외한다. 서로 다른 10쌍마다 허용 여부를 정한다."
+    },
+    "limited": {
+      "context": "조합 제한 조건만 적용",
+      "bounds": "재료 5종에서 같은 재료끼리는 제외한다. 서로 다른 10쌍마다 허용 여부를 정한다."
+    },
+    "together": {
+      "context": "두 조건을 같은 조합표에 적용",
+      "bounds": "재료 5종에서 같은 재료끼리는 제외한다. 서로 다른 10쌍마다 허용 여부를 정한다."
+    }
+  },
+  "checks": {
+    "80010479-349d-4239-a526-eab72874f62f": {
+      "role": "property",
+      "scopes": [
+        "order"
+      ],
+      "when": "항상"
+    },
+    "f5d7ec60-6315-4962-a2f2-639a3ee29f28": {
+      "role": "constraint",
+      "scopes": [
+        "free",
+        "together"
+      ]
+    },
+    "fa91a1ee-c79d-4071-9e6b-772c9cf6ab8b": {
+      "role": "constraint",
+      "scopes": [
+        "limited",
+        "together"
+      ]
+    }
+  },
+  "queries": {
+    "order/domain": {
+      "kind": "domain",
+      "scope": "order",
+      "result": "sat"
+    },
+    "order/consistency": {
+      "kind": "consistency",
+      "scope": "order",
+      "result": "sat"
+    },
+    "order/feasibility/80010479-349d-4239-a526-eab72874f62f": {
+      "kind": "feasibility",
+      "scope": "order",
+      "target": "80010479-349d-4239-a526-eab72874f62f",
+      "result": "sat"
+    },
+    "order/counterexample/80010479-349d-4239-a526-eab72874f62f": {
+      "kind": "counterexample",
+      "scope": "order",
+      "target": "80010479-349d-4239-a526-eab72874f62f",
+      "result": "unsat"
+    },
+    "free/domain": {
+      "kind": "domain",
+      "scope": "free",
+      "result": "sat"
+    },
+    "free/consistency": {
+      "kind": "consistency",
+      "scope": "free",
+      "result": "sat"
+    },
+    "limited/domain": {
+      "kind": "domain",
+      "scope": "limited",
+      "result": "sat"
+    },
+    "limited/consistency": {
+      "kind": "consistency",
+      "scope": "limited",
+      "result": "sat"
+    },
+    "together/domain": {
+      "kind": "domain",
+      "scope": "together",
+      "result": "sat"
+    },
+    "together/consistency": {
+      "kind": "consistency",
+      "scope": "together",
+      "result": "unsat",
+      "core": [
+        {
+          "claimId": "f5d7ec60-6315-4962-a2f2-639a3ee29f28",
+          "label": "ALL_INTERACT"
+        },
+        {
+          "claimId": "fa91a1ee-c79d-4071-9e6b-772c9cf6ab8b",
+          "label": "SOME_INTERACT_WITH_HALF"
+        }
+      ]
+    }
+  },
+  "issues": [
+    {
+      "kind": "contradiction",
+      "targets": [
+        "f5d7ec60-6315-4962-a2f2-639a3ee29f28",
+        "fa91a1ee-c79d-4071-9e6b-772c9cf6ab8b"
+      ],
+      "related": [],
+      "queryId": "together/consistency",
+      "message": "모든 재료에 상대가 4종씩 있으면 상대가 2종뿐인 재료는 없다.",
+      "evidence": "서로 다른 재료 5종에서 각 재료의 상대 후보는 4종이다. 자유 조합은 10쌍을 모두 허용해야 한다. 예를 들어 철광석에 구리 광석과 석탄만 남기면 상대가 정확히 2종이 되지만 철판과 구리선 두 쌍이 빠진다. 어느 재료를 선택해도 같은 이유로 두 조건을 함께 만족할 수 없다."
+    }
+  ]
+}
