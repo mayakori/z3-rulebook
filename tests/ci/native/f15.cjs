@@ -25,7 +25,7 @@ function bounds(h) {
   return [0,4,8,12].map(i => r.readInt32LE(i));
 }
 
-function native(h, percent, tools) {
+function native(h, percent, tools, dragX) {
   const r = Buffer.alloc(16), origin = Buffer.alloc(8);
   assert.ok(client(h, r) && screen(h, origin));
   // Some DWM versions only support setting DWMWA_BORDER_COLOR.
@@ -46,7 +46,7 @@ function native(h, percent, tools) {
   const px = n => Math.round(n * scale * percent / 100);
   const logicalWidth = width / (scale * percent / 100);
   const button = Math.max(24, Math.min(44, logicalWidth * 0.11));
-  const xs = [px(18), ...[2.5,1.5,0.5].map(n => width - px(button*n))];
+  const xs = [Math.round(dragX), ...[2.5,1.5,0.5].map(n => width - px(button*n))];
   const hits = xs.map(x => hit(x, px(20)));
   assert.deepEqual(hits,[2,8,9,20]); // HTCAPTION, HTMINBUTTON, HTMAXBUTTON, HTCLOSE
   assert.deepEqual(xs.map(x => hit(x, px(41)-1)), hits);
@@ -75,6 +75,7 @@ async function measure(app, view, percent) {
     const heading = el.querySelector("#folder, #document-title, #settings-title");
     if (!(heading?.offsetWidth > 1 && heading.offsetHeight > 1)) throw Error("missing heading");
     const toolbar = el.querySelector("header");
+    const [titleLeft,,titleWidth] = box(heading);
     const content = document.querySelector("#work, .paper, #shortcut-panel");
     const tools = [...toolbar.querySelectorAll("button")].filter(b=>b.offsetWidth).map(b => {
       const [x,y,w,h] = box(b);
@@ -85,6 +86,7 @@ async function measure(app, view, percent) {
     });
     return {
       bar: box(el), title: document.title, heading: heading.textContent.trim(),
+      dragX:titleLeft+titleWidth/2, titleWidth,
       logo: !!el.querySelector("img, .rg-logo"),
       instanceVisible: el.innerText.includes(window.__RULEGRAPH_DEV_TITLE__) ||
         el.innerText.includes(window.__RULEGRAPH_DEV_SUFFIX__),
@@ -97,7 +99,7 @@ async function measure(app, view, percent) {
       }),
     };
   });
-  const {width, hits, button} = native(h,percent,data.tools);
+  const {width, hits, button} = native(h,percent,data.tools,data.dragX);
   note("caption", name, percent, data);
   const ratio = scale * percent/100;
   const near = (a,b) => assert.ok(Math.abs(a - b) <= 1, name + " " + a + " vs " + b);
@@ -123,7 +125,7 @@ async function measure(app, view, percent) {
         return {
           id:b.id, x:rect.x, y:rect.y, width:rect.width, height:rect.height,
           icon:[icon.width,icon.height], radius:style.borderRadius, color:style.color,
-          bottom:document.querySelector("#work").getBoundingClientRect().bottom-rect.bottom,
+          bottom:innerHeight-rect.bottom,
           hit:document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.closest("button")===b,
         };
       }));
@@ -137,6 +139,11 @@ async function measure(app, view, percent) {
     }
     near(help.x,4);
     near(help.bottom,4);
+    const footer = await page.locator("footer").boundingBox();
+    const work = await page.locator("#work").boundingBox();
+    near(footer.height,36);
+    near(footer.y,work.y+work.height);
+    near(footer.y+footer.height,await page.evaluate(()=>innerHeight));
     near(settings.x-help.x-help.width,4);
     near(settings.y,help.y);
     assert.equal(settings.color,help.color);
@@ -196,7 +203,11 @@ async function measure(app, view, percent) {
     await page.keyboard.press("Escape");
     await page.locator("#review").waitFor({state:"hidden"});
   }
-  if (name==="reader") assert.ok(await page.locator("#article-state").isVisible());
+  if (name==="reader") {
+    assert.ok(await page.locator("#article-state").isVisible());
+    assert.equal(data.tools.length,4); // Back, forward, return to opener and favorite.
+    assert.ok(data.titleWidth >= 38*ratio, "document icon and title need space to drag");
+  }
   for (const i of [2,3]) {
     near(data.glyph[i],15*ratio);
   }

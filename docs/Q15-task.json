@@ -1,0 +1,30 @@
+{
+  "task_id": "Q15",
+  "objective": "Implement Q15 in the data-folder workspace and detail windows on the pinned Q14 favorites branch. Preserve Q14 and Q01/02 workspace isolation. No deployment or main integration.",
+  "scope": {
+    "allowed_paths": [
+      "src/",
+      "src-tauri/src/",
+      "tests/frontend/",
+      "tests/ci/",
+      "docs/Q15-task.json",
+      "docs/Q15.md",
+      "docs/history-and-checks.md",
+      "docs/verification.md"
+    ]
+  },
+  "acceptance_criteria": [
+    "Keep per-tab sheet paths and forward/back separate from undo/redo. Support independent repeated sheets, current workspace restore, keyboard and pointer traversal.",
+    "Record direct successful document visits only. Follow in-window document links, including additional documents; preserve reader selection/scroll, original window routing and Q14 shortcuts.",
+    "Provide a third library tab with conditional inline time sharing space with remove; support retention of 200, disjoint deletion and persistent pause. Keep damaged stores, project binding, transactions and Git protection intact.",
+    "Run the required harness checks and isolated CI with native Q14 and Q15 coverage; document remaining limits."
+  ],
+  "required_checks": [
+    "tests",
+    "lint",
+    "rust",
+    "frontend"
+  ],
+  "max_retries": 0,
+  "review_required": true
+}

@@ -10,6 +10,8 @@ if (import.meta.hot) import.meta.hot.dispose(stopShortcuts);
 const $ = (s) => root.querySelector(s);
 const $$ = (s) => Array.from(root.querySelectorAll(s));
 const paths = {
+  star: "M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z",
+  folderPlus: "M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM9 13h6m-3-3v6",
   settings: "M10 2h4l.6 2.5 2 .9 2.2-1.1 2.8 3.1-1.4 2.1.5 2.1 2.1 1.3-1.1 4-2.5.1-1.4 1.6.2 2.5-3.8 1.3-1.6-1.9h-2.1l-1.6 1.9-3.7-1.7.5-2.5-1.4-1.7-2.4-.3-.7-4 2.3-1.1.6-2.1-1.2-2.2 3-2.7 2.1 1.3 2-.9ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
   keyboard: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8",
   search: "M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5",
@@ -25,6 +27,7 @@ const paths = {
   stacked: "M8 8h12v12H8ZM4 16V4h12",
   push: "M2 12h11m-5-5 5 5-5 5M17 4v16m4-16v16",
   arrowBack: "M20 12H4m7-7-7 7 7 7",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2",
   arrowNext: "M4 12h16m-7-7 7 7-7 7",
   undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4",
   redo: "m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v4",

@@ -11,7 +11,7 @@ export function articleTarget(button) {
 
 // Resolve a keyboard request from the focused link or the current selection.
 // The project always comes from the view, never from keybindings or arguments.
-export function registerArticleCommand({ project, selection, beforeOpen, onError }) {
+export function registerArticleCommand({ project, selection, beforeOpen, onError, opener }) {
   const target = () => articleTarget(document.activeElement) || selection?.();
   shortcuts.commands.register({
     id: "document.open",
@@ -22,9 +22,11 @@ export function registerArticleCommand({ project, selection, beforeOpen, onError
     async run({ id, node, receipt } = target()) {
       const request = { project: project(), id };
       if (node) request.node = true;
+      const remember = opener?.();
       beforeOpen?.();
       try {
         const windowId = await invoke("open_article", request);
+        remember?.(windowId);
         receipt?.(windowId);
       } catch (err) {
         onError(String(err));
