@@ -92,10 +92,10 @@
                 <section>
                   <div class="line">
                     <h2><label for="zoom">앱 배율</label></h2>
-                    <div id="zoom-controls" role="group" aria-label="앱 배율">
+                    <div id="zoom-controls" class="step-controls" role="group" aria-label="앱 배율">
                       <div class="stepper" title="숫자 입력 또는 휠로 조절">
                         <button id="minus" aria-label="앱 축소"><i data-rg-icon="minus"></i></button>
-                        <label class="zoom-field">
+                        <label class="step-field">
                           <input id="zoom" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
                             role="spinbutton" aria-label="앱 배율" aria-describedby="zoom-help"
                             aria-valuemin="50" aria-valuemax="200" aria-valuenow="100" value="100">
@@ -107,6 +107,25 @@
                     </div>
                   </div>
                   <p id="zoom-help">50~200%에서 10%p씩 조절합니다. 포인터나 포커스가 조절기를 벗어나면 적용합니다.</p>
+                </section>
+                <section id="snap">
+                  <div class="line">
+                    <h2><label for="snap-distance">창 자동 스냅 거리</label></h2>
+                    <div class="step-controls" role="group" aria-label="창 자동 스냅 거리">
+                      <div class="stepper">
+                        <button id="snap-minus" aria-label="스냅 거리 1px 줄이기"><i data-rg-icon="minus"></i></button>
+                        <label class="step-field">
+                          <input id="snap-distance" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                            role="spinbutton" aria-label="창 자동 스냅 거리" aria-describedby="snap-help"
+                            aria-valuemin="1" aria-valuemax="100" aria-valuenow="8" value="8">
+                          <span aria-hidden="true">px</span>
+                        </label>
+                        <button id="snap-plus" aria-label="스냅 거리 1px 늘리기"><i data-rg-icon="plus"></i></button>
+                      </div>
+                      <button id="snap-reset" title="8px로 복원" aria-label="창 자동 스냅 거리 8px로 복원"><i data-rg-icon="undo"></i></button>
+                    </div>
+                  </div>
+                  <p id="snap-help" aria-live="polite"></p>
                 </section>
               </div>
               <div class="ks-bottom">

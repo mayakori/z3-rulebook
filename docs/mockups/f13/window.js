@@ -4,9 +4,10 @@
   const { commands } = shortcuts;
   const frame = $("#settings-window"), sheet = $("#settings-sheet"), launcher = $("#settings");
   const tabs = $$("[role=tab]"), size = $("#size");
-  const zoom = $("#zoom"), stepper = $(".stepper"), zoomControls = $("#zoom-controls");
+  const zoom = $("#zoom"), stepper = $("#zoom-controls .stepper"), zoomControls = $("#zoom-controls");
+  const snapDistance = $("#snap-distance");
   let zoomDraft; // undefined = unchanged, null = incomplete or invalid
-  const defaults = { theme: "system", font: "Noto Sans KR", size: 14, zoom: 100 };
+  const defaults = { theme: "system", font: "Noto Sans KR", size: 14, zoom: 100, snapDistance: 8 };
   const snapshot = { appearance: { ...defaults }, keys: [] };
   const families = $$("[data-font]");
   const label = (font) => families.find(b => b.dataset.font === font).textContent;
@@ -32,7 +33,7 @@
     const a = snapshot.appearance;
     const theme = $('[data-theme="' + a.theme + '"]').textContent;
     $("#saved").textContent = folder
-      ? "저장본 " + [theme, label(a.font), a.size + "px", a.zoom + "%", "단축키 변경 " + snapshot.keys.length + "건"].join(" · ")
+      ? "저장본 " + [theme, label(a.font), a.size + "px", a.zoom + "%", "스냅 " + a.snapDistance + "px", "단축키 변경 " + snapshot.keys.length + "건"].join(" · ")
       : "저장 대상 없음";
     $("#failure").hidden = !failed.size;
     $("#failure span").textContent = [...failed].join("·") + " 저장 안 됨";
@@ -128,6 +129,7 @@
     if (!dragging) preview(appearance.size);
     $("#size-reset").disabled = appearance.size === defaults.size;
     if (zoomDraft === undefined) displayZoom(appearance.zoom);
+    if (document.activeElement !== snapDistance) displaySnapDistance(appearance.snapDistance);
     showScale();
   }
   function showScale() {
@@ -202,6 +204,57 @@
     size.focus();
   };
   window.addEventListener("blur", cancelPreview);
+
+  // Q22 uses physical pixels. Never multiply by the app or graph zoom.
+  function readSnapDistance() {
+    const text = snapDistance.value.trim();
+    return /^\d{1,3}$/.test(text) && +text >= 1 && +text <= 100 ? +text : null;
+  }
+  function displaySnapDistance(n) {
+    snapDistance.value = n;
+    snapDistance.setAttribute("aria-invalid", "false");
+    snapDistance.setAttribute("aria-valuenow", n);
+    snapDistance.setAttribute("aria-valuetext", n + "px");
+    $("#snap-minus").disabled = n === 1;
+    $("#snap-plus").disabled = n === 100;
+    $("#snap-reset").disabled = n === defaults.snapDistance;
+    $("#snap-help").textContent = "창을 옮길 때 " + n + "px 이내면 붙고 " +
+      Math.max(33, n) + "px를 넘으면 떨어집니다. 물리 픽셀 기준입니다.";
+  }
+  function setSnapDistance(n) {
+    const value = Math.min(100, Math.max(1, n));
+    displaySnapDistance(value);
+    if (value !== appearance.snapDistance) change("snapDistance", value);
+  }
+  function stepDistance(delta) {
+    setSnapDistance((readSnapDistance() ?? appearance.snapDistance) + delta);
+  }
+  snapDistance.onfocus = snapDistance.onclick = () => snapDistance.select();
+  snapDistance.oninput = () => {
+    const invalid = readSnapDistance() === null;
+    snapDistance.setAttribute("aria-invalid", String(invalid));
+    $("#snap-help").textContent = invalid ? "1~100 사이의 정수를 입력하세요." : "Enter를 누르거나 입력칸을 벗어나면 적용합니다.";
+  };
+  snapDistance.onblur = () => setSnapDistance(readSnapDistance() ?? appearance.snapDistance);
+  snapDistance.onkeydown = ev => {
+    if (ev.isComposing) return;
+    if (ev.key === "ArrowUp" || ev.key === "ArrowDown") stepDistance(ev.key === "ArrowUp" ? 1 : -1);
+    else if (ev.key === "Home") setSnapDistance(1);
+    else if (ev.key === "End") setSnapDistance(100);
+    else if (ev.key === "Escape") displaySnapDistance(appearance.snapDistance);
+    else if (ev.key === "Enter") setSnapDistance(readSnapDistance() ?? appearance.snapDistance);
+    else return;
+    ev.preventDefault();
+    snapDistance.select();
+  };
+  $("#snap-minus").onclick = () => stepDistance(-1);
+  $("#snap-plus").onclick = () => stepDistance(1);
+  $("#snap-reset").onclick = () => setSnapDistance(defaults.snapDistance);
+  $("#snap .stepper").addEventListener("wheel", ev => {
+    if (!ev.deltaY) return;
+    ev.preventDefault();
+    stepDistance(-Math.sign(ev.deltaY));
+  }, { passive: false });
 
   // The field owns the draft. Only committed zoom reaches the three views
   // and the appearance writer, even if another setting changes while typing.
@@ -361,35 +414,28 @@
     else field.focus();
   });
 
-  // Keep action hints out of the scroll clip and point to the active button.
+  // Only the removal control has a tooltip.
   const keyTip = $("#key-tip");
   function hideKeyTip() {
     if (keyTip.matches(":popover-open")) keyTip.hidePopover();
   }
   $("#shortcut-list").addEventListener("pointerover", ev => {
-    const button = ev.target.closest("[data-tip]");
-    if (!button || button.contains(ev.relatedTarget) || button.dataset.capturing === "true") return;
+    const button = ev.target.closest("[data-clear-key]");
+    if (!button || button.contains(ev.relatedTarget)) return;
     const rect = button.getBoundingClientRect();
     const bounds = frame.getBoundingClientRect();
-    const scale = appearance.zoom / 100;
-    const action = !button.hasAttribute("data-clear-key");
-    keyTip.textContent = button.dataset.tip;
-    keyTip.toggleAttribute("data-action", action);
-    keyTip.style.colorScheme = frame.style.colorScheme;
-    keyTip.style.fontSize = 12 * scale + "px";
+    keyTip.style.fontSize = 12 * appearance.zoom / 100 + "px";
     keyTip.showPopover();
     const center = rect.left + rect.width / 2;
     const row = button.closest("li").getBoundingClientRect();
     const x = Math.max(row.left + 4, Math.min(center - keyTip.offsetWidth / 2, row.right - keyTip.offsetWidth - 4));
-    const gap = action ? 8 * scale : 5;
+    const gap = 5;
     const above = rect.bottom + gap + keyTip.offsetHeight > Math.min(innerHeight, bounds.bottom);
-    keyTip.toggleAttribute("data-above", above);
-    keyTip.style.setProperty("--anchor", center - x + "px");
     keyTip.style.left = x + "px";
     keyTip.style.top = (above ? rect.top - keyTip.offsetHeight - gap : rect.bottom + gap) + "px";
   });
   $("#shortcut-list").addEventListener("pointerout", ev => {
-    const button = ev.target.closest("[data-tip]");
+    const button = ev.target.closest("[data-clear-key]");
     if (button && !button.contains(ev.relatedTarget)) hideKeyTip();
   });
   document.addEventListener("pointerdown", hideKeyTip, true);
@@ -543,6 +589,7 @@
   switchFolder(true);
   graph(graphZoom);
   openSettings();
+  if (location.hash === "#snap") $("#snap").scrollIntoView({ block: "nearest" });
   // Review link to the existing pair, without changing defaults or bindings.
   if (location.hash === "#shortcuts") {
     selectTab(tabs[1]);

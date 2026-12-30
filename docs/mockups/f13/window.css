@@ -251,10 +251,10 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
 #rg-workbench .line button { width: 28px; height: 28px; color: var(--soft); border-radius: 3px; flex: none; }
 #rg-workbench .line button:hover:enabled { background: var(--wash); color: var(--main); }
 #rg-workbench .stepper button { height: 100%; width: 32px; }
-#zoom-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.step-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; }
 .stepper { gap: 0; }
 .stepper:is(:hover, :focus-within) { border-color: var(--main); }
-.zoom-field {
+.step-field {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -264,17 +264,17 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   cursor: text;
   font: 600 14px var(--mono);
 }
-#rg-workbench #zoom {
+#rg-workbench .step-field input {
   width: 3.2ch;
   height: 100%;
   text-align: right;
   font: inherit;
   outline: none;
 }
-.zoom-field:focus-within { box-shadow: inset 0 0 0 1px var(--main); }
-.stepper.pending .zoom-field, .zoom-field:hover { background: var(--wash); color: var(--main); }
-.zoom-field:has([aria-invalid=true]) { background: var(--hotbg); color: var(--hot); box-shadow: inset 0 0 0 1px var(--hotline); }
-#rg-workbench .scroll section:has(#zoom[aria-invalid=true]) #zoom-help { color: var(--hot); }
+.step-field:focus-within { box-shadow: inset 0 0 0 1px var(--main); }
+.stepper.pending .step-field, .step-field:hover { background: var(--wash); color: var(--main); }
+.step-field:has([aria-invalid=true]) { background: var(--hotbg); color: var(--hot); box-shadow: inset 0 0 0 1px var(--hotline); }
+#rg-workbench .scroll section:has(.step-field [aria-invalid=true]) p { color: var(--hot); }
 .range { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--soft); gap: 6px; }
 #rg-workbench #size { appearance: auto; accent-color: var(--brand); cursor: pointer; flex: 1; height: 20px; }
 .sample {
@@ -506,25 +506,7 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   color: white;
   font-weight: 550;
   line-height: 1.4;
-  overflow: visible;
 }
-#key-tip[data-action] {
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: .35em;
-  box-shadow: 0 2px 6px var(--shadow);
-}
-#key-tip[data-action]::before {
-  content: "";
-  position: absolute;
-  left: var(--anchor);
-  top: 0;
-  width: .55em;
-  height: .55em;
-  background: inherit;
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-#key-tip[data-above]::before { top: 100%; }
 #shortcut-map { overflow-x: auto; }
 #shortcut-map > div { min-width: 342px; }
 #rg-workbench #shortcut-name { width: 0; }
@@ -619,6 +601,9 @@ aside .client { flex-direction: column; overflow: auto; }
   #rg-workbench .stepper button { width: 26px; }
 }
 @container rg (max-width: 206px) {
+  #snap .step-controls { display: contents; }
+  #snap .line { column-gap: 2px; }
+  #rg-workbench #snap h2 { font-size: 12px; }
   #rg-workbench #editor .ks-toolbar .ks-modes { flex: 1; }
   #rg-workbench #editor .ks-modes .rg-tool { flex: 1; }
   #rg-workbench #editor .ks-modes .rg-tool:last-child { border-right: 0; }
