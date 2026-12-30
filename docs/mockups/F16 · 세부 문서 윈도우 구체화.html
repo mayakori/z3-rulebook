@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file: data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>F16 · 세부 문서 윈도우 구체화</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @layer workbench, obsidian, theme;
+    @import "../../src/styles.css" layer(workbench);
+    @import "../../src/workspace.css" layer(workbench);
+    @import "../../src/palette.css" layer(workbench);
+    @import "f16/number-slider.css" layer(workbench);
+    @import "f16/reader.css" layer(workbench);
+    @import "f16/title-search.css" layer(workbench);
+    @import "f16/appearance.css" layer(workbench);
+    @import "f16/obsidian.css" layer(obsidian);
+    @import "f16/rulegraph.css" layer(theme);
+  </style>
+</head>
+<body>
+  <main id="rg-workbench" class="lab">
+    <header class="guide">
+      <div class="headline">
+        <h1>F16 · 세부 문서 윈도우 구체화</h1>
+        <span class="subtitle" id="width-storage">검토용 목업 · 미결 없음 · 브라우저에는 폭만 저장</span>
+        <button id="open-settings" aria-controls="settings-sheet" aria-haspopup="dialog" aria-keyshortcuts="Control+," title="설정 · Ctrl+,">설정</button>
+        <button id="more" aria-controls="tools" aria-expanded="false">다른 장면</button>
+        <button id="reset" title="폭은 유지하고 시험 입력과 장면을 초기화">처음부터</button>
+      </div>
+      <div id="tools" class="tools" hidden>
+          <label>장면
+            <select id="scene">
+              <option value="read">읽고 돌아오기</option>
+              <option value="widths">다음 창의 폭 기억</option>
+              <option value="find">상세 창 고급 검색</option>
+              <option value="palette">Rulegraph 색상 비교</option>
+              <option value="syntax">Markdown 문법 대조</option>
+              <option value="inline">인라인 링크 작성</option>
+              <option value="many">문서 탭 8개</option>
+              <option value="main">노드 뷰에서 열기</option>
+              <option value="pair">두 창의 읽던 위치</option>
+              <option value="shared">공유 문단 고정</option>
+              <option value="edit">원본 변경과 위치 유실</option>
+              <option value="broken">링크 열기 실패</option>
+            </select>
+          </label>
+          <label>원본 시험
+            <select id="source">
+              <option value="base">변경 없음</option>
+              <optgroup label="출력 상한">
+                <option value="insert">본문 앞에 5행 추가</option>
+                <option value="lost">경계 사례 문단 삭제</option>
+                <option value="moved">같은 ID로 파일 이동</option>
+                <option value="rule">명제 조건 수정</option>
+                <option value="gone">출력 상한 삭제</option>
+              </optgroup>
+              <optgroup label="강화율별 시뮬레이션">
+                <option value="missing">공유 문서 삭제</option>
+                <option value="duplicate">공유 문서 ID 중복</option>
+                <option value="offline">일시적 읽기 실패</option>
+              </optgroup>
+              <optgroup label="검증 보고서">
+                <option value="none">결과 없음</option>
+                <option value="pending">결과 갱신 대기</option>
+                <option value="unknown">반례 미판정</option>
+              </optgroup>
+            </select>
+          </label>
+          <button id="theme" title="밝은 테마와 어두운 테마 전환">테마</button>
+          <button id="undo-text" title="현재 문서의 시험 입력만 지우기">예시 복원</button>
+      </div>
+    </header>
+    <section class="desk" aria-label="모의 작업 공간">
+      <div class="cue">
+        <p id="hint"></p>
+        <div id="width-demo" hidden>
+          <strong>다음 창</strong>
+          <output id="next-widths" aria-live="polite"></output>
+          <button id="width-new" title="같은 문서를 새 상세 창으로 열어 두 폭 확인">새 창에서 확인</button>
+          <button id="width-clear" title="현재 창과 다음 창의 두 폭을 기본값으로 복원">폭 초기화</button>
+        </div>
+        <div id="palette-demo" hidden>
+          <span>Rulegraph</span>
+          <div class="palette-options" role="group" aria-label="제목과 하이라이트 색 조합"></div>
+          <button id="compare-topaz" aria-pressed="false">Blue Topaz</button>
+          <button id="compare-mode">다크 보기</button>
+        </div>
+        <div id="examples">
+          <div id="cycles" role="group" aria-label="문서 탭 단축키 시연" hidden>
+            <button data-cycle="-1" title="이전 세부 문서 탭" aria-label="이전 탭 · Ctrl+Shift+Tab">Ctrl+Shift+Tab</button>
+            <button data-cycle="1" title="다음 세부 문서 탭" aria-label="다음 탭 · Ctrl+Tab">Ctrl+Tab</button>
+          </div>
+          <button data-list="1">즐겨찾기</button><button data-list="2">최근 방문</button>
+        </div>
+      </div>
+      <div class="surface">
+        <div id="stage"></div>
+      </div>
+      <div class="shelf">
+        <nav id="tasks" aria-label="목업 창 전환"></nav>
+        <output id="event" role="status"></output>
+      </div>
+    </section>
+    <div id="reader-menu" class="rg-menu" role="menu" popover="manual" tabindex="-1"></div>
+    <dialog id="settings-sheet" aria-labelledby="settings-title">
+      <header class="strip">
+        <h2 id="settings-title">설정 <span>›</span> 외형</h2>
+        <button id="close-settings" aria-label="설정 닫기" title="닫기 · Esc">×</button>
+      </header>
+      <section class="appearance-scroll">
+        <section aria-labelledby="mode-title">
+          <h2 id="mode-title">앱 테마</h2>
+          <div class="themes" role="group" aria-label="앱 테마">
+            <button data-theme="light"><span class="swatch" aria-hidden="true"></span>라이트</button>
+            <button data-theme="dark"><span class="swatch" aria-hidden="true"></span>다크</button>
+            <button data-theme="system"><span class="swatch" aria-hidden="true"></span>시스템 설정 따름</button>
+          </div>
+        </section>
+        <section aria-label="세부 문서">
+          <div class="setting-row">
+            <label for="document-theme">세부 문서 테마</label>
+            <select id="document-theme" aria-describedby="theme-note"></select>
+          </div>
+          <div class="theme-import">
+            <span id="theme-note">Obsidian의 <code>theme.css</code> 파일을 선택하세요.</span>
+            <input hidden id="theme-file" type="file" accept=".css,text/css" aria-label="Obsidian 테마 CSS 파일">
+            <button id="import-theme">CSS 불러오기…</button>
+          </div>
+          <p id="theme-message" role="status" hidden></p>
+          <div id="palette-settings" hidden>
+            <h2 id="palette-label">제목 · 하이라이트</h2>
+            <div class="palette-options" role="group" aria-labelledby="palette-label"></div>
+          </div>
+          <div class="setting-row">
+            <label for="default-highlight">기본 하이라이트</label>
+            <select id="default-highlight"></select>
+          </div>
+          <p>색을 지정하지 않은 <code>==강조==</code>에 적용합니다.</p>
+          <div class="theme-preview" aria-label="세부 문서 미리보기">
+            <div class="theme-sample theme-light" style="color-scheme:light">
+              <small>라이트</small>
+              <section class="markdown-rendered markdown-preview-view"><h2>출력 상한</h2>출력은 <mark class="highlight">130 kW</mark>입니다.</section>
+            </div>
+            <div class="theme-sample theme-dark" style="color-scheme:dark">
+              <small>다크</small>
+              <section class="markdown-rendered markdown-preview-view"><h2>출력 상한</h2>출력은 <mark class="highlight">130 kW</mark>입니다.</section>
+            </div>
+          </div>
+        </section>
+      </section>
+      <footer><span role="status" id="theme-status"></span><button id="restore-appearance">기본값 복원</button></footer>
+    </dialog>
+    <noscript>이 목업은 JavaScript가 필요합니다.</noscript>
+  </main>
+  <script src="f16/art.js"></script>
+  <script src="f16/documents.js"></script>
+  <script src="f16/lezer.min.js"></script>
+  <script src="f16/prism.min.js"></script>
+  <script src="f16/math.min.js"></script>
+  <script src="f16/pele.min.js"></script>
+  <script src="f16/flavor.js"></script>
+  <script src="f16/markdown.js"></script>
+  <script src="f16/content.js"></script>
+  <script src="f16/home.js"></script>
+  <script src="f16/codemirror.min.js"></script>
+  <script src="f16/completion.js"></script>
+  <script src="f16/live-editor.js"></script>
+  <script src="f16/blue-topaz.min.js"></script>
+  <script src="f16/document-themes.js"></script>
+  <script src="f16/appearance.js"></script>
+  <script src="f16/search-matches.js"></script>
+  <script src="f16/body-search.js"></script>
+  <script src="f16/title-search.js"></script>
+  <script src="f16/number-slider.js"></script>
+  <script src="f16/pane-width.js"></script>
+  <script src="f16/reader.js"></script>
+  <script src="f16/menu.js"></script>
+</body>
+</html>
