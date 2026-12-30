@@ -61,13 +61,19 @@ single("F09B.PALETTE",async(app,row)=>{
   row.aligned=Math.abs(rect.x-bar.x)<1 && Math.abs(rect.width-bar.width)<1;
   await capture(page,"commands");
   await q.fill("공급망");
-  await page.mouse.move(field.x+1,y);
+  await q.press("End");
+  const editing=await q.boundingBox();
+  await page.mouse.move(editing.x+1,y);
   await page.mouse.down();
   try {
-    await page.mouse.move(field.x+Math.min(90,field.width-2),y,{steps:5});
+    await page.mouse.move(editing.x+Math.min(90,editing.width-2),y,{steps:5});
   } finally {
     await page.mouse.up();
   }
+  await page.waitForFunction(()=>{
+    const field=document.querySelector("#palette-query");
+    return field.selectionStart===0 && field.selectionEnd===3;
+  },null,{timeout:3000});
   row.textSelection=await q.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
   assert.equal(row.textSelection,"공급망");
   await q.press("End");
