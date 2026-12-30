@@ -27,7 +27,7 @@ const latest = async name => {
 };
 const open = async (personal={}, save=()=>({})) => {
   const view = { project:crypto.randomUUID(),folder:"발전",docs,revision:1,watching:true,warnings:[],
-    report:{issues:[],checks:{},message:"없음",state:"none"},personal:{appZoom:100,...personal} };
+    report:{issues:[],checks:{},message:"없음",state:"none"},keybindings:personal.keybindings ?? [],personal:{appZoom:100,...personal} };
   ipc.mockImplementation(async (cmd,args) => cmd==="choose_folder"?view:cmd==="save_personal"?save(args.change):null);
   find("#choose").click();
   await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
@@ -50,6 +50,39 @@ afterEach(async()=>{
   for (const dialog of all("dialog[open]")) dialog.close();
   await flushPersonal();
   window.dispatchEvent(new Event("blur"));
+});
+
+test("F18 Ctrl+T opens exactly one new tab and respects focus guards and personal keys",async()=>{
+  await open();
+  click("[data-list=t]");
+  const board=find("#rg-board");
+  board.focus();
+  expect(key(board,"t",{ctrlKey:true})).toBe(false);
+  expect(tabs()).toHaveLength(2);
+  expect(current().textContent.trim()).toBe("새 캔버스 (2)");
+  expect(find("[data-el=t]")).toBeNull();
+  key(board,"t",{ctrlKey:true,repeat:true});
+  key(board,"t",{ctrlKey:true,isComposing:true});
+  key(board,"t",{ctrlKey:true,shiftKey:true});
+  expect(tabs()).toHaveLength(2);
+  click("#save");
+  key(find("#tree-name"),"t",{ctrlKey:true});
+  expect(tabs()).toHaveLength(2);
+  nameEntry("빈 시트");
+  click(tabs()[0]);
+  expect(find("[data-el=t]")).toBeTruthy();
+  await open({keybindings:[{command:"canvas.new",key:"F8"}]});
+  board.focus();
+  expect(key(board,"t",{ctrlKey:true})).toBe(true);
+  expect(tabs()).toHaveLength(1);
+  expect(key(board,"F8")).toBe(false);
+  expect(tabs()).toHaveLength(2);
+  await open({keybindings:[{command:"-canvas.new"}]});
+  board.focus();
+  key(board,"t",{ctrlKey:true});
+  expect(tabs()).toHaveLength(1);
+  click("#sheet-new");
+  expect(tabs()).toHaveLength(2);
 });
 
 test("F18 default names distinguish drafts and saved canvases across folders",async()=>{

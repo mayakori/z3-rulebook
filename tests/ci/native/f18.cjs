@@ -16,6 +16,14 @@ single("F18.CANVASES", async (app,row) => {
       Math.abs(el.clientWidth-el.getBoundingClientRect().width)<1;
   }));
   assert.ok(await useFullWidth());
+  const sort=at("#claim-sort");
+  await sort.hover();
+  const top=await at("#rg-inspect-body").evaluate(el=>el.scrollTop);
+  await p.mouse.wheel(0,120);
+  await p.waitForFunction(()=>document.querySelector("#claim-sort")?.value==="name");
+  assert.equal(await at("#rg-inspect-body").evaluate(el=>el.scrollTop),top);
+  await p.mouse.wheel(0,-120);
+  await p.waitForFunction(()=>document.querySelector("#claim-sort")?.value==="status");
   const name=async text=>{
     await at("#tree-name").fill(text);
     await at("#tree-name").press("Enter");
@@ -121,7 +129,11 @@ single("F18.CANVASES", async (app,row) => {
   assert.equal(await entry("보낼 배치").getAttribute("data-folder"),await destination.getAttribute("data-branch"));
   await at("#hide-explorer").click();
   assert.deepEqual(await panes(),before);
-  for (let i=0;i<3;i++) await at("#sheet-new").click();
+  const count=await at("[data-work-tab]").count();
+  await p.keyboard.press("Control+t");
+  assert.equal(await at("[data-work-tab]").count(),count+1);
+  assert.equal(await at("[data-el]").count(),0);
+  for (let i=0;i<2;i++) await at("#sheet-new").click();
   const drafts=(await at("[data-work-tab]").allTextContents()).slice(-3);
   assert.equal(new Set(drafts).size,3);
   assert.deepEqual(await panes(),before);

@@ -323,7 +323,6 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     const b = ev.target.closest("[data-work-tab]");
     if (b) select(tabs[+b.dataset.workTab]);
   };
-  $("#sheet-new").onclick = () => newTab();
   window.addEventListener("keydown", (ev) => {
     if (!ev.defaultPrevented && !ev.isComposing && ev.key==="Escape" && !explorer.hidden && !blocked()) {
       if (explorer.chosen.size) explorer.clear(); else setExplorer(false);
@@ -412,6 +411,8 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     paint,
     page,
     opener,
+    openBlank: () => newTab(),
+    dragging: () => !!explorer.drag?.active,
     hideExplorer: () => setExplorer(false),
     menuOpen: () => !explorer.menu.hidden,
     enter(id) {

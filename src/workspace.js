@@ -24,6 +24,7 @@ import { graphHistory } from "./graph-history.js";
 import { installFavorites } from "./favorites.js";
 import { installSheets } from "./navigation.js";
 import "./canvas-explorer.js";
+import "./choice.js";
 import { installRecent } from "./recent.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
 import { bindFolderZoom, waitForZoom, currentZoom, changeZoom, zoomSaveFailed } from "./app-zoom.js";
@@ -43,6 +44,7 @@ export const shortcutSettings = installShortcutSettings(dropdown.close, message 
   settingsError = message;
   updateSaveStatus();
 }, () => {
+  updateNewTabHint();
   if ($("#help-sheet").open) updateHelpKeys();
 });
 let catalog,
@@ -316,6 +318,22 @@ commands.register({
 });
 $("#library-toggle").onclick = () => commands.run("library.toggle");
 commands.register({
+  id: "canvas.new",
+  title: "새 캔버스 탭 열기",
+  enabled: ctx => ctx.rulesView && !ctx.dialogOpen && !ctx.menuOpen &&
+    !panes.dragging() && !sheets.dragging() && !interactionBlocked(),
+  run: sheets.openBlank,
+});
+$("#sheet-new").onclick = () => commands.run("canvas.new");
+function updateNewTabHint() {
+  const button = $("#sheet-new");
+  const keys = shortcuts.localKeys("canvas.new");
+  button.title = ["새 캔버스 탭", ...keys].join(" · ");
+  if (keys.length) button.setAttribute("aria-keyshortcuts",keys.join(" "));
+  else button.removeAttribute("aria-keyshortcuts");
+}
+updateNewTabHint();
+commands.register({
   id: "node.hide",
   title: "선택한 노드를 화면에서 숨기기",
   enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
@@ -471,10 +489,10 @@ function inspect() {
       (intro ? "" : '<p class="hint">' + fallback + "</p>")) +
     '</section><section class="rg-rule-section"><div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">' +
     links.length +
-    '</span></h3><select id="claim-sort" aria-label="관련 명제 정렬">' +
+    '</span></h3><rg-choice><select id="claim-sort" aria-label="관련 명제 정렬" title="관련 명제 정렬 · 휠로 변경">' +
     '<option value="status">상태순</option><option value="name">이름순</option>' +
     '<option value="modified">최근 수정순</option><option value="created">추가순</option>' +
-    '</select></div><div class="rg-rules">' +
+    '</select></rg-choice></div><div class="rg-rules">' +
     links.map(row).join("") +
     "</div></section>";
   $("#claim-sort").value = state.sort;
@@ -482,8 +500,12 @@ function inspect() {
 side.addEventListener("change", (ev) => {
   if (ev.target.id !== "claim-sort") return;
   state.sort = ev.target.value;
-  inspect();
-  $("#claim-sort").focus({ preventScroll: true });
+  const rows = side.querySelector(".rg-rule-section .rg-rules");
+  const focus = rows.contains(document.activeElement) ? document.activeElement : null;
+  const byId = new Map([...rows.children].map(el=>[el.querySelector("[data-rule]").dataset.rule, el]));
+  const links = orderedClaims(index.links.get(state.selected) || [], state.placed, problems, state.sort);
+  rows.append(...links.map(link=>byId.get(link.id)));
+  focus?.focus({preventScroll:true});
 });
 function capture() {
   const page = sheets.page();

@@ -75,10 +75,11 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 11)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 12)).toEqual([
     { command: "commandPalette.open", key: "Ctrl+P" },
     { command: "rule.find", key: "Ctrl+F" },
     { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
+    { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused" },
     { command: "settings.open", key: "Ctrl+," },
     { command: "graph.fit", key: "F" },
     { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
@@ -265,6 +266,9 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+B")).toHaveLength(1);
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, [{ command: "favorites.toggle", key: "Ctrl+B" }])
     .filter((b) => b.key === "Ctrl+B").map((b) => b.command)).toEqual(["library.toggle", "favorites.toggle"]);
-  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
+  expect(bindings.get("canvas.new")).toBe("Ctrl+T");
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, [{command:"graph.fit",key:"Ctrl+T"}])
+    .filter(b=>b.key==="Ctrl+T").map(b=>b.command)).toEqual(["canvas.new","graph.fit"]);
+  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+Enter"])
     expect([...bindings.values()]).not.toContain(key);
 });

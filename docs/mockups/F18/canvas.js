@@ -373,10 +373,13 @@
     }
     const placed = visible(tab.page);
     const obscured = r => r.b && (!placed.includes(r.a) || !placed.includes(r.b));
-    const list = related(selected).sort((a,b) =>
+    const order = (a,b) =>
       Number(obscured(a))-Number(obscured(b)) ||
       (sort==="status" && Number(b.id==="c")-Number(a.id==="c")) ||
-      a.name.localeCompare(b.name,"ko"));
+      (sort==="created" && rules.indexOf(a)-rules.indexOf(b)) ||
+      (sort==="modified" && rules.indexOf(b)-rules.indexOf(a)) ||
+      a.name.localeCompare(b.name,"ko");
+    const list = related(selected).sort(order);
     function row(r) {
       const bad = issue.targets.includes(r.id), related = issue.related.includes(r.id);
       const badge = bad ? "제약 위반" : related ? "관련 근거" : "양립 확인";
@@ -402,18 +405,17 @@
       </section>
       <section class="rg-rule-section">
         <div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">${list.length}</span></h3>
-          <select id="claim-sort" aria-label="관련 명제 정렬">
+          <rg-choice><select id="claim-sort" aria-label="관련 명제 정렬" title="관련 명제 정렬 · 휠로 변경">
             <option value="status">상태순</option><option value="name">이름순</option>
             <option value="modified">최근 수정순</option><option value="created">추가순</option>
-          </select>
+          </select></rg-choice>
         </div>
         <div class="rg-rules">${list.map(row).join("")}</div>
       </section>`;
     $("#claim-sort").value = sort;
     $("#claim-sort").onchange = event => {
       sort = event.target.value;
-      renderSide();
-      $("#claim-sort").focus();
+      side.querySelector(".rg-rules").innerHTML = list.sort(order).map(row).join("");
     };
   }
   // Fractional coordinates belong to the example, independent of browser size.
@@ -786,9 +788,10 @@
     }
     if (panel || event.target.closest("input,textarea,select")) return;
     if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
-        ["b","d"].includes(event.key.toLowerCase())) {
+        ["b","d","t"].includes(event.key.toLowerCase())) {
       event.preventDefault();
       if (event.repeat || drag || !tree.menu.hidden || !$("#review").hidden) return;
+      if (event.key.toLowerCase()==="t") return $("#sheet-new").click();
       if (event.key.toLowerCase()==="b") return toggleLibrary();
       const id = tab.page.mark || tab.page.selected;
       if (!id) return;
