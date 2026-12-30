@@ -26,8 +26,15 @@ async function libraryGestures(s, other) {
   const source = path.join(dir, "요소", "증기터빈.md");
   const bytes = fs.readFileSync(source);
   await selectFolder(s, dir);
+  const appZoom = await page.evaluate(async () => {
+    const zoom = await import(new URL("app-zoom.js", location.href).href);
+    await zoom.changeZoom(200);
+    return zoom.currentZoom();
+  });
+  assert.equal(appZoom, 200);
   const turbine = page.locator("[data-list=t]");
   const resources = page.locator('[data-group="자원"]');
+  const upgrade = page.locator('[data-group="강화"]');
   const order = () => page.locator("[data-group]").evaluateAll((els) => els.map((el) => el.dataset.group));
   const rows = (key) => page.locator(".rg-group").filter({
     has: page.locator('[data-group="' + key + '"]'),
@@ -42,9 +49,12 @@ async function libraryGestures(s, other) {
     await page.mouse.move(...to, { steps: 6 });
     assert.ok(await page.locator(".rg-ghost").isVisible());
     assert.ok(await page.locator(marker).isVisible(), marker);
+    if (marker === ".rg-dropzone") assert.equal(await page.locator(marker).innerText(), "");
     await page.mouse.up();
     assert.ok(await page.locator(".rg-ghost").isHidden());
   };
+  // Keep both drag endpoints in the short list viewport at 200% zoom.
+  await turbine.scrollIntoViewIfNeeded();
   await drag(turbine, await centre(page.locator("[data-list=o]")), '[data-insert="before"]');
   assert.deepEqual(await rows("설비"), ["t", "o"]);
   await resources.click();
@@ -52,25 +62,30 @@ async function libraryGestures(s, other) {
   assert.deepEqual(await rows("자원"), ["f", "s", "t"]);
   await turbine.press("Alt+ArrowUp");
   assert.ok(await turbine.evaluate((el) => document.activeElement === el));
-  await drag(resources, await centre(page.locator('[data-group="강화"]')), '[data-insert="before"]');
+  await page.locator('[data-group="설비"]').press("ArrowLeft");
+  await upgrade.press("ArrowLeft");
+  await upgrade.scrollIntoViewIfNeeded();
+  await drag(resources, await centre(upgrade), '[data-insert="before"]');
   assert.deepEqual(await order(), ["자원", "강화", "설비"]);
   await resources.press("Alt+ArrowDown");
   assert.equal(await page.locator("[data-el]").count(), 0);
   await page.locator("[data-camera=in]").click();
-  const [x, y] = await centre(page.locator("#rg-board"));
-  const target = [x + 43, y - 59];
+  await turbine.scrollIntoViewIfNeeded();
+  const board = await page.locator("#rg-board").boundingBox();
+  const target = [Math.round(board.x + board.width * 0.6), Math.round(board.y + board.height * 0.3)];
   await drag(turbine, target, ".rg-dropzone");
   const actual = await centre(page.locator("[data-el=t].rg-active"));
   assert.ok(actual.every((v, i) => Math.abs(v - target[i]) <= 1));
   assert.equal(await page.locator("[data-el]").count(), 4);
   await selectFolder(s, other);
   await selectFolder(s, dir);
+  await page.locator("[data-el=t].rg-active").waitFor({ state: "visible" });
   const sections = await order(), entries = await rows("자원");
   assert.deepEqual(sections, ["강화", "자원", "설비"]);
   assert.deepEqual(entries, ["f", "t", "s"]);
   assert.deepEqual(await centre(page.locator("[data-el=t].rg-active")), actual);
   assert.deepEqual(fs.readFileSync(source), bytes);
-  return { target, actual, sections, entries, sourceUnchanged: true };
+  return { appZoom, target, actual, sections, entries, sourceUnchanged: true };
 }
 
 single("OPEN", async (s, row) => {

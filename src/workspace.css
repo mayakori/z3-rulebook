@@ -270,8 +270,7 @@
   max-width: 40%;
   overflow-wrap: anywhere;
 }
-#rg-workbench.workspace .rg-ghost,
-#rg-workbench.workspace .rg-dropzone > span {
+#rg-workbench.workspace .rg-ghost {
   max-width: calc(100% - 12px);
   overflow: hidden;
   text-overflow: ellipsis;

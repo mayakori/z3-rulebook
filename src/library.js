@@ -1,5 +1,5 @@
 import { $, $$, cap, e, ic, root, shortcuts } from "./common.js";
-import { art, neighbours } from "./project.js";
+import { art } from "./project.js";
 
 const category = (doc) => doc.category || "미분류";
 const normalize = (text) => text.replace(/\s/g, "").toLocaleLowerCase();
@@ -225,8 +225,6 @@ export function installLibrary({ graph, remember, open, blocked }) {
     else {
       const doc = index.byId.get(d.id);
       ghost.innerHTML = art(doc) + "<div>" + e(doc.name) + "</div>";
-      const names = [...neighbours(state, index, d.id)].map((id) => index.byId.get(id).name);
-      zone.querySelector("span").textContent = names.length ? "함께 표시　" + names.join(" · ") : "여기에 놓기";
       d.drop = graph.listDrop(d.id);
     }
     ghost.hidden = false;

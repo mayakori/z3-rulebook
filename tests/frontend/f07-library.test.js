@@ -25,7 +25,7 @@ const docs = [
 function data(workspace = null, nodes = docs) {
   return {
     project: crypto.randomUUID(), revision: 1, folder: "발전 설비", watching: true, warnings: [],
-    docs: nodes, personal: { workspace, appZoom: 100, notice: "", keybindings: [] },
+    docs: nodes, personal: { workspace, appZoom: 200, notice: "", keybindings: [] },
     report: { state: "none", message: "결과 없음", checks: {}, issues: [] },
   };
 }
@@ -212,8 +212,8 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   search("증 기 터");
   start(item("t"));
   move(600, 270);
-  expect(find(".rg-dropzone:not([hidden])")?.textContent ?? "").toContain("석유 발전기");
-  expect(find(".rg-dropzone").textContent).not.toContain(" · 증기");
+  expect(find(".rg-dropzone:not([hidden])")?.textContent).toBe("");
+  expect(find(".rg-ghost:not([hidden])")?.textContent).toBe("증기터빈");
   expect(find("[data-insert]")).toBeNull();
   end(780, 333);
   expect(cards()).toEqual(["o", "t", "u"]);
