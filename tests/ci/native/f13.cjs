@@ -5,12 +5,64 @@ const path = require("node:path");
 const { single, example, openReader, closeReader } = require("./windows.cjs");
 const openSettings = require("./settings.cjs");
 
+async function capture(view, name) {
+  const session = await view.context().newCDPSession(view);
+  try {
+    const image = await session.send("Page.captureScreenshot", {format:"png"});
+    fs.writeFileSync(path.join(global.runFolder, name + ".png"), Buffer.from(image.data, "base64"));
+  } finally {
+    await session.detach();
+  }
+}
+
+async function settingsBesideHelp(main) {
+  return main.locator("#settings").evaluate(button => {
+    const help = document.querySelector("#help").getBoundingClientRect();
+    const gear = button.getBoundingClientRect();
+    const content = document.querySelector("#welcome:not([hidden]), #work:not([hidden])").getBoundingClientRect();
+    return help.left < 12 && gear.left >= help.right && gear.left - help.right < 12 &&
+      Math.abs(gear.bottom - help.bottom) <= 1 && Math.abs(gear.bottom - content.bottom) < 10 &&
+      gear.width === help.width && gear.height === help.height &&
+      button.contains(document.elementFromPoint(gear.left + gear.width / 2, gear.top + gear.height / 2));
+  });
+}
+
+async function wideMap(page, zoom) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      mobile:false, width:1600 * zoom / 100, height:960, deviceScaleFactor:1,
+    });
+    await page.waitForFunction(() => document.querySelector(".ks-map-box").clientWidth > 1150);
+    const bounds = await page.locator("#shortcut-map").evaluate(map => {
+      const box = map.parentElement.getBoundingClientRect(), r = map.getBoundingClientRect();
+      return { width:r.width, offset:(r.left - box.left) - (box.right - r.right),
+        overflow:map.scrollWidth - map.clientWidth };
+    });
+    assert.ok(Math.abs(bounds.offset) <= 1 && bounds.overflow <= 1, JSON.stringify(bounds));
+    if (zoom === 200) await capture(page, "wide-map");
+    return Math.round(bounds.width * zoom / 100);
+  } finally {
+    await session.send("Emulation.clearDeviceMetricsOverride");
+    await session.detach();
+  }
+}
+
 single("F13.SETTINGS", async (app, row) => {
-  await example(app, "키 설정");
   const main = app.page;
-  const reader = await openReader(app);
   for (let i=0;i<10;i++) await main.keyboard.press("Control+=");
   await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1")==="200");
+  await main.locator("#welcome").waitFor();
+  row.corner = [await settingsBesideHelp(main)];
+  await capture(main, "welcome");
+  const start = await openSettings(app);
+  await Promise.all([start.page.waitForEvent("close"), start.page.locator(".titlebar [data-action=close]").click()]);
+  await main.waitForFunction(() => document.activeElement.id === "settings");
+  await example(app, "키 설정");
+  row.corner.push(await settingsBesideHelp(main));
+  assert.deepEqual(row.corner, [true, true]);
+  await capture(main, "workspace");
+  const reader = await openReader(app);
   const open = main.locator("#settings");
   assert.equal(await open.count(), 1, "settings button in the main window");
   let { page } = await openSettings(app);
@@ -21,16 +73,7 @@ single("F13.SETTINGS", async (app, row) => {
     keys: el.querySelectorAll("[data-key]").length,
     tab: el.querySelector('[role=tab][aria-selected=true]')?.textContent.trim(),
   }));
-  const shot = async name => {
-    // Capture the entire WebView surface, including the compensated titlebar at 200%.
-    const session = await page.context().newCDPSession(page);
-    try {
-      const image = await session.send("Page.captureScreenshot", {format:"png"});
-      fs.writeFileSync(path.join(global.runFolder, name + ".png"), Buffer.from(image.data, "base64"));
-    } finally {
-      await session.detach();
-    }
-  };
+  const shot = name => capture(page, name);
   await sheet.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   assert.equal((await state()).tab, "외형");
@@ -63,6 +106,7 @@ single("F13.SETTINGS", async (app, row) => {
   assert.equal(row.desktop.tab, "단축키");
   assert.ok(row.desktop.keys > 50 && row.desktop.overflow <= 1);
   await shot("shortcuts");
+  row.mapWidths = [await wideMap(page, 200)];
   await sheet.locator("[data-mode=key]").click();
   await page.keyboard.press("Control+0");
   row.search = await sheet.locator("[data-command]:visible").evaluateAll((items) =>
@@ -99,6 +143,8 @@ single("F13.SETTINGS", async (app, row) => {
   assert.deepEqual(bindings(), [{ command: "graph.zoomIn", key: "F8", global: false }]);
   await main.keyboard.press("Control+0");
   await page.waitForFunction(()=>document.documentElement.style.getPropertyValue("--caption-scale")==="1");
+  row.mapWidths.push(await wideMap(page, 100));
+  assert.deepEqual(row.mapWidths, [1080, 1080]);
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Emulation.setDeviceMetricsOverride", {

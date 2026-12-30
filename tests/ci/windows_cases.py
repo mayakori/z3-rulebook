@@ -275,6 +275,8 @@ def validate(name, row):
         if not 0 <= row["exitEditMs"] < 300:
             return "FAIL"
         expected = {
+            "corner": [True, True],
+            "mapWidths": [1080, 1080],
             "defaultDistance": 12,
             "restoredDistance": 18,
             "themes": ["dark", "dark", "dark"],

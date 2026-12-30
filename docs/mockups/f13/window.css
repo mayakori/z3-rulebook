@@ -105,6 +105,7 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
 }
 .client {
   zoom: var(--app-zoom);
+  --caption-scale: calc(1 / var(--app-zoom, 1));
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -522,7 +523,17 @@ aside .client { flex-direction: column; overflow: auto; }
   padding-left: 12px;
 }
 #project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#rg-workbench #settings { margin-left: auto; align-self: stretch; height: auto; color: var(--ink); padding: 0 14px; }
+.corner-actions {
+  display: flex;
+  flex: none;
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  background: var(--paper);
+  z-index: 4;
+}
+#rg-workbench .corner-actions #settings { margin-left: 0; }
+#mock-help { padding: 16px; font-size: 13px; background: var(--paper); color: var(--ink); border: var(--hair); }
 #rg-workbench #board { min-height: 136px; }
 #board .rg-vertex { left: 50%; top: calc(50% - 12px); }
 #rg-workbench #board .rg-node { cursor: default; }

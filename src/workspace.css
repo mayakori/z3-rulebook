@@ -290,10 +290,13 @@
   margin-left: auto;
   display: flex;
 }
-#rg-workbench.workspace #help {
+#rg-workbench.workspace :is(#help, #settings) {
   grid-area: 2 / 1;
   place-self: end start;
   z-index: 5;
+}
+#rg-workbench.workspace #settings {
+  margin-inline-start: var(--help-slot);
 }
 #rg-workbench #help-sheet dl {
   display: grid;

@@ -1,9 +1,4 @@
 /* Use the workbench's strip, buttons, status colors and shared scrollbars. */
-#rg-workbench.workspace #settings {
-  flex: none;
-  gap: var(--step);
-  padding: 0 12px;
-}
 #rg-workbench.workspace #issues { flex: 1; width: auto; }
 #rg-workbench #settings-sheet {
   width: min(808px, calc(100vw - 32px));
@@ -49,6 +44,12 @@
   flex: none;
   padding: 10px 14px 12px;
   border-bottom: var(--hair);
+}
+/* The typing block spans 15 pitches of 19.05 mm. Compensate for app
+   enlargement at the limit only. Narrow maps keep their available width. */
+.ks-map-head, #shortcut-map {
+  max-inline-size: calc(15 * 0.75in * min(1, var(--caption-scale, 1)));
+  margin-inline: auto;
 }
 .ks-map-head, .ks-legend, .ks-legend span, .ks-toolbar, .ks-field,
 .ks-controls, .ks-bottom, .ks-keys, #shortcut-conflicts div {
@@ -325,8 +326,7 @@
 #shortcut-status { margin-left: auto; text-align: right; }
 #rg-workbench #shortcut-retry { color: var(--main); }
 @container rg (max-width: 660px) {
-  #rg-workbench.workspace #settings { padding: 0 8px; }
-  #rg-workbench.workspace #settings span, #shortcut-count, #settings-sheet [data-reset-keys] span { display: none; }
+  #shortcut-count, #settings-sheet [data-reset-keys] span { display: none; }
   .ks-toolbar, .ks-map-box, #shortcut-list li, .ks-bottom { padding-inline: 8px; }
   .ks-legend { gap: 8px; }
   #shortcut-map { --key-gap: 2px; padding: 4px; }

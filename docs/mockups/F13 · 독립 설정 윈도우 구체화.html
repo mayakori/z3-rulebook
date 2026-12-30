@@ -151,7 +151,6 @@
           <div class="client">
             <div class="tools">
               <strong id="project">발전 설비</strong>
-              <button id="settings" class="rg-tool" aria-controls="settings-window" title="설정"><i data-rg-icon="settings"></i>설정</button>
             </div>
             <div id="board" class="rg-board" tabindex="0" aria-label="노드 뷰">
               <div class="rg-vertex rg-active">
@@ -172,6 +171,11 @@
             </div>
             <button id="open-detail" class="rg-tool">출력 상한 <span class="rg-pill rg-fail">위반</span><i data-rg-icon="pop"></i></button>
             <button id="choose" hidden><i data-rg-icon="folderOpen"></i>폴더 열기</button>
+            <div class="corner-actions">
+              <button id="help" class="corner-help" aria-label="도움말" title="도움말" popovertarget="mock-help"><i data-rg-icon="help"></i></button>
+              <button id="settings" class="corner-help" aria-label="설정" aria-controls="settings-window" title="설정"><i data-rg-icon="settings"></i></button>
+              <div id="mock-help" popover>Ctrl + 더하기·빼기　앱 확대·축소<br>마우스 휠　노드 뷰 확대·축소</div>
+            </div>
             <div id="failure" role="status" hidden><span></span><button id="retry">다시 시도</button></div>
           </div>
         </div>

@@ -52,6 +52,11 @@ afterEach(() => {
 });
 
 test("F13 opens appearance and shortcut tabs before folder selection and filters live commands", () => {
+  expect(find("#welcome").hidden).toBe(false);
+  expect(all("#settings")).toHaveLength(1);
+  expect(find(".rg-window > #help.corner-help + #settings.corner-help")).toBe(find("#settings"));
+  expect(find("#settings").getAttribute("aria-label")).toBe("설정");
+  expect(find("#settings .rg-i")).toBeTruthy();
   open();
   expect(all("#settings-sheet [role=tab]").map(b => b.textContent.trim())).toEqual(["외형", "단축키"]);
   expect(find("#shortcut-tab").textContent.trim()).toBe("단축키");
