@@ -180,12 +180,18 @@ single("F13.SETTINGS", async (app, row) => {
   await main.keyboard.press("Control+0");
   // Acknowledging set_app_zoom precedes WebView2's resize and native hit-map update.
   // Measure the rendered viewport only after the new device scale reaches both.
-  await page.waitForFunction(async initial => {
+  // The polling predicate must return a boolean, not an always-truthy promise.
+  await page.waitForFunction(initial =>
+    document.documentElement.style.getPropertyValue("--app-zoom") === "1" &&
+    Math.abs(devicePixelRatio - initial / 2) < 0.01 &&
+    document.querySelector(".titlebar").dataset.hitScale === String(devicePixelRatio),
+    row.opening.dpr);
+  row.resetView = await page.evaluate(async () => {
     const zoom = await import(new URL("app-zoom.js", location.href).href);
-    return zoom.currentZoom() === 100 && Math.abs(devicePixelRatio - initial / 2) < 0.01 &&
-      document.querySelector(".titlebar").dataset.hitScale === String(devicePixelRatio);
-  }, row.opening.dpr);
-  row.resetView = await page.evaluate(() => ({width:innerWidth, height:innerHeight, dpr:devicePixelRatio}));
+    return {width:innerWidth, height:innerHeight, dpr:devicePixelRatio, percent:zoom.currentZoom()};
+  });
+  assert.equal(row.resetView.percent, 100);
+  assert.ok(Math.abs(row.resetView.dpr - row.opening.dpr / 2) < 0.01);
   assert.ok(Math.abs(row.resetView.width - 2 * row.opening.width) <= 2, JSON.stringify(row.resetView));
   assert.ok(Math.abs(row.resetView.height - 2 * row.opening.height) <= 2, JSON.stringify(row.resetView));
   row.mapWidths.push(await wideMap(page, 100));
