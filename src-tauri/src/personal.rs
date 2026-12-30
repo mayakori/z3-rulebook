@@ -1,5 +1,6 @@
 //! Personal state is bound by native code to an already chosen folder.
 //! The webview supplies only the current project token and a typed change.
+mod canvases;
 mod exclusion;
 mod navigation;
 mod pins;
@@ -203,9 +204,10 @@ enum Slot {
     Favorites,
     Bookmarks,
     Visits,
+    Canvases,
 }
 use Slot::*;
-const SLOTS: [Slot; 4] = [Profile, Settings, Keybindings, Workspace];
+const SLOTS: [Slot; 5] = [Profile, Settings, Keybindings, Workspace, Canvases];
 impl Slot {
     fn name(self) -> &'static str {
         match self {
@@ -216,6 +218,7 @@ impl Slot {
             Favorites => "favorites.json",
             Bookmarks => "bookmarks.json",
             Visits => "visit-history.json",
+            Canvases => "canvases.json",
         }
     }
     fn valid(self, text: &str, owner: &str) -> bool {
@@ -239,6 +242,7 @@ impl Slot {
             }
             Workspace => navigation::valid_workspace(v),
             Visits => navigation::valid_visits(&v),
+            Canvases => canvases::valid(v),
             Favorites | Bookmarks => pins::valid_file(self, &v),
         }
     }
@@ -247,6 +251,7 @@ impl Slot {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Change {
+    Canvases(Value),
     Workspace(Value),
     AppZoom(u16),
     Keybindings(Vec<Value>),
@@ -425,7 +430,7 @@ impl Store {
             return Err(OWNERSHIP.into());
         }
         let mut any = false;
-        for key in [Workspace, Settings, Keybindings] {
+        for key in [Workspace, Settings, Keybindings, Canvases] {
             if dir.join(key.name()).try_exists().map_err(|_| RECOVERY)? {
                 any = true;
                 break;
@@ -540,6 +545,8 @@ impl Store {
     pub fn view(&self) -> Value {
         let mut value = json!({
             "workspace":self.value(Workspace),
+            "canvases":self.value(Canvases),
+            "canvasesReadOnly":self.invalid.contains(&Canvases) || self.blocked,
             "keybindings":self.value(Keybindings),
             "notice":self.notice(),
         });
@@ -574,6 +581,7 @@ impl Store {
             self.load_pins();
         }
         let (key, value) = match change {
+            Change::Canvases(v) => (Canvases, v),
             Change::Pins(v) => return self.save_pins(v),
             Change::Visits(v) => return self.save_visits(v),
             Change::Workspace(v) => (Workspace, v),

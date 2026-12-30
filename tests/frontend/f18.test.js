@@ -4,6 +4,11 @@ import { mount, find } from "./fixture.js";
 const ipc = mount("workspace.html", "main");
 const { flushPersonal } = await import("../../src/workspace.js");
 const all = s => Array.from(document.querySelectorAll(s));
+// jsdom has no dialog top layer. The native case exercises real modality.
+for (const dialog of all("dialog.canvas-dialog")) {
+  dialog.showModal = function () { this.open=true; };
+  dialog.close = function () { this.open=false; this.dispatchEvent(new Event("close")); };
+}
 const docs = ["t","o","s"].map(id => ({id,kind:"node",name:id,file:id+".md",category:"설비",nodes:[],notes:[]}));
 const click = (element, options={}) => (typeof element==="string" ? find(element) : element)
   .dispatchEvent(new MouseEvent("click", {button:0,bubbles:true,cancelable:true,...options}));

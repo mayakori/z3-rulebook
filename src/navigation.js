@@ -22,15 +22,30 @@ export function bindTravel(prefix, canMove, move) {
   for (const event of ["mousedown", "mouseup", "auxclick"]) window.addEventListener(event, side);
 }
 
-export function installSheets({ get, show, save, blocked }) {
-  let tabs = [],
-    active,
-    sequence = 0;
+// Only a sheet's graph belongs to a named canvas. The shared library and
+// per-tab visit stacks stay in their own domains.
+function canvasView(view) {
+  const {library, navigation, ...rest} = view;
+  return structuredClone({...rest, folded:[]});
+}
+function comparable(view) {
+  const copy = canvasView(view);
+  // A fit recalculated for another window size is not an edit.
+  if (copy.board.fitted) delete copy.board.camera;
+  return JSON.stringify(copy, (_,value) => value && typeof value==="object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value);
+}
+
+export function installSheets({ get, show, save, capture, blocked, showContentDialog, closeIssues }) {
+  let tabs = [], active;
   const path = $("#sheet-path"),
-    bar = $("#sheet-tabs");
+    bar = $("#sheet-tabs"),
+    explorer = $("#explorer"),
+    toggle = $("#explore"),
+    confirm = $("#unsaved");
   const page = () => active?.current;
   const title = (p) => (p.center ? get().index?.byId.get(p.center)?.name || "삭제됨" : "노드 뷰");
-  const tabFor = (current) => ({ current, back: [], forward: [], sequence: ++sequence });
+  const tabFor = (current,canvas=null) => ({ current, back: [], forward: [], canvas });
   function chain(p) {
     const parts = [];
     for (; p; p = p.parent) parts.push(p);
@@ -41,17 +56,20 @@ export function installSheets({ get, show, save, blocked }) {
     path.innerHTML = chain(page())
       .map(
         (p, i) =>
-          `<button data-sheet-index="${i}" title="${i}단계 · ${e(title(p))}" ${p === page() ? 'aria-current="page"' : ""}>${e(title(p))}</button>`,
+          `<button data-sheet-index="${i}" title="${e(title(p))}" ${p === page() ? 'aria-current="page"' : ""}>${ic(p.center?"cube":"graph")}${e(title(p))}</button>`,
       )
       .join(ic("right"));
     path.scrollLeft = path.scrollWidth;
     bar.innerHTML = tabs
-      .map(
-        (t, i) =>
-          `<button data-work-tab="${i}" role="tab" aria-selected="${t === active}" title="탭 ${t.sequence} · ${e(title(t.current))}">${t.sequence}</button>`,
-      )
+      .map((t,i) => {
+        const name = e(t.canvas?.name || "새 캔버스");
+        return `<div class="canvas-tab" role="presentation">
+          <button data-work-tab="${i}" role="tab" aria-selected="${t === active}" title="${name}"><span>${name}</span></button>
+          <button data-close-tab="${i}" aria-label="${name} 탭 닫기" title="탭 닫기" ${tabs.length===1?"disabled":""}>${ic("close")}</button>
+        </div>`;
+      })
       .join("");
-    $("#sheet-close").disabled = tabs.length === 1;
+    $("#save").disabled = explorer.readOnly;
     bar.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     for (const dir of ["back", "forward"]) {
       const b = $("#visit-" + dir),
@@ -77,36 +95,148 @@ export function installSheets({ get, show, save, blocked }) {
     show(page());
     paint();
   }
+  function setExplorer(open) {
+    const restore = explorer.contains(document.activeElement);
+    if (open) closeIssues();
+    explorer.hidden = !open;
+    $(".rg-verification").hidden = open;
+    $("#rg-inspect-body").hidden = open;
+    toggle.setAttribute("aria-expanded",String(open));
+    $("#rg-inspect").setAttribute("aria-label",open ? "캔버스 탐색기" : "설명 패널");
+    if (open) explorer.render(explorer.current);
+    else {
+      explorer.dismissMenu();
+      explorer.clear();
+      if (restore) toggle.focus({preventScroll:true});
+    }
+  }
+  function newTab(item) {
+    if (blocked()) return;
+    save();
+    const view = item && {...structuredClone(item.view),folded:page().view?.folded || []};
+    active = tabFor({center:null,view},item);
+    tabs.push(active);
+    setExplorer(false);
+    show(page());
+    paint();
+  }
+  function changed(removed) {
+    if (removed) {
+      for (const t of tabs) if (removed.has(t.canvas?.id)) t.canvas = null;
+    }
+    get().writer?.edit("canvases",structuredClone(explorer.model));
+    paint();
+    save();
+  }
+  explorer.setup({
+    icon:ic, escape:e, blocked, dialog:showContentDialog, changed,
+    open:newTab, close:()=>setExplorer(false),
+    create() {
+      newTab();
+      saveAs(active,explorer.folder);
+    },
+  });
+  function saveAs(target, parent) {
+    if (explorer.readOnly || !get().writer) return;
+    capture();
+    const record = explorer.add(canvasView(target.current.view), target.canvas?.name || "새 캔버스", parent);
+    target.canvas = record;
+    changed();
+    setExplorer(true);
+    explorer.rename(record);
+  }
+  toggle.onclick = () => { if (!blocked()) setExplorer(explorer.hidden); };
+  $("#save").onclick = () => {
+    if (!blocked()) saveAs(active,explorer.folder);
+  };
+  const dirty = t => !t.canvas || comparable(t.current.view)!==comparable(t.canvas.view);
+  function removeTab(target,focus) {
+    const i=tabs.indexOf(target);
+    if (i<0 || tabs.length<2) return;
+    tabs.splice(i,1);
+    if (target===active) {
+      active=tabs[Math.min(i,tabs.length-1)];
+      show(page());
+    } else save();
+    paint();
+    if (focus) bar.querySelector("[aria-selected=true]")?.focus({preventScroll:true});
+  }
+  let pendingClose;
+  async function finishClose(target,focus) {
+    if (target.closing) return;
+    target.closing=true;
+    const writer=get().writer;
+    const ok=!writer || await writer.flush();
+    target.closing=false;
+    if (!ok || !tabs.includes(target) || writer!==get().writer) return;
+    capture();
+    if (!dirty(target)) removeTab(target,focus);
+  }
+  function requestClose(target,focus=false) {
+    if (!target || blocked() || target.closing || tabs.length<2) return;
+    explorer.edit?.blur();
+    capture();
+    if (!dirty(target)) return void finishClose(target,focus);
+    pendingClose={target,focus};
+    $("#unsaved-title").textContent=target.canvas
+      ? "‘"+target.canvas.name+"’의 변경 사항을 저장할까요?" : "새 캔버스를 저장할까요?";
+    confirm.querySelector('[data-answer="save"]').disabled=explorer.readOnly;
+    showContentDialog(confirm);
+  }
+  confirm.onclick = ev => {
+    const answer=ev.target.closest("[data-answer]")?.dataset.answer;
+    if (!answer || !pendingClose) return;
+    const {target,focus}=pendingClose;
+    pendingClose=null;
+    confirm.close();
+    if (answer==="cancel" || !tabs.includes(target)) return;
+    if (answer==="discard") return removeTab(target,focus);
+    // Wait until the caption-aware dialog releases the workspace before
+    // focusing the inline editor. A failed write must keep the source tab.
+    queueMicrotask(() => {
+      if (blocked() || !tabs.includes(target)) return;
+      saveAs(target,target.canvas?.parent ?? explorer.folder);
+      void finishClose(target,false);
+    });
+  };
+  confirm.onclose=()=>{ if (!confirm.open) pendingClose=null; };
+  bar.addEventListener("mousedown",ev=>{ if (ev.button===1) ev.preventDefault(); });
+  bar.addEventListener("auxclick",ev=>{
+    if (ev.button!==1) return;
+    ev.preventDefault();
+    const b=ev.target.closest(".canvas-tab")?.querySelector("[data-work-tab]");
+    if (b) requestClose(tabs[+b.dataset.workTab]);
+  });
+  for (const type of ["pointerdown","dblclick"]) path.addEventListener(type,ev=>ev.stopPropagation());
+  for (const el of [path,bar]) el.addEventListener("wheel",ev=>{
+    if (el.scrollWidth<=el.clientWidth) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    el.scrollLeft+=ev.deltaX || ev.deltaY;
+  },{passive:false});
   bindTravel(
     "visit",
     (dir) => !!active?.[dir].length && !blocked(),
     (dir) => go(active[dir].at(-1), dir),
   );
   path.onclick = (ev) => {
+    ev.stopPropagation();
     const b = ev.target.closest("[data-sheet-index]");
     if (b) go(chain(page())[+b.dataset.sheetIndex]);
   };
   bar.onclick = (ev) => {
+    const close=ev.target.closest("[data-close-tab]");
+    if (close) return requestClose(tabs[+close.dataset.closeTab],ev.detail===0);
     const b = ev.target.closest("[data-work-tab]");
     if (b) select(tabs[+b.dataset.workTab]);
   };
-  $("#sheet-new").onclick = () => {
-    if (blocked()) return;
-    save();
-    active = tabFor({ center: null });
-    tabs.push(active);
-    show(page());
-    paint();
-  };
-  $("#sheet-close").onclick = () => {
-    if (tabs.length < 2 || blocked()) return;
-    const i = tabs.indexOf(active);
-    tabs.splice(i, 1);
-    active = tabs[Math.min(i, tabs.length - 1)];
-    show(page());
-    paint();
-  };
+  $("#sheet-new").onclick = () => newTab();
   window.addEventListener("keydown", (ev) => {
+    if (!ev.defaultPrevented && !ev.isComposing && ev.key==="Escape" && !explorer.hidden && !blocked()) {
+      if (explorer.chosen.size) explorer.clear(); else setExplorer(false);
+      ev.preventDefault();
+      return;
+    }
     if (ev.defaultPrevented || !active || !ev.ctrlKey || ev.altKey || ev.key !== "Tab" || blocked())
       return;
     ev.preventDefault();
@@ -146,23 +276,32 @@ export function installSheets({ get, show, save, blocked }) {
     if (target?.isConnected) target.focus({ preventScroll: true });
   });
   window.addEventListener("rulegraph-released", (ev) => pending.delete(ev.detail));
-  function bind(stored) {
-    sequence = 0;
+  function bind(personal) {
+    const stored=personal?.workspace;
+    pendingClose=null;
+    if (confirm.open) confirm.close();
+    explorer.bind(personal?.canvases,!personal || !!personal.canvasesReadOnly ||
+      (personal.available===false && !personal.canvasesLocal));
+    setExplorer(false);
     pending.clear();
     const nav = stored?.navigation;
     tabs = nav
-      ? nav.tabs.map((items) => tabFor(items.reduce((parent, item) => ({ ...item, parent }), null)))
+      ? nav.tabs.map((items,i) => tabFor(items.reduce((parent, item) => ({ ...item, parent }), null),
+          explorer.model.items.find(item=>item.id===nav.links?.[i]) || null))
       : [tabFor({ center: null, view: stored })];
     active = tabs[nav?.active ?? 0];
     return page().view;
   }
   function snapshot(view) {
     page().view = view;
-    if (tabs.length === 1 && !page().parent) return view;
+    const links=tabs.map(t=>t.canvas?.id || null);
+    const linked=links.some(Boolean);
+    if (tabs.length === 1 && !page().parent && !linked) return view;
     return {
       ...view,
       navigation: {
         version: 1,
+        ...(linked && {links}),
         active: tabs.indexOf(active),
         tabs: tabs.map((t) => chain(t.current).map(({ center, view }) => ({ center, view }))),
       },
@@ -174,6 +313,8 @@ export function installSheets({ get, show, save, blocked }) {
     paint,
     page,
     opener,
+    hideExplorer: () => setExplorer(false),
+    menuOpen: () => !explorer.menu.hidden,
     enter(id) {
       if (page() && get().index.byId.get(id)?.kind === "node") go({ center: id, parent: page() });
     },

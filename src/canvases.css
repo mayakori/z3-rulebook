@@ -1,0 +1,201 @@
+/* Canvas tabs, floating sheet path and the saved-canvas panel. */
+#rg-workbench .canvas-tools {
+  display: flex;
+  flex: none;
+  height: 100%;
+  margin-left: auto;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 4px;
+}
+#rg-workbench .canvas-tools .rg-tool {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+}
+#rg-workbench .canvas-tools .rg-i { width: 16px; height: 16px }
+#rg-workbench #explore[aria-expanded=true] { color: var(--main); background: var(--wash) }
+#rg-workbench #explorer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--paper);
+}
+#rg-workbench #explorer h2 {
+  flex: none;
+  display: flex;
+  height: var(--bar);
+  align-items: center;
+  padding: 0 6px 0 10px;
+  gap: 4px;
+  font-size: 14px;
+  border-bottom: var(--hair);
+}
+#rg-workbench #explorer h2 > .rg-i { color: var(--main); margin-right: 3px }
+#rg-workbench #explorer h2 button { width: 26px; height: 26px; color: var(--soft); border-radius: 3px }
+#rg-workbench #explorer h2 button:hover { color: var(--main); background: var(--wash) }
+#rg-workbench #explorer #add-folder { margin-left: auto }
+#rg-workbench #tree { min-height: 0; flex: 1; overflow: auto }
+
+
+#rg-workbench #tree .rg-folder { padding: 0 6px 0 min(32%, calc(6px + 12px * var(--depth))); justify-content: flex-start; cursor: pointer }
+#rg-workbench #tree .rg-folder .rg-i:nth-child(2) { width: 14px }
+#rg-workbench #tree .rg-lib-item { padding: 0 7px 0 min(32%, calc(11px + 12px * var(--depth))); gap: 6px; white-space: nowrap; min-width: 0; cursor: pointer; justify-content: flex-start; font-size: 12.5px }
+#tree .rg-lib-item span,#tree .rg-folder span,.canvas-tabs button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#rg-workbench #tree .rg-folder.is-active,
+#rg-workbench #tree .menu-target { background: var(--wash); color: var(--main) }
+#rg-workbench #tree .name-row { display: flex; align-items: center; cursor: text; min-width: 0 }
+#rg-workbench #tree-name {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin-inline: -3px 3px;
+  padding: 0 3px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--main);
+  border-radius: 2px;
+  outline: none;
+}
+#rg-workbench #tree-name[aria-invalid=true] { border-color: var(--hot) }
+#rg-workbench #tree-error { color: var(--hot); font-size: 12px; padding: 4px 9px }
+#tree-error:empty { display: none }
+#rg-workbench #canvas-menu kbd { margin-left: auto; color: var(--soft); font: 11px monospace }
+#rg-workbench #canvas-menu [data-tree-action=rename] { border-top: var(--hair) }
+#rg-workbench .canvas-tabs {
+  container: tab-row / inline-size;
+  flex: 0 0 32px;
+  display: flex;
+  align-items: stretch;
+  background: var(--paper);
+  border-bottom: var(--hair);
+  min-width: 0;
+}
+#rg-workbench .canvas-tabs #sheet-nav {
+  min-height: 0;
+  gap: 0;
+  padding: 0 2px;
+  border-bottom: 0;
+  border-right: var(--hair);
+  background: transparent;
+}
+#rg-workbench #sheet-nav button { min-width: 28px; height: 28px }
+#rg-workbench .canvas-tabs #sheet-tabs { flex: 0 1 auto; align-items: stretch; max-width: none; gap: 0 }
+#rg-workbench .canvas-tabs button {
+  min-width: 30px;
+  font-size: 12px;
+  flex: none;
+  color: var(--soft);
+}
+#rg-workbench .canvas-tab { position: relative; display: flex; flex: none; max-width: 100%; border-right: var(--hair) }
+#rg-workbench #sheet-tabs [data-tab] { padding: 0 30px 0 10px; flex-shrink: 1; min-width: 0; max-width: 175px }
+#rg-workbench .canvas-tabs button:hover { background: var(--subtle); color: var(--ink) }
+#rg-workbench #sheet-tabs [aria-selected=true] {
+  color: var(--main);
+  background: var(--wash);
+  box-shadow: inset 0 -2px var(--main);
+}
+#rg-workbench #sheet-tabs [data-close-tab] {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  border-radius: 50%;
+}
+#rg-workbench #sheet-tabs .canvas-tab:not(:hover,:has(:focus-visible)) [data-close-tab] {
+  opacity: 0;
+  pointer-events: none;
+}
+#rg-workbench #sheet-tabs [data-close-tab] .rg-i { width: 14px; height: 14px; stroke-width: 2.3 }
+#rg-workbench #sheet-tabs [data-close-tab]:enabled:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+@container tab-row (width < 290px) {
+  #rg-workbench .canvas-tabs #sheet-nav { padding: 0 }
+  #rg-workbench #sheet-nav button,#rg-workbench #sheet-new { min-width: 23px; padding: 0 3px }
+  #rg-workbench .canvas-tools { gap: 0; padding: 0 4px 0 0 }
+  #rg-workbench #sheet-tabs [data-tab] { padding-inline: 5px 23px }
+  #rg-workbench #sheet-tabs [data-close-tab] { right: 1px }
+}
+#rg-workbench #sheet-path {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  left: 14px;
+  max-width: calc(100% - 28px);
+  gap: 8px;
+  font-size: 13px;
+  overscroll-behavior-x: contain;
+}
+#rg-workbench #sheet-path button {
+  display: inline-flex;
+  flex: none;
+  min-height: 24px;
+  gap: 6px;
+  font-weight: 500;
+}
+#rg-workbench #sheet-path button .rg-i { width: 16px; color: inherit }
+#rg-workbench #sheet-path button:not([aria-current]):hover { color: var(--main) }
+#rg-workbench #sheet-path [aria-current] { cursor: default }
+#rg-workbench #tree { user-select: none; overscroll-behavior: contain }
+#rg-workbench #tree [data-entry] { touch-action: none }
+#rg-workbench #tree .rg-folder .rg-qty { display: inline; margin-left: auto }
+#rg-workbench #tree .canvas-empty { padding: 10px; color: var(--soft); font-size: 12px }
+#rg-workbench #tree :is(.drop-target),#rg-workbench #tree.drop-root { box-shadow: inset 0 0 0 2px var(--main) }
+#rg-workbench #canvas-selection {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 10px;
+  border-bottom: var(--hair);
+  color: var(--main);
+  background: var(--wash);
+  font-size: 12px;
+}
+#canvas-selection span { margin-right: auto }
+#rg-workbench #canvas-selection button { min-height: 24px; padding-inline: 5px; border-radius: 3px }
+#rg-workbench #canvas-selection button:hover { background: var(--paper) }
+#rg-workbench :is([data-tree-action=delete],[data-manage-canvas=delete]) { color: var(--hot) }
+#rg-workbench .canvas-dialog { width: min(374px,92vw); overflow-wrap: anywhere; word-break: keep-all }
+#rg-workbench .canvas-dialog h2 { padding: 16px; font-size: 15px; font-weight: 680 }
+#rg-workbench .canvas-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  border-top: var(--hair);
+  background: var(--surface);
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#rg-workbench .canvas-actions button { font-size: 13px; padding: 7px 12px; border-radius: 3px; border: 1px solid var(--line) }
+#rg-workbench .canvas-actions button:hover { background: var(--subtle) }
+#rg-workbench .canvas-actions :is([data-answer=save],#canvas-move-confirm) { background: var(--brand); color: white }
+#rg-workbench #canvas-delete-confirm { background: var(--hotbg); color: var(--hot); border-color: var(--hotborder) }
+#rg-workbench #canvas-destination {
+  display: block;
+  appearance: auto;
+  font-size: 13px;
+  width: calc(100% - 32px);
+  padding: 5px;
+  margin: 0 16px 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+#rg-workbench #canvas-move-error:not(:empty) { color: var(--hot); font-size: 12px; margin: 0 16px 12px }
+@container board (width <= 435px) {
+  #rg-workbench #sheet-path { left: 9px; max-width: calc(100% - 18px); gap: 5px; font-size: 12px }
+}

@@ -477,7 +477,7 @@
   background: color-mix(in srgb, var(--main) 12%, transparent);
   box-shadow: inset 0 0 0 1px var(--main);
 }
-#rg-workbench.workspace .rg-graph-menu {
+#rg-workbench.workspace :is(.rg-graph-menu, #canvas-menu) {
   position: fixed;
   z-index: 100;
   display: grid;
@@ -498,7 +498,7 @@
   border-bottom: 1px solid var(--line);
   margin-bottom: 3px;
 }
-#rg-workbench.workspace .rg-graph-menu button {
+#rg-workbench.workspace :is(.rg-graph-menu, #canvas-menu) button {
   padding: 6px 9px;
   min-height: 30px;
   justify-content: flex-start;
@@ -507,7 +507,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-#rg-workbench.workspace .rg-graph-menu button:is(:hover, :focus-visible) {
+#rg-workbench.workspace :is(.rg-graph-menu, #canvas-menu) button:is(:hover, :focus-visible) {
   background: var(--subtle);
   color: var(--main);
 }

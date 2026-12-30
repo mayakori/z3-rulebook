@@ -114,6 +114,19 @@ cases = [
 ]
 
 [[behavior]]
+id = "WIN.F18"
+scope = "F18"
+runner = "windows"
+source = "tests/ci/native/f18.cjs"
+dependencies = ["src/workspace.html","src/workspace.js","src/navigation.js","src/canvases.css","src/canvas-explorer.js","src/personal.js","src-tauri/src/personal/canvases.rs","src-tauri/src/personal.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py"]
+decisions = ["Q01-014","Q02-014","Q02-021","Q02-022"]
+given = "비활성 Win32 데스크톱과 발전 설비 사본"
+keep = "입력 데스크톱과 원본 데이터 불변"
+cases = [
+  {key="CANVASES",test="F18.CANVASES",input="두 배치 저장·Ctrl 선택·이동·다른 폴더 전환·다시 열기·휠 클릭·삭제",expected="저장한 두 건만 복원, 삭제 후 열린 시트 유지, 재열기 0건과 잔존 0"},
+]
+
+[[behavior]]
 id = "Q15_MAIN"
 scope = "Q15"
 runner = "vitest"

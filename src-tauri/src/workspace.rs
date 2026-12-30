@@ -34,6 +34,9 @@ struct Folder {
     watcher: Option<notify::RecommendedWatcher>,
     unavailable: bool,
     personal: Option<personal::Store>,
+    // F04 has no registered profile. Only the per-folder canvas collection
+    // may use its machine-local store, never the window's live tab state.
+    local_canvases: Option<personal::Store>,
 }
 
 fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
@@ -211,6 +214,14 @@ impl LastFolder {
 
 impl Folder {
     fn personal(&self) -> Value {
+        if let Some(store) = &self.local_canvases {
+            let view = store.view();
+            return json!({
+                "available":false, "canvasesLocal":true,
+                "canvases":view["canvases"], "canvasesReadOnly":view["canvasesReadOnly"],
+                "notice":format!("캔버스는 이 PC에 저장 · 다른 개인 설정은 임시로 유지합니다. {}",view["notice"].as_str().unwrap_or("")).trim()
+            });
+        }
         self.personal
             .as_ref()
             .map(personal::Store::view)
@@ -288,6 +299,7 @@ impl Folder {
             revision: 1,
             unavailable: false,
             personal: None,
+            local_canvases: None,
         })
     }
 
@@ -731,9 +743,10 @@ impl Workspace {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         target.validate()?;
         let selected = Self::scoped_root(target.path.clone(), scope)?;
-        let folder = Folder::open(selected, Some(target.clone()))?;
+        let mut folder = Folder::open(selected, Some(target.clone()))?;
         if let Some(session) = session {
             session.selected(&target)?;
+            folder.local_canvases = Some(personal::Store::development(&folder.root, session.local_root()));
         }
         let view = folder.view();
         *state = Some(folder);
@@ -796,7 +809,13 @@ impl Workspace {
         let store = state
             .as_mut()
             .filter(|f| f.id == project && !f.unavailable)
-            .and_then(|f| f.personal.as_mut())
+            .and_then(|f| {
+                if matches!(&change, personal::Change::Canvases(_)) {
+                    f.personal.as_mut().or(f.local_canvases.as_mut())
+                } else {
+                    f.personal.as_mut()
+                }
+            })
             .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
         store.save(change)
     }

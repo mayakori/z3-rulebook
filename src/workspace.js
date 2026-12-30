@@ -21,6 +21,7 @@ import { graphMenu } from "./graph-menu.js";
 import { graphHistory } from "./graph-history.js";
 import { installFavorites } from "./favorites.js";
 import { installSheets } from "./navigation.js";
+import "./canvas-explorer.js";
 import { installRecent } from "./recent.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
 import { bindFolderZoom, waitForZoom, currentZoom, changeZoom } from "./app-zoom.js";
@@ -59,7 +60,7 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
-let writer, sheet, pendingScan, storageNotice = "";
+let writer, canvasWriter, sheet, pendingScan, storageNotice = "";
 function notice(message) {
   const text = [storageNotice, message].filter(Boolean).join(" · ");
   $("#status").textContent = $("#status").title = text;
@@ -180,7 +181,8 @@ const recent = installRecent({
   current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice, showContentDialog,
 });
 const sheets = installSheets({
-  get: () => ({index}), blocked: interactionBlocked, save: remember,
+  get: () => ({index, writer:canvasWriter}), blocked: interactionBlocked,
+  save: remember, capture, showContentDialog, closeIssues:dropdown.close,
   show(page) {
     history.endWheel();
     const libraryState = state.library;
@@ -208,7 +210,7 @@ shortcuts.setContext((target) => ({
   boardFocused: !!target?.closest?.("#rg-board"),
   listFocused: !!target?.closest?.("#library"),
   recentFocused: !!target?.closest?.("#recent-panel, #recent-tab"),
-  menuOpen: !panel.hidden || menu.visible(),
+  menuOpen: !panel.hidden || menu.visible() || sheets.menuOpen(),
   // The native folder dialog is outside the WebView. Its entire transaction
   // owns the input until the new writer is installed or the user cancels.
   dialogOpen: $("#choose").disabled,
@@ -384,12 +386,15 @@ side.addEventListener("change", (ev) => {
   inspect();
   $("#claim-sort").focus({ preventScroll: true });
 });
-function remember() {
+function capture() {
   if (!catalog || stale || !sheets.page()) return;
   sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
+  sheets.page().view = sheet;
   sheets.page().filter = filter.value;
-  const workspace = sheets.snapshot(sheet);
-  writer?.edit("workspace", workspace);
+}
+function remember() {
+  capture();
+  if (catalog && !stale && sheets.page()) writer?.edit("workspace", sheets.snapshot(sheet));
 }
 function draw(edit = true, reset = false, saved, drop) {
   library();
@@ -518,18 +523,20 @@ function apply(data, background = false) {
   if (changedIds) history.clear();
   if (reset) {
     state = initial();
-    sheet = sheets.bind(data.personal?.workspace);
+    sheet = sheets.bind(data.personal);
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
     storageNotice = data.personal?.notice || "";
     $("#retry-save").hidden = true;
     $("#discard-exit").hidden = true;
-    writer = !data.personal || data.personal.available === false ? null : personalWriter(data, (message, failed) => {
+    const localOnly = data.personal?.canvasesLocal === true;
+    canvasWriter = !data.personal || (data.personal.available === false && !localOnly) ? null : personalWriter(data, (message, failed) => {
       if (catalog?.project !== data.project) return;
       storageNotice = message;
       $("#retry-save").hidden = !failed;
       if (!failed) $("#discard-exit").hidden = true;
       normalNotice();
     });
+    writer = localOnly ? null : canvasWriter;
     bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
     inspectedId = null;
     filter.value = "";
@@ -625,7 +632,7 @@ function apply(data, background = false) {
 export async function flushPersonal() {
   await shortcutSettings.flush();
   await waitForZoom();
-  return writer ? writer.flush() : true;
+  return canvasWriter ? canvasWriter.flush() : true;
 }
 // Pause both sources of edits during a normal close, even if Windows or
 // the CLI initiated it while a shortcut save was still being debounced.
@@ -688,7 +695,7 @@ async function load(action) {
   try {
     if (choosing && editorLock && (await editorLock) === false)
       throw Error("설정 창의 편집을 확인할 수 없습니다.");
-    if (choosing && writer) {
+    if (choosing && canvasWriter) {
       $("#work").inert = true;
       if (!(await flushPersonal())) return;
     }
@@ -735,7 +742,7 @@ async function load(action) {
 }
 
 $("#start").onclick = $("#choose").onclick = () => load("choose");
-$("#retry-save").onclick = shortcutSettings.retry;
+$("#retry-save").onclick = () => writer ? shortcutSettings.retry() : canvasWriter?.retry();
 // showModal() would also make the window controls inert. Constrain the
 // modal layer to the workspace and leave its sibling caption operable.
 function showContentDialog(dialog) {
@@ -814,6 +821,7 @@ commands.register({
   accepts: (focus) => focus === undefined || typeof focus === "boolean",
   enabled: (ctx) => ctx.rulesView && !$("#issues").disabled,
   run(focus = true) {
+    sheets.hideExplorer();
     if (panel.hidden) dropdown.open(focus);
     else dropdown.close(focus);
   },

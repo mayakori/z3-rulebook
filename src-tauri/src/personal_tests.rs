@@ -161,7 +161,7 @@ fn f18_canvases_roundtrip_and_reject_cycles_bad_snapshots_and_stale_projects() {
     duplicate["items"][0]["name"] = json!("밸런스");
     assert!(save(&app, &next, json!({"canvases":duplicate})).is_err());
     assert_eq!(personal(&f.open(&app))["canvases"],data);
-    let file = f.data().join(f.id.to_string()).join("canvases.json");
+    let file = f.data().join("canvases.json");
     fs::write(&file,"broken").unwrap();
     let damaged = f.open(&app);
     assert!(personal(&damaged)["canvases"].is_null());
