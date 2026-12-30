@@ -116,6 +116,13 @@ fn window_title(label: &str, title: &str, task: &str, suffix: &str) -> String {
     }
 }
 
+pub fn reader_title<R: Runtime>(app: &impl Manager<R>, title: &str) -> String {
+    match app.try_state::<Profile>() {
+        Some(p) => format!("{title} [{} · {}]", p.title, p.port),
+        None => title.to_owned(),
+    }
+}
+
 pub fn window<'a, R: Runtime, M: Manager<R>>(
     app: &'a M,
     label: impl Into<String>,

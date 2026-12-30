@@ -44,6 +44,8 @@ pub struct Document {
     #[serde(skip)]
     pub body: String,
     #[serde(skip)]
+    pub body_start: usize,
+    #[serde(skip)]
     pub path: PathBuf,
     #[serde(skip)]
     pub hash: String,
@@ -66,6 +68,8 @@ impl Document {
 pub struct Catalog {
     #[serde(skip)]
     pub needs_retry: bool,
+    #[serde(rename = "incompleteScan")]
+    pub incomplete_scan: bool,
     pub folder: String,
     pub docs: Vec<Document>,
     pub warnings: Vec<String>,
@@ -206,6 +210,7 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         created: None,
         modified: None,
         path: path.to_owned(),
+        body_start: rest[..len].lines().count() + 3,
         body,
         hash: digest(header),
     }))
@@ -496,7 +501,9 @@ impl Catalog {
                 Err(e) => warnings.push(format!("{} · {e}", p.display())),
             }
         }
-        let mut blocked = !warnings.is_empty();
+        // Unknown IDs on a partial scan may still refer to unreadable documents.
+        let incomplete_scan = !warnings.is_empty();
+        let mut blocked = incomplete_scan;
         let mut types = BTreeMap::new();
         let mut sources = BTreeMap::new();
         let mut claims = BTreeSet::new();
@@ -545,6 +552,7 @@ impl Catalog {
         };
         Ok(Self {
             needs_retry,
+            incomplete_scan,
             folder: root
                 .file_name()
                 .unwrap_or(root.as_os_str())
