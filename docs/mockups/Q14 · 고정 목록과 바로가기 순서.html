@@ -14,6 +14,10 @@ body.dashboard{height:100dvh;overflow:auto}
 #rg-workbench .rg-window>.rg-stage,#rg-workbench .rg-stage>.rg-main{height:100%;min-height:0;grid-template-rows:minmax(0,1fr)}
 #rg-workbench .rg-side{overflow:auto;min-height:0}
 #rg-workbench .rg-main .rg-scene{min-height:0}
+#rg-workbench .rg-main:has(> #qLibrary[hidden]){grid-template-columns:minmax(0,1fr) var(--right)}
+@container rg (max-width:605px){
+ #rg-workbench .rg-main:has(> #qLibrary[hidden]){grid-template-columns:minmax(0,1fr)}
+}
 #rg-workbench .rg-main .rg-board{min-height:0}
 #rg-workbench .rg-actions .rg-help-toggle{min-width:30px;padding:0 5px;gap:4px}
 #rg-workbench .rg-library .rg-keys{display:none}
@@ -214,6 +218,7 @@ body.dashboard{height:100dvh;overflow:auto}
       <button data-q="reset" title="현재 장면을 처음 상태로 되돌립니다"><i data-rg-icon="undo"></i>장면 초기화</button>
     </div>
     <span id="qshortcut" aria-keyshortcuts="Control+d">즐겨찾기 추가·해제 · Ctrl+D</span>
+    <button id="qLibraryToggle" aria-controls="qLibrary" aria-expanded="true" aria-keyshortcuts="Control+B">노드 리스트 접기 · Ctrl+B</button>
     <button data-q="theme" aria-label="화면 테마 전환">어두운 테마</button>
     <button data-q="guide" aria-label="검토 안내 접기" title="검토 안내 접기"><i data-rg-icon="shrink"></i></button>
   </div>
@@ -389,7 +394,7 @@ body.dashboard{height:100dvh;overflow:auto}
         </header>
         <div class="rg-stage">
           <div class="rg-main">
-            <nav class="rg-library" aria-label="정의된 요소">
+            <nav id="qLibrary" class="rg-library" aria-label="정의된 요소">
               <div id="qlibraryTabs" role="tablist" aria-label="노드 리스트">
                 <button type="button" role="tab" data-q="tab" data-k="nodes" id="qnodesTab" aria-controls="qnodeList" aria-selected="true" aria-label="요소" title="요소 · 전체 노드"><i data-rg-icon="layers"></i><span class="qtabtext">요소</span></button>
                 <button type="button" role="tab" data-q="tab" data-k="objects" id="qobjectsTab" aria-controls="qobjectList" aria-selected="false" aria-label="오브젝트" title="오브젝트 · 현재 시트"><i data-rg-icon="graph"></i><span class="qtabtext">오브젝트</span></button>
@@ -4586,9 +4591,22 @@ root.addEventListener('click',ev=>{
   repaintPins();drawDoc();qinfo('위치 다시 지정 · '+qname(k));break;
  }
 },true);
+function toggleLibrary(){
+ if(qdialog.open||!qmenu.hidden||!helpShade.hidden||moved)return;
+ const lib=$('#qLibrary'),button=$('#qLibraryToggle');
+ if(lib.contains(document.activeElement))button.focus({preventScroll:true});
+ lib.hidden=!lib.hidden;
+ button.setAttribute('aria-expanded',String(!lib.hidden));
+ button.textContent='노드 리스트 '+(lib.hidden?'펼치기':'접기')+' · Ctrl+B'
+}
+$('#qLibraryToggle').onclick=toggleLibrary;
 window.addEventListener('keydown',ev=>{
  if(ev.isComposing)return;
  const consume=()=>{ev.preventDefault();ev.stopImmediatePropagation()};
+ if(ev.ctrlKey&&!ev.altKey&&!ev.shiftKey&&!ev.metaKey&&ev.code==='KeyB'){
+  if(ev.target.closest?.('input,textarea,[contenteditable=true]')||qdialog.open||!qmenu.hidden||!helpShade.hidden||moved)return;
+  consume();if(!ev.repeat)toggleLibrary();return
+ }
  if(ev.ctrlKey&&!ev.altKey&&!ev.shiftKey&&!ev.metaKey&&(ev.code==='KeyD'||ev.key?.toLowerCase()==='d')){
   if(ev.target.closest?.('input,textarea,[contenteditable=true]'))return;
   consume();

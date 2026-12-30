@@ -128,7 +128,7 @@ export function installFavorites({
   }
   function selected(graphOnly = false) {
     const { state, index, problems } = current();
-    const picks = graphOnly
+    const picks = graphOnly || $("#library").hidden
       ? null
       : (panel.selection() ?? (!$("#favorite-panel").hidden ? null : list.picked()));
     if (picks) return picks.map((p) => (typeof p === "string" ? shortcut(index.byId.get(p)) : p));

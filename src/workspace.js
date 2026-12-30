@@ -34,7 +34,7 @@ const side = $("#rg-inspect"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
-  layoutPanes = installPanes($("#work"), shortcuts.widgetBlocked);
+  panes = installPanes($("#work"), shortcuts.widgetBlocked);
 export const shortcutSettings = installShortcutSettings(dropdown.close);
 let catalog,
   index,
@@ -176,6 +176,14 @@ shortcuts.setContext((target) => ({
   dialogOpen: $("#choose").disabled,
   busy,
 }));
+commands.register({
+  id: "library.toggle",
+  title: "노드 리스트 접기·펼치기",
+  enabled: (ctx) => ctx.rulesView && !ctx.menuOpen && !ctx.dialogOpen &&
+    !panes.dragging() && !graph.dragging() && !list.dragging() && !favorites.dragging(),
+  run: panes.toggleLibrary,
+});
+$("#library-toggle").onclick = () => commands.run("library.toggle");
 commands.register({
   id: "node.hide",
   title: "선택한 노드를 화면에서 숨기기",
@@ -561,8 +569,8 @@ function apply(data, background = false) {
   $("#warnings").hidden = !data.warnings.length;
   $("#warnings").textContent = "데이터 확인 " + data.warnings.length + "건";
   $("#welcome").hidden = true;
-  $("#work").hidden = false;
-  if (reset) layoutPanes();
+  $("#library-toggle").hidden = $("#work").hidden = false;
+  if (reset) panes.layout();
   draw(false, reset, reset ? sheet?.board : graph.snapshot());
   if (!panel.hidden) reportContent();
   else $("#entries").replaceChildren();
@@ -625,7 +633,7 @@ async function load(action) {
       dropdown.close();
       $("#entries").replaceChildren();
       if (warnings.open) warnings.close();
-      $("#work").hidden = true;
+      $("#library-toggle").hidden = $("#work").hidden = true;
       $("#welcome").hidden = false;
       $("#summary").textContent = "원본 확인 불가";
       $("#issues").title = "원본 확인 불가";

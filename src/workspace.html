@@ -148,6 +148,14 @@
             aria-controls="help-sheet" title="도움말">
             <i data-rg-icon="help"></i>
           </button>
+          <button id="library-toggle" class="corner-help" aria-label="노드 리스트 접기"
+            aria-controls="library" aria-expanded="true" title="노드 리스트 접기" hidden>
+            <svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <path d="M9 4v16"></path>
+              <path class="library-arrow" d="m16.5 9-3 3 3 3"></path>
+            </svg>
+          </button>
           <span id="status" role="status"></span>
           <span id="favorite-status" role="status"></span>
           <button id="retry-save" class="rg-tool" hidden>다시 시도</button>
@@ -220,6 +228,7 @@
             <dt>왼쪽 드래그</dt><dd>선택한 노드 함께 이동 · 명제 라벨로 다른 라벨과 노드 밀기 · Esc로 취소</dd>
             <dt>우클릭</dt><dd>선택 메뉴 열기</dd>
             <dt>Ctrl + D</dt><dd>즐겨찾기 추가·해제 기본 단축키 · 상세 창에서는 커서 위치 고정</dd>
+            <dt>Ctrl + B</dt><dd>왼쪽 노드 리스트 접기·펼치기 기본 단축키</dd>
             <dt>오른쪽 드래그</dt><dd>화면 이동</dd>
             <dt>패널 경계 드래그</dt><dd>크기 조절 · 더블클릭으로 초기화</dd>
             <dt>마우스 휠</dt><dd>포인터 위치에서 노드 뷰 확대·축소</dd>

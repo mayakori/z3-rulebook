@@ -7,6 +7,7 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "graph.undo", key: "Ctrl+Z", when: "dataFolderOpen && !inputFocused" },
   { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "dataFolderOpen && !inputFocused" },
   { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
+  { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
   {
     command: "node.hide",
     key: "Delete",

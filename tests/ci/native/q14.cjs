@@ -310,6 +310,50 @@ single(
     await category.waitFor({ state: "visible" });
     assert.equal(await category.textContent(), "설비");
     row.listEllipsis = true;
+
+    // A hidden divider must not leave a transparent hit area over the canvas.
+    await divider.press("Home");
+    await divider.press("ArrowRight");
+    await p.locator("#favorites-tab").click();
+    const readPanes = () => p.evaluate(() => {
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const work = rect("#work");
+      const scene = rect(".rg-scene");
+      return {
+        library: rect("#library").width,
+        divider: rect("#library-divider").width,
+        offset: scene.left - work.left,
+        canvas: scene.width,
+        tab: document.querySelector("#library-tabs [aria-selected=true]").id,
+        inspector: rect("#rg-inspect").height,
+        expanded: document.querySelector("#library-toggle").getAttribute("aria-expanded"),
+      };
+    });
+    const before = await readPanes();
+    await p.keyboard.press("Control+b");
+    const hidden = await readPanes();
+    const edge = await p.evaluate(() => {
+      const area = document.querySelector("#work").getBoundingClientRect();
+      return !!document.elementFromPoint(area.left + 2, area.top + 12)?.closest(".rg-scene");
+    });
+    await shot(p, "sidebar-closed");
+    const toggle = p.locator("#library-toggle");
+    await toggle.click();
+    const reopened = await readPanes();
+    await shot(p, "sidebar-open");
+    assert.ok(before.library > 0 && before.divider > 0 && before.expanded === "true");
+    assert.equal(before.tab, "favorites-tab");
+    assert.equal(hidden.expanded, "false");
+    assert.deepEqual([hidden.library, hidden.divider, hidden.offset], [0, 0, 0]);
+    assert.equal(hidden.canvas, before.canvas + before.library);
+    assert.equal(hidden.inspector, before.inspector);
+    assert.equal(edge, true);
+    assert.deepEqual(reopened, before);
+    await toggle.click();
+    assert.deepEqual(await readPanes(), hidden);
+    await p.keyboard.press("Control+b");
+    assert.deepEqual(await readPanes(), before);
+    row.sidebar = { before, hidden, edge, reopened };
     assert.deepEqual(errors, []);
   },
   3,

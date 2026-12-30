@@ -8,6 +8,7 @@ function readSizes() {
   try {
     const stored = JSON.parse(sessionStorage.getItem(preference));
     const sizes = {};
+    if (stored?.libraryHidden === true) sizes.libraryHidden = true;
     for (const name of ["left", "right", "bottom", "compactLeft"]) {
       if (Number.isFinite(stored?.[name]) && stored[name] > 0)
         sizes[name] = stored[name];
@@ -24,6 +25,7 @@ export function installPanes(work, widgetBlocked) {
   const inspector = work.querySelector("#rg-inspect");
   const first = work.querySelector("#library-divider");
   const last = work.querySelector("#inspector-divider");
+  const toggle = frame.querySelector("#library-toggle");
   const sizes = readSizes();
   let drag = null;
   let panels = new Map();
@@ -34,6 +36,30 @@ export function installPanes(work, widgetBlocked) {
     } catch {
       // Resizing also works in a window without storage.
     }
+  }
+
+  function showLibrary() {
+    const hidden = !!sizes.libraryHidden;
+    library.hidden = first.hidden = hidden;
+    toggle.setAttribute("aria-expanded", String(!hidden));
+    toggle.title = hidden ? "노드 리스트 펼치기" : "노드 리스트 접기";
+    toggle.setAttribute("aria-label", toggle.title);
+  }
+
+  function toggleLibrary() {
+    if (drag) return;
+    const active = document.activeElement;
+    if (!library.hidden && (library.contains(active) || active === first))
+      work.querySelector("#rg-board").focus({ preventScroll: true });
+    sizes.libraryHidden = !library.hidden;
+    showLibrary();
+    save();
+    if (!library.hidden) return layout();
+    // Only the canvas should grow. Reapplying preferred sizes here would
+    // also expand an inspector that was clamped by the available space.
+    panels.delete(first);
+    const right = panels.get(last);
+    if (right?.axis === "clientX") range(right, work.clientWidth - canvasMinWidth);
   }
 
   function apply(panel, value) {
@@ -74,10 +100,8 @@ export function installPanes(work, widgetBlocked) {
       sign: -1,
       axis: stacked ? "clientY" : "clientX",
     };
-    panels = new Map([
-      [first, left],
-      [last, right],
-    ]);
+    panels = new Map([[last, right]]);
+    if (!library.hidden) panels.set(first, left);
     last.setAttribute("aria-orientation", stacked ? "horizontal" : "vertical");
     last.setAttribute(
       "aria-label",
@@ -89,21 +113,24 @@ export function installPanes(work, widgetBlocked) {
     const rightSize =
       sizes[right.name] ??
       (stacked ? inspector.offsetHeight : inspector.offsetWidth);
-    range(left, space - (stacked ? 0 : right.min));
-    apply(left, leftSize);
+    // Zero is a visibility state, never a new preferred divider position.
+    if (!library.hidden) {
+      range(left, space - (stacked ? 0 : right.min));
+      apply(left, leftSize);
+    }
     range(
       right,
       stacked
         ? height - Math.min(125, Math.floor(height * 0.45))
-        : space - left.size,
+        : space - (left.size ?? 0),
     );
     apply(right, rightSize);
-    if (!stacked) range(left, space - right.size);
+    if (!stacked && !library.hidden) range(left, space - right.size);
   }
 
   function resize(panel, value) {
     apply(panel, value);
-    if (panels.get(last).axis === "clientX") {
+    if (!library.hidden && panels.get(last).axis === "clientX") {
       const other = panels.get(panel.handle === first ? last : first);
       range(other, work.clientWidth - canvasMinWidth - panel.size);
     }
@@ -183,6 +210,7 @@ export function installPanes(work, widgetBlocked) {
     });
   }
   window.addEventListener("blur", () => finish(true));
+  showLibrary();
   new ResizeObserver(layout).observe(work);
-  return layout;
+  return { layout, toggleLibrary, dragging: () => !!drag };
 }

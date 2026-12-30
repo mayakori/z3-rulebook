@@ -300,6 +300,19 @@ test("Q14 narrow list labels keep full names and separate file paths in both tab
   expect(ids()).toEqual(["a"]);
 });
 
+test("Q14 a hidden library never captures the board favorite shortcut", () => {
+  button("a").click();
+  click(button("d"), { ctrlKey: true });
+  expect(button("d").getAttribute("aria-pressed")).toBe("true");
+  key(board, "b");
+  expect(find("#library").hidden).toBe(true);
+  toggle();
+  key(board, "b");
+  expect(button("d").getAttribute("aria-pressed")).toBe("true");
+  fav();
+  expect(ids()).toEqual(["a"]);
+});
+
 test("Q14 the same footer survives pinning, saving, unpinning and feedback expiry", async () => {
   const bar = find("footer");
   const feedback = find("#favorite-status");

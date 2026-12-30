@@ -246,6 +246,24 @@ def validate(name, row):
                 if columns is not None and columns != measured:
                     return "FAIL"
                 columns = measured
+        sidebar = row.get("sidebar")
+        if not isinstance(sidebar, dict) or "edge" not in sidebar:
+            return "BLOCKED"
+        before, hidden, reopened = (sidebar.get(k) for k in ("before", "hidden", "reopened"))
+        measurements = {"library", "divider", "offset", "canvas", "inspector"}
+        for frame in (before, hidden, reopened):
+            if not isinstance(frame, dict) or not measurements.union({"expanded", "tab"}) <= frame.keys():
+                return "BLOCKED"
+            if not all(isinstance(frame[k], (int, float)) for k in measurements):
+                return "BLOCKED"
+        if (
+            not sidebar["edge"] or before != reopened or before["tab"] != "favorites-tab"
+            or before["expanded"] != "true" or before["library"] <= 0 or before["divider"] <= 0
+            or hidden["expanded"] != "false" or any(hidden[k] for k in ("library", "divider", "offset"))
+            or hidden["canvas"] != before["canvas"] + before["library"]
+            or hidden["inspector"] != before["inspector"]
+        ):
+            return "FAIL"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {

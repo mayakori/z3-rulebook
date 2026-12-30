@@ -39,6 +39,8 @@ def validate(name, row):
 
 
 def test_q14_warning_insets_in_both_tabs():
+    panel = {"library": 108, "divider": 9, "offset": 108, "canvas": 498, "inspector": 112,
+             "expanded": "true", "tab": "favorites-tab"}
     measure = {
         "flagInset": 8, "textStart": 32, "groupStart": 32, "counters": 0,
         "fonts": ["13px", "12px", "12px"], "tabFits": True,
@@ -52,6 +54,10 @@ def test_q14_warning_insets_in_both_tabs():
         "footer": {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0},
         "elementsLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
         "favoritesLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
+        "sidebar": {
+            "before": panel, "edge": True, "reopened": deepcopy(panel),
+            "hidden": {**panel, "library": 0, "divider": 0, "offset": 0, "canvas": 606, "expanded": "false"},
+        },
     }
     assert validate("Q14.PINS", row) == "PASS"
     for tab in ("elementsLabel", "favoritesLabel"):
@@ -65,6 +71,13 @@ def test_q14_warning_insets_in_both_tabs():
         bad = deepcopy(row)
         bad["favoritesLabel"]["narrow"][name] = value
         assert validate("Q14.PINS", bad) == "FAIL"
+    for name in ("library", "divider", "offset", "canvas"):
+        bad = deepcopy(row)
+        bad["sidebar"]["hidden"][name] += 1
+        assert validate("Q14.PINS", bad) == "FAIL"
+    bad = deepcopy(row)
+    del bad["sidebar"]
+    assert validate("Q14.PINS", bad) == "BLOCKED"
 
 
 def test_native_folder_transactions():

@@ -175,6 +175,8 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
   expect(bindings.get("node.hide")).toBe("Delete");
   expect(bindings.get("favorites.toggle")).toBe("Ctrl+D");
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+D")).toHaveLength(1);
+  expect(bindings.get("library.toggle")).toBe("Ctrl+B");
+  expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+B")).toHaveLength(1);
   for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
     expect([...bindings.values()]).not.toContain(key);
 });
