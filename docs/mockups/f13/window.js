@@ -4,6 +4,8 @@
   const { commands } = shortcuts;
   const frame = $("#settings-window"), sheet = $("#settings-sheet"), launcher = $("#settings");
   const tabs = $$("[role=tab]"), size = $("#size");
+  const zoom = $("#zoom"), stepper = $(".stepper");
+  let zoomTimer, queuedFolder;
   const defaults = { theme: "system", font: "Noto Sans KR", size: 14, zoom: 100 };
   const snapshot = { appearance: { ...defaults }, keys: [] };
   const families = $$("[data-font]");
@@ -117,10 +119,8 @@
     for (const b of families) pressed(b, b.dataset.font === appearance.font);
     if (!dragging) preview(appearance.size);
     $("#size-reset").disabled = appearance.size === defaults.size;
-    $("#zoom").textContent = appearance.zoom + "%";
-    $("#zoom-reset").disabled = appearance.zoom === 100;
-    $("#minus").disabled = appearance.zoom === 50;
-    $("#plus").disabled = appearance.zoom === 200;
+    if (zoomTimer === undefined && zoom.getAttribute("aria-invalid") !== "true")
+      displayZoom(appearance.zoom);
     showScale();
   }
   function showScale() {
@@ -195,9 +195,82 @@
   };
   window.addEventListener("blur", cancelPreview);
 
+  // The field owns the draft. Only committed zoom reaches the three views
+  // and the appearance writer, even if another setting changes while typing.
+  function readZoom() {
+    const text = zoom.value.trim().replace(/%$/, "");
+    const n = Number(text);
+    return /^\d{2,3}$/.test(text) && n >= 50 && n <= 200 && n % 10 === 0 ? n : null;
+  }
+  function displayZoom(value) {
+    const n = value ?? appearance.zoom;
+    const pending = n !== appearance.zoom;
+    if (value !== null && zoom.value !== String(n)) zoom.value = n;
+    zoom.setAttribute("aria-invalid", String(value === null));
+    zoom.setAttribute("aria-valuenow", n);
+    zoom.setAttribute("aria-valuetext", n + "%" + (pending ? " 적용 대기" : ""));
+    stepper.classList.toggle("pending", pending);
+    $("#zoom-reset").disabled = n === 100 && value !== null;
+    $("#minus").disabled = n === 50;
+    $("#plus").disabled = n === 200;
+  }
+  function commitZoom(value) {
+    clearTimeout(zoomTimer);
+    zoomTimer = undefined;
+    const anchor = stepper.matches(":hover, :focus-within") && !frame.hidden && !$("#appearance-panel").hidden;
+    const top = stepper.getBoundingClientRect().top;
+    zoom.removeAttribute("aria-invalid");
+    change("zoom", value);
+    if (anchor) $(".scroll").scrollTop += (stepper.getBoundingClientRect().top - top) / (value / 100);
+    if (queuedFolder !== undefined) {
+      const next = queuedFolder;
+      queuedFolder = undefined;
+      sheet.inert = false;
+      switchFolder(next);
+    }
+  }
+  function queueZoom(value) {
+    clearTimeout(zoomTimer);
+    zoomTimer = undefined;
+    displayZoom(value);
+    if (value === null) {
+      tell("50~200 사이의 숫자를 10 단위로 입력하세요.");
+      return;
+    }
+    if (value === appearance.zoom) {
+      tell("앱 " + value + "% 유지");
+      return;
+    }
+    tell("현재 " + appearance.zoom + "% · 입력을 멈추면 " + value + "% 적용");
+    zoomTimer = setTimeout(() => commitZoom(value), 400);
+  }
+  zoom.onfocus = () => zoom.select();
+  zoom.onmousedown = ev => {
+    if (ev.button !== 0) return;
+    // Keep a second click on an already selected value from placing a caret.
+    ev.preventDefault();
+    zoom.focus();
+    zoom.select();
+  };
+  zoom.oninput = ev => queueZoom(ev.isComposing ? null : readZoom());
+  zoom.onblur = () => {
+    if (readZoom() === null) queueZoom(appearance.zoom);
+  };
+  zoom.onkeydown = ev => {
+    if (ev.isComposing) return;
+    if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+      commands.run(ev.key === "ArrowUp" ? "app.zoomIn" : "app.zoomOut", "settings");
+    } else if (ev.key === "Home" || ev.key === "End") {
+      queueZoom(ev.key === "Home" ? 50 : 200);
+    } else if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    zoom.select();
+  };
+
   // Use the same command IDs, default bindings and conflict order as the workspace.
   shortcuts.setContext(target => ({
     rulesView: folder && !!target.closest("#main-window"),
+    settingsView: frame.contains(target),
     dialogOpen: !!target.closest("#editor, .demo, .compare"),
   }));
   for (const [id, title, by, button] of [
@@ -207,30 +280,26 @@
   ]) {
     commands.register({
       id, title, repeat: true, allowInInput: key => ["ctrl+plus", "ctrl+minus", "ctrl+0"].includes(key),
-      run: () => change("zoom", by ? Math.min(200, Math.max(50, appearance.zoom + by)) : 100),
+      accepts: source => source === undefined || source === "settings",
+      run(source, ctx) {
+        const delayed = source === "settings" || ctx.settingsView;
+        const base = delayed ? readZoom() ?? appearance.zoom : appearance.zoom;
+        const next = by ? Math.min(200, Math.max(50, base + by)) : 100;
+        if (delayed) queueZoom(next);
+        else commitZoom(next);
+      },
     });
     $(button).onclick = () => {
-      commands.run(id);
-      if ($(button).disabled) $(by > 0 ? "#minus" : "#plus").focus();
-      $(".stepper").scrollIntoView({ block: "nearest" });
+      commands.run(id, "settings");
+      if ($(button).disabled) zoom.focus({ preventScroll: true });
+      stepper.scrollIntoView({ block: "nearest" });
     };
   }
-  // Zoom reflows the panel. Keep an uninterrupted wheel gesture on the
-  // stepper even if a different element moves under the stationary pointer.
-  const stepper = $(".stepper"), scroll = $(".scroll");
-  let lastWheel;
-  scroll.addEventListener("wheel", (ev) => {
+  stepper.addEventListener("wheel", (ev) => {
     if (ev.defaultPrevented || !ev.deltaY || dragging) return;
-    const continuing = lastWheel && ev.timeStamp - lastWheel.time < 350 &&
-      ev.clientX === lastWheel.x && ev.clientY === lastWheel.y;
-    if (!continuing && !stepper.contains(ev.target)) return;
     ev.preventDefault();
-    ev.stopPropagation();
-    lastWheel = { x: ev.clientX, y: ev.clientY, time: ev.timeStamp };
-    const top = stepper.getBoundingClientRect().top;
-    commands.run(ev.deltaY < 0 ? "app.zoomIn" : "app.zoomOut");
-    scroll.scrollTop += (stepper.getBoundingClientRect().top - top) / (appearance.zoom / 100);
-  }, { capture: true, passive: false });
+    commands.run(ev.deltaY < 0 ? "app.zoomIn" : "app.zoomOut", "settings");
+  }, { passive: false });
   commands.register({ id: "settings.open", title: "설정 열기", run: openSettings });
   launcher.onclick = () => commands.run("settings.open");
   function graph(n) {
@@ -357,6 +426,10 @@
     if (ev.key !== "Escape" || ev.isComposing || ev.defaultPrevented || ev.repeat ||
         !frame.contains(ev.target) || shortcuts.widgetBlocked(ev)) return;
     if (dragging) cancelPreview();
+    else if (tab === tabs[0] && (zoomTimer !== undefined || ev.target === zoom)) {
+      queueZoom(appearance.zoom);
+      tab.focus({ preventScroll: true });
+    }
     else if (ev.target === $("#shortcut-name") && ev.target.value) {
       ev.target.value = "";
       ev.target.dispatchEvent(new Event("input"));
@@ -367,6 +440,11 @@
   // These controls switch the demonstration, never the user's data folder.
   function switchFolder(next) {
     stopInput();
+    if (zoomTimer !== undefined) {
+      queuedFolder = next;
+      sheet.inert = true;
+      return;
+    }
     flush();
     if (failed.size) {
       tell("저장을 다시 시도한 뒤 폴더를 바꿀 수 있습니다.");

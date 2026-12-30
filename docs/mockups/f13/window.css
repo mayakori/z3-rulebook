@@ -1,4 +1,7 @@
 /* The review controls stay outside the three simulated WebViews. */
+html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
+  scrollbar-gutter: stable;
+}
 #rg-workbench {
   --hair: 1px solid var(--stroke);
   --mono: "Cascadia Mono", Consolas, monospace;
@@ -249,9 +252,28 @@
 #rg-workbench .line button:hover:enabled { background: var(--wash); color: var(--main); }
 #rg-workbench .stepper button { height: 100%; width: 32px; }
 .stepper { gap: 0; }
-.stepper:hover { border-color: var(--main); }
-.stepper:hover output { color: var(--main); }
-.stepper output { min-width: 58px; text-align: center; border-inline: var(--hair); line-height: 32px; }
+.stepper:is(:hover, :focus-within) { border-color: var(--main); }
+.zoom-field {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 100%;
+  border-inline: var(--hair);
+  cursor: text;
+  font: 600 14px var(--mono);
+}
+#rg-workbench #zoom {
+  width: 3.2ch;
+  height: 100%;
+  text-align: right;
+  font: inherit;
+  outline: none;
+}
+.zoom-field:focus-within { box-shadow: inset 0 0 0 1px var(--main); }
+.stepper.pending .zoom-field, .zoom-field:hover { background: var(--wash); color: var(--main); }
+.zoom-field:has([aria-invalid=true]) { background: var(--hotbg); color: var(--hot); box-shadow: inset 0 0 0 1px var(--hotline); }
+#rg-workbench .scroll section:has(#zoom[aria-invalid=true]) #zoom-help { color: var(--hot); }
 .range { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--soft); gap: 6px; }
 #rg-workbench #size { appearance: auto; accent-color: var(--brand); cursor: pointer; flex: 1; height: 20px; }
 .sample {
@@ -367,6 +389,7 @@ aside .client { flex-direction: column; overflow: auto; }
   .ks-field { flex: 1 0 100%; order: 3; }
   #rg-workbench #settings-sheet [data-reset-keys] { padding: 0 6px; }
   .stepper { order: 3; }
+  #rg-workbench .stepper button { width: 26px; }
 }
 @container rg (max-height: 540px) {
   .scroll section { padding-block: 12px; }
@@ -377,8 +400,8 @@ aside .client { flex-direction: column; overflow: auto; }
 @container rg (max-height: 460px) {
   /* In a short viewport only the panel scrolls. A contained list would
      swallow the wheel over command rows even when it has no overflow. */
-  #editor #shortcut-panel { display: block; overflow: auto; overscroll-behavior-y: contain; }
-  #editor #shortcut-list { max-height: none; overflow: visible; overscroll-behavior: auto; }
+  #editor #shortcut-panel { display: block; overflow: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+  #editor #shortcut-list { max-height: none; overflow: visible; overscroll-behavior: auto; scrollbar-gutter: auto; }
 }
 @media (max-width: 980px) {
   .stage { grid-template-columns: minmax(0,1fr); }
