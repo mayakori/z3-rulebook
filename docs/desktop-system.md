@@ -103,9 +103,13 @@ AI CLI → 대상·버전 확인 ┬→ 공통 명령 → 동일한 화면 동�
 
 ### Windows 제목 표시줄
 
-기본 창의 드래그, 크기 변경, 시스템 메뉴와 최소화·최대화·닫기 버튼을 유지한다. 메인 윈도우와 상세 창의 제목 표시줄은 앱의 `--paper` 배경색과 `--ink` 글자색을 따른다. 페이지를 열거나 창 테마가 바뀔 때, 포커스를 되찾을 때 다시 적용한다. 제목 표시줄 아래의 도구 모음에는 앱 이름과 로고를 반복하지 않는다. 제목 표시줄 아래와 나머지 세 면에는 같은 두께와 색의 `--hair` 외곽선을 둔다.
+**F15-P01 · 2026-12-30**　메인·상세·설정 창과 기존 프리뷰에서 [제목과 상단 도구를 한 줄로 표시한다](F15-P01.md). 메인 창의 검증 결과는 설명 패널 맨 위에 고정한다. OS 창 제목과 작업 표시줄 이름은 유지한다. 창 안에서는 앱 로고와 인스턴스 이름을 생략한다. 메인에서는 프로젝트 이름 칸 오른쪽에 폴더 변경 아이콘을 두고, 상세 창과 설정 창에서는 문서명과 설정 제목을 표시한다.
 
-Windows 11에서 [DWM 제목 표시줄 속성](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)을 사용한다. 고대비이거나 테마를 확인할 수 없으면 시스템 기본색을 사용한다. 해당 속성을 지원하지 않는 환경에서는 Windows 기본 창을 유지한다.
+상단바 높이는 41 CSS px다. 모니터 배율 100%에서 앱 배율을 100%에서 200%로 바꾸면 즉시 41px에서 82px로 커진다. 오른쪽 세 버튼의 기본 크기는 각각 44×41px이고 선 아이콘은 15px다. 본문 글꼴과 노드 배율은 상단바 크기를 바꾸지 않는다. Windows 입력 영역은 각 창의 실제 표시 위치와 크기를 따른다. 밝은 테마와 어두운 테마 모두 배경은 `--paper`, 활성 글자는 `--ink`, 비활성 글자는 `--soft`를 쓴다. 닫기 버튼 위에 포인터를 두면 빨간 배경에 흰색으로 표시한다.
+
+창이 활성화되어도 1px 외곽선은 구분선과 같은 `--stroke` 색을 유지한다. Windows 11에서는 [DWM 테두리](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)의 강조색이 겹치지 않도록 한다. 고대비 환경에서는 시스템 색을 우선한다.
+
+[Tauri의 창 장식 설정](https://v2.tauri.app/learn/window-customization/)으로 기본 표시줄을 숨기고 창 이동·크기 조절·시스템 메뉴·최소화·최대화와 복원·닫기를 유지한다. [Windows 11 스냅 지침](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-snap-layout-menu)에 따라 최대화·복원 버튼에서 `WM_NCHITTEST`에 `HTMAXBUTTON`으로 응답한다. 최상단 크기 조절 경계는 Windows와 Tauri가 처리한다.
 
 ### 키 해석과 저장
 

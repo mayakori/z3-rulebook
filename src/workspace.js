@@ -27,7 +27,7 @@ import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
 import { installShortcutSettings } from "./shortcut-settings.js";
 
-const side = $("#rg-inspect"),
+const side = $("#rg-inspect-body"),
   filter = $("#find"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
@@ -439,10 +439,12 @@ function apply(data, background = false) {
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
     storageNotice = data.personal?.notice || "";
     $("#retry-save").hidden = true;
+    $("#discard-exit").hidden = true;
     writer = data.personal && data.personal.available !== false && personalWriter(data, (message, failed) => {
       if (catalog?.project !== data.project) return;
       storageNotice = message;
       $("#retry-save").hidden = !failed;
+      if (!failed) $("#discard-exit").hidden = true;
       normalNotice();
     });
     bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer.edit("appZoom", n));
@@ -503,7 +505,9 @@ function apply(data, background = false) {
   const folderPath = $("#folder-path").textContent;
   $("#folder-path").title = folderPath;
   $("#choose span").textContent = "폴더 변경";
-  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + folderPath;
+  $("#choose span").classList.add("rg-sr");
+  $("#choose").setAttribute("aria-label", "폴더 변경");
+  $("#choose").title = "폴더 변경 · 현재 폴더 " + folderPath;
   if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Rulegraph";
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
@@ -536,7 +540,40 @@ export async function flushPersonal() {
   await waitForZoom();
   return writer ? writer.flush() : true;
 }
-let polling;
+// Pause both sources of edits during a normal close, even if Windows or
+// the CLI initiated it while a shortcut save was still being debounced.
+function installWorkspaceClose() {
+  let closing = false;
+  function resume(message) {
+    closing = root.inert = false;
+    shortcutSettings.lock(false);
+    notice(message);
+  }
+  window.addEventListener("workspace-close-failed", event => resume(event.detail));
+  async function close(discard) {
+    if (closing) return;
+    if ($("#choose").disabled) {
+      notice("폴더 선택을 마친 뒤 다시 닫아 주세요.");
+      return;
+    }
+    closing = root.inert = true;
+    try {
+      if (await shortcutSettings.lock(true) === false)
+        return resume("설정 창의 편집을 확인한 뒤 다시 닫아 주세요.");
+      if (!discard && !await flushPersonal()) {
+        $("#discard-exit").hidden = false;
+        return resume("다시 시도하거나 저장하지 않고 종료할 수 있습니다.");
+      }
+      await invoke("workspace_close", { proceed:true });
+    } catch (error) {
+      resume("창을 닫지 못했습니다. " + error);
+    }
+  }
+  $("#discard-exit").onclick = () => close(true);
+  window.addEventListener("workspace-close", () => close(false));
+  void invoke("workspace_close", { proceed:false });
+}
+let polling, editorLock;
 function finishLoad() {
   busy = false;
   if (queuedChoose) {
@@ -551,6 +588,7 @@ async function load(action) {
     // A background refresh can delay the picker. Lock editing as soon as
     // the request is queued, before the current project starts to flush.
     $("#start").disabled = $("#choose").disabled = $("#settings").disabled = true;
+    editorLock ??= shortcutSettings.lock(true);
   }
   if (busy) {
     if (choosing) queuedChoose = true;
@@ -560,6 +598,8 @@ async function load(action) {
   let finishPoll;
   if (!choosing) polling = new Promise(resolve => { finishPoll = resolve; });
   try {
+    if (choosing && editorLock && (await editorLock) === false)
+      throw Error("설정 창의 편집을 확인할 수 없습니다.");
     if (choosing && writer) {
       $("#work").inert = true;
       if (!(await flushPersonal())) return;
@@ -592,7 +632,11 @@ async function load(action) {
     notice("폴더를 열 수 없습니다. " + String(err));
   } finally {
     if (choosing) $("#work").inert = false;
-    if (choosing) $("#start").disabled = $("#choose").disabled = $("#settings").disabled = false;
+    if (choosing) {
+      $("#start").disabled = $("#choose").disabled = $("#settings").disabled = false;
+      editorLock = undefined;
+      shortcutSettings.lock(false);
+    }
     if (finishPoll) {
       polling = undefined;
       finishPoll();
@@ -603,12 +647,41 @@ async function load(action) {
 
 $("#start").onclick = $("#choose").onclick = () => load("choose");
 $("#retry-save").onclick = shortcutSettings.retry;
+// showModal() would also make the window controls inert. Constrain the
+// modal layer to the workspace and leave its sibling caption operable.
+function showContentDialog(dialog) {
+  if (!window.__RULEGRAPH_CAPTION__) return dialog.showModal();
+  const origin = document.activeElement;
+  const siblings = [...dialog.parentElement.children]
+    .map(el => el.matches(".titlebar") ? el.querySelector("header") : el)
+    .filter(el => el !== dialog && !el.inert);
+  for (const el of siblings) el.inert = true;
+  const escape = event => {
+    if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
+      event.preventDefault();
+      dialog.close();
+    }
+  };
+  window.addEventListener("keydown", escape);
+  // The browser can queue 'close' until after the next key press. Release
+  // siblings as soon as the dialog loses its open attribute, before input.
+  const visibility = new MutationObserver(() => {
+    if (dialog.open) return;
+    visibility.disconnect();
+    window.removeEventListener("keydown", escape);
+    for (const el of siblings) el.inert = false;
+    origin?.focus({preventScroll:true});
+  });
+  dialog.setAttribute("aria-modal", "true");
+  dialog.show();
+  visibility.observe(dialog, { attributes:true, attributeFilter:["open"] });
+}
 $("#help").onclick = () => {
   dropdown.close();
   for (const row of $("#help-sheet").querySelectorAll("[data-help-command]")) {
     row.textContent = shortcuts.localKeys(row.dataset.helpCommand).join(" / ") || "미지정";
   }
-  $("#help-sheet").showModal();
+  showContentDialog($("#help-sheet"));
 };
 
 const guide = $("#ai-guide");
@@ -660,7 +733,7 @@ $("#issues").onclick = (ev) => commands.run("verification.toggle", !ev.detail);
 $("#warnings").onclick = () => {
   dropdown.close();
   warningContent();
-  warnings.showModal();
+  showContentDialog(warnings);
 };
 $("#dismiss").onclick = () => warnings.close();
 filter.oninput = () => {
@@ -786,17 +859,18 @@ export async function control({command, args, project}) {
     placed: [...state.placed], hidden: [...state.hidden], mark: state.mark,
     folded: [...state.folded], query: filter.value, board: graph.snapshot(),
     appZoom: currentZoom(), dragging:graph.dragging() || list.dragging(), verificationVisible:!panel.hidden,
-    dialogOpen: !!document.querySelector("dialog[open]"),
+    dialogOpen: shortcutSettings.isOpen() || !!document.querySelector("dialog[open]"),
   });
   if (command === "state") return snapshot();
   if (command === "dialog.close") {
-    const name = {settings:"#settings-sheet",help:"#help-sheet"}[args.dialog];
-    if (typeof name !== "string" || !$(name).open) throw Error("TARGET_CHANGED");
-    $(name).close();
+    if (args.dialog === "settings" && shortcutSettings.isOpen()) await shortcutSettings.close();
+    else if (args.dialog === "help" && $("#help-sheet").open) $("#help-sheet").close();
+    else throw Error("TARGET_CHANGED");
     return snapshot();
   }
   if (busy || graph.dragging() || list.dragging() || menu.visible() || queuedChoose || $("#choose").disabled ||
-      document.querySelector("dialog[open]")) throw Error("BUSY");
+      document.querySelector("dialog[open]") ||
+      (shortcutSettings.isOpen() && command !== "settings.open")) throw Error("BUSY");
   if (command === "flush") {
     if (!(await flushPersonal())) throw Error("EXECUTION_ERROR");
     return {flushed:true};
@@ -914,3 +988,4 @@ if (window.__RULEGRAPH_CONTROL__ === 2 && window.__RULEGRAPH_SESSION_ID__) {
   dl.append(dt, dd);
 }
 installControl(control);
+if (window.__RULEGRAPH_CAPTION__) installWorkspaceClose();

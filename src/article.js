@@ -158,7 +158,7 @@ function display(data) {
   const leftScroll = body.querySelector(".facts")?.scrollTop || 0;
   $("#document-title").innerHTML = ic(node ? "layers" : "page") + e(doc.name);
   document.title = doc.name + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
-  status.textContent = doc.file;
+  status.title = status.textContent = doc.file;
   const description =
     node && doc.intro?.description
       ? '<p class="node-description">' + e(doc.intro.description) + "</p>"
@@ -209,7 +209,7 @@ async function reload() {
     const data = await invoke("read_article", { revision });
     if (data) display(data);
   } catch (err) {
-    status.textContent = "원본 확인 불가";
+    status.title = status.textContent = "원본 확인 불가";
     body.textContent = String(err);
     revision = 0;
   } finally {
@@ -221,7 +221,7 @@ shortcuts.setContext(() => ({
 }));
 registerArticleCommand({
   project: () => project,
-  onError(message) { status.textContent = message; },
+  onError(message) { status.title = status.textContent = message; },
 });
 root.addEventListener("click", (ev) => {
   const btn = ev.target.closest("[data-open],[data-node-open]");

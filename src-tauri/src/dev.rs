@@ -124,6 +124,12 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
 ) -> WebviewWindowBuilder<'a, R, M> {
     let label = label.into();
     let builder = WebviewWindowBuilder::new(app, &label, url)
+        .decorations(false)
+        .shadow(true)
+        .initialization_script(format!(
+            "window.__RULEGRAPH_CAPTION__ = {};",
+            serde_json::Value::String(title.into())
+        ))
         .initialization_script("window.__RULEGRAPH_CONTROL__ = 2;");
     #[cfg(all(windows, feature = "desktop", not(test)))]
     if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {

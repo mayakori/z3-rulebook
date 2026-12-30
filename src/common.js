@@ -1,5 +1,6 @@
 import { installAppZoom } from "./app-zoom.js";
 import { createShortcuts } from "./shortcuts.js";
+import { installTitlebar } from "./titlebar.js";
 
 const root = document.getElementById("rg-workbench");
 if (window.__RULEGRAPH_DEV_TITLE__) document.title = window.__RULEGRAPH_DEV_TITLE__;
@@ -68,6 +69,7 @@ const paths = {
     "m11 3 2.5 6.5L20 12l-6.5 2.4L11 21l-2.5-6.6L2 12l6.5-2.5ZM20 2v5m-2.5-2.5h5",
   close: "m6 6 12 12M6 18 18 6",
 };
+installTitlebar(ic);
 function ic(n) {
   return (
     '<svg aria-hidden="true" class="rg-i" viewBox="0 0 24 24"><path d="' +

@@ -397,6 +397,9 @@ impl Service {
         }
         if cmd == "window.get" {
             let id = q["windowId"].as_str().unwrap_or("main");
+            if id == "settings" {
+                return Ok(json!({"windowId":id,"project":project,"dialog":"settings"}));
+            }
             if id == "main" {
                 return Ok(snapshot);
             }
