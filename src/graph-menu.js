@@ -51,11 +51,12 @@ export function nearestWires(edges, p, z, hover = false) {
 }
 
 export function graphMenu(focusBoard) {
-  let panel, previous, dismissClick = false;
+  let panel, previous, previewNode, dismissClick = false;
   function close(restore = false) {
     if (!panel) return;
     panel.remove();
     panel = null;
+    previewNode = null;
     if (restore) {
       if (previous?.isConnected && previous !== document.body) previous.focus({ preventScroll: true });
       else focusBoard();
@@ -65,6 +66,7 @@ export function graphMenu(focusBoard) {
   function open(gesture, heading, actions) {
     close();
     previous = gesture.previous;
+    previewNode = gesture.previewNode;
     panel = document.createElement("div");
     panel.className = "rg-graph-menu";
     panel.setAttribute("role", "menu");
@@ -88,13 +90,18 @@ export function graphMenu(focusBoard) {
     root.append(panel);
     const r = panel.getBoundingClientRect();
     panel.style.left = Math.max(0, Math.min(gesture.x, innerWidth - r.width - 4)) + "px";
-    panel.style.top = Math.max(0, Math.min(gesture.y, innerHeight - r.height - 4)) + "px";
+    const top = root.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0;
+    panel.style.top = Math.max(top, Math.min(gesture.y, innerHeight - r.height - 4)) + "px";
     panel.querySelector("button").focus({ preventScroll: true });
   }
   document.addEventListener("pointerdown", (ev) => {
     dismissClick = false;
     if (!panel || panel.contains(ev.target)) return;
     close(true);
+    // Window controls and the drag region remain live while dismissing a
+    // context menu. Ordinary toolbar actions still require a fresh click.
+    if (ev.target.closest?.(".titlebar") &&
+        !ev.target.closest("header :is(button, input, a, select, textarea)")) return;
     if (ev.button === 0) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -122,5 +129,8 @@ export function graphMenu(focusBoard) {
     }
   });
   window.addEventListener("blur", () => close());
-  return { open, close, visible: () => !!panel };
+  return {
+    open, close, visible: () => !!panel,
+    previewNode: () => panel?.contains(document.activeElement) ? previewNode : null,
+  };
 }

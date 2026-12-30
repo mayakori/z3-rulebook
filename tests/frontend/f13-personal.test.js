@@ -24,7 +24,8 @@ function press(key) {
 }
 function rebind() {
   find("#settings").click();
-  find('[data-command="graph.zoomIn"] [data-bind]').click();
+  find("#shortcut-tab").click();
+  find('[data-command="graph.zoomIn"] [data-add-key]').click();
   expect(press("F8")).toBe(true);
 }
 beforeEach(() => {

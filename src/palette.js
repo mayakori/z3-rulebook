@@ -1,0 +1,539 @@
+import { $, root, shortcuts } from "./common.js";
+import { invoke } from "./project.js";
+import { findTargets, commandRows, emptySearch, recordSearch } from "./palette-model.js";
+import { mountPalette, clearMatches, highlightResult } from "./palette-view.js";
+
+export function installPalette({reader=false, current, blocked, graph, apply, menu, favorite, notify, checkSource}) {
+  const ui = mountPalette(reader);
+  const {host,input,tool,popup,list}=ui;
+  const board=$("#rg-board");
+  const {commands}=shortcuts;
+  let session, history=emptySearch(), project, channel, composing=false, draft="";
+  let grabbing, pending, callerFocus, lastPointer;
+  const mode = ()=>session?.mode;
+  const active = ()=>session?.rows[session.index];
+  const focus = el=>el?.isConnected && el.focus({preventScroll:true});
+  function origin(el) {
+    const card=el?.closest?.("[data-el]")?.dataset.el;
+    const mark=el?.closest?.("[data-mark]")?.dataset.mark;
+    return ()=>{
+      if (el?.isConnected) return el;
+      if (card) return [...board.querySelectorAll("[data-el]")].find(b=>b.dataset.el===card)?.querySelector("button");
+      if (mark) return [...board.querySelectorAll("[data-mark]")].find(b=>b.dataset.mark===mark);
+    };
+  }
+  const say = text=>{ $("#palette-feedback").textContent=text; };
+  const ready = ()=>!!current().data?.project && !blocked();
+  const shortcut = id=>shortcuts.localKeys(id)[0] || "";
+  const next = {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
+  const dialog=document.createElement("dialog");
+  dialog.id="palette-confirm";
+  dialog.setAttribute("aria-labelledby","palette-prompt");
+  dialog.innerHTML='<p id="palette-prompt"></p><div><button data-yes>예</button><button autofocus data-no>아니오</button></div>';
+  root.querySelector(".rg-window").append(dialog);
+
+  // Only the main window writes profile history. Readers forward confirmed
+  // searches, never draft text or selection changes.
+  function saveHistory(value) {
+    if (reader || value===history || current().data?.personal?.searchReadOnly) return;
+    history=value;
+    current().writer?.edit("search",value);
+    channel?.postMessage({type:"snapshot",history});
+  }
+  function remember(text="",command) {
+    if (reader) {
+      if (text.trim()) channel?.postMessage({type:"record",text});
+    } else saveHistory(recordSearch(history,text,command));
+  }
+  function bind(replace=false) {
+    const {data}=current();
+    const token=data?.project;
+    const changed=token!==project;
+    if (changed) {
+      close();
+      draft="";
+      callerFocus=null;
+      channel?.close();
+      channel=null;
+      project=token;
+      if (token && typeof BroadcastChannel!=="undefined") {
+        const bus=channel=new BroadcastChannel("rulegraph.search."+token);
+        bus.onmessage=({data:message})=>{
+          if (bus!==channel || token!==current().data?.project) return;
+          if (!reader) {
+            if (message?.type==="forget" && typeof message.text==="string")
+              saveHistory({...history,items:history.items.filter(r=>r.text!==message.text)});
+            if (message?.type==="request") bus.postMessage({type:"snapshot",history});
+            if (message?.type==="record" && typeof message.text==="string") remember(message.text);
+          } else if (message?.type==="snapshot" && Array.isArray(message.history?.items)) {
+            history=message.history;
+            if (mode()==="find" && !session.text) update("");
+          }
+        };
+        if (reader) bus.postMessage({type:"request"});
+      }
+    }
+    if (changed || replace) history=data?.personal?.search || emptySearch();
+    if (replace && !reader) channel?.postMessage({type:"snapshot",history});
+    host.hidden=!token;
+    ui.layout();
+    if (!session) ui.describe(null,shortcut(reader ? "rule.find" : "commandPalette.open"),false);
+  }
+  window.addEventListener("pagehide",()=>channel?.close(),{once:true});
+
+  function options() {
+    const {state, data}=current();
+    const op=(command,group,name,id)=>({command,group,name,key:id && shortcut(id)});
+    const items=[op("add","노드 뷰","노드 추가…")];
+    if (state.placed.size) items.push(op("remove","노드 뷰","시트에서 제거…"),
+      op("fit","노드 뷰","화면에 맞추기","graph.fit"));
+    items.push(op("normal","노드 뷰","배율 100%로 복원","graph.zoomReset"),
+      op("find","검색","고급 검색","rule.find"),
+      op("report","검증 결과","검증 결과 열기","verification.toggle"),
+      op("settings","설정","설정 열기","settings.open"),
+      op("help","도움말","조작과 단축키"));
+    if (!data.personal?.searchReadOnly) {
+      items.push(op("pause","최근 검색",history.paused ? "검색 기록 저장 재개" : "검색 기록 저장 중지"));
+      if (history.items.length) items.push(op("clear","최근 검색","검색 기록 전체 삭제…"));
+    }
+    return items;
+  }
+
+  function matches(text) {
+    const {data,state,index}=current();
+    const action=mode();
+    if (action==="find" && !text.trim()) return history.items.map(r=>({...r,previous:true}));
+    // Warning-only scans reuse the previous index, but return new JSON objects.
+    // Keep the identity used for commit validation tied to the live index.
+    const targets=findTargets({docs:reader ? [data.doc] : [...index.byId.values()], report:data.report,
+      hidden:state?.hidden,placed:state?.placed,mode:action},text);
+    return action==="command" ? [...commandRows(history,options(),text),...targets] : targets;
+  }
+  function show() {
+    const expanded=!!session && !session.collapsed && mode()!=="codex";
+    ui.describe(mode(),shortcut(reader ? "rule.find" : "commandPalette.open"),expanded);
+    if (expanded) {
+      ui.show(session.rows,mode(),session.text,session.expanded);
+      ui.select(session.index,true);
+    }
+  }
+  function preview(scroll=false) {
+    clearMatches();
+    if (!session || mode()==="codex") return;
+    const item=active();
+    if (!item?.doc || item.disabled) {
+      if (graph && !session.rows.length && session.text.trim()) {
+        const {state,index}=current();
+        graph.preview(state,index,[],null,()=>close());
+      } else graph?.clearPreview();
+      return;
+    }
+    const {state,index}=current();
+    if (!reader) {
+      const boardTop=board.getBoundingClientRect().top;
+      const covered=popup.hidden ? 0 : Math.max(0,popup.getBoundingClientRect().bottom-boardTop);
+      const relation=item.doc.kind==="relation" ? item.id : null;
+      const locate=mode()==="find";
+      const ids=locate && item.ids.some(id=>!state.placed.has(id)) ? [] : item.ids;
+      graph.preview(state,index,ids,relation,()=>close(),covered,locate);
+      if (mode()==="remove") {
+        for (const el of board.querySelectorAll(".palette-preview[data-el]")) el.classList.add("palette-remove");
+      }
+    }
+    if (mode()==="find") highlightResult(item,reader,scroll);
+    say(item.doc.name);
+  }
+  function update(text) {
+    if (!session) return;
+    if (mode()==="codex") {
+      draft=text;
+      return;
+    }
+    session.text=text;
+    session.rows=matches(text);
+    session.index=0;
+    session.collapsed=false;
+    session.expanded.clear();
+    list.scrollTop=0;
+    if (input.value!==text) input.value=text;
+    show();preview();
+  }
+  function choose(index,scroll=false) {
+    if (!session?.rows[index] || index===session.index || pending || grabbing) return;
+    session.index=index;
+    ui.select(index,scroll);
+    preview();
+  }
+  function restoreVisual() {
+    clearMatches();
+    graph?.clearPreview();
+  }
+  function close({restore=false,changed=false}={}) {
+    if (!session) return;
+    const old=session;
+    session=null;
+    grabbing=null;
+    composing=false;
+    pending=null;
+    if (dialog.open) dialog.close();
+    restoreVisual();
+    input.value="";
+    show();
+    if (!changed && restore) {
+      focus(old.previous() || board || $(".reading"));
+      if (old.caller && project===current().data?.project) {
+        void invoke("palette_window",{project,reader:old.caller}).catch(()=>focus(board));
+      }
+    } else if (changed) focus(board);
+  }
+  function open(action,caller=null,previous=document.activeElement) {
+    if (!ready()) return;
+    if (!session) {
+      session={text:"",rows:[],index:0,expanded:new Set(),caller,previous:origin(!previous || host.contains(previous) || previous===document.body ?
+        board || $(".reading") : previous)};
+    } else if (caller) session.caller=caller;
+    if (mode()!==action) {
+      restoreVisual();
+      session.mode=action;
+      session.rows=[];
+      session.index=0;
+      session.collapsed=false;
+      if (action==="codex") {
+        input.value=draft;
+        show();
+        say("Codex 입력 · 전송하지 않는 초안");
+      } else update(session.text);
+    } else {
+      session.collapsed=false;
+      show();
+    }
+    focus(input);
+    if (action!=="codex") input.select();
+  }
+  function requestCommand() {
+    if (!reader) return open("command");
+    const origin=session?.previous() || document.activeElement;
+    close();
+    callerFocus=origin;
+    void invoke("palette_window",{project}).catch(err=>{
+      focus(origin);notify(String(err));
+    });
+  }
+  for (const [id,title,run] of [
+    ["commandPalette.open","커맨드 팔레트",requestCommand],
+    ["rule.find","고급 검색",()=>open("find")],
+  ]) commands.register({id,title,run,enabled:ready,allowInInput:key=>key.includes("+")});
+  window.addEventListener(reader?"rulegraph-palette-return":"rulegraph-palette",({detail})=>{
+    if (!project || detail?.project!==project || !detail.reader) return;
+    if (reader) {
+      focus(callerFocus?.isConnected ? callerFocus : $(".reading"));
+      callerFocus=null;
+    } else if (ready()) open("command",detail.reader);
+    else void invoke("palette_window",{project,reader:detail.reader}).catch(()=>{});
+  });
+
+  function prompt(text,execute) {
+    pending=execute;
+    dialog.querySelector("p").textContent=text;
+    dialog.showModal();
+    focus(dialog.querySelector("[data-no]"));
+  }
+  dialog.onclose=()=>{ if (session && pending) { pending=null;focus(input); } };
+  dialog.onclick=ev=>{
+    const yes=ev.target.closest("[data-yes]");
+    if (!yes && !ev.target.closest("[data-no]")) return;
+    const fn=pending;
+    pending=null;
+    dialog.close();
+    if (yes && session) fn?.();
+    else focus(input);
+  };
+  function run(item) {
+    const id=item.command;
+    if (id==="add" || id==="remove") {
+      restoreVisual();session.mode=id;update("");focus(input);return;
+    }
+    if (id==="pause" || id==="clear") {
+      const action=()=>{
+        saveHistory(id==="pause" ? {...history,paused:!history.paused} : {...history,items:[]});
+        update("");focus(input);
+      };
+      if (id==="clear") prompt("최근 검색어를 모두 지울까요? 최근 방문은 유지됩니다.",action);
+      else action();
+      return;
+    }
+    remember("",id);
+    if (id==="find") { session.text="";return open("find"); }
+    if (id==="normal" || id==="fit") {
+      const before=graph.snapshot().camera;
+      void commands.run(id==="fit" ? "graph.fit" : "graph.zoomReset");
+      const after=graph.snapshot().camera;
+      const changed=["x","y","z"].some(k=>before[k]!==after[k]);
+      close({changed,restore:true});
+      return;
+    }
+    close({changed:true});
+    if (id==="help") $("#help").click();
+    else void commands.run(id==="settings" ? "settings.open" : "verification.toggle");
+  }
+  function confirm(pick={},verified=false) {
+    if (!session || pending || composing || mode()==="codex" || !ready()) return;
+    const item=active();
+    if (item?.previous) {update(item.text); focus(input);return;}
+    if (item?.command) return run(item);
+    if (!item) {
+      if (!session.rows.length && session.text.trim()) remember(session.text);
+      return;
+    }
+    if (item.disabled) return;
+    if (!verified && checkSource) {
+      const bound=session, text=bound.text, action=bound.mode;
+      const waiting=checkSource();
+      if (waiting===false) return;
+      if (waiting) {
+        const token=bound.check={};
+        waiting.then(verifiedSource=>{
+          if (verifiedSource!==false && session===bound && token===bound.check && active()===item &&
+              bound.mode===action && bound.text===text) confirm(pick,true);
+        });
+        return;
+      }
+    }
+    if (mode()==="find") {
+      remember(session.text);
+      session.collapsed=true;
+      show();preview(true);focus(input);
+      return;
+    }
+    const {index,state}=current();
+    const ids=pick.node ? [pick.node] : item.ids;
+    if (index.byId.get(item.id)!==item.doc || ids.some(id=>
+        state.hidden.has(id) || index.byId.get(id)?.kind!=="node")) return;
+    const existing=ids.filter(id=>state.placed.has(id));
+    if (!pick.approved && !pick.node && item.doc.kind==="relation" && existing.length && existing.length<ids.length) {
+      const names=existing.map(id=>index.byId.get(id).name).join(", ");
+      prompt(`이미 배치한 ${names}에 ‘${item.doc.name}’ 관계를 연결할까요?`,
+        ()=>confirm({...pick,approved:true}));
+      return;
+    }
+    const operation=mode()==="remove" && !pick.node ? "remove" : "add";
+    const layout=graph.previewSnapshot();
+    restoreVisual();
+    const changed=apply({ids,operation,layout,direct:pick.node,manual:pick.manual});
+    remember(session.text,operation);
+    close({changed,restore:true});
+  }
+
+  function refresh() {
+    if (!session || mode()==="codex") return;
+    if (pending) { pending=null;dialog.close(); }
+    grabbing=null;
+    const old=session.rows;
+    const previous=active();
+    const fresh=matches(session.text);
+    const {data,index}=current();
+    const missing = row=>row?.doc && (reader ? data.doc.id!==row.id : !index.byId.has(row.id));
+    for (const [i,row] of old.entries()) {
+      if (missing(row)) fresh.splice(Math.min(i,fresh.length),0,{...row,disabled:true});
+    }
+    session.rows=fresh;
+    const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id :
+      r.command ? r.command===previous.command : r.text===previous.text) : -1;
+    const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc));
+    session.index=changed && !missing(previous) ? -1 : indexNow;
+    session.collapsed=false;
+    show();preview();
+    if (changed) say("원본이 바뀌었습니다. 결과를 다시 선택하세요.");
+  }
+  // Delay pointer focus until a click. While the prompt is closed, its whole
+  // line can start the same native move as the surrounding title bar.
+  const line=host.querySelector(".palette-line");
+  const defaultMode=reader ? "find" : "command";
+  let press, suppressClick=false;
+  function endPress() {
+    const old=press;
+    press=null;
+    if (old?.target.hasPointerCapture?.(old.id)) old.target.releasePointerCapture(old.id);
+  }
+  const moved=ev=>Math.hypot(ev.clientX-press.x,ev.clientY-press.y)>=5;
+  line.onpointerdown=ev=>{
+    if (ev.button!==0 || ev.isPrimary===false) return;
+    suppressClick=!session;
+    if (session) return;
+    ev.preventDefault();
+    const target=tool.contains(ev.target) ? tool : ev.target;
+    press={id:ev.pointerId,x:ev.clientX,y:ev.clientY,target};
+    target.setPointerCapture?.(ev.pointerId);
+  };
+  line.onpointermove=ev=>{
+    if (!press || ev.pointerId!==press.id || !moved(ev)) return;
+    endPress();
+    if (!session && (ev.buttons&1)) void invoke("caption_action",{action:"drag"});
+  };
+  line.onpointerup=ev=>{
+    if (!press || ev.pointerId!==press.id) return;
+    suppressClick=moved(ev);
+    endPress();
+  };
+  line.onlostpointercapture=line.onpointercancel=ev=>{
+    if (ev.pointerId===press?.id) endPress();
+  };
+  line.addEventListener("click",ev=>{
+    // A native move can still produce a trailing click, even on the mode icon.
+    if (ev.detail && suppressClick) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    } else if (!session && !tool.contains(ev.target)) open(defaultMode);
+  },true);
+  input.onfocus=ev=>{if (!session) open(defaultMode,null,ev.relatedTarget);};
+  input.oninput=()=>update(input.value);
+  input.addEventListener("compositionstart",()=>{composing=true;});
+  input.addEventListener("compositionend",()=>{
+    composing=false;
+    if (session && (mode()==="codex" || input.value!==session.text)) update(input.value);
+  });
+  input.onkeydown=ev=>{
+    if (!session || pending) return;
+    const plain=!ev.metaKey && !ev.altKey && !ev.shiftKey && !ev.ctrlKey;
+    if (ev.key==="Tab" && plain) {
+      const ignore=shortcuts.widgetBlocked(ev) || ev.repeat || composing;
+      ev.preventDefault();
+      if (!ignore) {
+        const target=next[mode()];
+        if (reader && target==="command") requestCommand();
+        else open(target);
+      }
+      return;
+    }
+    if (shortcuts.widgetBlocked(ev) || composing) return;
+    if (ev.key==="Enter") {
+      ev.preventDefault();
+      if (plain && !ev.repeat) confirm();
+    } else if (mode()!=="codex" && plain && ["ArrowDown","ArrowUp"].includes(ev.key)) {
+      ev.preventDefault();
+      if (session.collapsed) {session.collapsed=false;show();}
+      const length=session.rows.length;
+      if (length) choose((session.index+(ev.key==="ArrowDown"?1:-1)+length)%length,true);
+    }
+  };
+  document.addEventListener("keydown",ev=>{
+    if (!session || ev.key!=="Escape" || composing || pending || menu?.visible() || shortcuts.widgetBlocked(ev)) return;
+    ev.preventDefault();
+    if (grabbing) return cancelDrag();
+    if (!ev.repeat) close({restore:true});
+  });
+  tool.onclick=()=>{
+    if (composing) return;
+    if (mode()==="find" || mode()==="codex" || (!mode() && reader)) requestCommand();
+    else open("find");
+  };
+  host.onmousedown=ev=>{if(ev.target!==input)ev.preventDefault();};
+  document.addEventListener("pointermove",ev=>{
+    const coords=ev.clientX+","+ev.clientY;
+    const row=ev.target.closest?.("[data-option]");
+    if(row && list.contains(row) && lastPointer!==coords) choose(+row.dataset.option);
+    lastPointer=coords;
+  });
+  list.onclick=ev=>{
+    const el=ev.target.closest("[data-option]");
+    if (!el || composing || !session) return;
+    choose(+el.dataset.option);
+    const row=active();
+    if (!row || row.disabled) return;
+    if (ev.target.closest("[data-more]")) {
+      if (!session.expanded.delete(row.id)) session.expanded.add(row.id);
+      show();
+    } else if (ev.target.closest("[data-forget]")) {
+      if (reader) channel?.postMessage({type:"forget",text:row.text});
+      else saveHistory({...history,items:history.items.filter(r=>r.text!==row.text)});
+      update("");
+    } else confirm();
+  };
+  function windowFocus() { host.classList.toggle("inactive",document.hidden || !document.hasFocus()); }
+  window.addEventListener("focus",windowFocus);
+  document.addEventListener("visibilitychange",windowFocus);
+  window.addEventListener("blur",()=>{
+    host.classList.add("inactive");
+    endPress();
+    composing=false;
+    cancelDrag();
+  });
+  windowFocus();
+
+  function cancelDrag() {
+    if (!grabbing) return;
+    const {pointer}=grabbing;
+    grabbing=null;
+    if (board.hasPointerCapture?.(pointer)) board.releasePointerCapture(pointer);
+    preview();focus(input);
+  }
+  function canvasTarget(ev) {
+    const node=ev.target.closest("[data-el]")?.dataset.el;
+    const label=ev.target.closest("[data-mark]")?.dataset.mark;
+    return {node,label};
+  }
+  function pointerDown(ev) {
+    // The graph menu consumes an outside press before this capture listener.
+    if (ev.defaultPrevented || !session || pending || host.contains(ev.target) || dialog.contains(ev.target) ||
+        ev.target.closest(".rg-graph-menu")) return;
+    if (!board?.contains(ev.target) || ev.target.closest(".rg-zoom") || mode()==="codex" ||
+        mode()==="find" || !active()?.doc || active()?.disabled) {
+      if (ev.target.closest("#palette-evidence")) return;
+      close();
+      return;
+    }
+    const {node,label}=canvasTarget(ev);
+    if (ev.button===0 && (ev.ctrlKey || ev.shiftKey)) return;
+    if (!node && !label && ev.button===0 && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) return;
+    if (ev.button===2 && node && !current().state.placed.has(node)) {
+      ev.preventDefault();ev.stopPropagation();
+      favorite(node,ev,()=>focus(input));
+      return;
+    }
+    if (ev.button!==0 || (!node && label!==active().id)) {
+      close();
+      return;
+    }
+    const advance=graph.previewMove(node||label,!!label);
+    if (!advance) return;
+    ev.preventDefault();ev.stopPropagation();
+    grabbing={node,advance,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId};
+    board.setPointerCapture?.(ev.pointerId);
+  }
+  function move(ev) {
+    if (!grabbing || grabbing.pointer!==ev.pointerId) return;
+    ev.stopPropagation();
+    const {x,y,advance}=grabbing;
+    const dx=ev.clientX-x, dy=ev.clientY-y;
+    if (!grabbing.moved && Math.hypot(dx,dy)<5) return;
+    grabbing.moved=true;
+    advance(dx,dy,ev.ctrlKey,ev.type==="pointerup");
+  }
+  document.addEventListener("pointerdown",pointerDown,true);
+  if (board) {
+    board.addEventListener("pointermove",move,true);
+    board.addEventListener("pointerup",ev=>{
+      if (!grabbing || grabbing.pointer!==ev.pointerId) return;
+      move(ev);
+      const {node,moved}=grabbing;
+      grabbing=null;
+      if (board.hasPointerCapture?.(ev.pointerId)) board.releasePointerCapture(ev.pointerId);
+      confirm({node,manual:moved});
+    },true);
+    for (const type of ["pointercancel","lostpointercapture"]) board.addEventListener(type,cancelDrag,true);
+    board.addEventListener("click",ev=>{
+      if (!session || ev.detail || mode()==="codex" || mode()==="find") return;
+      const {node,label}=canvasTarget(ev);
+      if (!active()?.doc || (!node && label!==active().id)) return;
+      ev.stopImmediatePropagation();
+      confirm({node});
+    },true);
+    board.addEventListener("wheel",()=>close(),true);
+  }
+  // A keyboard action or CLI edit can change context without a pointerdown.
+  function suspend() {
+    if (!session) return;
+    restoreVisual();
+  }
+  return {bind,close,refresh,suspend,isOpen:()=>!!session};
+}

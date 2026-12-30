@@ -1,6 +1,6 @@
 import { $, e, ic, cap, shortcuts } from "./common.js";
 import { art } from "./project.js";
-import { combine, modeOf, selectedItems } from "./selection.js";
+import { combine, modeOf, selectedItems, selectionSnapshot } from "./selection.js";
 import { createMovement, placementBounds } from "./graph-movement.js";
 import { nearestWires } from "./graph-menu.js";
 
@@ -107,7 +107,7 @@ function curve(from, to, label) {
 
 export function createBoard({
   select, highlight, clearSelection, selectArea, openMenu, moved, hoverWires,
-  changed = () => {}, settled, listDragging = () => false,
+  changed = () => {}, settled, listDragging = () => false, enterSheet, cameraChanged,
 }) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
@@ -186,6 +186,8 @@ export function createBoard({
       buttons = "";
     for (const edge of docs.values()) {
       if (edge.kind !== "relation") continue;
+      if (projection && edge.id!==projection.relation &&
+          edge.nodes.some(id=>positions.has(id) && !projection.source.placed.has(id))) continue;
       const endpoints = edge.nodes.filter((id) => positions.has(id));
       if (endpoints.length < 2) continue;
       const pair = edge.nodes.length === 2;
@@ -596,6 +598,13 @@ export function createBoard({
     if (drag.id !== ev.pointerId) return;
     const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (projection && drag.kind === "area") {
+      // Q07: switch back before hit testing the original rectangle.
+      const gesture = drag;
+      drag = null;
+      projection.dismiss();
+      drag = gesture;
+    }
     drag.moved = true;
     const { before, kind } = drag;
     if (kind === "area") {
@@ -632,6 +641,7 @@ export function createBoard({
   function cancel(ev) {
     if (!drag || (ev?.pointerId != null && ev.pointerId !== drag.id)) return;
     const { before } = finish();
+    if (projection) return;
     camera = before.camera;
     fitted = before.fitted;
     positions.clear();
@@ -643,6 +653,7 @@ export function createBoard({
     cameraView();
     if (resizePending) resize();
   }
+  let released, firstClick;
   board.addEventListener("pointerdown", (ev) => {
     if (drag || listDragging() || !state || !ev.isPrimary || ev.target.closest(".rg-zoom")) return;
     if (ev.button !== 0 && ev.button !== 2) return;
@@ -650,7 +661,7 @@ export function createBoard({
     const claim = ev.target.closest("[data-mark]")?.dataset.mark;
     const mode = modeOf(ev);
     const rect = viewport();
-    const start = graphPoint(ev.clientX, ev.clientY, rect, camera);
+    const start = graphPoint(ev.clientX, ev.clientY, rect, projection?.saved.camera ?? camera);
     const kind = ev.button === 2 ? "pan" : mode !== "replace" ? "area" :
       node ? "node" : claim ? "label" : "area";
     const initial = selectedItems(state);
@@ -679,6 +690,12 @@ export function createBoard({
     move(ev);
     const gesture = finish();
     const { kind, node, claim, before, mode, initial } = gesture;
+    if (projection && kind === "area") {
+      projection.dismiss();
+      if (node && !state.placed.has(node)) return;
+    }
+    released = !gesture.moved && kind === "node"
+      ? { node, state, mark: state.mark, selection: selectionSnapshot(state) } : null;
     if (!gesture.moved) {
       if (kind === "pan") openMenu?.(gesture);
       else if (node) mode === "replace" ? select(node) : select(node, mode);
@@ -689,7 +706,8 @@ export function createBoard({
       cameraView();
       selectArea?.(gesture.result);
     } else if (kind === "pan") {
-      changed();
+      if (cameraChanged) cameraChanged(before.camera, {...camera}, false);
+      else changed();
     } else {
       if (gesture.preview) {
         for (const [id, p] of gesture.preview) positions.set(id, p);
@@ -725,12 +743,27 @@ export function createBoard({
       id, title, repeat: true,
       enabled: (ctx) => ctx.rulesView && !drag && !listDragging() && !ctx.menuOpen,
       run() {
+        const before = {...camera};
         changeCamera();
-        changed();
+        if (cameraChanged) cameraChanged(before, {...camera}, false);
+        else changed();
       },
     });
   }
+  board.addEventListener("dblclick", (ev) => {
+    if (!enterSheet || drag || ev.button !== 0 || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    // Pointer capture routes a physical double click to the board itself.
+    const hit = ev.target.closest("[data-el]") ??
+      document.elementFromPoint?.(ev.clientX,ev.clientY)?.closest("[data-el]");
+    if (hit && vertices.contains(hit)) {
+      const id = hit.dataset.el;
+      const previous = firstClick?.state === state && firstClick.node === id ? firstClick : null;
+      firstClick = released = null;
+      enterSheet(id, previous);
+    }
+  });
   board.addEventListener("click", (ev) => {
+    if (ev.detail === 1) firstClick = released;
     const tool = ev.target.closest("[data-camera]")?.dataset.camera;
     if (tool) void shortcuts.commands.run(cameras.get(tool));
     else if (ev.detail !== 0) return; // Pointer activation already completed on release.
@@ -749,12 +782,14 @@ export function createBoard({
       ev.stopPropagation();
       if (drag || listDragging()) return;
       const r = board.getBoundingClientRect();
+      const before = {...camera};
       zoom(
         camera.z * (ev.deltaY < 0 ? 1.1 : 1 / 1.1),
         ev.clientX - r.x - r.width / 2,
         ev.clientY - r.y - (r.height - 34) / 2,
       );
-      changed();
+      if (cameraChanged) cameraChanged(before, {...camera}, true);
+      else changed();
     },
     { passive: false },
   );
@@ -777,10 +812,104 @@ export function createBoard({
   }
   const labelObserver = new ResizeObserver(resize);
   new ResizeObserver(resize).observe(board);
+  // The drawing may include a projected candidate. Neither personal storage,
+  // CLI reads nor undo history may observe that drawing as committed data.
+  let projection;
+  function clearPreview() {
+    if (!projection) return;
+    const { source, index, saved } = projection;
+    projection = null;
+    render(source, index, issues, true, saved);
+    camera = {...saved.camera};
+    fitted = saved.fitted;
+    cameraView();
+  }
+  function preview(source, index, ids, relation, dismiss, inset=0, readOnly=false) {
+    const saved = snapshot();
+    const view = {...camera};
+    const points = new Map(saved.positions);
+    const { w,h } = limits();
+    const space = Math.min(Math.max(0,h-34-height), inset);
+    const visible = readOnly ? ids.filter(id => source.placed.has(id)) : ids;
+    const centre = {x:-view.x/view.z, y:(space/2-view.y)/view.z};
+    if (!points.size && visible.length===2) {
+      // The stacked workspace at 200% has little vertical room. Reserve
+      // space for the connecting label before trying the general locator.
+      const horizontal=w/(2*width+158) >= (h-space-34)/(2*height+88);
+      for (const [i,id] of visible.entries()) {
+        const sign=i===0 ? -1 : 1;
+        points.set(id,{x:centre.x+(horizontal?sign*156:0),y:centre.y+(horizontal?0:sign*74)});
+      }
+    }
+    for (const id of visible) {
+      if (points.has(id)) continue;
+      const adjacent = new Set((index.links.get(id)||[]).flatMap(r=>r.nodes));
+      const near = [...adjacent].map(k=>points.get(k)).filter(Boolean);
+      const mean = axis => near.reduce((sum,p)=>sum+p[axis],0)/near.length;
+      const base = near.length ? {x:mean("x"), y:mean("y")} : centre;
+      points.set(id, locate(base,[...points.values()],w<560));
+    }
+    projection = {source,index,saved,dismiss,relation};
+    const s = {...source,placed:new Set([...source.placed,...visible])};
+    render(s,index,issues,true,{...saved,positions:[...points],camera:view,fitted:false});
+    const targets = visible.map(id=>points.get(id)).filter(Boolean);
+    if (relation && marks.has(relation)) targets.push(marks.get(relation));
+    if (targets.length) {
+      const xs = targets.map(p=>p.x), ys=targets.map(p=>p.y);
+      const l=Math.min(...xs), r=Math.max(...xs), t=Math.min(...ys), b=Math.max(...ys);
+      const z=view.z;
+      const fits = (l-width/2)*z+view.x >= -w/2 && (r+width/2)*z+view.x <= w/2 &&
+        (t-height/2)*z+view.y >= space-(h-34)/2 && (b+height/2)*z+view.y <= (h-34)/2;
+      if (!fits) {
+        const scale = Math.max(.04, Math.min(1,(w-26)/(r-l+width),(h-space-44)/(b-t+height)));
+        camera = {x:-scale*(l+r)/2, y:space/2-scale*(t+b)/2, z:scale};
+        cameraView();
+      }
+    }
+    if (!readOnly) for (const id of visible) {
+      const card = cards.get(id);
+      card?.classList.add("palette-preview");
+      if (card && !source.placed.has(id)) card.dataset.temporary = "true";
+    }
+    if (relation) {
+      const edge = edges.find(e=>e.id===relation);
+      edge?.label.classList.add("palette-preview");
+      edge?.paths[0]?.parentElement.classList.add("palette-preview");
+    }
+  }
+  function previewMove(id, label) {
+    const points = label ? marks : positions;
+    if (!projection || !points.has(id)) return;
+    const original = new Map(points);
+    const selected = selectedItems(projection.source);
+    const moving = !label && selected.nodes.has(id) ? selected.nodes : new Set([id]);
+    const advance = createMovement(points,label ? labelSizes : sizes,moving,bounds);
+    let lastX=0, lastY=0;
+    return (dx,dy,snap,release)=>{
+      advance((dx-lastX)/camera.z,(dy-lastY)/camera.z);
+      lastX=dx;
+      lastY=dy;
+      if (label) {
+        if (release) for (const [key,p] of marks) {
+          const start=original.get(key);
+          if (start && (p.x!==start.x || p.y!==start.y)) labels.set(key,p);
+        }
+        drawWires();
+      } else {
+        const centre=positions.get(id);
+        const shown=snap ? advance.preview(gridPoint(centre.x)-centre.x,gridPoint(centre.y)-centre.y) : positions;
+        if (release && snap) for (const [key,p] of shown) positions.set(key,p);
+        updatePositions(shown);
+      }
+    };
+  }
+  function previewSnapshot() {
+    return {positions:[...positions],labels:[...labels],bounds,camera:{...camera},fitted};
+  }
   function snapshot() {
     // A folder write or reload may happen before pointerup. Persist only
     // committed state. The renderer can still show the temporary placement.
-    return drag?.before ?? { positions: [...positions], labels: [...labels], bounds, camera: { ...camera }, fitted };
+    return projection?.saved ?? drag?.before ?? previewSnapshot();
   }
   function moveNode(id, x, y) {
     if (!positions.has(id) || drag || ![x,y].every(n => Number.isFinite(n) && Math.abs(n) <= 1e8))
@@ -788,5 +917,11 @@ export function createBoard({
     positions.set(id, {x,y});
     fitted = false;
   }
-  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, listDrop, cancel, dragging: () => !!drag };
+  function restoreCamera(view) {
+    camera = {...view};
+    fitted = false;
+    cameraView();
+  }
+  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, restoreCamera, listDrop, cancel, dragging: () => !!drag,
+    preview, clearPreview, previewMove, previewSnapshot };
 }

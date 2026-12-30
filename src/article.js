@@ -9,14 +9,29 @@ import {
   problem,
 } from "./project.js";
 import { solverReport } from "./verification.js";
-import { bindFolderZoom } from "./app-zoom.js";
+import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
+import { readerAppearance } from "./appearance.js";
 import { installControl } from "./control.js";
+import { installFavoriteReader } from "./favorite-reader.js";
+import { installReaderNavigation, readerScrollHost } from "./reader-navigation.js";
+import { installPalette } from "./palette.js";
+const bindFavorites = installFavoriteReader();
 
 let project = "",
   revision = 0,
   busy = false;
 const body = $("#body"),
   status = $("#article-state");
+const header = status.parentElement;
+const compact = window.matchMedia?.("(max-width: 280px)");
+function placeStatus() {
+  // Keep one live status node when navigation replaces the document.
+  const target = (compact?.matches && body.querySelector(".facts")) || header;
+  if (status.parentElement !== target) target.append(status);
+}
+compact?.addEventListener("change", placeStatus);
+
+const link = (id,name) => '<a href="#document" data-doc-link="'+e(id)+'">'+e(name)+'</a>';
 
 function nodeFacts({ doc, related, report }) {
   const { definition } = doc.intro || {};
@@ -33,19 +48,16 @@ function nodeFacts({ doc, related, report }) {
       rows
         .map(
           (r) =>
-            '<button class="rg-issue node-claim" data-open="' +
+            '<div class="claim-link">'+link(r.id,r.name)+'<button class="rg-issue node-claim" title="새 창에서 열기" data-open="' +
             e(r.id) +
             '">' +
             ic("page") +
-            "<strong>" +
-            e(r.name) +
-            "</strong>" +
             badge(evidence(report, r.id)) +
             '<span class="rg-comparison">' +
             e(r.text) +
             "</span>" +
             ic("pop") +
-            "</button>",
+            "</button></div>",
         )
         .join("")
     );
@@ -99,17 +111,11 @@ function claimFacts({ doc, nodes, report, related }) {
     .map((key) => {
       const n = nodes.find((x) => x.id === key);
       return n
-        ? '<button class="value node-link" data-node-open="' +
+        ? '<div class="value node-link">'+art(n)+link(n.id,n.name)+'<b>'+e(n.value)+'</b><button data-node-open="' +
             e(n.id) +
-            '" title="노드 정의와 설명 열기">' +
-            art(n) +
-            "<span>" +
-            e(n.name) +
-            "</span><b>" +
-            e(n.value) +
-            "</b>" +
+            '" title="노드 정의와 설명 새 창에서 열기" aria-label="'+e(n.name)+' 새 창에서 열기">' +
             ic("pop") +
-            "</button>"
+            "</button></div>"
         : '<p class="warn">참조 누락 · ' + e(key) + "</p>";
     })
     .join("");
@@ -132,6 +138,7 @@ function claimFacts({ doc, nodes, report, related }) {
       "</p></section>" +
       refs +
       jumpList;
+  const documents=related.map(r=>link(r.id,r.name)).join(" · ");
   return (
     "<h2>" +
     ic("focus") +
@@ -139,7 +146,7 @@ function claimFacts({ doc, nodes, report, related }) {
     '<section class="line"><p class="original">' +
     e(doc.text) +
     "</p>" +
-    values +
+    values + (documents?'<p class="related-links">함께 볼 명제 · '+documents+'</p>':"") +
     "</section>" +
     "<h2>" +
     ic("check") +
@@ -148,17 +155,28 @@ function claimFacts({ doc, nodes, report, related }) {
   );
 }
 
+const bindAppearance = readerAppearance(shortcuts);
 let current;
-function display(data) {
+const navigation=installReaderNavigation({current:()=>current, display, status});
+const palette=installPalette({
+  reader:true, current:()=>({data:current}),
+  blocked:()=>!revision || navigation.pending() || !!$("dialog[open]"),
+  notify:message=>{ status.textContent=status.title=message; },
+});
+function display(data, position) {
+  if (current?.doc.id!==data.doc.id) palette.close();
+  else palette.suspend();
+  if(position)bindFavorites(null);
   current = data;
   bindFolderZoom(data.project, data.appZoom);
   const { doc, extras } = data;
   const node = doc.kind === "node";
-  const oldScroll = body.querySelector(".reading")?.scrollTop || 0;
-  const leftScroll = body.querySelector(".facts")?.scrollTop || 0;
+  const oldScroll = position ? position.reading || 0 : body.querySelector(".reading")?.scrollTop || 0;
+  const leftScroll = position ? position.facts || 0 : body.querySelector(".facts")?.scrollTop || 0;
   $("#document-title").innerHTML = ic(node ? "layers" : "page") + e(doc.name);
+  $("#document-title").title = doc.name;
   document.title = doc.name + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
-  status.textContent = doc.file;
+  status.textContent = status.title = doc.file;
   const description =
     node && doc.intro?.description
       ? '<p class="node-description">' + e(doc.intro.description) + "</p>"
@@ -172,7 +190,7 @@ function display(data) {
     " ID · " +
     e(doc.id) +
     "</section></aside>" +
-    '<div class="reading"><h2>' +
+    '<div class="reading" tabindex="-1"><h2>' +
     ic("plan") +
     (node ? " 노드 설명" : " 세부 설명 · 설계 의도") +
     "</h2>" +
@@ -188,40 +206,64 @@ function display(data) {
         (a) =>
           '<section class="extra"><h2>' +
           ic("page") +
-          e(a.title) +
+          (a.id && a.file ? link(a.id,a.title)+'<button data-open="'+e(a.id)+'" title="새 창에서 열기" aria-label="'+e(a.title)+' 새 창에서 열기">'+ic("pop")+'</button>' : e(a.title)) +
           '</h2><article class="markdown">' +
           a.html +
           "</article></section>",
       )
       .join("") +
     "</div>";
-  body.querySelector(".reading").scrollTop = oldScroll;
-  body.querySelector(".facts").scrollTop = leftScroll;
-  if (project !== data.project || Object.hasOwn(data, "keybindings"))
+  placeStatus();
+  if (!bindAppearance(data) && (project !== data.project || Object.hasOwn(data, "keybindings")))
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;
+  navigation.bind(data);
+  palette.bind();
+  palette.refresh();
+  // Restore the final scroll range first, including the bottom pin toolbar.
+  bindFavorites(data);
+  body.querySelector(".reading").scrollTop = oldScroll;
+  body.querySelector(".facts").scrollTop = leftScroll;
+  if (position) {
+    body.scrollTop = position.top || 0;
+    // Keep the outer scroll position in addition to the paper's own offset.
+    const host = readerScrollHost();
+    if (host) host.scrollTop = position.windowTop || 0;
+  }
 }
 async function reload() {
-  if (busy) return;
+  if (busy || navigation.pending()) return;
+  const generation=navigation.generation();
   busy = true;
   try {
     const data = await invoke("read_article", { revision });
-    if (data) display(data);
+    if (data && !current) {
+      // A first click on text or its bookmark must use the reader's final zoom.
+      bindFolderZoom(data.project, data.appZoom);
+      await waitForZoom();
+    }
+    if (data && generation===navigation.generation()) display(data);
   } catch (err) {
-    status.textContent = "원본 확인 불가";
+    if(generation!==navigation.generation())return;
+    palette.close();
+    $("#command-palette").hidden=true;
+    bindFavorites(null);
+    status.title = status.textContent = "원본 확인 불가";
     body.textContent = String(err);
+    placeStatus();
     revision = 0;
   } finally {
     busy = false;
   }
 }
 shortcuts.setContext(() => ({
-  detailView: true, rulesView: false, dataFolderOpen: !!project, busy, hasSelection: false,
+  detailView: true, rulesView: false, dataFolderOpen: !!project, busy:busy||navigation.pending(), hasSelection: false,
 }));
 registerArticleCommand({
   project: () => project,
-  onError(message) { status.textContent = message; },
+  opener: navigation.opener,
+  onError(message) { status.title = status.textContent = message; },
 });
 root.addEventListener("click", (ev) => {
   const btn = ev.target.closest("[data-open],[data-node-open]");

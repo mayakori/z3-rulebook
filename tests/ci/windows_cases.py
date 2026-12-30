@@ -211,7 +211,134 @@ def compatibility(row):
     return {"status": status, "reason": reason, "dpi": readings, "transfers": transfers}
 
 
+def caption_verdict(row):
+    views = ["main", "reader", "settings"]
+    required = {(v, p) for v in views for p in (50, 100, 200)}
+    if not {"remaining", "controls", "measurements", "readerToolCounts"} <= row.keys():
+        return "BLOCKED"
+    if row["readerToolCounts"] != [3, 4]:
+        return "FAIL"
+    if type(row["remaining"]) is not int:
+        return "BLOCKED"
+    if row["remaining"] != 0 or row["controls"] != views:
+        return "FAIL"
+    fields = {
+        "name", "percent", "scale", "dpr", "hits", "hit", "bar", "buttons",
+        "logo", "instanceVisible", "heading", "glyph", "contentTop",
+    }
+    for item in row["measurements"]:
+        if not fields <= item.keys():
+            return "BLOCKED"
+        key = item["name"], item["percent"]
+        scale = item["scale"]
+        if key not in required or not math.isfinite(scale) or scale <= 0:
+            return "FAIL"
+        required.remove(key)
+        # Coordinates are physical pixels. WebView zoom and screen DPI both
+        # apply to the single toolbar and its window controls.
+        scale *= key[1] / 100
+        if (
+            item["hits"] != [2, 8, 9, 20]
+            or item["hit"] is not True
+            or item["logo"] is not False
+            or item["instanceVisible"] is not False
+            or not isinstance(item["heading"], str)
+            or not item["heading"].strip()
+            or not abs(item["dpr"] - scale) < 0.01
+            or len(item["bar"]) != 4
+            or item["bar"][:2] != [0, 0]
+            or len(item["glyph"]) != 4
+            or not all(abs(v - scale * 15) <= 1 for v in item["glyph"][2:])
+            or not abs(item["glyph"][1] + item["glyph"][3] / 2 - scale * 20.5) <= 1
+            or not abs(item["bar"][3] - scale * 41) <= 1
+            or not abs(item["contentTop"] - scale * 41) <= 1
+            or len(item["buttons"]) != 3
+        ):
+            return "FAIL"
+        button_width = max(24 * scale, min(44 * scale, item["bar"][2] * 0.11))
+        for i, box in enumerate(item["buttons"]):
+            x = item["bar"][2] - button_width * (3 - i)
+            target = (x, 0, button_width, scale * 41)
+            if len(box) != 4 or not all(abs(a - b) <= 1 for a, b in zip(box, target)):
+                return "FAIL"
+    return "BLOCKED" if required else "PASS"
+
+
 def validate(name, row):
+    if name == "WIN.F09B.PALETTE":
+        expected = {
+            "closedAfterDrag": True, "textSelection": "공급망",
+            "matches": ["d", "m", "def-f"], "first": ["f", "o"], "second": ["s", "t"],
+            "readable": True,
+            "modes": ["find", "codex", "command"], "cancel": [], "aligned": True,
+            "restored": True, "committed": ["f", "o"], "undone": [], "remaining": 0,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
+    if name == "WIN.Q15.NAV":
+        expected = {
+            "appZoom": 200, "sheets": True, "link": True, "remaining": 0,
+            "reading": 44, "returned": True, "shared": True, "childReturned": True,
+            "inline": [[True, True], [False, False], [True, True]],
+            "visits": ["t", "c"], "restored": ["t", "c"], "after": ["t"],
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
+    if name == "WIN.Q14.PINS":
+        expected = {
+            "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
+            "position": True, "restored": True, "folder": True, "remaining": 0,
+            "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+            "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
+            "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
+        }
+        footer = row.get("footer", {})
+        bounds = {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0}
+        if not isinstance(footer, dict) or not bounds.keys() <= footer.keys() or not expected.keys() <= row.keys():
+            return "BLOCKED"
+        if any(footer[k] != v for k, v in bounds.items()):
+            return "FAIL"
+        columns = None
+        fields = {"flagInset", "textStart", "groupStart", "fonts", "tabFits", "counters"}
+        for tab in ("elementsLabel", "favoritesLabel"):
+            labels = row.get(tab)
+            if not isinstance(labels, dict):
+                return "BLOCKED"
+            for width in ("narrow", "wide"):
+                size = labels.get(width)
+                if not isinstance(size, dict) or not fields <= size.keys():
+                    return "BLOCKED"
+                if size["flagInset"] != 8 or size["counters"] != 0 or not size["tabFits"]:
+                    return "FAIL"
+                if size["textStart"] != size["groupStart"]:
+                    return "FAIL"
+                if not isinstance(size["fonts"], list) or len(size["fonts"]) != 3:
+                    return "BLOCKED"
+                measured = (size["textStart"], size["fonts"])
+                if columns is not None and columns != measured:
+                    return "FAIL"
+                columns = measured
+        sidebar = row.get("sidebar")
+        if not isinstance(sidebar, dict) or "edge" not in sidebar:
+            return "BLOCKED"
+        before, hidden, reopened = (sidebar.get(k) for k in ("before", "hidden", "reopened"))
+        measurements = {"library", "divider", "offset", "canvas", "inspector"}
+        for frame in (before, hidden, reopened):
+            if not isinstance(frame, dict) or not measurements.union({"expanded", "tab"}) <= frame.keys():
+                return "BLOCKED"
+            if not all(isinstance(frame[k], (int, float)) for k in measurements):
+                return "BLOCKED"
+        if (
+            sidebar["edge"] is not True or before != reopened or before["tab"] != "favorites-tab"
+            or before["expanded"] != "true" or before["library"] <= 0 or before["divider"] <= 0
+            or hidden["expanded"] != "false" or any(hidden[k] for k in ("library", "divider", "offset"))
+            or hidden["canvas"] != before["canvas"] + before["library"]
+            or hidden["inspector"] != before["inspector"]
+        ):
+            return "FAIL"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {
             "appZoom": 200,
@@ -247,6 +374,8 @@ def validate(name, row):
             ):
                 return "FAIL"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
+    if name == "WIN.F15.CAPTION":
+        return caption_verdict(row)
     if name == "WIN.F14.CLI":
         expected = {
             "sessions": 2, "readers": 1, "line": 15, "batch": 1,
@@ -257,7 +386,17 @@ def validate(name, row):
             return "BLOCKED"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F13.SETTINGS":
+        if type(row.get("exitEditMs")) is not int:
+            return "BLOCKED"
+        if not 0 <= row["exitEditMs"] < 300:
+            return "FAIL"
         expected = {
+            "corner": [True, True],
+            "mapWidths": [1080, 1080],
+            "defaultDistance": 12,
+            "restoredDistance": 18,
+            "themes": ["dark", "dark", "dark"],
+            "extraKeys": ["F7"],
             "search": ["app.zoomReset"],
             "conflict": 2,
             "focus": "settings",

@@ -8,15 +8,29 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="favorites.css" />
+    <link rel="stylesheet" href="visits.css" />
+    <link rel="stylesheet" href="palette.css" />
   </head>
   <body>
     <main id="rg-workbench" class="article">
       <div class="rg-window">
         <header class="strip">
+          <nav id="article-nav" aria-label="문서 이동">
+            <button id="article-back" aria-label="이전 문서" title="이전 문서" disabled><i data-rg-icon="arrowBack"></i></button>
+            <button id="article-forward" aria-label="다음 문서" title="다음 문서" disabled><i data-rg-icon="arrowNext"></i></button>
+            <button id="article-return" title="열었던 곳" aria-label="열었던 곳"><i data-rg-icon="undo"></i><span>열었던 곳</span></button>
+          </nav>
           <h1 id="document-title">상세보기</h1>
+          <button id="article-star" class="pin-star" aria-label="문서 전체 고정 해제" aria-pressed="false" hidden disabled><i data-rg-icon="star"></i></button>
           <span id="article-state" role="status">읽는 중…</span>
         </header>
+        <div id="command-palette" role="group" aria-label="명령, 고급 검색, Codex 입력" hidden></div>
         <div id="body" class="paper"></div>
+        <div id="pin-tools" hidden>
+          <button id="position-star" aria-pressed="false" hidden disabled><i data-rg-icon="star"></i><span>위치 해제</span></button>
+          <span id="position-state" role="status"></span>
+        </div>
       </div>
     </main>
     <script type="module" src="article.js"></script>

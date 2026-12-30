@@ -1,6 +1,8 @@
 //! Personal state is bound by native code to an already chosen folder.
 //! The webview supplies only the current project token and a typed change.
 mod exclusion;
+mod navigation;
+mod pins;
 pub(crate) mod transaction;
 
 use crate::{catalog::digest, storage};
@@ -192,12 +194,61 @@ fn zoom(n: u64) -> bool {
     (50..=200).contains(&n) && n % 10 == 0
 }
 
+#[derive(Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Deserialize, Serialize, Default)]
+enum Font {
+    #[default]
+    #[serde(rename = "Noto Sans KR")]
+    Noto,
+    #[serde(rename = "Malgun Gothic")]
+    Malgun,
+    Gulim,
+    #[serde(rename = "Segoe UI")]
+    Segoe,
+}
+
+// These typed fields share settings.json with appZoom, which has a
+// separate owner in development builds.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Appearance {
+    theme: Theme,
+    font: Font,
+    size: u8,
+    snap_distance: u8,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self { theme: Theme::System, font: Font::Noto, size: 14, snap_distance: 12 }
+    }
+}
+
+impl Appearance {
+    fn valid(&self) -> bool {
+        (8..=36).contains(&self.size) && self.size.is_multiple_of(2)
+            && (1..=100).contains(&self.snap_distance)
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 enum Slot {
     Profile,
     Settings,
     Keybindings,
     Workspace,
+    Favorites,
+    Bookmarks,
+    Visits,
+    Search,
 }
 use Slot::*;
 const SLOTS: [Slot; 4] = [Profile, Settings, Keybindings, Workspace];
@@ -208,6 +259,10 @@ impl Slot {
             Settings => "settings.json",
             Keybindings => "keybindings.json",
             Workspace => "workspace.json",
+            Favorites => "favorites.json",
+            Bookmarks => "bookmarks.json",
+            Visits => "visit-history.json",
+            Search => "search-history.json",
         }
     }
     fn valid(self, text: &str, owner: &str) -> bool {
@@ -222,11 +277,20 @@ impl Slot {
             Settings => {
                 v.is_object()
                     && v["version"] == 1
+                    && v.get("appearance").is_none_or(|a| {
+                        serde_json::from_value::<Appearance>(a.clone()).is_ok_and(|a| a.valid())
+                    })
                     && v.get("appZoom")
                         .is_none_or(|p| p.as_u64().is_some_and(zoom))
             }
             Keybindings => v.is_array(), // F05 owns key syntax, defaults and conflict resolution.
-            Workspace => serde_json::from_str::<Sheet>(text).is_ok_and(|s| s.valid()),
+            Workspace if v.get("navigation").is_none() => {
+                serde_json::from_str::<Sheet>(text).is_ok_and(|s| s.valid())
+            }
+            Workspace => navigation::valid_workspace(v),
+            Visits => navigation::valid_visits(&v),
+            Search => navigation::valid_search(&v),
+            Favorites | Bookmarks => pins::valid_file(self, &v),
         }
     }
 }
@@ -236,7 +300,11 @@ impl Slot {
 pub enum Change {
     Workspace(Value),
     AppZoom(u16),
+    Appearance(Appearance),
     Keybindings(Vec<Value>),
+    Pins(Value),
+    Visits(Value),
+    Search(Value),
 }
 
 // The component path is native and fixed. Never recursively create a missing
@@ -308,6 +376,7 @@ pub(crate) fn identity(root: &Path) -> io::Result<String> {
 }
 
 pub struct Store {
+    pins: pins::PinStore,
     root: PathBuf,
     identity: String,
     owner: String,
@@ -344,6 +413,7 @@ impl Store {
             relative.push(&key);
         }
         let mut s = Self {
+            pins: pins::PinStore::new(id),
             root: root.into(),
             identity: key,
             owner,
@@ -365,6 +435,8 @@ impl Store {
             s.blocked = true;
             s.files.clear();
             s.notice = reason;
+        } else {
+            s.load_pins();
         }
         s
     }
@@ -500,8 +572,18 @@ impl Store {
             .unwrap_or_default()
     }
     fn notice(&self) -> String {
+        let mut notice = self.notice.trim().to_owned();
+        if self.pins.visits_damaged {
+            notice = format!("{notice} {RECOVERY} · visit-history.json").trim().into();
+        }
+        if self.pins.search_damaged {
+            notice = format!("{notice} {RECOVERY} · search-history.json").trim().into();
+        }
+        if let Some(error) = &self.pins.error {
+            notice = format!("{notice} {error}").trim().into();
+        }
         if self.invalid.is_empty() {
-            return self.notice.trim().into();
+            return notice;
         }
         let names = self
             .invalid
@@ -509,12 +591,14 @@ impl Store {
             .map(|k| k.name())
             .collect::<Vec<_>>()
             .join(", ");
-        format!("{RECOVERY} · {names} {}", self.notice)
+        format!("{RECOVERY} · {names} {notice}")
     }
     pub fn view(&self) -> Value {
         let mut value = json!({
             "workspace":self.value(Workspace),
             "keybindings":self.value(Keybindings),
+            "appearance":self.value(Settings).get("appearance").cloned()
+                .unwrap_or_else(|| json!(Appearance::default())),
             "notice":self.notice(),
         });
         if self.portable.is_some() {
@@ -545,9 +629,24 @@ impl Store {
                 return Err(reason);
             }
             self.blocked = false;
+            self.load_pins();
         }
         let (key, value) = match change {
+            Change::Pins(v) => return self.save_pins(v),
+            Change::Visits(v) => return self.save_visits(v),
+            Change::Search(v) => return self.save_search(v),
             Change::Workspace(v) => (Workspace, v),
+            Change::Appearance(appearance) => {
+                if !appearance.valid() {
+                    return Err(WRITE_ERROR.into());
+                }
+                let mut v = self.value(Settings);
+                if v.is_null() {
+                    v = json!({"version":1});
+                }
+                v["appearance"] = json!(appearance);
+                (Settings, v)
+            }
             Change::AppZoom(n) => {
                 if self.portable.is_none() || !zoom(n.into()) {
                     return Err(WRITE_ERROR.into());

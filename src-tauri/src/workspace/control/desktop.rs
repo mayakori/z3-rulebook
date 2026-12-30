@@ -165,7 +165,7 @@ impl Ui for AppHandle {
         let w = self.get_webview_window(label).ok_or("TARGET_CHANGED")?;
         let bad = |_| "APPLY_UNCONFIRMED".to_owned();
         if command.starts_with("window.") {
-            if label != "main"
+            if label != "main" && label != "settings"
                 && self.state::<Workspace>().binding(label)?.project != project.unwrap_or_default()
             {
                 return Err("TARGET_CHANGED".into());

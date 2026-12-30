@@ -75,10 +75,17 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 4)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 11)).toEqual([
+    { command: "commandPalette.open", key: "Ctrl+P" },
+    { command: "rule.find", key: "Ctrl+F" },
+    { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
+    { command: "settings.open", key: "Ctrl+," },
     { command: "graph.fit", key: "F" },
-    { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && !inputFocused" },
-    { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && !inputFocused" },
+    { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
+    { command: "navigation.back", key: "Alt+ArrowLeft", aliases: ["BrowserBack"], when: "dataFolderOpen && !inputFocused" },
+    { command: "navigation.forward", key: "Alt+ArrowRight", aliases: ["BrowserForward"], when: "dataFolderOpen && !inputFocused" },
+    { command: "graph.undo", key: "Ctrl+Z", when: "dataFolderOpen && !inputFocused" },
+    { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "dataFolderOpen && !inputFocused" },
     { command: "app.zoomIn", key: "Ctrl+Plus" },
   ]);
 });
@@ -124,6 +131,24 @@ const defaults = [
   { command: "second", key: "Ctrl+2", global: true, when: "!busy" },
 ];
 
+test("F13 preserves personal and alternate keys when adding settings and fit defaults", () => {
+  for (const [command, key] of [["settings.open", "Ctrl+,"], ["graph.fit", "F"],
+    ["commandPalette.open","Ctrl+P"], ["rule.find","Ctrl+F"]]) {
+    const alias = { command:"app.zoomIn", key:"Ctrl+Plus", aliases:[key] };
+    for (const explicit of [false, true]) {
+      const prior = explicit ? [alias, {command, key}] : [alias];
+      const bindings = resolveKeymap(DEFAULT_KEYBINDINGS, prior);
+      const winner = items => items.filter(b => [b.key, ...(b.aliases || [])].includes(key)).at(-1).command;
+      const want = explicit ? command : "app.zoomIn";
+      expect(winner(bindings)).toBe(want);
+      const desired = new Map(bindings.map(b => [b.command, {key:b.key, aliases:b.aliases, global:!!b.global}]));
+      desired.set("graph.zoomReset", {key:"F9", global:false});
+      const changes = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
+      expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, changes))).toBe(want);
+    }
+  }
+});
+
 test("F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", () => {
   for (const [prior, want] of [
     [[{ command: "graph.fit", key: "Delete" }], "graph.fit"],
@@ -139,6 +164,25 @@ test("F05 adding a default fit shortcut preserves existing custom shortcut prior
     desired.set("graph.zoomReset", { key: "F9", global: false });
     const changes = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
     expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, changes))).toBe(want);
+  }
+});
+
+test("Q15 existing history assignments win over new navigation and favorite defaults", () => {
+  for (const [command, key] of [
+    ["graph.undo", "Ctrl+D"],
+    ["graph.redo", "Alt+ArrowRight"],
+    ["graph.undo", "Alt+ArrowLeft"],
+    ["app.zoomIn", "BrowserBack"],
+    ["node.hide", "BrowserForward"],
+  ]) {
+    const prior = [{ command, key }];
+    const winner = (items) => items.filter(b => [b.key, ...(b.aliases || [])].includes(key)).at(-1).command;
+    const effective = resolveKeymap(DEFAULT_KEYBINDINGS, prior);
+    expect(winner(effective)).toBe(command);
+    const desired = new Map(effective.map(b => [b.command, { key: b.key, global: !!b.global }]));
+    desired.set("graph.zoomReset", { key: "F9", global: false });
+    const saved = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
+    expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, saved))).toBe(command);
   }
 });
 
@@ -210,10 +254,17 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
     { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
   ]);
   expect(bindings.get("node.hide")).toBe("Delete");
+  expect(bindings.get("favorites.toggle")).toBe("Ctrl+D");
+  expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+D")).toHaveLength(1);
   expect(bindings.get("graph.fit")).toBe("F");
+  expect(bindings.get("settings.open")).toBe("Ctrl+,");
   const overrides = [{ command: "app.zoomIn", key: "F" }];
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, overrides).filter((b) => b.key === "F")
     .map((b) => b.command)).toEqual(["graph.fit", "app.zoomIn"]);
-  for (const key of ["Ctrl+D", "Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
+  expect(bindings.get("library.toggle")).toBe("Ctrl+B");
+  expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+B")).toHaveLength(1);
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, [{ command: "favorites.toggle", key: "Ctrl+B" }])
+    .filter((b) => b.key === "Ctrl+B").map((b) => b.command)).toEqual(["library.toggle", "favorites.toggle"]);
+  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
     expect([...bindings.values()]).not.toContain(key);
 });

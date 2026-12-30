@@ -174,7 +174,7 @@ const COMMANDS: &[(&str, &str, &str, &str)] = &[
         "!category !folded",
         "목록 분류 접기 또는 펼치기",
     ),
-    ("settings.open", "ui", "", "단축키 설정 열기"),
+    ("settings.open", "ui", "", "외형·단축키 설정 창 열기 또는 재호출"),
     ("help.open", "ui", "", "도움말 열기"),
     (
         "dialog.close",
@@ -416,7 +416,7 @@ pub fn help(cmd: &str) -> Option<V> {
     Some(
         json!({"v":2,"id":cmd,"purpose":purpose,"execution":"direct","kind":k,
         "completion":completion,"example":sample(cmd),
-        "effects":{"opensWindow":matches!(cmd,"session.open"|"document.open"),
+        "effects":{"opensWindow":matches!(cmd,"session.open"|"document.open"|"settings.open"),
             "writesSource":matches!(cmd,"change.apply"|"change.commit"|"change.restore"|"folder.open"|"session.open"),
             "returnsContent":matches!(cmd,"document.read"|"asset.read"|"model.export"|"change.preview"|"page.get"),
             "dependsOnSteps":cmd.starts_with("plan.")},
