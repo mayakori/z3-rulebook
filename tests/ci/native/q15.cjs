@@ -35,16 +35,53 @@ single("Q15.NAV", async (app, row) => {
   const r = reader.page;
   r.on("pageerror", (e) => errors.push(e.name));
   await capture(r, "reader");
+  const first = await r.evaluate(() => {
+    document.scrollingElement.scrollTop = 44;
+    return document.scrollingElement.scrollTop;
+  });
+  assert.equal(first, 44);
   await r.locator('[data-doc-link="t"]').first().click();
   await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
   await r.keyboard.press("Alt+ArrowLeft");
   await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
   row.link = await r.locator("#article-forward").isEnabled();
+  row.reading = await r.evaluate(() => document.scrollingElement.scrollTop);
+  assert.equal(row.reading, first);
+  await p.locator("#sheet-new").click();
+  await p.locator("[data-work-tab='1'][aria-selected=true]").waitFor();
+  await r.locator("#article-return").click();
+  await p.locator("[data-work-tab='0'][aria-selected=true]").waitFor();
+  row.returned = await p.locator("[data-sheet-index='1']").isVisible();
   await closeReader(app, reader);
   await p.locator("#recent-tab").click();
   await p.locator('[data-visit-id="t"]').waitFor();
   await p.locator("#recent-tab").hover();
   await p.waitForFunction(() => !!document.querySelector("[data-visit-id=t] small")?.clientWidth);
+  row.inline = await p.locator("#recent-rows").evaluate(async (rows) => {
+    const measure = async (width) => {
+      rows.style.width = width + "px";
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return Array.from(rows.querySelectorAll("[data-visit-id]"), (b) => {
+        const label = b.querySelector(".entry-name"),
+          time = b.querySelector("small");
+        return (
+          !!time.clientWidth &&
+          label.scrollWidth <= label.clientWidth &&
+          Math.abs(b.offsetHeight - 32) <= 1
+        );
+      });
+    };
+    const full = await measure(128);
+    const small = await measure(101);
+    const again = await measure(128);
+    rows.style.removeProperty("width");
+    return [full, small, again];
+  });
+  assert.deepEqual(row.inline, [
+    [true, true],
+    [false, false],
+    [true, true],
+  ]);
   await capture(p, "recent");
   row.visits = await ids();
   assert.deepEqual(row.visits, ["t", "c"]);
@@ -57,6 +94,15 @@ single("Q15.NAV", async (app, row) => {
   row.restored = await ids();
   assert.deepEqual(row.restored, row.visits);
   await p.locator('[data-visit-id="c"]').hover();
+  row.shared = await p.locator('[data-visit-id="c"]').evaluate((button) => {
+    const stamp = button.querySelector("small"),
+      remove = button.nextElementSibling;
+    return (
+      getComputedStyle(stamp).visibility === "hidden" &&
+      getComputedStyle(remove).opacity === "1" &&
+      Math.abs(stamp.getBoundingClientRect().right - remove.getBoundingClientRect().right) < 1
+    );
+  });
   await p.locator('[data-visit-remove="c"]').click();
   row.after = await ids();
   assert.deepEqual(row.after, ["t"]);

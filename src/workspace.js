@@ -208,6 +208,7 @@ shortcuts.setContext((target) => ({
   hasSelection: !!state.selected,
   boardFocused: !!target?.closest?.("#rg-board"),
   listFocused: !!target?.closest?.("#library"),
+  recentFocused: !!target?.closest?.("#recent-panel, #recent-tab"),
   menuOpen: !panel.hidden || menu.visible(),
   // The native folder dialog is outside the WebView. Its entire transaction
   // owns the input until the new writer is installed or the user cancels.

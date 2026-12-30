@@ -39,6 +39,23 @@
   flex-direction: column;
   position: relative;
 }
+#rg-workbench #recent-panel > h2 {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+#rg-workbench #recent-count {
+  display: inline-flex;
+  font-size: 11px;
+}
+#rg-workbench #recent-panel {
+  container: recent-panel / inline-size;
+}
+@container recent-panel (width < 152px) {
+  #rg-workbench #recent-panel > h2 > .rg-i {
+    display: none;
+  }
+}
 #rg-workbench #recent-more {
   margin-left: auto;
   width: 25px;
@@ -108,6 +125,7 @@
 }
 #rg-workbench #recent-rows .rg-lib-item {
   padding: 0 var(--end-gap);
+  height: var(--compact);
   gap: 2px;
   white-space: nowrap;
   min-width: 0;
@@ -277,6 +295,17 @@
   flex: none;
   width: 24px;
   height: 24px;
+}
+@container rg (max-width: 670px) {
+  #rg-workbench.article .strip {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--paper);
+  }
+  #rg-workbench.article .paper {
+    scroll-margin-top: 42px;
+  }
 }
 @media (max-width: 570px) {
   #rg-workbench #article-return span {

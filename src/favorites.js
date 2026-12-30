@@ -173,7 +173,7 @@ export function installFavorites({
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
-    enabled: (ctx) => ctx.rulesView && !readOnly && !ctx.menuOpen && active() && selected().length > 0,
+    enabled: (ctx) => ctx.rulesView && !ctx.recentFocused && !readOnly && !ctx.menuOpen && active() && selected().length > 0,
     run: () => command(selected())[2](),
   });
 

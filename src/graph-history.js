@@ -62,7 +62,10 @@ export function graphHistory({ commands, graph, list, current, render, remember 
         const { state, index } = current();
         const elsewhere=step.page && step.page!==current().page;
         if(step.camera) {
-          if(elsewhere) Object.assign(step.page.view.board,{camera:view,fitted:false});
+          if(elsewhere) {
+            const saved=step.page.view;
+            step.page.view={...saved,board:{...saved.board,camera:view,fitted:false}};
+          }
           else graph.restoreCamera(view);
           remember();
           return;
@@ -78,7 +81,8 @@ export function graphHistory({ commands, graph, list, current, render, remember 
         if(elsewhere) {
           // Retain the active tab and both navigation stacks.
           const saved=step.page.view;
-          Object.assign(saved,{...view,missing:undefined,board:{...saved.board,...view.board}});
+          const {missing,library,...layout}=view;
+          step.page.view={...saved,...layout,board:{...saved.board,...view.board}};
           remember();
           return;
         }

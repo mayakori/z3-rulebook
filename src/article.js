@@ -196,7 +196,11 @@ function display(data, position) {
     "</div>";
   body.querySelector(".reading").scrollTop = oldScroll;
   body.querySelector(".facts").scrollTop = leftScroll;
-  if(position)body.scrollTop=position.top || 0;
+  if (position) {
+    body.scrollTop = position.top || 0;
+    // At narrow widths the two columns share the document scrollbar.
+    if (document.scrollingElement) document.scrollingElement.scrollTop = position.windowTop || 0;
+  }
   if (project !== data.project || Object.hasOwn(data, "keybindings"))
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;

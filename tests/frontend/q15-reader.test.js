@@ -43,6 +43,9 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(find("#article-back")?.disabled).toBe(true);
   find(".reading").scrollTop = 76;
   find(".facts").scrollTop = 12;
+  const range = document.createRange();
+  range.selectNodeContents(find(".markdown p").firstChild);
+  document.getSelection().addRange(range);
   find("[data-doc-link=sim]").click();
   await shown("sim");
   expect(find(".reading").scrollTop).toBe(0);
@@ -54,6 +57,7 @@ test("Q15 readers follow document links in place and preserve position and the f
   await shown("c");
   expect(find(".reading").scrollTop).toBe(76);
   expect(find(".facts").scrollTop).toBe(12);
+  expect(document.getSelection().toString()).toBe("설명 ");
   fail = true;
   find("[data-doc-link=sim]").click();
   await vi.waitFor(() => expect(find("#article-state").textContent).toContain("연결 끊김"));

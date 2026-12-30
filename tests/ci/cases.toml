@@ -85,7 +85,7 @@ id = "Q15_MAIN"
 scope = "Q15"
 runner = "vitest"
 source = "tests/frontend/q15.test.js"
-dependencies = ["src/workspace.js","src/workspace.html","src/visits.css","src/recent.js","src/library-tabs.js","src/project.js","src/navigation.js","src/graph-history.js","src/board.js","src/personal.js","src/favorite-list.js","src/keymap.js"]
+dependencies = ["src/workspace.js","src/workspace.html","src/visits.css","src/recent.js","src/library-tabs.js","src/favorites.js","src/project.js","src/navigation.js","src/graph-history.js","src/board.js","src/personal.js","src/favorite-list.js","src/keymap.js"]
 decisions = ["Q01-012","Q02-021","Q15-004","Q15-005","Q15-006","Q15-007","Q15-008","Q15-009","Q15-010","Q15-011","Q15-012","Q15-014","Q15-015","Q15-016","Q15-017"]
 given = "즐겨찾기와 최근 방문을 함께 연 폴더"
 keep = "단계 분리, 원본과 고정 순서 보존"
@@ -93,6 +93,7 @@ cases = [
   { key="RAIL", test="Q15 recent visits share tabs without mutating favorites or the graph", input="고정 목록과 최근 방문 전환·한 건 삭제", expected="고정과 노드 불변" },
   { key="SHEET", test="Q15 tabs restore independent repeated sheets and leave single clicks out of history", input="세 단계 진입 후 경로·탭 전환", expected="상위 시트와 앞으로 가기 유지" },
   { key="LIMIT", test="Q15 orders only direct reads, caps at 200 and respects paused and deleted history", input="201건·재방문·저장 중지", expected="한 문서 한 행, 최대 200건" },
+  { key="FOCUS", test="Q15 pointer navigation keeps complete tab snapshots and returns to the opener", input="마우스 4·5, 최근 방문 열기, 새 탭과 복귀, 행 삭제", expected="현재 탭 경로와 원래 행 또는 최근 방문 탭 포커스, 유효한 시트만 저장" },
   { key="UNDO", test="Q15 pan and wheel use 256 undo steps independently of sheet navigation", input="300회 이동·연속 휠", expected="마지막 256단계, 휠 한 번 취소" },
 ]
 
@@ -130,11 +131,11 @@ scope = "Q15"
 runner = "windows"
 source = "tests/ci/native/q15.cjs"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/recent.js","src/navigation.js","src/reader-navigation.js","src/article.js","src/library-tabs.js","src/workspace.html","src/article.html","src/board.js","src/graph-history.js","src/keymap.js","src/common.js","src/project.js","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs","src-tauri/src/markdown.rs","src/visits.css"]
-decisions = ["Q15-009","Q15-010","Q15-013","Q15-016"]
+decisions = ["Q15-009","Q15-010","Q15-013","Q15-014","Q15-015","Q15-016","Q15-017"]
 given = "비활성 Win32 데스크톱의 발전 설비 사본"
 keep = "앱 200%, 입력 데스크톱과 원본 불변"
 cases = [
-  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 기록 저장 중지와 폴더 전환", expected="같은 창에서 이동, 최근 방문 순서와 중지 유지, 종료 잔존 0", repeats=1 },
+  { key="NAV", test="Q15.NAV", input="시트 이동, 문서 링크 복귀, 기록 저장 중지와 폴더 전환", expected="같은 창에서 읽던 위치와 탭 복귀, 최근 방문 순서와 중지 유지, 폭 128·101·128에서 시각 복원과 × 겹침, 종료 잔존 0", repeats=1 },
 ]
 
 [[behavior]]

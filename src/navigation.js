@@ -15,9 +15,9 @@ export function bindTravel(prefix, canMove, move) {
   }
   function side(ev) {
     if (![3, 4].includes(ev.button)) return;
+    const handle = ev.type === "mousedown" && !shortcuts.widgetBlocked(ev);
     ev.preventDefault();
-    if (ev.type === "mousedown" && !shortcuts.widgetBlocked(ev))
-      void shortcuts.commands.run(ev.button === 3 ? "navigation.back" : "navigation.forward");
+    if (handle) void shortcuts.commands.run(ev.button === 3 ? "navigation.back" : "navigation.forward");
   }
   for (const event of ["mousedown", "mouseup", "auxclick"]) window.addEventListener(event, side);
 }
@@ -92,9 +92,11 @@ export function installSheets({ get, show, save, blocked }) {
   };
   $("#sheet-new").onclick = () => {
     if (blocked()) return;
-    const next = tabFor({ center: null });
-    tabs.push(next);
-    select(next);
+    save();
+    active = tabFor({ center: null });
+    tabs.push(active);
+    show(page());
+    paint();
   };
   $("#sheet-close").onclick = () => {
     if (tabs.length < 2 || blocked()) return;

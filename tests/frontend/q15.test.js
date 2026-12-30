@@ -133,6 +133,45 @@ test("Q15 orders only direct reads, caps at 200 and respects paused and deleted 
   expect(recordVisit({ ...first, paused: true }, "o", 700).items).toEqual(first.items);
   expect(original.items[0].id).toBe("old0");
 });
+test("Q15 pointer navigation keeps complete tab snapshots and returns to the opener", async () => {
+  await open({ visits: { version: 1, paused: false, items: [visit("c", 500)] } });
+  find("[data-list=t]").click();
+  dbl("t");
+  const mouse = (button) => {
+    const e = new MouseEvent("mousedown", { button, cancelable: true, bubbles: true });
+    board.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  };
+  mouse(3);
+  expect(state()).toEqual(["노드 뷰"]);
+  mouse(4);
+  expect(state()).toEqual(["노드 뷰", "t"]);
+  find("#recent-tab").click();
+  const row = find("[data-visit-id=c]");
+  row.focus();
+  press(row, "d", { ctrlKey: true });
+  await flushPersonal();
+  expect(saves("pins")).toEqual([]);
+  ipc.mockResolvedValueOnce("reader-child");
+  row.click();
+  await vi.waitFor(() =>
+    expect(ipc).toHaveBeenCalledWith("open_article", expect.objectContaining({ id: "c" })),
+  );
+  await flushPersonal();
+  find("#sheet-new").click();
+  await flushPersonal();
+  for (const saved of saves("workspace")) {
+    for (const path of saved.navigation?.tabs || []) {
+      for (const step of path) expect(step.view?.version).toBe(1);
+    }
+  }
+  window.dispatchEvent(new CustomEvent("rulegraph-return", { detail: "reader-child" }));
+  expect(state()).toEqual(["노드 뷰", "t"]);
+  expect(document.activeElement).toBe(row);
+  find("[data-visit-remove=c]").click();
+  window.dispatchEvent(new CustomEvent("rulegraph-return", { detail: "reader-child" }));
+  expect(document.activeElement).toBe(find("#recent-tab"));
+});
 test("Q15 pan and wheel use 256 undo steps independently of sheet navigation", async () => {
   const { graphHistory } = await import("../../src/graph-history.js");
   const actions = new Map(),

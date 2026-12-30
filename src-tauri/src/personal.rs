@@ -234,6 +234,9 @@ impl Slot {
                         .is_none_or(|p| p.as_u64().is_some_and(zoom))
             }
             Keybindings => v.is_array(), // F05 owns key syntax, defaults and conflict resolution.
+            Workspace if v.get("navigation").is_none() => {
+                serde_json::from_str::<Sheet>(text).is_ok_and(|s| s.valid())
+            }
             Workspace => navigation::valid_workspace(v),
             Visits => navigation::valid_visits(&v),
             Favorites | Bookmarks => pins::valid_file(self, &v),

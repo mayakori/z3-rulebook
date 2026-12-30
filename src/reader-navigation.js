@@ -11,10 +11,44 @@ export function installReaderNavigation({ current, display, status }) {
     project;
   let generation = 0;
   const body = $("#body");
+  // Keep DOM paths only for an unchanged revision. No excerpt or selection
+  // is persisted, sent to another window or used to match a changed text.
+  function selection() {
+    const sel = document.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount !== 1) return null;
+    const article = sel.anchorNode?.parentElement?.closest(".markdown");
+    if (!article || !body.contains(article) || !article.contains(sel.focusNode)) return null;
+    function path(node) {
+      const indices = [];
+      while (node !== body) {
+        indices.push(Array.prototype.indexOf.call(node.parentNode.childNodes, node));
+        node = node.parentNode;
+      }
+      return indices.reverse();
+    }
+    return {
+      revision: current().revision,
+      start: path(sel.anchorNode),
+      from: sel.anchorOffset,
+      end: path(sel.focusNode),
+      to: sel.focusOffset,
+    };
+  }
+  function restoreSelection(saved) {
+    if (!saved || current().revision !== saved.revision) return;
+    const find = (path) => path.reduce((n, i) => n?.childNodes[i], body);
+    const a = find(saved.start),
+      b = find(saved.end);
+    const length = (node) => (node?.nodeType === Node.TEXT_NODE ? node.length : node?.childNodes.length);
+    if (a && b && saved.from <= length(a) && saved.to <= length(b))
+      document.getSelection()?.setBaseAndExtent(a, saved.from, b, saved.to);
+  }
   const remember = () => ({
+    selection: selection(),
     id: current().doc.id,
     name: current().doc.name,
     top: body.scrollTop,
+    windowTop: document.scrollingElement?.scrollTop ?? 0,
     reading: body.querySelector(".reading")?.scrollTop ?? 0,
     facts: body.querySelector(".facts")?.scrollTop ?? 0,
   });
@@ -64,6 +98,7 @@ export function installReaderNavigation({ current, display, status }) {
       display(data, position || {});
       if (!dir) visit(data.doc);
       body.querySelector(".reading")?.focus({ preventScroll: true });
+      restoreSelection(position?.selection);
     } catch (err) {
       status.textContent = "이동할 수 없습니다. " + String(err);
       status.title = status.textContent;
@@ -84,6 +119,7 @@ export function installReaderNavigation({ current, display, status }) {
       const link = ev.target.closest("a[data-doc-link]");
       if (!link) return;
       ev.preventDefault();
+      ev.stopPropagation();
       void navigate(link.dataset.docLink);
     },
     true,
