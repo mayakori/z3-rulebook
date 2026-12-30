@@ -753,6 +753,16 @@ given = "임시 Git 저장소, 로컬 main 후보와 독립된 Jenkins 빌드 �
 keep = "작업 브랜치·공개 저장소는 변경하지 않는다. 배포 보류와 기본 CI 실패를 구분한다."
 cases = [
   { key="EVENT", test="test_transaction_only_checks_local_main", input="브랜치·태그·HEAD·main 트랜잭션 단계", expected="prepared의 로컬 main 갱신만 처리하며 잘못된 대상은 거부" },
+  { key="INVALID", test="test_malformed_or_duplicate_main_cannot_hide_an_update", input="잘린 마지막 입력·중복 경로 구분자·역슬래시·중복 main·불명확한 기준", expected="경로 변형과 동일 값 행으로도 변경을 감추지 못하고 거부" },
+  { key="PACK", test="test_linked_worktree_maintenance_packs_main_without_jenkins", input="연결 워크트리에서 Jenkins 없이 Git 유지보수와 작업 브랜치 커밋", expected="개별 참조 정리 후 양쪽 main 동일, 실제 삭제 거부" },
+  { key="PENDING", test="test_pack_requires_exact_pending_main_and_no_loose_update", input="묶음 파일 쓰기의 대상·현재 main·잠금 충돌·불완전한 중복 행·동반 갱신 불일치", expected="묶음 파일만 잠그고 현재 main을 한 번 쓰며 모든 입력 행과 대상이 일치할 때만 허용" },
+  { key="LOCAL_ONLY", test="test_maintenance_proof_never_fetches_a_missing_commit", input="로컬 원본에만 main 커밋이 있는 부분 복제본", expected="원본에서 가져오지 않고 정리 거부" },
+  { key="CASE_ALIAS", test="test_windows_case_alias_cannot_shadow_loose_or_packed_main", input="Windows에서 개별·묶음 main이 있을 때 Main과 MAIN 갱신", expected="대소문자만 다른 경로가 실제 main을 가리지 못하도록 거부" },
+  { key="PACK_RECORDS", test="test_packed_proof_requires_git_order_and_valid_peels", input="정렬이 깨진 묶음 파일, 중복·분리되지 않은 행, 잘못된 태그 대상", expected="정렬된 참조와 올바른 태그 대상만 인정" },
+  { key="PACK_LINKS", test="test_dangling_directory_entries_block_pack_and_prune", input="다른 쪽 잠금 또는 쓰기 경로가 끊어진 링크", expected="경로가 비었다고 간주하지 않고 정리 거부" },
+  { key="PRUNE", test="test_prune_needs_matching_copies_and_exclusive_loose_lock", input="개별 참조 정리의 두 사본과 잠금·다른 참조·중복 및 불일치", expected="단일 main의 커밋과 잠금 근거가 모두 일치할 때만 정리" },
+  { key="DELETE", test="test_real_git_blocks_deletes_and_mixed_changes_with_both_copies", input="두 사본이 있는 main 삭제·강제 갱신·복수 참조 변경과 재정리", expected="승인 없는 변경 전체 거부, 정리만 허용" },
+  { key="PACK_MERGE", test="test_merge_alias_rechecks_exact_jenkins_result_after_packing", input="정리 후 로컬 모의 Jenkins 중단·실패·후보 불일치·성공과 두 가지 병합", expected="실패 시 main 유지, FF와 두 부모 병합 모두 검사한 후보만 재대조해 반영" },
   { key="RESULT", test="test_evidence_requires_exact_commit_and_full_ci", input="서로 다른 소스·누락·실패·배포 보류", expected="같은 커밋의 변경 없는 전체 CI 통과만 인정" },
   { key="RECEIPT", test="test_jenkins_receipt_cannot_be_reused_for_another_candidate", input="작업·번호·요청·기준·후보 불일치", expected="모두 차단" },
   { key="SNAPSHOT", test="test_jenkins_snapshot_excludes_uncommitted_files", input="소스에 미커밋 변경과 미추적 파일, 긴 Windows 빌드 경로", expected="후보만 독립 복제하고 긴 경로 설정을 검사본에 한정" },
