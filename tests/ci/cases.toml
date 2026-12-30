@@ -1290,7 +1290,7 @@ cases = [
   { key="SNAP", test="F13 snap defaults to 12 and edits valid physical distances only", input="F13 snap defaults to 12 and edits valid physical distances only", expected="12px 기본 및 복원, 잘못된 거리 거부" },
   { key="THEME", test="F13 theme and type preview update together only after release", input="F13 theme and type preview update together only after release", expected="테마와 글꼴 변경, 21px 미리보기 후 20px 적용" },
   { key="ZOOM", test="F13 zoom commits once on leaving the group and never by timeout", input="F13 zoom commits once on leaving the group and never by timeout", expected="대기해도 배율 불변, 이탈 시 160% 한 번, Esc 취소" },
-  { key="MULTI", test="F13 ordered shortcut alternatives survive reload and individual removal", input="F13 ordered shortcut alternatives survive reload and individual removal", expected="개별 추가·교체·제거·복원과 중복 방지" },
+  { key="MULTI", test="F13 ordered shortcut alternatives survive reload and individual removal", input="두 번째 조합의 ×에 포인터를 올린 뒤 제거·재열기·추가·교체", expected="말풍선 없이 접근성 이름 유지, 개별 추가·교체·제거·복원과 중복 방지" },
   { key="CONFLICT", test="F13 keeps existing shortcuts when the second chord collides or is cancelled", input="F13 keeps existing shortcuts when the second chord collides or is cancelled", expected="겹친 조합만 강조하고 취소 후 유지" },
 ]
 

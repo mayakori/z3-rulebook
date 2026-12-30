@@ -128,7 +128,12 @@ test("F13 ordered shortcut alternatives survive reload and individual removal", 
   click("#shortcut-tab");
   const hide=row("node.hide");
   expect(slots("node.hide").map(b=>b.textContent)).toEqual(["Delete","Backspace"]);
-  hide.querySelector("[data-clear-key='1']").click();
+  const remove = hide.querySelector("[data-clear-key='1']");
+  remove.dispatchEvent(new MouseEvent("pointerover", {bubbles:true}));
+  expect(remove.getAttribute("aria-label")).toContain("Backspace 단축키 제거");
+  expect(remove.closest("[title]")).toBeNull();
+  expect(find("#settings-sheet [role=tooltip]")).toBeNull();
+  remove.click();
   const overrides=messages("edit").at(-1).keybindings;
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, overrides).find(b=>b.command==="node.hide").aliases).toEqual([]);
   await snapshot({keybindings:overrides,tab:"shortcut"});

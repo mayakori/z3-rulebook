@@ -496,18 +496,6 @@ html, .scroll, aside .client, #shortcut-list, #shortcut-conflicts {
   #rg-workbench #shortcut-list .ks-actions .rg-i { transform: none; }
 }
 #rg-workbench #shortcut-list .ks-controls [data-bind]:is(:hover,[data-capturing=true]) { color: var(--main); }
-#key-tip {
-  position: fixed;
-  pointer-events: none;
-  margin: 0;
-  border: none;
-  padding: .37em .65em;
-  border-radius: .55em;
-  background: #2678bf;
-  color: white;
-  font-weight: 550;
-  line-height: 1.4;
-}
 #shortcut-map { overflow-x: auto; }
 #shortcut-map > div { min-width: 342px; }
 #rg-workbench #shortcut-name { width: 0; }

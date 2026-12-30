@@ -414,35 +414,6 @@
     else field.focus();
   });
 
-  // Only the removal control has a tooltip.
-  const keyTip = $("#key-tip");
-  function hideKeyTip() {
-    if (keyTip.matches(":popover-open")) keyTip.hidePopover();
-  }
-  $("#shortcut-list").addEventListener("pointerover", ev => {
-    const button = ev.target.closest("[data-clear-key]");
-    if (!button || button.contains(ev.relatedTarget)) return;
-    const rect = button.getBoundingClientRect();
-    const bounds = frame.getBoundingClientRect();
-    keyTip.style.fontSize = 12 * appearance.zoom / 100 + "px";
-    keyTip.showPopover();
-    const center = rect.left + rect.width / 2;
-    const row = button.closest("li").getBoundingClientRect();
-    const x = Math.max(row.left + 4, Math.min(center - keyTip.offsetWidth / 2, row.right - keyTip.offsetWidth - 4));
-    const gap = 5;
-    const above = rect.bottom + gap + keyTip.offsetHeight > Math.min(innerHeight, bounds.bottom);
-    keyTip.style.left = x + "px";
-    keyTip.style.top = (above ? rect.top - keyTip.offsetHeight - gap : rect.bottom + gap) + "px";
-  });
-  $("#shortcut-list").addEventListener("pointerout", ev => {
-    const button = ev.target.closest("[data-clear-key]");
-    if (button && !button.contains(ev.relatedTarget)) hideKeyTip();
-  });
-  document.addEventListener("pointerdown", hideKeyTip, true);
-  document.addEventListener("keydown", hideKeyTip, true);
-  document.addEventListener("scroll", hideKeyTip, true);
-  window.addEventListener("blur", hideKeyTip);
-
   function selectTab(next) {
     if (tab !== next) stopInput();
     tab = next;
