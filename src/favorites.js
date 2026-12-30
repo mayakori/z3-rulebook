@@ -43,7 +43,6 @@ export function installFavorites({
   openNode,
   settled,
   blocked,
-  notice,
 }) {
   let model = emptyPins(),
     project,
@@ -56,9 +55,18 @@ export function installFavorites({
   const byId = () => current().index.byId;
   const active = () =>
     !!project && !blocked() && !graph.dragging() && !list.dragging() && !panel.dragging();
+  // Saving can finish in the same frame. Its status must not clear the
+  // user's action, and a short confirmation must never hide a save error.
+  const feedback = $("#favorite-status");
+  let feedbackTimer;
+  function clearFeedback() {
+    clearTimeout(feedbackTimer);
+    feedback.textContent = feedback.title = "";
+  }
   function report(message) {
-    $("#favorite-status").textContent = $("#rg-announcer").textContent = message;
-    if ($("#favorite-panel").hidden) notice(message);
+    clearTimeout(feedbackTimer);
+    feedback.textContent = feedback.title = message;
+    feedbackTimer = setTimeout(clearFeedback, 2000);
   }
   function matches(item) {
     return model.items.some((p) => pinKey(p) === pinKey(item));
@@ -107,7 +115,10 @@ export function installFavorites({
       return;
     }
     if (JSON.stringify(next) === JSON.stringify(model)) return;
-    history.recordPins(model, next, (view) => publish(reconcilePins(view, byId(), sources)));
+    history.recordPins(model, next, (view) => {
+      clearFeedback();
+      publish(reconcilePins(view, byId(), sources));
+    });
     publish(next);
     if (message) report(message);
   }
@@ -159,7 +170,6 @@ export function installFavorites({
   const panel = installFavoriteList({
     get: () => ({ model, readOnly, ...current() }),
     change,
-    report,
     menu,
     list,
     graph,
@@ -341,6 +351,7 @@ export function installFavorites({
   }
   function bind(data, reset) {
     if (reset) {
+      clearFeedback();
       channel?.close();
       pending.clear();
       deferred.clear();
@@ -365,6 +376,7 @@ export function installFavorites({
   window.addEventListener(
     "pagehide",
     () => {
+      clearFeedback();
       clearTimeout(wake);
       channel?.close();
     },
@@ -374,6 +386,7 @@ export function installFavorites({
     bind,
     paint,
     star,
+    report,
     command: () => command(selected(true)),
     cancel: panel.cancel,
     dragging: panel.dragging,

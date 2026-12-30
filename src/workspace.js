@@ -63,7 +63,6 @@ let writer, sheet, pendingScan, storageNotice = "";
 function notice(message) {
   const text = [storageNotice, message].filter(Boolean).join(" · ");
   $("#status").textContent = $("#status").title = text;
-  $("footer").hidden = !text && $("#warnings").hidden;
 }
 function normalNotice() {
   if (stale) return;
@@ -152,11 +151,11 @@ const history = graphHistory({ commands, graph, list, current: () => ({ state, i
   extraDrag: () => favorites.dragging() });
 const favorites = installFavorites({
   current: () => ({ state,index,writer,problems,catalog }),
-  graph, list, history, menu, notice, openNode: openListNode, settled: finishGestures,
+  graph, list, history, menu, openNode: openListNode, settled: finishGestures,
   blocked: () => stale || $("#choose").disabled || !!$("dialog[open]"),
   place({nodes,explicit,claims,skipped,duplicates},drop,folder) {
     if(!nodes.length) {
-      $("#favorite-status").textContent=skipped?"사용 가능한 대상 없음 · "+skipped+"개 제외":"빈 폴더입니다.";
+      favorites.report(skipped ? "사용 가능한 대상 없음 · " + skipped + "개 제외" : "빈 폴더입니다.");
       return;
     }
     const before=history.snapshot();
@@ -171,8 +170,8 @@ const favorites = installFavorites({
     graph.reveal(state.mark || state.selected || nodes[0]);
     history.record(before);
     graph.focusBoard();
-    $("#favorite-status").textContent=(folder?"폴더 · ":"")+"노드 "+added.length+"개 추가 · 명제 "+claims.length+"개"+
-      (skipped?" · "+skipped+"개 제외":"")+(duplicates?" · 중복 "+duplicates+"개":"");
+    favorites.report((folder?"폴더 · ":"")+"노드 "+added.length+"개 추가 · 명제 "+claims.length+"개"+
+      (skipped?" · "+skipped+"개 제외":"")+(duplicates?" · 중복 "+duplicates+"개":""));
   },
 });
 const interactionBlocked = () => stale || !catalog || $("#choose").disabled ||

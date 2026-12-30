@@ -15,7 +15,6 @@ import {
 export function installFavoriteList({
   get,
   change,
-  report,
   menu,
   list,
   graph,
@@ -176,13 +175,10 @@ export function installFavoriteList({
       ? top.folders.map(group).join("") + group({ id: "", name: "미분류", collapsed: rootFolded })
       : top.rows.map(row).join("") ||
         '<p class="hint">목록의 ☆ 또는 Ctrl+D로 즐겨찾기에 추가하세요.</p>';
-    if (readOnly) {
-      for (const b of $$("[data-unpin],[data-manage]")) b.disabled = true;
-      $("#favorite-status").textContent = "저장 파일 복구 필요 · 읽기 전용";
-    } else if (!writer && !$("#favorite-status").textContent) {
-      $("#favorite-status").textContent = "이번 창에서만 유지됩니다.";
-    }
-    $("#favorite-status").title = writer ? "" : "개인 저장소가 연결되지 않아 이번 창에서만 유지됩니다.";
+    if (readOnly) for (const b of $$("[data-unpin],[data-manage]")) b.disabled = true;
+    const note = $("#favorite-note");
+    note.textContent = readOnly ? "저장 파일 복구 필요 · 읽기 전용" : writer ? "" : "이번 창에서만 유지됩니다.";
+    note.title = writer ? "" : "개인 저장소가 연결되지 않아 이번 창에서만 유지됩니다.";
   }
   let rootFolded = false;
   function edit(id = "", parent = "") {
@@ -514,7 +510,7 @@ export function installFavoriteList({
       form.hidden = true;
       tabs.reset();
       picks = anchor = editing = null;
-      $("#favorite-status").textContent = "";
+      $("#favorite-note").textContent = "";
     },
   };
 }
