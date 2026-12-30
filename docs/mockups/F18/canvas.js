@@ -160,7 +160,6 @@
     pendingClose = {target,keyboard,folder,name};
     $("#unsaved-title").textContent = saved
       ? `‘${saved.name}’의 변경 사항을 저장할까요?` : "새 캔버스를 저장할까요?";
-    $("#unsaved-message").textContent = `저장하면 탐색기에 ‘${savedPath(folder,{name})}’${saved ? " 사본을" : " 항목을"} 추가하고 탭을 닫습니다.`;
     confirmClose.showModal();
   }
   confirmClose.addEventListener("cancel", () => { pendingClose = null; });
