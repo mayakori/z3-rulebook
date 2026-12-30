@@ -79,16 +79,25 @@ single("F07.MULTI", async (app, row, attempt) => {
   const target = await centre(o);
   const labelBox = await p.locator("[data-mark=c]").boundingBox();
   const mark = [
-    Math.round(target[0] < labelBox.x + labelBox.width / 2
-      ? labelBox.x + labelBox.width / 5 : labelBox.x + labelBox.width * 4 / 5),
+    target[0] < labelBox.x + labelBox.width / 2
+      ? Math.ceil(labelBox.x + 0.5) : Math.floor(labelBox.x + labelBox.width - 0.5),
     Math.round(labelBox.y + labelBox.height / 2),
   ];
+  // This gesture targets the label and oil card only. Verify its footprint
+  // before dragging: a fractional overlap with the steam card selects it.
+  const steam = await p.locator("[data-el=s]").boundingBox();
+  assert.ok(steam);
+  const intersects = box =>
+    Math.min(Math.max(mark[0],target[0]),box.x+box.width) > Math.max(Math.min(mark[0],target[0]),box.x) &&
+    Math.min(Math.max(mark[1],target[1]),box.y+box.height) > Math.max(Math.min(mark[1],target[1]),box.y);
+  assert.ok(intersects(labelBox) && intersects(await p.locator(o).boundingBox()));
+  assert.equal(intersects(steam), false, JSON.stringify({mark,target,steam}));
   assert.equal(await p.evaluate(([x,y]) => document.elementFromPoint(x,y)
     ?.closest("[data-mark]")?.dataset.mark, mark), "c");
   await p.keyboard.down("Shift");
   await pressLabel("c", mark, true);
   await p.keyboard.up("Shift");
-  await p.mouse.move(target[0]+5, target[1]+5);
+  await p.mouse.move(...target);
   await p.locator(".rg-marquee").waitFor({state:"attached"});
   await shot("marquee.png");
   await p.mouse.up();

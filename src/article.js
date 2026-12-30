@@ -10,9 +10,10 @@ import {
 } from "./project.js";
 import { solverReport } from "./verification.js";
 import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
+import { readerAppearance } from "./appearance.js";
 import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
-import { installReaderNavigation } from "./reader-navigation.js";
+import { installReaderNavigation, readerScrollHost } from "./reader-navigation.js";
 import { installReaderHistory } from "./reader-history.js";
 
 let project = "",
@@ -153,6 +154,7 @@ function claimFacts({ doc, nodes, report, related }) {
   );
 }
 
+const bindAppearance = readerAppearance(shortcuts);
 let current;
 const editor=installReaderHistory({current:()=>current,display,navigating:()=>navigation.pending() || bindFavorites.requesting()});
 const blocked=()=>editor.blocked() || bindFavorites.requesting();
@@ -207,7 +209,7 @@ function display(data, position) {
       .join("") +
     "</div>";
   placeStatus();
-  if (project !== data.project || Object.hasOwn(data, "keybindings"))
+  if (!bindAppearance(data) && (project !== data.project || Object.hasOwn(data, "keybindings")))
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;
@@ -219,8 +221,9 @@ function display(data, position) {
   body.querySelector(".facts").scrollTop = leftScroll;
   if (position) {
     body.scrollTop = position.top || 0;
-    // A preview may also use the document scrollbar outside the framed reader.
-    if (document.scrollingElement) document.scrollingElement.scrollTop = position.windowTop || 0;
+    // Keep the outer scroll position in addition to the paper's own offset.
+    const host = readerScrollHost();
+    if (host) host.scrollTop = position.windowTop || 0;
   }
 }
 async function reload() {

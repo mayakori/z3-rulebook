@@ -16,6 +16,7 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
             workspace::settings_window,
             workspace::workspace_close,
             set_app_zoom,
+            save_dev_zoom,
             dev_zoom,
             workspace::choose_folder,
             workspace::save_personal,
@@ -129,9 +130,26 @@ fn f04_replacement_folder_cannot_inherit_installed_access() {
 }
 
 #[test]
+fn f13_settings_opening_size_respects_zoom_and_work_area() {
+    use crate::workspace::settings_size;
+    let desktop = Some((2560., 1392.));
+    assert_eq!(settings_size(100, desktop), (896., 648.));
+    assert_eq!(settings_size(150, desktop), (1344., 956.));
+    assert_eq!(settings_size(200, desktop), (1792., 1264.));
+    assert_eq!(settings_size(50, None), (448., 340.));
+    for area in [(1366., 728.), (1280., 680.), (1920., 1040.), (800., 600.)] {
+        let (width, height) = settings_size(200, Some(area));
+        assert!((420.0..area.0).contains(&width));
+        assert!((320.0..area.1).contains(&height));
+        assert!(width <= height * 1.6);
+    }
+}
+
+#[test]
 fn f15_settings_have_one_main_owned_window_and_no_folder_authority() {
     let (app, main) = fixture();
     let open = |w| invoke(w, "settings_window", json!({"action":"open"}));
+    assert!(invoke(&main, "settings_window", json!({"action":"open","appZoom":205})).is_err());
     open(&main).unwrap();
     let settings = app.get_webview_window("settings").unwrap();
     open(&main).unwrap();
@@ -160,6 +178,18 @@ fn zoom_accepts_only_supported_steps_in_main_and_detail_windows() {
             assert!(invoke(window, "set_app_zoom", json!({ "percent": percent })).is_err());
         }
     }
+    assert_eq!(
+        invoke(&detail, "save_dev_zoom", json!({"percent": 200})),
+        Err(json!("INVALID_REQUEST"))
+    );
+    assert_eq!(
+        invoke(&main, "save_dev_zoom", json!({"percent": 105})),
+        Err(json!("INVALID_REQUEST"))
+    );
+    assert_eq!(
+        invoke(&main, "save_dev_zoom", json!({"percent": 200})),
+        Err(json!("DEV_UNAVAILABLE"))
+    );
     assert_eq!(app.webview_windows().len(), 2);
 }
 

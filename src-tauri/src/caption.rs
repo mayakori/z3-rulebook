@@ -113,6 +113,11 @@ mod native {
         id: usize,
         _: usize,
     ) -> LRESULT {
+        // The existing subclass is idempotent across page loads and focus changes.
+        // Only a corrected WM_MOVING/WM_SIZING consumes the message.
+        if crate::window_snap::native::handle(hwnd, msg, w, l) {
+            return LRESULT(1);
+        }
         if msg == WM_NCHITTEST {
             let point = POINT {
                 x: l.0 as i16 as i32,

@@ -78,7 +78,7 @@ async function measure(app, view, percent, minTitle = 38) {
     if (!(heading?.offsetWidth > 1 && heading.offsetHeight > 1)) throw Error("missing heading");
     const toolbar = el.querySelector("header");
     const [titleLeft,,titleWidth] = box(heading);
-    const content = document.querySelector("#work, .paper, #shortcut-panel");
+    const content = document.querySelector("#work, .paper, #settings-sheet .settings-layout");
     const tools = [...toolbar.querySelectorAll("button")].filter(b=>b.offsetWidth).map(b => {
       const [x,y,w,h] = box(b);
       if (y < 0 || y+h > box(el)[3]+1 || x+w > box(buttons[0])[0]+1)

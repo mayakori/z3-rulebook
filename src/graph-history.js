@@ -94,7 +94,8 @@ export function graphHistory({ commands, graph, list, current, render, remember 
     }, wheel ? now : null);
   }
   return { snapshot, record, camera, endWheel:history.endWheel, clear:history.clear,
-    recordPins:history.record, refresh:history.refresh,
+    recordPins: step => history.record({...step, pins:true}),
+    clearPins: () => history.discard(step => step.pins), refresh:history.refresh,
     discardPages: pages => history.discard(step=>pages.has(step.page)),
     closeTab(page) {
       const root=rootOf(page);

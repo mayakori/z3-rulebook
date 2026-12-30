@@ -1191,3 +1191,30 @@ fn picker_restart_first_use_of_a_native_app_local_directory() {
     assert_eq!(fresh.picker_location(None, Some(&local)), Some(root));
     assert!(fresh.current.lock().unwrap().is_none());
 }
+
+#[test]
+fn f13_appearance_roundtrip_and_validation_preserve_other_settings() {
+    let f = Fixture::new();
+    let dev = folder(f._temp.path(), "A/.harness/dev/appdata");
+    let app = Workspace::default();
+    let view = app.select_development(f.root.clone(), &dev).unwrap();
+    let appearance = json!({"theme":"dark","font":"Gulim","size":18,"snapDistance":45});
+    assert_eq!(personal(&view)["appearance"]["snapDistance"], 12);
+    save(&app, &view, json!({"appearance":appearance})).unwrap();
+    for (field, bad) in [("theme",json!("custom")), ("font",json!("path")), ("size",json!(15)),
+        ("size",json!(40)),("snapDistance",json!(0)),("snapDistance",json!(101))] {
+        let mut invalid = appearance.clone();
+        invalid[field] = bad;
+        assert!(save(&app, &view, json!({"appearance":invalid})).is_err());
+    }
+    let reopened = app.select_development(f.root.clone(), &dev).unwrap();
+    assert_eq!(personal(&reopened)["appearance"], appearance);
+    assert!(!f.data().exists());
+    let installed = f.open(&app);
+    save(&app, &installed, json!({"appZoom":130})).unwrap();
+    save(&app, &installed, json!({"appearance":appearance})).unwrap();
+    assert_eq!(personal(&f.open(&app))["appZoom"], 130);
+    let again = f.open(&app);
+    save(&app, &again, json!({"appZoom":140})).unwrap();
+    assert_eq!(personal(&f.open(&app))["appearance"], appearance);
+}

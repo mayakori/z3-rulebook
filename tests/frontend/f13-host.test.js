@@ -1,0 +1,165 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { find, mount } from "./fixture.js";
+
+const ipc = mount("workspace.html", "main");
+vi.stubGlobal("__RULEGRAPH_CAPTION__", "설정");
+vi.stubGlobal("__RULEGRAPH_SESSION_ID__", "f13-host");
+vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [F13]");
+let channel;
+vi.stubGlobal("BroadcastChannel", class {
+  constructor(name) { if (name === "rulegraph.settings.f13-host") channel = this; }
+  postMessage = vi.fn();
+  close = vi.fn();
+});
+ipc.mockImplementation(cmd => cmd === "dev_zoom" ? 200 : null);
+const { control, shortcutSettings, flushPersonal } = await import("../../src/workspace.js");
+const { currentZoom, waitForZoom } = await import("../../src/app-zoom.js");
+await waitForZoom();
+const send = (type, project, data = {}) => channel.onmessage({data:{type, project, ...data}});
+const messages = type => channel.postMessage.mock.calls.map(([m]) => m).filter(m => m.type === type);
+const catalog = (project, appearance) => ({
+  project, folder:project, revision:1, watching:true, warnings:[], docs:[], keybindings:[],
+  report:{state:"none", issues:[], checks:{}, message:""},
+  personal:{workspace:null, keybindings:[], appearance},
+});
+afterEach(() => window.dispatchEvent(new Event("settings-closed")));
+const choose = async () => {
+  find("#choose").click();
+  await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
+};
+
+test("F13 settings open uses live zoom and accepts only current reader requests", async () => {
+  ipc.mockImplementation((cmd, args) => {
+    if (cmd === "choose_folder") return catalog("here");
+    if (cmd === "settings_window") return args.action === "open";
+  });
+  await choose();
+  await send("reader-open-settings", "expired");
+  expect(ipc).not.toHaveBeenCalledWith("settings_window", expect.objectContaining({action:"open"}));
+  await send("reader-open-settings", "here");
+  expect(ipc).toHaveBeenCalledWith("settings_window", {action:"open",appZoom:200});
+  expect(shortcutSettings.isOpen()).toBe(true);
+});
+
+test("F13 settings sync preserves F07 search and undo until the sheet is replaced", async () => {
+  const project = "sheet-sync";
+  const data = { ...catalog(project), docs:[{id:"t",kind:"node",name:"증기",nodes:[]}] };
+  ipc.mockImplementation(cmd => ["choose_folder","refresh_folder"].includes(cmd) ? data : null);
+  await choose();
+  find("[data-list=t]").click();
+  expect(find("[data-el=t]")).toBeTruthy();
+  const query = find("#find");
+  query.value = "증";
+  query.dispatchEvent(new Event("input"));
+  data.personal.appearance = {theme:"dark"};
+  await control({command:"sync", project, args:{personal:true,replaceSheet:false}});
+  expect(query.value).toBe("증");
+  expect(find("[data-el=t]")).toBeTruthy();
+  data.personal.pins = {version:1, folders:[], items:[{kind:"node",id:"t",name:"증기",folder:""}]};
+  await control({command:"sync", project, args:{personal:true,replacePins:true}});
+  find("#favorites-tab").click();
+  expect(find('[data-pin-id="t"]')).toBeTruthy();
+  data.personal.visits = {version:1, paused:false, items:[{id:"t",at:100}]};
+  await control({command:"sync", project, args:{personal:true,replaceVisits:true}});
+  find("#recent-tab").click();
+  expect(find('[data-visit-id="t"]')).toBeTruthy();
+  find("#elements-tab").click();
+  expect(query.value).toBe("증");
+  const board = find("#rg-board");
+  board.focus();
+  const undo = () => !board.dispatchEvent(new KeyboardEvent("keydown", {
+    key:"z",ctrlKey:true,bubbles:true,cancelable:true,
+  }));
+  expect(undo()).toBe(true);
+  expect(find("[data-el=t]")).toBeNull();
+  await control({command:"sync", project, args:{personal:true,replaceSheet:true}});
+  expect(query.value).toBe("");
+  expect(undo()).toBe(false);
+});
+
+test("F13 personal sync replaces both writers even with unchanged keybindings", async () => {
+  const project = "sync";
+  let fail = true;
+  ipc.mockImplementation((cmd) => {
+    if (cmd === "choose_folder") return catalog(project, {theme:"light"});
+    if (cmd === "refresh_folder") return catalog(project, {theme:"dark",snapDistance:26});
+    if (cmd === "save_personal" && fail) throw Error("read only");
+  });
+  await choose();
+  await send("ready");
+  const sync = personal => control({command:"sync", project, args:{personal}});
+  await sync(true);
+  await waitForZoom();
+  expect(document.documentElement.style.colorScheme).toBe("dark");
+  expect(ipc).toHaveBeenCalledWith("set_snap_distance", {distance:26});
+  const before = messages("snapshot").length;
+  await sync(false);
+  expect(messages("snapshot")).toHaveLength(before);
+  send("edit", project, {keybindings:[{command:"graph.fit",key:"F9",global:false}], sequence:1});
+  send("appearance", project, {appearance:{theme:"dark",size:20}});
+  expect(await flushPersonal()).toBe(false);
+  fail = false;
+  await shortcutSettings.retry();
+  expect(await flushPersonal()).toBe(true);
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "save_personal")
+    .map(([,args]) => Object.keys(args.change)[0]).sort()).toEqual([
+    "appearance","appearance","keybindings","keybindings",
+  ]);
+});
+
+test("F13 snap application errors survive file saves and retry without rewriting", async () => {
+  const project = "snap";
+  let fail = true;
+  ipc.mockImplementation((cmd, args) => {
+    if (cmd === "choose_folder") return catalog(project);
+    if (cmd === "set_snap_distance" && args.distance === 22 && fail) throw Error("snap failed");
+  });
+  await choose();
+  expect(ipc).toHaveBeenCalledWith("set_snap_distance", {distance:12});
+  await send("ready");
+  send("appearance", "expired", {appearance:{snapDistance:99}});
+  expect(ipc).not.toHaveBeenCalledWith("set_snap_distance", {distance:99});
+  send("appearance", project, {appearance:{snapDistance:22}});
+  expect(await flushPersonal()).toBe(true);
+  const status = () => messages("appearance-status").at(-1).appearanceStatus;
+  expect(status()).toMatchObject({text:expect.stringContaining("스냅"),failed:true});
+  expect(find("#retry-save").hidden).toBe(false);
+  fail = false;
+  await send("retry", project);
+  expect(status()).toEqual({text:"저장됨",failed:false});
+  expect(ipc.mock.calls.filter(([cmd,args]) => cmd === "set_snap_distance" && args.distance === 22)).toHaveLength(2);
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "save_personal")).toHaveLength(1);
+});
+
+test("F13 development zoom keeps applied values and blocks exit and folder changes until saved", async () => {
+  const project = "zoom";
+  ipc.mockImplementation((cmd, args) => {
+    if (cmd === "choose_folder") return {...catalog(project),personal:{available:false}};
+    if (cmd === "set_app_zoom" && args.persist) return false;
+  });
+  await choose();
+  await send("ready");
+  await send("zoom", project, {percent:190});
+  expect(currentZoom()).toBe(190);
+  expect(await flushPersonal()).toBe(false);
+  expect(find("#status").textContent).toContain("배율");
+  expect(find("#retry-save").hidden).toBe(false);
+  expect(messages("appearance-status").at(-1).appearanceStatus.failed).toBe(true);
+  expect(messages("zoom-error")).toHaveLength(0);
+  window.dispatchEvent(new Event("settings-closed"));
+  await choose();
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "choose_folder")).toHaveLength(1);
+  window.dispatchEvent(new Event("workspace-close"));
+  await vi.waitFor(() => expect(find("#discard-exit").hidden).toBe(false));
+  expect(ipc).not.toHaveBeenCalledWith("workspace_close", {proceed:true});
+  find("#retry-save").click();
+  await vi.waitFor(() => expect(find("#retry-save").hidden).toBe(true));
+  expect(ipc).toHaveBeenCalledWith("save_dev_zoom", {percent:190});
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "set_app_zoom")).toHaveLength(1);
+  expect(find("#discard-exit").hidden).toBe(true);
+  expect(await flushPersonal()).toBe(true);
+  window.dispatchEvent(new StorageEvent("storage", {key:"rulegraph.preview.appZoom.v1",newValue:"200"}));
+  expect(await flushPersonal()).toBe(true);
+  expect(currentZoom()).toBe(200);
+  expect(ipc).toHaveBeenCalledWith("save_dev_zoom", {percent:200});
+});

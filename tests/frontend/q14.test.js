@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { mount, find } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
-const { flushPersonal } = await import("../../src/workspace.js");
+const { flushPersonal, control } = await import("../../src/workspace.js");
 const all = (s) => [...document.querySelectorAll(s)];
 const key = (el, k, flags = { ctrlKey: true }) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...flags }));
@@ -54,6 +54,7 @@ async function open(pins = null, source = docs, pinsReadOnly = false) {
   ipc.mockImplementation(async (name) => (name === "choose_folder" ? data : null));
   find("#choose").click();
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
+  return data;
 }
 const toggle = () => key(board, "d");
 test("Q14 deferred reader relocation updates the original pin without changing its folder", async () => {
@@ -221,6 +222,30 @@ test("Q14 cascading relocation collisions keep every original key unique", async
   expect(togglePins(moved, [moved.items[0]]).items).toHaveLength(2);
 });
 
+test("Q14 replacing pins discards only outdated pin undo and redo steps", async () => {
+  const data = await open();
+  button("a").click();
+  find('[data-star="a"]').click();
+  find('[data-star="a"]').click();
+  board.focus();
+  key(board, "z");
+  fav();
+  expect(ids()).toEqual(["a"]);
+  await flushPersonal();
+  data.personal.pins = pinData([basic("b")]);
+  ipc.mockImplementation(async cmd => cmd === "refresh_folder" ? data : null);
+  await control({ command:"sync", project:data.project, args:{personal:true,replacePins:true} });
+  fav();
+  expect(ids()).toEqual(["b"]);
+  board.focus();
+  expect(key(board, "y")).toBe(true);
+  expect(key(board, "z")).toBe(false);
+  expect(find("[data-el=a]")).toBeNull();
+  expect(ids()).toEqual(["b"]);
+  expect(key(board, "y")).toBe(false);
+  expect(find("[data-el=a]")).toBeTruthy();
+  expect(ids()).toEqual(["b"]);
+});
 test("Q14 mixed selection adds only missing pins then removes all with one undo per gesture", async () => {
   find('[data-star="a"]').click();
   button("a").click();

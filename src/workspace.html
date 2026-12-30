@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="visits.css" />
     <link rel="stylesheet" href="work-history.css" />
     <link rel="stylesheet" href="shortcut-settings.css" />
+    <link rel="stylesheet" href="window-settings.css" />
   </head>
   <body>
     <main id="rg-workbench" class="workspace" lang="ko">
@@ -188,50 +189,132 @@
         <dialog id="settings-sheet" aria-labelledby="settings-title">
           <header class="strip">
             <h2 id="settings-title">설정</h2>
-            <div role="tablist" aria-label="설정 항목">
-              <button role="tab" id="shortcut-tab" aria-controls="shortcut-panel" aria-selected="true">
-                <i data-rg-icon="keyboard"></i>단축키
-              </button>
-            </div>
             <button data-close-settings aria-label="설정 닫기" title="닫기"><i data-rg-icon="close"></i></button>
           </header>
-          <section id="shortcut-panel" role="tabpanel" aria-labelledby="shortcut-tab">
+          <div class="settings-layout">
+            <nav role="tablist" aria-label="설정 항목" aria-orientation="vertical">
+              <button role="tab" id="appearance-tab" aria-controls="appearance-panel" aria-selected="true" title="외형">
+                <svg aria-hidden="true" viewBox="0 0 24 24" class="rg-i"><path d="M12 3C6 3 2 7 2 12s4.3 9 9.5 9c2 0 3-1.6 2-3.2s.3-3.8 2.3-3.8H18c5.8 0 5-11-6-11Z"/><circle cx="7" cy="11" r=".7"/><circle cx="11" cy="7.5" r=".7"/><circle cx="16" cy="8.5" r=".7"/></svg>
+                <span>외형</span>
+              </button>
+              <button role="tab" id="shortcut-tab" aria-controls="shortcut-panel" aria-selected="false" title="단축키" tabindex="-1">
+                <i data-rg-icon="keyboard"></i><span>단축키</span>
+              </button>
+            </nav>
+            <section id="appearance-panel" role="tabpanel" aria-labelledby="appearance-tab">
+              <div class="appearance-scroll">
+                <section>
+                  <h2>앱 테마</h2>
+                  <div class="themes" role="group" aria-label="앱 테마">
+                    <button data-theme="light" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>라이트</button>
+                    <button data-theme="dark" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>다크</button>
+                    <button data-theme="system" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>시스템 설정 따름</button>
+                  </div>
+                </section>
+                <section>
+                  <div class="font-controls">
+                    <div class="font-choice">
+                      <h2>글꼴</h2>
+                      <div id="families" role="group" aria-label="글꼴">
+                        <button data-font="Noto Sans KR">노토 산스 KR</button>
+                        <button data-font="Malgun Gothic">맑은 고딕</button>
+                        <button data-font="Gulim">굴림</button>
+                        <button data-font="Segoe UI">Segoe UI</button>
+                      </div>
+                    </div>
+                    <div class="settings-line font-size">
+                      <h2><label for="size">글꼴 크기</label></h2>
+                      <div class="range">
+                        <span>8</span><input id="size" type="range" min="8" max="36" step="1" value="14" aria-describedby="size-help"><span>36</span>
+                      </div>
+                      <output id="length" for="size">14px</output>
+                      <button id="size-reset" title="14px로 복원" aria-label="글꼴 크기 14px로 복원"><i data-rg-icon="undo"></i></button>
+                    </div>
+                  </div>
+                  <div class="sample"><span>증기터빈 한 대의 출력은 130 kW입니다.</span></div>
+                  <p id="size-help"><span id="drag" role="status"></span><span>본문 글자만 조절합니다. 놓으면 2px 단위로 적용합니다.</span></p>
+                </section>
+                <section>
+                  <div class="settings-line">
+                    <h2><label for="zoom">앱 배율</label></h2>
+                    <div id="zoom-controls" class="step-controls" role="group" aria-label="앱 배율">
+                      <div class="stepper" title="숫자 입력 또는 휠로 조절">
+                        <button id="minus" aria-label="앱 축소"><i data-rg-icon="minus"></i></button>
+                        <label class="step-field">
+                          <input id="zoom" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                            role="spinbutton" aria-label="앱 배율" aria-describedby="zoom-help"
+                            aria-valuemin="50" aria-valuemax="200" aria-valuenow="100" value="100">
+                          <span aria-hidden="true">%</span>
+                        </label>
+                        <button id="plus" aria-label="앱 확대"><i data-rg-icon="plus"></i></button>
+                      </div>
+                      <button id="zoom-reset" title="100%로 복원" aria-label="앱 배율 100%로 복원"><i data-rg-icon="undo"></i></button>
+                    </div>
+                  </div>
+                  <p id="zoom-help">50~200%에서 10%p씩 조절합니다. 포인터나 포커스가 조절기를 벗어나면 적용합니다.</p>
+                </section>
+                <section id="snap">
+                  <div class="settings-line">
+                    <h2><label for="snap-distance">창 자동 스냅 거리</label></h2>
+                    <div class="step-controls" role="group" aria-label="창 자동 스냅 거리">
+                      <div class="stepper">
+                        <button id="snap-minus" aria-label="스냅 거리 1px 줄이기"><i data-rg-icon="minus"></i></button>
+                        <label class="step-field">
+                          <input id="snap-distance" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                            role="spinbutton" aria-label="창 자동 스냅 거리" aria-describedby="snap-help"
+                            aria-valuemin="1" aria-valuemax="100" aria-valuenow="12" value="12">
+                          <span aria-hidden="true">px</span>
+                        </label>
+                        <button id="snap-plus" aria-label="스냅 거리 1px 늘리기"><i data-rg-icon="plus"></i></button>
+                      </div>
+                      <button id="snap-reset" title="12px로 복원" aria-label="창 자동 스냅 거리 12px로 복원"><i data-rg-icon="undo"></i></button>
+                    </div>
+                  </div>
+                  <p id="snap-help" aria-live="polite"></p>
+                </section>
+              </div>
+              <div class="ks-bottom">
+                <span id="scope">발전 설비 · 자동 저장</span>
+                <span id="appearance-status" role="status"></span>
+                <button id="appearance-retry" hidden>다시 시도</button>
+              </div>
+            </section>
+            <div id="editor" hidden>
+              <section id="shortcut-panel" hidden role="tabpanel" aria-labelledby="shortcut-tab">
             <div class="ks-map-box">
               <div class="ks-map-head">
                 <strong>키보드 맵</strong>
-                <div class="ks-legend">
-                  <span class="bound">현재 조합</span>
-                  <span class="other">다른 조합</span>
-                  <span class="conflict">키 충돌</span>
-                </div>
+
               </div>
               <div id="shortcut-map" role="group" aria-label="키보드 맵에서 단축키 검색"></div>
             </div>
             <div id="shortcut-conflicts" role="status" hidden></div>
-            <div class="ks-toolbar">
-              <div class="ks-modes" role="group" aria-label="검색 모드">
-                <button data-mode="name" aria-pressed="true">이름</button>
-                <button data-mode="key" aria-pressed="false">키</button>
+            <div class="ks-toolbar rg-tools">
+              <div class="ks-modes rg-cluster" role="group" aria-label="검색 모드">
+                <button class="rg-tool" data-mode="name" aria-pressed="true">이름</button>
+                <button class="rg-tool" data-mode="key" aria-pressed="false">키</button>
               </div>
               <div class="ks-field">
                 <i data-rg-icon="search"></i>
-                <input id="shortcut-name" type="search" placeholder="명령 이름 또는 ID 검색" aria-label="명령 이름 또는 ID 검색" autofocus />
+                <input id="shortcut-name" type="search" placeholder="명령 이름 또는 ID 검색" aria-label="명령 이름 또는 ID 검색" />
                 <button id="shortcut-key" aria-label="키 조합 검색" hidden></button>
                 <button id="shortcut-clear" aria-label="다시 입력" title="다시 입력" hidden><i data-rg-icon="close"></i></button>
                 <span id="shortcut-count" aria-live="polite"></span>
               </div>
-              <button data-reset-keys title="0.9초 동안 누르면 모든 단축키를 초기화합니다">
-                <i data-rg-icon="undo"></i>전체 초기화<span>(꾹)</span>
+              <button class="rg-tool" data-reset-keys title="0.9초 동안 누르면 모든 단축키를 초기화합니다">
+                <svg class="rg-i lucide lucide-rotate-ccw" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>전체 초기화
               </button>
             </div>
             <ul id="shortcut-list" aria-label="명령 목록"></ul>
             <div id="shortcut-empty" hidden>일치하는 명령이 없습니다.</div>
             <div class="ks-bottom">
-              키 칸을 클릭하고 새 조합을 누르세요. <kbd>Esc</kbd> 취소
+              <span id="shortcut-hint" role="status">조합 클릭으로 변경 · × 제거</span> · <kbd>Esc</kbd> 취소
               <span id="shortcut-status" role="status"></span>
               <button id="shortcut-retry" hidden>다시 시도</button>
             </div>
           </section>
+            </div>
+          </div>
         </dialog>
         <dialog id="help-sheet" aria-labelledby="help-title">
           <form method="dialog" class="strip">
@@ -268,6 +351,7 @@
             <dt data-help-command="app.zoomIn"></dt><dd>앱 확대</dd>
             <dt data-help-command="app.zoomOut"></dt><dd>앱 축소</dd>
             <dt data-help-command="app.zoomReset"></dt><dd>앱 배율 초기화</dd>
+            <dt data-help-command="settings.open"></dt><dd>설정 열기</dd>
             <dt data-help-command="node.hide"></dt><dd>선택한 노드를 현재 시트에서 숨기기</dd>
             <dt id="help-undo-key" data-help-command="graph.undo"></dt><dd>현재 창의 작업 실행 취소</dd>
             <dt id="help-redo-key" data-help-command="graph.redo"></dt><dd>현재 창의 작업 다시 실행</dd>

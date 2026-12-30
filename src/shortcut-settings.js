@@ -1,7 +1,9 @@
 import { $, e, ic, shortcuts } from "./common.js";
 import { DEFAULT_KEYBINDINGS, buildRows, computeOverrides, readKeybindings } from "./keymap.js";
-import { caps, heldModifiers, keyboardMap, keyGroups, matches } from "./shortcut-map.js";
+import { combinations, caps, heldModifiers, keyboardMap, keyGroups, matches } from "./shortcut-map.js";
 import { settingsHost } from "./settings-window.js";
+import { installSettingsUI } from "./settings-ui.js";
+import { changeZoom } from "./app-zoom.js";
 
 const holdMs = 900;
 
@@ -90,27 +92,6 @@ function resetButton(button, reset) {
   return stop;
 }
 
-function commandRow(row, command, aliases) {
-  const { id, key, title, customized, conflictWith } = row;
-  const conflict = conflictWith.length > 0;
-  const scope = command.global
-    ? '<button class="ks-switch" role="switch" aria-checked="' + row.global +
-      '" aria-label="' + e(title) + ' 전역 단축키" data-global>전역</button>' : "";
-  const keys = key ? [key, ...aliases].map(caps).join("<i>/</i>") : ic("plus") + "키 추가";
-  return '<li data-command="' + e(id) + '" data-conflict="' + conflict +
-    '" data-customized="' + customized + '">' +
-    '<div class="ks-title"><strong>' + e(title) + "</strong>" +
-    (customized ? '<span class="ks-custom">사용자 지정</span>' : "") +
-    (conflict ? '<span class="ks-error">' + ic("warn") + "키 충돌</span>" : "") +
-    "<code>" + e(id) + "</code></div>" + scope +
-    '<div class="ks-controls"><button data-restore-key title="기본값으로 복원" aria-label="' +
-    e(title) + ' 기본값으로 복원"' + (customized ? "" : " disabled") + ">" + ic("undo") + "</button>" +
-    '<button data-bind data-capturing="false" title="클릭해서 키 변경" aria-label="' +
-    e(title) + ' 단축키 ' + e(key || "추가") + '">' + keys + "</button>" +
-    '<button data-clear-key title="키 해제" aria-label="' + e(title) + ' 키 해제"' +
-    (key ? "" : " disabled") + ">" + ic("close") + "</button></div></li>";
-}
-
 export function installShortcutEditor(commands, changed) {
   const sheet = $("#settings-sheet");
   const list = $("#shortcut-list"), name = $("#shortcut-name"), keyField = $("#shortcut-key");
@@ -131,7 +112,7 @@ export function installShortcutEditor(commands, changed) {
     groups = keyGroups(snapshot.effective, commands);
     rows = buildRows(commands.list(), snapshot.effective);
     list.innerHTML = rows.map((row) =>
-      commandRow(row, commands.get(row.id), bindings.get(row.id)?.aliases || []),
+      combinations.row(row, commands.get(row.id), bindings.get(row.id)?.aliases || [], groups),
     ).join("");
     const collisions = [...groups.values()].filter((g) => g.titles.length > 1);
     conflicts.hidden = !collisions.length;
@@ -158,9 +139,20 @@ export function installShortcutEditor(commands, changed) {
     map(groups, query, initial);
   }
 
-  function apply(id, change) {
+  function editCombination(button, spec) {
+    const id = button.closest("[data-command]").dataset.command;
+    const result = combinations.edit(bindings.get(id), button, spec);
     stopCapture();
-    const desired = new Map(rows.map((r) => [r.id, { key: r.key, global: r.global }]));
+    if (result.change) apply(id, result.change, result.focus);
+    else {
+      button.closest("li").querySelectorAll("[data-bind]")[result.focus].focus();
+      if (result.duplicate) $("#shortcut-hint").textContent = "이 명령에 이미 지정된 조합입니다.";
+    }
+  }
+
+  function apply(id, change, focus = 0) {
+    stopCapture();
+    const desired = new Map(rows.map((r) => [r.id, { key: r.key, global: r.global, aliases: bindings.get(r.id)?.aliases }]));
     const registered = new Set(desired.keys());
     if (!id) desired.clear();
     else if (!change) desired.delete(id);
@@ -169,7 +161,12 @@ export function installShortcutEditor(commands, changed) {
     changed(shortcuts.keymap().overrides);
     refresh();
     const item = list.children[rows.findIndex((r) => r.id === id)];
-    if (id) (item && !item.hidden ? item.querySelector("[data-bind]") : sheet.querySelector("[aria-pressed=true][data-mode]")).focus({ preventScroll: true });
+    if (id) {
+      const control = item && !item.hidden
+        ? item.querySelectorAll("[data-bind]")[focus] || item.querySelector("[data-add-key]")
+        : sheet.querySelector("[aria-pressed=true][data-mode]");
+      control.focus({ preventScroll: true });
+    }
   }
 
   function selectKey(spec) {
@@ -215,6 +212,7 @@ export function installShortcutEditor(commands, changed) {
   function startCapture(el) {
     if (capture === el) return;
     stopCapture();
+    $("#shortcut-hint").textContent = "조합 클릭으로 변경 · × 제거";
     capture = el;
     el.dataset.capturing = "true";
     if (el !== keyField) {
@@ -233,7 +231,7 @@ export function installShortcutEditor(commands, changed) {
         held = spec ? "" : heldModifiers(ev);
         selectKey(spec || held);
       } else if (spec) {
-        apply(el.closest("[data-command]").dataset.command, { key: spec });
+        editCombination(el, spec);
       } else displayMods(ev);
     });
   }
@@ -256,10 +254,10 @@ export function installShortcutEditor(commands, changed) {
     const button = ev.target.closest("button:enabled");
     if (!button) return;
     const id = button.closest("[data-command]").dataset.command;
-    if (button.hasAttribute("data-bind")) {
+    if (button.matches("[data-bind], [data-add-key]")) {
       if (capture === button) stopCapture();
       else { button.focus(); startCapture(button); }
-    } else if (button.hasAttribute("data-clear-key")) apply(id, { key: null });
+    } else if (button.hasAttribute("data-clear-key")) editCombination(button, null);
     else if (button.hasAttribute("data-restore-key")) apply(id);
     else if (button.hasAttribute("data-global")) apply(id, { global: button.getAttribute("aria-checked") !== "true" });
   };
@@ -275,7 +273,11 @@ export function installShortcutEditor(commands, changed) {
   document.addEventListener("pointerdown", (ev) => {
     if (capture && !capture.contains(ev.target)) stopCapture();
   });
-  window.addEventListener("blur", stopInput);
+  window.addEventListener("blur", () => {
+    stopInput();
+    // WebView2 restores focus to the last active element on reactivation.
+    if (document.activeElement === keyField) $('[data-mode="key"]').focus({preventScroll:true});
+  });
   window.addEventListener("pagehide", stopInput, { once: true });
   return {
     stopInput,
@@ -286,32 +288,35 @@ export function installShortcutEditor(commands, changed) {
       keyField.textContent = "키 조합을 누르세요";
       selectMode("name");
       refresh();
-      if (window.__RULEGRAPH_SETTINGS__) sheet.show();
-      else sheet.showModal();
-      name.focus({ preventScroll: true });
+      if (!sheet.open) {
+        if (window.__RULEGRAPH_SETTINGS__) sheet.show();
+        else sheet.showModal();
+      }
       list.scrollTop = 0;
     },
   };
 }
 
-export function installShortcutSettings(closeMenu) {
+export function installShortcutSettings(closeMenu, reportError, keysChanged) {
   const sheet = $("#settings-sheet"), launcher = $("#settings");
   const { commands } = shortcuts;
-  let project, received, origin;
+  let project, received, origin, boundWriter;
   const restoreFocus = () => {
-    editor?.stopInput();
+    ui?.stopInput();
     save.flush();
     if (sheet.open) return;
     // A separate settings window can stay open while the user returns to
     // the board or list. A delayed close must not undo that focus change.
     if (host && document.activeElement !== document.body && document.activeElement !== origin) return;
-    const available = origin?.isConnected && !origin.disabled && !origin.closest("[hidden], [inert]");
+    const available = origin?.isConnected && origin !== document.body && !origin.disabled &&
+      !origin.closest("[hidden], [inert]");
     (available ? origin : launcher).focus({ preventScroll: true });
   };
   const host = window.__RULEGRAPH_CAPTION__ && settingsHost({
-    restoreFocus,
+    restoreFocus, reportError,
     edit(keys) {
       shortcuts.applyKeybindings(keys);
+      keysChanged?.();
       save.change();
     },
     retry: () => save.retry(),
@@ -319,28 +324,35 @@ export function installShortcutSettings(closeMenu) {
   const save = saveFeedback(host?.status);
   // The HTML preview can still show the very same editor in its dialog.
   const editor = host ? null : installShortcutEditor(commands, save.change);
+  let preview = {tab:"appearance"};
+  const ui = editor && installSettingsUI(editor, message => {
+    if (message.type === "zoom") void changeZoom(message.percent).catch(() => {});
+    else if (message.type === "tab") preview.tab = message.tab;
+    else if (message.type === "appearance") preview.appearance = message.appearance;
+  });
   if (host) launcher.removeAttribute("aria-controls");
   if (editor) {
     sheet.onclose = restoreFocus;
     sheet.querySelector("[data-close-settings]").onclick = () => sheet.close();
   }
   commands.register({
-    id: "settings.open", title: "단축키 설정 열기",
+    id: "settings.open", title: "설정 열기",
     enabled: (ctx) => !ctx.dialogOpen,
     run() {
       closeMenu(!!document.activeElement?.closest("#review"));
       origin = document.activeElement;
-      return host ? host.open() : editor.open();
+      return host ? host.open() : ui.show(preview, true);
     },
   });
   launcher.onclick = () => commands.run("settings.open");
 
   return {
     bindProject(data, writer) {
-      const changed = project !== data.project;
+      const changed = project !== data.project || boundWriter !== writer;
       const incoming = JSON.stringify(data.keybindings);
       if (changed) {
         save.flush();
+        boundWriter = writer;
         save.attach(writer);
       } else {
         if (save.dirty() || !Object.hasOwn(data, "keybindings") || received === incoming) return;
@@ -352,17 +364,22 @@ export function installShortcutSettings(closeMenu) {
         }
       }
       // Never carry a previous folder's edits into a different project.
-      if (project !== undefined || Object.hasOwn(data, "keybindings"))
+      if (project !== undefined || Object.hasOwn(data, "keybindings")) {
         shortcuts.applyKeybindings(data.keybindings);
+        keysChanged?.();
+      }
       project = data.project;
       received = incoming;
-      host?.bind(data);
+      host?.bind(data, writer);
+      if (changed) preview = {tab:preview.tab, folder:data.folder, appearance:data.personal?.appearance};
       if (sheet.open) editor?.refresh();
     },
     isOpen: () => host ? host.isOpen() : sheet.open,
     close: () => host ? host.close() : sheet.close(),
     lock: (locked) => host?.lock(locked),
-    flush: save.flush,
-    retry: save.retry,
+    async flush() {
+      await Promise.all([save.flush(), host?.flush()]);
+    },
+    retry: () => host ? host.retry() : save.retry(),
   };
 }
