@@ -56,6 +56,29 @@ async function open(pins = null, source = docs, pinsReadOnly = false) {
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
 }
 const toggle = () => key(board, "d");
+test("Q14 a slow favorites redraw cannot turn a library drag into a click", () => {
+  const lib = find("#rg-lib");
+  lib.setPointerCapture = () => {};
+  lib.hasPointerCapture = () => false;
+  lib.getBoundingClientRect = () => new DOMRect(0, 50, 180, 400);
+  find("#rg-lib .rg-group").getBoundingClientRect = () => new DOMRect(0, 50, 180, 140);
+  all("#rg-lib .rg-lib-row").forEach((row,i) => {
+    row.getBoundingClientRect = () => new DOMRect(0, 75 + 35*i, 180, 35);
+  });
+  const clock=vi.spyOn(performance,"now").mockReturnValue(100);
+  try{
+    pointer(button("d"),"down",60,160);
+    pointer(window,"move",60,83);
+    pointer(window,"up",60,83);
+    clock.mockReturnValue(800);
+    click(button("d"),{detail:1});
+    expect(all("[data-el]")).toHaveLength(0);
+    pointer(button("d"),"down",60,83);
+    pointer(window,"up",60,83);
+    click(button("d"),{detail:1});
+    expect(find("[data-el=d]")).toBeTruthy();
+  }finally{clock.mockRestore();}
+});
 test("Q14 compact tabs retain a single element heading and keep both source controls accessible", () => {
   expect(find("#library > h2")).toBeNull();
   expect(find("#elements-tab #count").textContent).toBe("3");

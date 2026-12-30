@@ -74,7 +74,7 @@ function slotAt(ev, drag, groups) {
 export function installLibrary({ graph, remember, open, place, blocked, settled, history, star }) {
   const lib = $("#rg-lib"), ghost = $(".rg-ghost"), zone = $(".rg-dropzone");
   const announcer = $("#rg-announcer");
-  let state, index, problems, groups, visible, drag, suppressUntil = 0;
+  let state, index, problems, groups, visible, drag, suppressClick = false;
 
   const select = $("#list-select"), submit = $("#list-place");
   let picks = null, anchor = null;
@@ -164,7 +164,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     const refocus = state === sheet && index !== docs && lib.contains(document.activeElement)
       ? document.activeElement.dataset : null;
     if (state !== sheet) {
-      suppressUntil = 0;
+      suppressClick = false;
       picks = anchor = null;
     } else if (picks) {
       for (const id of picks) if (docs.byId.get(id)?.kind !== "node") picks.delete(id);
@@ -317,8 +317,13 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   lib.addEventListener("click", (ev) => {
     const btn = ev.target.closest("button:enabled");
     if (btn?.hasAttribute("data-star")) return;
-    if (!btn || drag || blocked(btn.hasAttribute("data-group")) ||
-        (ev.detail && performance.now() < suppressUntil)) return;
+    if (!btn || drag || blocked(btn.hasAttribute("data-group"))) return;
+    // A rerender may finish long after pointerup. Only another physical
+    // press starts a new pointer gesture; keyboard activation has detail 0.
+    if (ev.detail && suppressClick) {
+      suppressClick = false;
+      return;
+    }
     if (btn.hasAttribute("data-group")) return fold(btn);
     if (ev.ctrlKey || (picks && !ev.altKey)) return pick(btn.dataset.list, ev.shiftKey && !ev.ctrlKey);
     if (picks) clearPicks();
@@ -362,13 +367,13 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     ghost.hidden = zone.hidden = true;
     for (const row of d.sources) row.classList.remove("is-drag-source");
     if (lib.hasPointerCapture(d.pointer)) lib.releasePointerCapture(d.pointer);
-    suppressUntil = performance.now() + 130;
+    suppressClick = true;
   }
   lib.addEventListener("pointerdown", (ev) => {
     const btn = ev.target.closest("button:enabled");
     if (btn?.hasAttribute("data-star")) return;
     if (!btn || drag || blocked() || ev.button !== 0 || !ev.isPrimary) return;
-    suppressUntil = 0;
+    suppressClick = false;
     drag = { ...source(btn), pointer: ev.pointerId, x: ev.clientX, y: ev.clientY };
   });
   window.addEventListener("pointermove", (ev) => {
