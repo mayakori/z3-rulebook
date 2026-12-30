@@ -62,11 +62,26 @@ function wireLabel(points, boxes, size, pair) {
         y: start.y + (vertical ? slide : 40 * offset),
       };
       const blocked = boxes.some((b) =>
-        overlap(p, b, (size + (b.labelWidth ?? width)) / 2 + 6, b.labelWidth ? 31 : 48),
+        overlap(p, b, (size.width + (b.width ?? width)) / 2 + 6,
+          (size.height + (b.height ?? height)) / 2 + 6),
       );
       if (!blocked) return p;
     }
   }
+}
+// A previous version could save coincident labels. Keep the first location
+// and find the nearest clear row for a later label without rewriting the file.
+function restoredLabel(point, size, placed) {
+  const rows = [];
+  for (const box of placed) {
+    if (Math.abs(point.x - box.x) >= (size.width + box.width) / 2 + 6) continue;
+    const gap = (size.height + box.height) / 2 + 6;
+    rows.push([box.y - gap, box.y + gap]);
+  }
+  if (!rows.some(([top, bottom]) => point.y > top && point.y < bottom)) return point;
+  const y = rows.flat().sort((a, b) => Math.abs(a - point.y) - Math.abs(b - point.y))
+    .find((n) => Math.abs(n) <= 1e8 && !rows.some(([top, bottom]) => n > top && n < bottom));
+  return { x: point.x, y };
 }
 // A pair uses one cubic through its label. A multi-node claim has one
 // branch per visible card, ending at the shared label instead of a card.
@@ -96,7 +111,7 @@ export function createBoard({
     world = $("#rg-world"),
     vertices = $("#rg-vertices");
   const positions = new Map(), sizes = new Map(), cards = new Map(),
-    marks = new Map(), labels = new Map();
+    marks = new Map(), labels = new Map(), labelSizes = new Map();
   let state,
     docs,
     bounds,
@@ -215,26 +230,58 @@ export function createBoard({
         (hidden ? "<small>+" + hidden + "</small>" : "") +
         "</button>";
     }
-    const groups = $("#rg-wires"), labels = $("#rg-marks");
+    const groups = $("#rg-wires"), buttonsByEdge = $("#rg-marks");
     groups.innerHTML = svg;
-    labels.innerHTML = buttons;
-    // Measure in board coordinates once per render, never on pointer moves.
+    buttonsByEdge.innerHTML = buttons;
+    labelObserver.disconnect();
+    labelSizes.clear();
     edges.forEach((edge, i) => {
       edge.paths = groups.children[i].children;
-      edge.label = labels.children[i];
-      edge.size = edge.label.offsetWidth || 142;
-      edge.height = edge.label.offsetHeight || 23;
+      edge.label = buttonsByEdge.children[i];
+      labelObserver.observe(edge.label);
     });
+    measureLabels();
     wires();
+  }
+  // Container queries, loaded fonts and the hidden-node counter can all
+  // change the visual box. Keep layout reads out of pointermove.
+  function measureLabels() {
+    let changed = false;
+    for (const { id, label } of edges) {
+      const width = label.offsetWidth || 142, height = label.offsetHeight || 23;
+      const old = labelSizes.get(id);
+      if (old?.width === width && old.height === height) continue;
+      labelSizes.set(id, { width, height });
+      changed = true;
+    }
+    return changed;
   }
   function wires() {
     marks.clear();
-    const boxes = [...positions.values()];
-    for (const { id, endpoints, pair, paths, label, size } of edges) {
-      const points = endpoints.map((key) => positions.get(key));
-      const hub = labels.get(id) || wireLabel(points, boxes, size, pair);
+    // Reserve every manual label before generating automatic midpoints,
+    // independent of the order in which their documents were scanned.
+    const boxes = [];
+    for (const [id, p] of labels) {
+      const size = labelSizes.get(id);
+      if (!size) continue;
+      const hub = restoredLabel(p, size, boxes);
       marks.set(id, hub);
-      boxes.push({ ...hub, labelWidth: size });
+      boxes.push({ ...hub, ...size });
+    }
+    for (const point of positions.values()) boxes.push(point);
+    for (const { id, endpoints, pair } of edges) {
+      if (marks.has(id)) continue;
+      const size = labelSizes.get(id);
+      const hub = wireLabel(endpoints.map((key) => positions.get(key)), boxes, size, pair);
+      marks.set(id, hub);
+      boxes.push({ ...hub, ...size });
+    }
+    drawWires();
+  }
+  function drawWires() {
+    for (const { id, endpoints, pair, paths, label } of edges) {
+      const points = endpoints.map((key) => positions.get(key));
+      const hub = marks.get(id);
       label.style.left = hub.x + "px";
       label.style.top = hub.y + "px";
       if (pair) {
@@ -392,8 +439,8 @@ export function createBoard({
       const size = sizes.get(id);
       if (hits(p, size.width, size.height)) nodes.push(id);
     }
-    for (const edge of edges)
-      if (hits(marks.get(edge.id), edge.size, edge.height)) claims.push(edge.id);
+    for (const [id, size] of labelSizes)
+      if (hits(marks.get(id), size.width, size.height)) claims.push(id);
     drag.result = {
       nodes: combine(initial.nodes, nodes, mode),
       claims: combine(initial.claims, claims, mode),
@@ -438,16 +485,12 @@ export function createBoard({
       world.classList.add("rg-panning");
       camera = { ...before.camera, x: before.camera.x + dx, y: before.camera.y + dy };
       cameraView();
-    } else if (kind === "label") {
-      labels.set(drag.claim, {
-        x: drag.hub.x + dx / camera.z, y: drag.hub.y + dy / camera.z,
-      });
-      wires();
     } else {
       drag.advance((dx - drag.dx) / camera.z, (dy - drag.dy) / camera.z);
       drag.dx = dx;
       drag.dy = dy;
-      updatePositions();
+      if (kind === "label") drawWires();
+      else updatePositions();
     }
   }
   function finish() {
@@ -470,6 +513,7 @@ export function createBoard({
     updatePositions();
     paint();
     cameraView();
+    if (resizePending) resize();
   }
   board.addEventListener("pointerdown", (ev) => {
     if (drag || !state || !ev.isPrimary || ev.target.closest(".rg-zoom")) return;
@@ -491,10 +535,14 @@ export function createBoard({
     drag = {
       id: ev.pointerId, kind, mode, node, claim, previous, alt: ev.altKey,
       x: ev.clientX, y: ev.clientY, dx: 0, dy: 0, start, rect, initial,
-      before: snapshot(), hub: marks.get(claim),
-      advance: kind === "node" ? createMovement(positions, sizes, moving, bounds) : null,
+      before: snapshot(),
       wires: kind === "pan" && !node && !claim ? nearestWires(edges, start, camera.z) : [],
     };
+    if (kind === "node") drag.advance = createMovement(positions, sizes, moving, bounds);
+    if (kind === "label") {
+      drag.initialMarks = new Map(marks);
+      drag.advance = createMovement(marks, labelSizes, new Set([claim]), bounds);
+    }
   });
   board.addEventListener("pointermove", move);
   board.addEventListener("pointerleave", () => hoverWires?.([]));
@@ -515,11 +563,20 @@ export function createBoard({
     } else if (kind === "pan") {
       changed();
     } else {
+      if (kind === "label") {
+        // Persist any repaired manual positions with this gesture. An
+        // automatic label that returned to its midpoint stays automatic.
+        for (const [id, p] of marks) {
+          const start = labels.get(id) ?? gesture.initialMarks.get(id);
+          if (p.x !== start.x || p.y !== start.y) labels.set(id, p);
+        }
+      }
       const single = node && !initial.nodes.has(node) ? node : null;
       if (moved) moved(before, single);
       else if (single) select(single);
       else changed();
     }
+    if (resizePending) resize();
   });
   board.addEventListener("lostpointercapture", cancel);
   board.addEventListener("pointercancel", cancel);
@@ -579,10 +636,16 @@ export function createBoard({
   }
   board.addEventListener("keydown", escape);
   document.addEventListener("keydown", escape);
-  new ResizeObserver(() => {
+  let resizePending = false;
+  function resize() {
+    resizePending = !!drag;
+    if (resizePending) return;
+    if (measureLabels()) wires();
     if (fitted) fit();
     else cameraView();
-  }).observe(board);
+  }
+  const labelObserver = new ResizeObserver(resize);
+  new ResizeObserver(resize).observe(board);
   function snapshot() {
     // A folder write or reload may happen before pointerup. Persist only
     // committed state. The renderer can still show the temporary placement.

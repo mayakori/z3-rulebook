@@ -263,6 +263,15 @@ async function boot(side, tag) {
     buf: "",
   };
   assert.equal(pidFor(s), null, "preexisting app at " + root);
+  // Seed only these disposable profiles. DPI, zoom shortcuts and shared
+  // preferences have their own initial scales (including a missing file).
+  if (!/^(share$|win-dpi\d+$|win-f05\.keys\d+$)/.test(tag)) {
+    const config = path.join(root, ".harness/dev/appdata/config");
+    fs.mkdirSync(config, { recursive: true });
+    assert.equal(fs.realpathSync(config), config);
+    const file = path.join(config, "app-zoom");
+    if (!fs.existsSync(file)) fs.writeFileSync(file, "200", { flag: "wx" });
+  }
   const started = Date.now();
   // Stop the actual launcher in the interruption scenario. The .cmd wrapper
   // checks for parent exit every 500ms, after a short batch may have finished.

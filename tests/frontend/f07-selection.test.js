@@ -2,6 +2,14 @@ import { expect, test, vi } from "vitest";
 import { find, mount } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
+let resizeBoard;
+vi.stubGlobal("ResizeObserver", class {
+  constructor(callback) { this.callback = callback; }
+  observe(element) {
+    if (element.id === "rg-board") resizeBoard = this.callback;
+  }
+  disconnect() {}
+});
 const workspace = await import("../../src/workspace.js");
 const board = find("#rg-board");
 const captured = new Set();
@@ -305,6 +313,54 @@ test("F07 label contact uses measured widths and heights and leaves hidden label
     expect(labelPoint("b")).toEqual({x:26,y:-75});
   } finally {
     spies.forEach((spy) => spy.mockRestore());
+  }
+});
+
+test("F07 the first confirmed drag preserves repaired manual positions on redraw and redo", async () => {
+  const call = await start(withLabels([["c", {x:0,y:-100}], ["b", {x:0,y:-100}]]));
+  const shown = labelPoint("b");
+  expect(shown.y).not.toBe(-100);
+  expect(saved()).toHaveLength(0);
+  down(label("c"), 0, -100);
+  up(0, -80);
+  expect(labelPoint("b")).toEqual(shown);
+  await call.refresh(docs);
+  expect(labelPoint("b")).toEqual(shown);
+  key("z", ctrl);
+  expect(labelPoint("b")).toEqual(shown);
+  key("y", ctrl);
+  expect(labelPoint("b")).toEqual(shown);
+  expect(new Map((await call()).board.labels).get("b")).toEqual(shown);
+  expect(new Map((await call()).board.labels).has("m")).toBe(false);
+});
+
+test("F07 a panel resize remeasures labels without changing saved locations", async () => {
+  let width = 72;
+  const spy = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
+    return this.dataset.mark ? width : 0;
+  });
+  try {
+    const manual = [["c",{x:-40,y:-90}], ["b",{x:40,y:-90}]];
+    const call = await start(withLabels(manual));
+    expect(labelPoint("b").y).toBe(-90);
+    width = 88;
+    resizeBoard();
+    expect(Math.abs(labelPoint("c").y - labelPoint("b").y)).toBeGreaterThanOrEqual(29);
+    expect((await call()).board.labels).toEqual(manual);
+    width = 72;
+    resizeBoard();
+    expect(labelPoint("b").y).toBe(-90);
+    expect(saved()).toHaveLength(0);
+    down(label("c"), -40,-90);
+    move(-30,-90);
+    width = 88;
+    resizeBoard();
+    key("Escape");
+    up(-30,-90);
+    expect(Math.abs(labelPoint("c").y - labelPoint("b").y)).toBeGreaterThanOrEqual(29);
+    expect((await call()).board.labels).toEqual(manual);
+  } finally {
+    spy.mockRestore();
   }
 });
 

@@ -58,6 +58,7 @@ async function run(row){
   fs.copyFileSync(path.join(baseline,"verification.json"),path.join(folder,".gamerules/verification.json"));
   const a=await start(folder),b=await start(folder);
   assert.notEqual(a.sessionId,b.sessionId);
+  for (const app of [a,b]) assert.equal(cli("app.zoomSet",{percent:200},app).result.appZoom,200);
   row.sessions=2;
   const b0=cli("app.state",{},b).result;
   const state=cli("node.show",{ids:["o","t"]},a);

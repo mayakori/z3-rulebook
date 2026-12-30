@@ -214,6 +214,9 @@ def compatibility(row):
 def validate(name, row):
     if name == "WIN.F07.MULTI":
         expected = {
+            "appZoom": 200,
+            "labelPush": True,
+            "labelUndo": True,
             "selected": ["o", "t"],
             "moved": ["o", "t"],
             "mixed": ["o", "t"],
@@ -222,8 +225,11 @@ def validate(name, row):
             "restored": ["o", "t"],
             "remaining": 0,
         }
-        if not expected.keys() <= row.keys() or "deltas" not in row:
+        if not expected.keys() <= row.keys() or not {"deltas", "labelGap"} <= row.keys():
             return "BLOCKED"
+        gap = row["labelGap"]
+        if type(gap) not in (int, float) or not math.isfinite(gap) or gap < 5.5:
+            return "FAIL"
         deltas = row["deltas"]
         if not isinstance(deltas, list) or len(deltas) != 2:
             return "FAIL"
