@@ -211,7 +211,77 @@ def compatibility(row):
     return {"status": status, "reason": reason, "dpi": readings, "transfers": transfers}
 
 
+def caption_verdict(row):
+    views = ["main", "reader", "settings"]
+    required = {(v, p) for v in views for p in (50, 100, 200)}
+    if not {"remaining", "controls", "measurements"} <= row.keys():
+        return "BLOCKED"
+    if type(row["remaining"]) is not int:
+        return "BLOCKED"
+    if row["remaining"] != 0 or row["controls"] != views:
+        return "FAIL"
+    fields = {
+        "name", "percent", "scale", "dpr", "hits", "hit", "bar", "buttons",
+        "logo", "instanceVisible", "heading", "glyph", "contentTop",
+    }
+    for item in row["measurements"]:
+        if not fields <= item.keys():
+            return "BLOCKED"
+        key = item["name"], item["percent"]
+        scale = item["scale"]
+        if key not in required or not math.isfinite(scale) or scale <= 0:
+            return "FAIL"
+        required.remove(key)
+        # Coordinates are physical pixels. WebView zoom and screen DPI both
+        # apply to the single toolbar and its window controls.
+        scale *= key[1] / 100
+        if (
+            item["hits"] != [2, 8, 9, 20]
+            or item["hit"] is not True
+            or item["logo"] is not False
+            or item["instanceVisible"] is not False
+            or not isinstance(item["heading"], str)
+            or not item["heading"].strip()
+            or not abs(item["dpr"] - scale) < 0.01
+            or len(item["bar"]) != 4
+            or item["bar"][:2] != [0, 0]
+            or len(item["glyph"]) != 4
+            or not all(abs(v - scale * 15) <= 1 for v in item["glyph"][2:])
+            or not abs(item["glyph"][1] + item["glyph"][3] / 2 - scale * 20.5) <= 1
+            or not abs(item["bar"][3] - scale * 41) <= 1
+            or not abs(item["contentTop"] - scale * 41) <= 1
+            or len(item["buttons"]) != 3
+        ):
+            return "FAIL"
+        button_width = max(24 * scale, min(44 * scale, item["bar"][2] * 0.11))
+        for i, box in enumerate(item["buttons"]):
+            x = item["bar"][2] - button_width * (3 - i)
+            target = (x, 0, button_width, scale * 41)
+            if len(box) != 4 or not all(abs(a - b) <= 1 for a, b in zip(box, target)):
+                return "FAIL"
+    return "BLOCKED" if required else "PASS"
+
+
 def validate(name, row):
+    if name == "WIN.Q15.NAV":
+        expected = {
+            "appZoom": 200, "sheets": True, "link": True, "remaining": 0,
+            "reading": 44, "returned": True, "shared": True, "childReturned": True,
+            "inline": [[True, True], [False, False], [True, True]],
+            "visits": ["t", "c"], "restored": ["t", "c"], "after": ["t"],
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
+    if name == "WIN.Q14.PINS":
+        expected = {
+            "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
+            "position": True, "restored": True, "folder": True, "remaining": 0,
+            "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {
             "appZoom": 200,
@@ -247,6 +317,8 @@ def validate(name, row):
             ):
                 return "FAIL"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
+    if name == "WIN.F15.CAPTION":
+        return caption_verdict(row)
     if name == "WIN.F14.CLI":
         expected = {
             "sessions": 2, "readers": 1, "line": 15, "batch": 1,
@@ -257,6 +329,10 @@ def validate(name, row):
             return "BLOCKED"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F13.SETTINGS":
+        if type(row.get("exitEditMs")) is not int:
+            return "BLOCKED"
+        if not 0 <= row["exitEditMs"] < 300:
+            return "FAIL"
         expected = {
             "search": ["app.zoomReset"],
             "conflict": 2,

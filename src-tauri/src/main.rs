@@ -18,6 +18,8 @@ use workspace::control::desktop;
 use workspace::Workspace;
 
 use std::sync::Mutex;
+#[cfg(not(test))]
+use std::sync::atomic::Ordering;
 #[cfg(test)]
 use tauri::WebviewWindowBuilder;
 #[cfg(not(test))]
@@ -140,7 +142,6 @@ fn detail_window(
     .inner_size(858., 665.)
     .min_inner_size(360., 290.)
     .resizable(true)
-    .decorations(true)
     .skip_taskbar(false)
     .visible(false)
     .prevent_overflow()
@@ -241,7 +242,12 @@ fn main() {
         builder
     };
     #[cfg(windows)]
-    let builder = builder.on_page_load(|webview, _| caption::sync(&webview.window(), None));
+    let builder = builder.on_page_load(|webview, payload| {
+        if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
+            webview.state::<Workspace>().flush_before_close.store(false, Ordering::Release);
+        }
+        caption::sync(&webview.window(), None);
+    });
     builder
         .manage(workspace)
         .manage(desktop::Bridge::default())
@@ -250,6 +256,10 @@ fn main() {
             desktop::control_take,
             desktop::control_reply,
             open_detail,
+            caption::caption_action,
+            caption::caption_layout,
+            workspace::settings_window,
+            workspace::workspace_close,
             set_app_zoom,
             dev_zoom,
             ai_data_guide,
@@ -257,20 +267,37 @@ fn main() {
             workspace::save_personal,
             workspace::refresh_folder,
             workspace::open_article,
+            workspace::navigation::navigate_article,
+            workspace::navigation::return_to_origin,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {
             #[cfg(windows)]
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
+                    let workspace = w.state::<Workspace>();
+                    if workspace.flush_before_close.load(Ordering::Acquire) {
+                        if let Some(main) = w.get_webview_window("main") {
+                            if main.eval("window.dispatchEvent(new Event('workspace-close'))").is_ok() {
+                                api.prevent_close();
+                                return;
+                            }
+                        }
+                    }
                     if let Some(session) = w.try_state::<sessions::Session>() {
                         if let Err(reason) = session.finish() {
                             api.prevent_close();
+                            workspace.flush_before_close.store(true, Ordering::Release);
                             if let Some(main) = w.get_webview_window("main") {
                                 let msg = serde_json::json!(format!("세션 종료 기록을 저장하지 못했습니다. {reason}"));
-                                let _ = main.eval(format!("document.querySelector('footer').hidden=false;document.querySelector('#status').textContent={msg}"));
+                                let _ = main.eval(format!("window.dispatchEvent(new CustomEvent('workspace-close-failed',{{detail:{msg}}}))"));
                             }
                         }
+                    }
+                }
+                tauri::WindowEvent::CloseRequested { .. } if w.label().starts_with("reader-") => {
+                    if w.is_focused().unwrap_or(false) {
+                        let _ = workspace::navigation::restore_origin(w.app_handle(), w.label());
                     }
                 }
                 tauri::WindowEvent::ThemeChanged(theme) => caption::sync(w, Some(*theme)),
@@ -280,10 +307,14 @@ fn main() {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 desktop::forget(w.app_handle(),w.label());
                 if w.label().starts_with("reader-") {
-                    w.state::<Workspace>().forget(w.label());
+                    workspace::navigation::release_origin(w.app_handle(), w.label());
+                } else if w.label() == "settings" {
+                    if let Some(main) = w.get_webview_window("main") {
+                        let _ = main.eval("window.dispatchEvent(new Event('settings-closed'))");
+                    }
                 } else if !preview && w.label() == "main" {
                     for (label, other) in w.app_handle().webview_windows() {
-                        if label.starts_with("reader-") {
+                        if label.starts_with("reader-") || label == "settings" {
                             let _ = other.close();
                         }
                     }

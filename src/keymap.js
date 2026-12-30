@@ -3,8 +3,11 @@
 export const DEFAULT_KEYBINDINGS = [
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
   { command: "graph.fit", key: "F", fallback: true },
-  { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && !inputFocused" },
-  { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && !inputFocused" },
+  { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
+  { command: "navigation.back", key: "Alt+ArrowLeft", aliases: ["BrowserBack"], when: "dataFolderOpen && !inputFocused" },
+  { command: "navigation.forward", key: "Alt+ArrowRight", aliases: ["BrowserForward"], when: "dataFolderOpen && !inputFocused" },
+  { command: "graph.undo", key: "Ctrl+Z", when: "dataFolderOpen && !inputFocused" },
+  { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "dataFolderOpen && !inputFocused" },
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },

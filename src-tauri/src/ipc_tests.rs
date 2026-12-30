@@ -11,6 +11,10 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
         .manage(Workspace::default())
         .invoke_handler(tauri::generate_handler![
             open_detail,
+            caption::caption_action,
+            caption::caption_layout,
+            workspace::settings_window,
+            workspace::workspace_close,
             set_app_zoom,
             dev_zoom,
             workspace::choose_folder,
@@ -118,6 +122,25 @@ fn f04_replacement_folder_cannot_inherit_installed_access() {
         "the active profile no longer owns this directory"
     );
     assert_eq!(std::fs::read_to_string(doc).unwrap(), text);
+}
+
+#[test]
+fn f15_settings_have_one_main_owned_window_and_no_folder_authority() {
+    let (app, main) = fixture();
+    let open = |w| invoke(w, "settings_window", json!({"action":"open"}));
+    open(&main).unwrap();
+    let settings = app.get_webview_window("settings").unwrap();
+    open(&main).unwrap();
+    assert_eq!(app.webview_windows().len(), 2);
+    assert!(open(&settings).is_err());
+    assert!(invoke(&settings, "workspace_close", json!({"proceed":true})).is_err());
+    invoke(&main, "workspace_close", json!({"proceed":false})).unwrap();
+    assert!(app.state::<Workspace>().flush_before_close.load(std::sync::atomic::Ordering::Acquire));
+    assert!(invoke(&settings, "choose_folder", json!({})).is_err());
+    assert!(invoke(&settings, "save_personal", json!({"project":"p","change":{"appZoom":200}})).is_err());
+    assert!(invoke(&main, "caption_action", json!({"action":"destroy"})).is_err());
+    request(&main, "c", false).unwrap();
+    assert!(open(&app.get_webview_window("detail-c").unwrap()).is_err());
 }
 
 #[test]

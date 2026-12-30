@@ -1,0 +1,179 @@
+import { expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+
+const ipc = mount("article.html", "reader-q15");
+const make = (id, kind = "note") => ({
+  id,
+  kind,
+  name: id,
+  file: id + ".md",
+  text: "출력",
+  nodes: [],
+  notes: [],
+});
+const detail = (id, kind) => ({
+  project: "abc",
+  revision: 3,
+  contentVersion: "r1",
+  appZoom: 200,
+  keybindings: [],
+  doc: make(id, kind),
+  nodes: [make("t", "node")],
+  related: [],
+  extras:
+    id === "c"
+      ? [
+          {
+            id: "sim",
+            title: "강화",
+            file: "sim.md",
+            contentVersion: "sim-version",
+            runs: [{ line: 8, column: 1, text: "공통 설명" }],
+            html: "<p>공통 설명</p>",
+          },
+        ]
+      : [],
+  runs: [],
+  html: '<p>설명 <a data-doc-link="other" href="#document">링크</a></p>',
+  report: { issues: [], checks: {}, state: "none" },
+});
+test("Q15 readers follow document links in place and preserve position and the forward path on failure", async () => {
+  let fail = false;
+  const sent = [];
+  let pins;
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class {
+      constructor(name) {
+        if (name.startsWith("rulegraph.favorites.")) pins = this;
+      }
+      postMessage(m) {
+        sent.push(m);
+      }
+      close() {}
+    },
+  );
+  vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [Q15]");
+  const compact = new EventTarget();
+  compact.matches = false;
+  vi.stubGlobal("matchMedia", () => compact);
+  const zoom = Promise.withResolvers();
+  ipc.mockImplementation(async (cmd, args) => {
+    if (cmd === "dev_zoom") return 200;
+    if (cmd === "set_app_zoom") return zoom.promise;
+    if (cmd === "read_article") return args.revision ? null : detail("c", "relation");
+    if (cmd === "navigate_article") {
+      if (fail) throw Error("연결 끊김");
+      return args.id === "c" ? { ...detail("c", "relation"), revision: 4 } : detail(args.id);
+    }
+    return null;
+  });
+  await import("../../src/article.js");
+  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("set_app_zoom", { percent: 200 }));
+  expect(find(".reading")).toBeNull();
+  zoom.resolve();
+  await vi.waitFor(() => expect(find(".reading")).toBeTruthy());
+  const status = find("#article-state");
+  expect(find("header #article-state")).toBe(status);
+  compact.matches = true;
+  compact.dispatchEvent(new Event("change"));
+  expect(find(".facts #article-state")).toBe(status);
+  expect(status.textContent).toBe("c.md");
+  const shown = async (id) => {
+    await vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
+    expect(find("#document-title").title).toBe(id);
+  };
+  const back = () => find("#article-back").click();
+  const forward = () => find("#article-forward").click();
+  expect(find("#article-back")?.disabled).toBe(true);
+  const sync = (revision) =>
+    pins.onmessage({ data: { type: "state", revision, keys: [], readOnly: false } });
+  sync(2);
+  expect(find("#article-star").disabled).toBe(true);
+  sync(3);
+  expect(find("#article-star").disabled).toBe(false);
+  find("#article-star").click();
+  expect(sent.at(-1)).toMatchObject({ type: "toggle", sourceVersion: "r1", originVersion: "r1" });
+  const extra = find(".extra .markdown p");
+  document.getSelection().collapse(extra.firstChild, 1);
+  extra.click();
+  find("#position-star").click();
+  expect(sent.at(-1)).toMatchObject({
+    type: "toggle",
+    sourceVersion: "sim-version",
+    originVersion: "r1",
+    item: { id: "sim", origin: "c", kind: "position" },
+  });
+  document.getSelection().removeAllRanges();
+  find(".reading").scrollTop = 76;
+  find(".facts").scrollTop = 12;
+  // The last page is shorter while the favorite tools are hidden. Like a
+  // real scroll container, clamp the offset at the time of assignment.
+  let top = 144;
+  Object.defineProperty(find("#body"), "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set: value => { top = Math.min(value, find("#pin-tools").hidden ? 110 : 144); },
+  });
+  const range = document.createRange();
+  range.selectNodeContents(find(".markdown p").firstChild);
+  document.getSelection().addRange(range);
+  find("[data-doc-link=sim]").click();
+  await shown("sim");
+  expect(find(".facts #article-state")).toBe(status);
+  expect(status.textContent).toBe("sim.md");
+  compact.matches = false;
+  compact.dispatchEvent(new Event("change"));
+  expect(find("header #article-state")).toBe(status);
+  expect(find("#article-star").disabled).toBe(true);
+  sync(3);
+  expect(find("#article-star").disabled).toBe(false);
+  expect(find(".reading").scrollTop).toBe(0);
+  find("[data-doc-link=other]").click();
+  await shown("other");
+  back();
+  await shown("sim");
+  back();
+  await shown("c");
+  expect(find(".reading").scrollTop).toBe(76);
+  expect(find(".facts").scrollTop).toBe(12);
+  expect(find("#body").scrollTop).toBe(144);
+  delete find("#body").scrollTop;
+  sync(3);
+  expect(find("#article-star").disabled).toBe(true);
+  sync(4);
+  expect(find("#article-star").disabled).toBe(false);
+  expect(document.getSelection().toString()).toBe("설명 ");
+  fail = true;
+  find("[data-doc-link=sim]").click();
+  await vi.waitFor(() => expect(find("#article-state").textContent).toContain("연결 끊김"));
+  expect(find("#article-forward").disabled).toBe(false);
+  fail = false;
+  forward();
+  await shown("sim");
+  back();
+  await shown("c");
+  find("[data-doc-link=other]").click();
+  await shown("other");
+  expect(find("#article-forward").disabled).toBe(true);
+  expect(ipc.mock.calls.some(([c]) => c === "open_article")).toBe(false);
+  back();
+  await shown("c");
+  const button = find("[data-open=sim]");
+  button.focus();
+  ipc.mockResolvedValueOnce("reader-child");
+  button.click();
+  await vi.waitFor(() =>
+    expect(ipc).toHaveBeenCalledWith("open_article", { id: "sim", project: "abc" }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const replacement = button.cloneNode(true);
+  button.replaceWith(replacement);
+  find("#article-back").focus();
+  window.dispatchEvent(new CustomEvent("rulegraph-return", { detail: "reader-child" }));
+  expect(document.activeElement).toBe(replacement);
+  ipc.mockRejectedValueOnce(Error("복귀할 창 없음"));
+  find("#article-return").click();
+  await vi.waitFor(() => expect(find("#article-state").textContent).toContain("복귀할 창 없음"));
+  expect(find("#article-state").title).toBe(find("#article-state").textContent);
+});

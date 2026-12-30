@@ -88,13 +88,18 @@ export function graphMenu(focusBoard) {
     root.append(panel);
     const r = panel.getBoundingClientRect();
     panel.style.left = Math.max(0, Math.min(gesture.x, innerWidth - r.width - 4)) + "px";
-    panel.style.top = Math.max(0, Math.min(gesture.y, innerHeight - r.height - 4)) + "px";
+    const top = root.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0;
+    panel.style.top = Math.max(top, Math.min(gesture.y, innerHeight - r.height - 4)) + "px";
     panel.querySelector("button").focus({ preventScroll: true });
   }
   document.addEventListener("pointerdown", (ev) => {
     dismissClick = false;
     if (!panel || panel.contains(ev.target)) return;
     close(true);
+    // Window controls and the drag region remain live while dismissing a
+    // context menu. Ordinary toolbar actions still require a fresh click.
+    if (ev.target.closest?.(".titlebar") &&
+        !ev.target.closest("header :is(button, input, a, select, textarea)")) return;
     if (ev.button === 0) {
       ev.preventDefault();
       ev.stopPropagation();
