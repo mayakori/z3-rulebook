@@ -124,7 +124,7 @@
     if (!target) return;
     tab = target;
     render();
-    cue("탭 " + tab.number, `${pathText()} · 표시 ${visible(tab.page).length}개 · 그래프 배율 ${tab.page.zoom}% · 뒤로 ${tab.back.length}단계`);
+    cue("현재 시트", `${pathText()} · 표시 ${visible(tab.page).length}개 · 그래프 배율 ${tab.page.zoom}% · 뒤로 ${tab.back.length}단계`);
   }
   function explorer(open) {
     $("#explorer").hidden = !open;
@@ -211,9 +211,9 @@
     $("#sheet-tabs").innerHTML = tabs.map(t => {
       const name = escape(t.canvas?.name || "새 캔버스");
       return `<div class="canvas-tab" role="presentation">
-        <button role="tab" data-tab="${t.number}" aria-selected="${tab === t}" title="탭 ${t.number} · ${name}">
-          <b>${t.number}</b><span>${name}</span></button>
-        <button data-close-tab="${t.number}" aria-label="탭 ${t.number} · ${name} 닫기"
+        <button role="tab" data-tab="${t.number}" aria-selected="${tab === t}" title="${name}">
+          <span>${name}</span></button>
+        <button data-close-tab="${t.number}" aria-label="${name} 탭 닫기"
           title="탭 닫기" ${tabs.length === 1 ? "disabled" : ""}>${ic("close")}</button>
       </div>`;
     }).join("");
@@ -458,9 +458,9 @@
       render();
       const other = tab === first ? second : first;
       const where = first.page.layout.points.o[1] === .20 ? "위" : "가운데";
-      cue(`${choice} 시험 · 탭 ${tab.number}`,
-        `탭 2에서 석유 발전기를 위로 옮겼습니다. 탭 1은 왼쪽 ${where} · 100%, 탭 2는 왼쪽 위 · 90%입니다.`,
-        `탭 ${other.number} 보기`, () => check(other));
+      cue(`${choice} 시험 · ${tab === first ? "왼쪽" : "오른쪽"} 탭`,
+        `오른쪽 탭에서 석유 발전기를 위로 옮겼습니다. 왼쪽 탭에서는 석유 발전기가 왼쪽 ${where}에 있습니다.`,
+        other === first ? "왼쪽 탭 보기" : "오른쪽 탭 보기", () => check(other));
     }
     check(first);
   }
