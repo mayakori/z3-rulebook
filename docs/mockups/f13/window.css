@@ -163,7 +163,7 @@
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
-.themes, #families { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); margin-top: 12px; }
+.themes { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); margin-top: 12px; }
 #rg-workbench .themes button {
   flex-direction: column;
   font-size: 12.5px;
@@ -217,27 +217,45 @@
 .themes [aria-pressed=false] .rg-i { display: none !important; }
 #rg-workbench :is(.themes button:hover .swatch, #families button:hover) { border-color: var(--main); }
 #rg-workbench .themes [aria-pressed=true] .swatch { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); }
-#families { grid-template-columns: repeat(4, 1fr); }
+.font-controls, .font-choice, #families {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+}
+.font-choice { gap: 8px 12px; min-width: 0; }
+#families { gap: 4px; }
 #rg-workbench #families button, .stepper {
   height: 34px;
   border: 1px solid var(--line);
   border-radius: 4px;
   font-weight: 500;
 }
+#rg-workbench #families button {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
 #rg-workbench #families [aria-pressed=true] { background: var(--wash); border-color: var(--main); }
 .line { min-height: 28px; gap: 6px; }
-#families + .line { margin-top: 16px; }
+.font-size { flex: 1 1 288px; min-width: 0; max-width: 356px; }
+.font-size h2 { flex: none; }
+#length { min-width: 4ch; text-align: right; }
 .line h2 { margin-right: auto !important; }
 .line output { font: 600 14px var(--mono); }
-#drag { color: var(--main); font-size: 12px; }
+#drag { color: var(--main); }
+#drag:not(:empty) + span { display: none; }
 #rg-workbench .line button { width: 28px; height: 28px; color: var(--soft); border-radius: 3px; flex: none; }
 #rg-workbench .line button:hover:enabled { background: var(--wash); color: var(--main); }
 #rg-workbench .stepper button { height: 100%; width: 32px; }
 .stepper { gap: 0; }
+.stepper:hover { border-color: var(--main); }
+.stepper:hover output { color: var(--main); }
 .stepper output { min-width: 58px; text-align: center; border-inline: var(--hair); line-height: 32px; }
-.range { font: 12px var(--mono); color: var(--soft); gap: 10px; margin: 4px 0 8px; }
+.range { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--soft); gap: 6px; }
 #rg-workbench #size { appearance: auto; accent-color: var(--brand); cursor: pointer; flex: 1; height: 20px; }
 .sample {
+  margin-top: 12px;
   display: flex;
   align-items: center;
   background: var(--surface);
@@ -252,7 +270,13 @@
 #appearance-panel .ks-bottom { flex: none; flex-wrap: wrap; }
 #appearance-status { margin-left: auto; }
 #rg-workbench :is(#appearance-retry,#retry,#choose) { color: var(--main); font-weight: 620; }
-#shortcut-panel { min-width: 0; }
+#editor #shortcut-panel { display: flex; flex: 1; min-width: 0; }
+#rg-workbench #editor .lucide {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+#rg-workbench #shortcut-map .lucide { width: 1.3em; height: 1.3em; }
 .ks-title strong { font-size: var(--size); overflow-wrap: anywhere; }
 #shortcut-map { overflow-x: auto; }
 #shortcut-map > div { min-width: 342px; }
@@ -323,7 +347,6 @@ aside .client { flex-direction: column; overflow: auto; }
   #settings-sheet [role=tablist] { flex-basis: 60px; }
   #rg-workbench #settings-sheet [role=tab] { padding: 4px 0; flex-direction: column; justify-content: center; gap: 4px; height: 56px; font-size: 12px; }
   .scroll section { margin-inline: 14px; padding-block: 14px; }
-  #families { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .themes { gap: 6px; }
   .swatch { height: 58px; }
   #rg-workbench .themes button { font-size: 11px; }
@@ -335,8 +358,8 @@ aside .client { flex-direction: column; overflow: auto; }
   .themes { grid-template-columns: 1fr; }
   #rg-workbench .themes button { flex-direction: row; justify-content: flex-start; gap: 8px; font-size: 12px; }
   .swatch { width: 50px; flex: none; height: 30px; }
-  #families { grid-template-columns: 1fr; }
-  #rg-workbench #families button { white-space: normal; font-size: 12px; }
+  #rg-workbench #families button { font-size: 12px; padding: 0 7px; }
+  .font-size .range { order: 3; flex-basis: 100%; }
   .ks-legend, .ks-controls { flex-wrap: wrap; }
   .ks-legend { gap: 4px; }
   #rg-workbench .ks-controls [data-bind] { width: 86px; }
@@ -352,8 +375,10 @@ aside .client { flex-direction: column; overflow: auto; }
   #rg-workbench #shortcut-map button { height: 24px; }
 }
 @container rg (max-height: 460px) {
-  #shortcut-panel { display: block; overflow: auto; }
-  #shortcut-list { max-height: none; }
+  /* In a short viewport only the panel scrolls. A contained list would
+     swallow the wheel over command rows even when it has no overflow. */
+  #editor #shortcut-panel { display: block; overflow: auto; overscroll-behavior-y: contain; }
+  #editor #shortcut-list { max-height: none; overflow: visible; overscroll-behavior: auto; }
 }
 @media (max-width: 980px) {
   .stage { grid-template-columns: minmax(0,1fr); }

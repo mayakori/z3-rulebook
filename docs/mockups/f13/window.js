@@ -104,7 +104,7 @@
     size.value = n;
     $("#length").textContent = n + "px";
     $(".sample span").style.fontSize = n + "px";
-    $("#drag").textContent = pending ? "→ " + snap(n) + "px 적용 예정" : "";
+    $("#drag").textContent = pending ? "놓으면 " + snap(n) + "px로 적용합니다." : "";
   }
   function paint() {
     for (const w of $$(".frame")) {
@@ -215,6 +215,22 @@
       $(".stepper").scrollIntoView({ block: "nearest" });
     };
   }
+  // Zoom reflows the panel. Keep an uninterrupted wheel gesture on the
+  // stepper even if a different element moves under the stationary pointer.
+  const stepper = $(".stepper"), scroll = $(".scroll");
+  let lastWheel;
+  scroll.addEventListener("wheel", (ev) => {
+    if (ev.defaultPrevented || !ev.deltaY || dragging) return;
+    const continuing = lastWheel && ev.timeStamp - lastWheel.time < 350 &&
+      ev.clientX === lastWheel.x && ev.clientY === lastWheel.y;
+    if (!continuing && !stepper.contains(ev.target)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    lastWheel = { x: ev.clientX, y: ev.clientY, time: ev.timeStamp };
+    const top = stepper.getBoundingClientRect().top;
+    commands.run(ev.deltaY < 0 ? "app.zoomIn" : "app.zoomOut");
+    scroll.scrollTop += (stepper.getBoundingClientRect().top - top) / (appearance.zoom / 100);
+  }, { capture: true, passive: false });
   commands.register({ id: "settings.open", title: "설정 열기", run: openSettings });
   launcher.onclick = () => commands.run("settings.open");
   function graph(n) {

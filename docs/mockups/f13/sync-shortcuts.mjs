@@ -16,11 +16,23 @@ function script(name) {
   return read(name).replace(/^import .*\n/gm, "").replace(/^export /gm, "").trim();
 }
 
+// Inline Lucide 1.96.0 SVGs for file://, using the workbench's currentColor.
+// Sources: lucide-static/icons/{layout-grid,rotate-ccw}.svg. See lucide-LICENSE.txt.
+const windowsIcon = '<svg class="rg-i lucide lucide-layout-grid" aria-hidden="true" viewBox="0 0 24 24">' +
+  '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>' +
+  '<rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>';
+const resetIcon = '<svg class="rg-i lucide lucide-rotate-ccw" aria-hidden="true" viewBox="0 0 24 24">' +
+  '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+
 // The standalone window focuses its active sidebar tab, including in the catalog iframe.
 const markup = between(read("workspace.html"), '<section id="shortcut-panel"', "</dialog>")
+  .replace('<i data-rg-icon="undo"></i>전체 초기화<span>(꾹)</span>', resetIcon + '전체 초기화')
   .replace(" autofocus", "").trim();
 const common = read("common.js");
-const tab = script("shortcut-settings.js");
+const map = script("shortcut-map.js")
+  .replace('e(label(key)) +', '(key === "Meta" ? windowsIcon : e(label(key))) +')
+  .replace('aria-label="\' + e(key)', 'aria-label="\' + (key === "Meta" ? "Windows 키 (Meta)" : e(key))');
+const tab = script("shortcut-settings.js").replace('ic("undo")', 'resetIcon');
 const editor = between(tab, "const holdMs", "  sheet.onclose") +
   "  function resetSearch() {\n" + between(tab, "      initial = true;", "      sheet.showModal()") +
   '      list.scrollTop = 0;\n  }\n  return {\n    resetSearch, stopInput,\n' +
@@ -39,7 +51,10 @@ const output = [
   "// keymap.js", script("keymap.js"),
   "// shortcuts.js", script("shortcuts.js"),
   "const shortcuts = createShortcuts();",
-  "// shortcut-map.js", "{", script("shortcut-map.js"),
+  "// Lucide 1.96.0 — see lucide-LICENSE.txt.",
+  "const windowsIcon = " + JSON.stringify(windowsIcon) + ";",
+  "const resetIcon = " + JSON.stringify(resetIcon) + ";",
+  "// shortcut-map.js", "{", map,
   "// shortcut-settings.js — the new window supplies open, focus and close",
   editor,
   "return { $, $$, ic, shortcuts, editor: installShortcutSettings() };",

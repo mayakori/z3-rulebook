@@ -66,36 +66,39 @@
                   </div>
                 </section>
                 <section>
-                  <h2>글꼴</h2>
-                  <div id="families" role="group" aria-label="글꼴">
-                    <button data-font="Noto Sans KR">노토 산스 KR</button>
-                    <button data-font="Malgun Gothic">맑은 고딕</button>
-                    <button data-font="Gulim">굴림</button>
-                    <button data-font="Segoe UI">Segoe UI</button>
-                  </div>
-                  <div class="line">
-                    <h2><label for="size">글꼴 크기</label></h2>
-                    <output id="length" for="size">14px</output>
-                    <span id="drag" role="status"></span>
-                    <button id="size-reset" title="14px로 복원" aria-label="글꼴 크기 14px로 복원"><i data-rg-icon="undo"></i></button>
-                  </div>
-                  <div class="range">
-                    <span>8</span><input id="size" type="range" min="8" max="36" step="1" value="14" aria-describedby="size-help"><span>36</span>
+                  <div class="font-controls">
+                    <div class="font-choice">
+                      <h2>글꼴</h2>
+                      <div id="families" role="group" aria-label="글꼴">
+                        <button data-font="Noto Sans KR">노토 산스 KR</button>
+                        <button data-font="Malgun Gothic">맑은 고딕</button>
+                        <button data-font="Gulim">굴림</button>
+                        <button data-font="Segoe UI">Segoe UI</button>
+                      </div>
+                    </div>
+                    <div class="line font-size">
+                      <h2><label for="size">글꼴 크기</label></h2>
+                      <div class="range">
+                        <span>8</span><input id="size" type="range" min="8" max="36" step="1" value="14" aria-describedby="size-help"><span>36</span>
+                      </div>
+                      <output id="length" for="size">14px</output>
+                      <button id="size-reset" title="14px로 복원" aria-label="글꼴 크기 14px로 복원"><i data-rg-icon="undo"></i></button>
+                    </div>
                   </div>
                   <div class="sample"><span>증기터빈 한 대의 출력은 130 kW입니다.</span></div>
-                  <p id="size-help">본문 글자만 조절합니다. 놓으면 2px 단위로 적용합니다.</p>
+                  <p id="size-help"><span id="drag" role="status"></span><span>본문 글자만 조절합니다. 놓으면 2px 단위로 적용합니다.</span></p>
                 </section>
                 <section>
                   <div class="line">
                     <h2>앱 배율</h2>
-                    <div class="stepper" role="group" aria-label="앱 배율">
+                    <div class="stepper" role="group" aria-label="앱 배율" aria-describedby="zoom-help" title="휠 위로 확대 · 아래로 축소">
                       <button id="minus" aria-label="앱 축소"><i data-rg-icon="minus"></i></button>
                       <output id="zoom">100%</output>
                       <button id="plus" aria-label="앱 확대"><i data-rg-icon="plus"></i></button>
                     </div>
                     <button id="zoom-reset" title="100%로 복원" aria-label="앱 배율 100%로 복원"><i data-rg-icon="undo"></i></button>
                   </div>
-                  <p>글자와 버튼, 그림을 함께 확대·축소합니다. 50~200%에서 10%p씩 조절합니다.</p>
+                  <p id="zoom-help">배율 위에서 휠을 굴리거나 − · ＋를 누르세요. 50~200%에서 10%p씩 바뀝니다.</p>
                 </section>
               </div>
               <div class="ks-bottom">

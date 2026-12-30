@@ -2,7 +2,7 @@
 const F13 = (() => {
 "use strict";
 const root = document.getElementById("rg-workbench");
-root.querySelector("#editor").innerHTML = "<section id=\"shortcut-panel\" role=\"tabpanel\" aria-labelledby=\"shortcut-tab\">\n            <div class=\"ks-map-box\">\n              <div class=\"ks-map-head\">\n                <strong>키보드 맵</strong>\n                <div class=\"ks-legend\">\n                  <span class=\"bound\">현재 조합</span>\n                  <span class=\"other\">다른 조합</span>\n                  <span class=\"conflict\">키 충돌</span>\n                </div>\n              </div>\n              <div id=\"shortcut-map\" role=\"group\" aria-label=\"키보드 맵에서 단축키 검색\"></div>\n            </div>\n            <div id=\"shortcut-conflicts\" role=\"status\" hidden></div>\n            <div class=\"ks-toolbar\">\n              <div class=\"ks-modes\" role=\"group\" aria-label=\"검색 모드\">\n                <button data-mode=\"name\" aria-pressed=\"true\">이름</button>\n                <button data-mode=\"key\" aria-pressed=\"false\">키</button>\n              </div>\n              <div class=\"ks-field\">\n                <i data-rg-icon=\"search\"></i>\n                <input id=\"shortcut-name\" type=\"search\" placeholder=\"명령 이름 또는 ID 검색\" aria-label=\"명령 이름 또는 ID 검색\" />\n                <button id=\"shortcut-key\" aria-label=\"키 조합 검색\" hidden></button>\n                <button id=\"shortcut-clear\" aria-label=\"다시 입력\" title=\"다시 입력\" hidden><i data-rg-icon=\"close\"></i></button>\n                <span id=\"shortcut-count\" aria-live=\"polite\"></span>\n              </div>\n              <button data-reset-keys title=\"0.9초 동안 누르면 모든 단축키를 초기화합니다\">\n                <i data-rg-icon=\"undo\"></i>전체 초기화<span>(꾹)</span>\n              </button>\n            </div>\n            <ul id=\"shortcut-list\" aria-label=\"명령 목록\"></ul>\n            <div id=\"shortcut-empty\" hidden>일치하는 명령이 없습니다.</div>\n            <div class=\"ks-bottom\">\n              키 칸을 클릭하고 새 조합을 누르세요. <kbd>Esc</kbd> 취소\n              <span id=\"shortcut-status\" role=\"status\"></span>\n              <button id=\"shortcut-retry\" hidden>다시 시도</button>\n            </div>\n          </section>";
+root.querySelector("#editor").innerHTML = "<section id=\"shortcut-panel\" role=\"tabpanel\" aria-labelledby=\"shortcut-tab\">\n            <div class=\"ks-map-box\">\n              <div class=\"ks-map-head\">\n                <strong>키보드 맵</strong>\n                <div class=\"ks-legend\">\n                  <span class=\"bound\">현재 조합</span>\n                  <span class=\"other\">다른 조합</span>\n                  <span class=\"conflict\">키 충돌</span>\n                </div>\n              </div>\n              <div id=\"shortcut-map\" role=\"group\" aria-label=\"키보드 맵에서 단축키 검색\"></div>\n            </div>\n            <div id=\"shortcut-conflicts\" role=\"status\" hidden></div>\n            <div class=\"ks-toolbar\">\n              <div class=\"ks-modes\" role=\"group\" aria-label=\"검색 모드\">\n                <button data-mode=\"name\" aria-pressed=\"true\">이름</button>\n                <button data-mode=\"key\" aria-pressed=\"false\">키</button>\n              </div>\n              <div class=\"ks-field\">\n                <i data-rg-icon=\"search\"></i>\n                <input id=\"shortcut-name\" type=\"search\" placeholder=\"명령 이름 또는 ID 검색\" aria-label=\"명령 이름 또는 ID 검색\" />\n                <button id=\"shortcut-key\" aria-label=\"키 조합 검색\" hidden></button>\n                <button id=\"shortcut-clear\" aria-label=\"다시 입력\" title=\"다시 입력\" hidden><i data-rg-icon=\"close\"></i></button>\n                <span id=\"shortcut-count\" aria-live=\"polite\"></span>\n              </div>\n              <button data-reset-keys title=\"0.9초 동안 누르면 모든 단축키를 초기화합니다\">\n                <svg class=\"rg-i lucide lucide-rotate-ccw\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/></svg>전체 초기화\n              </button>\n            </div>\n            <ul id=\"shortcut-list\" aria-label=\"명령 목록\"></ul>\n            <div id=\"shortcut-empty\" hidden>일치하는 명령이 없습니다.</div>\n            <div class=\"ks-bottom\">\n              키 칸을 클릭하고 새 조합을 누르세요. <kbd>Esc</kbd> 취소\n              <span id=\"shortcut-status\" role=\"status\"></span>\n              <button id=\"shortcut-retry\" hidden>다시 시도</button>\n            </div>\n          </section>";
 // common.js — icons and the selected turbine in the main window sample
 const $ = (s) => root.querySelector(s);
 const $$ = (s) => Array.from(root.querySelectorAll(s));
@@ -546,6 +546,9 @@ function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = () => ({
   };
 }
 const shortcuts = createShortcuts();
+// Lucide 1.96.0 — see lucide-LICENSE.txt.
+const windowsIcon = "<svg class=\"rg-i lucide lucide-layout-grid\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></svg>";
+const resetIcon = "<svg class=\"rg-i lucide lucide-rotate-ccw\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/></svg>";
 // shortcut-map.js
 {
 const modifiers = ["Ctrl", "Shift", "Alt", "Meta"];
@@ -626,8 +629,8 @@ function keyButton(item) {
   const control = ["Caps", "Menu"].includes(key)
     ? "disabled" : attr + '="' + e(key.toLowerCase()) + '" aria-pressed="false"';
   return '<button type="button" tabindex="-1" ' + style + " " + control +
-    ' aria-label="' + e(key) + '" value="' + e(key) + '">' +
-    e(label(key)) + "<small hidden></small></button>";
+    ' aria-label="' + (key === "Meta" ? "Windows 키 (Meta)" : e(key)) + '" value="' + e(key) + '">' +
+    (key === "Meta" ? windowsIcon : e(label(key))) + "<small hidden></small></button>";
 }
 
 function keyboardMap(board, pick) {
@@ -774,7 +777,7 @@ function commandRow(row, command, aliases) {
     (conflict ? '<span class="ks-error">' + ic("warn") + "키 충돌</span>" : "") +
     "<code>" + e(id) + "</code></div>" + scope +
     '<div class="ks-controls"><button data-restore-key title="기본값으로 복원" aria-label="' +
-    e(title) + ' 기본값으로 복원"' + (customized ? "" : " disabled") + ">" + ic("undo") + "</button>" +
+    e(title) + ' 기본값으로 복원"' + (customized ? "" : " disabled") + ">" + resetIcon + "</button>" +
     '<button data-bind data-capturing="false" title="클릭해서 키 변경" aria-label="' +
     e(title) + ' 단축키 ' + e(key || "추가") + '">' + keys + "</button>" +
     '<button data-clear-key title="키 해제" aria-label="' + e(title) + ' 키 해제"' +
