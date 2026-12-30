@@ -91,6 +91,65 @@ fn q14_reader_reports_original_lines_and_unicode_columns_for_emphasis() {
     assert_eq!(detail["runs"][1],json!({"line":7,"column":6,"text":"증기터빈"}));
 }
 
+fn pin_data(name:&str)->Value{
+    json!({"version":1,"folders":[],"items":[{"id":"t","kind":"node","name":name,"folder":""}]})
+}
+
+#[test]
+fn q14_retry_never_overwrites_a_repaired_pin_file(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let first=f.open(&app);
+    save(&app,&first,json!({"pins":pin_data("old")})).unwrap();
+    let file=f.data().join(f.id.to_string()).join("favorites.json");
+    let original=fs::read(&file).unwrap();
+    fs::write(&file,"corrupt").unwrap();
+    let second=f.open(&app);
+    fs::write(&file,&original).unwrap();
+    assert!(save(&app,&second,json!({"pins":pin_data("new")})).is_err());
+    assert_eq!(fs::read(file).unwrap(),original);
+}
+
+#[test]
+fn q14_profile_leaf_is_never_written_through_a_nested_git_boundary(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    let dir=folder(&f.data(),&f.id.to_string());
+    fs::write(dir.join(".git"),"gitdir: elsewhere").unwrap();
+    let _=save(&app,&view,json!({"pins":pin_data("only")}));
+    assert!(!dir.join("favorites.json").exists());
+    assert!(!dir.join(".profile.json").exists());
+}
+
+#[test]
+fn q14_pins_follow_pc_fallback_and_protect_the_last_portable_copy(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    save(&app,&view,json!({"pins":pin_data("old")})).unwrap();
+    let file=f.data().join(f.id.to_string()).join("favorites.json");
+    let original=fs::read(&file).unwrap();
+    fs::write(f.root.join(".gitignore"),"!/.gamerules/personal/\n").unwrap();
+    save(&app,&view,json!({"workspace":sheet(1)})).unwrap();
+    let second=f.open(&app);
+    assert_eq!(personal(&second)["pins"],pin_data("old"));
+    save(&app,&second,json!({"pins":pin_data("local")})).unwrap();
+    assert_eq!(original,fs::read(file).unwrap());
+    assert_eq!(personal(&f.open(&app))["pins"],pin_data("local"));
+}
+
+#[test]
+fn q14_source_runs_skip_decoded_boundaries_and_count_blank_header_lines(){
+    let f=Fixture::new();
+    fs::write(f.root.join("t.md"),"---\n종류: 노드\nID: t\n이름: 터빈\n\n---\n기존 &amp; **증기터빈**").unwrap();
+    let folder=Folder::new(f.root).unwrap();
+    let detail=serde_json::to_value(folder.detail("t").unwrap()).unwrap();
+    let runs=detail["runs"].as_array().unwrap();
+    assert_eq!(runs.last().unwrap(),&json!({"line":7,"column":12,"text":"증기터빈"}));
+    assert!(runs.iter().any(|r|r["text"]=="&"&&r["unmapped"]==true));
+}
+
 fn git(root: &Path, args: &[&str]) -> Vec<u8> {
     let mut cmd = Command::new("git");
     #[cfg(windows)]

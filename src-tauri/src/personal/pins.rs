@@ -166,10 +166,23 @@ impl Store {
         loc
     }
 
+    fn verify_pin_dir(&self, loc: &Location, portable: bool) -> Result<(), String> {
+        self.verify(loc, portable)?;
+        let dir = loc.dir(false).map_err(|_| RECOVERY)?.ok_or(RECOVERY)?;
+        Self::check_leaf(&dir)
+    }
+
+    fn check_leaf(dir: &Path) -> Result<(), String> {
+        match fs::symlink_metadata(dir.join(".git")) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            _ => Err("즐겨찾기 저장 경로의 별도 Git 저장소를 확인하세요.".into()),
+        }
+    }
+
     fn read_pins(&mut self) -> Result<(), String> {
         self.pins.files.clear();
-        self.pins.local = self.on_pc;
-        if !self.on_pc {
+        self.pins.local = self.portable.is_none();
+        if self.portable.is_some() {
             if let Some(dir) = self.pin_location(true).dir(false).map_err(|_| RECOVERY)? {
                 if dir
                     .join(Profile.name())
@@ -186,8 +199,10 @@ impl Store {
             return Ok(());
         };
         let portable = !self.pins.local;
-        self.verify(&loc, portable)?;
-        transaction::recover(&dir, &self.owner, &|| self.verify(&loc, portable))?;
+        Self::check_leaf(&dir)?;
+        // An owned portable copy can still be read after a policy change.
+        // No recovery writes are made until the policy is verified.
+        transaction::recover(&dir, &self.owner, &|| self.verify_pin_dir(&loc, portable))?;
         if self.pins.profile.is_some() {
             if let Some(marker) = optional(&dir, Profile.name(), MAX_FILE).map_err(|_| RECOVERY)? {
                 if marker != self.owner {
@@ -211,6 +226,9 @@ impl Store {
         }
         if !damaged.is_empty() {
             return Err(format!("{RECOVERY} · {}", damaged.join(", ")));
+        }
+        if self.pins.files.contains_key(&Favorites) != self.pins.files.contains_key(&Bookmarks) {
+            return Err(format!("{RECOVERY} · 즐겨찾기 파일 쌍을 확인하세요."));
         }
         Ok(())
     }
@@ -254,11 +272,10 @@ impl Store {
         if !data_valid(&v) {
             return Err(WRITE_ERROR.into());
         }
-        if self.pins.error.is_some() {
-            self.load_pins();
-            if let Some(message) = &self.pins.error {
-                return Err(message.clone());
-            }
+        if let Some(message) = &self.pins.error {
+            // A repaired file must be opened and reviewed, never adopted as
+            // the expected preimage for an older, incomplete UI snapshot.
+            return Err(format!("{message} · 복구한 폴더를 다시 열어 주세요."));
         }
         let mut changes = Files::new();
         for key in [Favorites, Bookmarks] {
@@ -282,15 +299,68 @@ impl Store {
         if self.pins.profile.is_some() {
             changes.insert(Profile, self.owner.clone());
         }
-        let loc = self.pin_location(self.pins.local);
-        let portable = !self.pins.local;
-        if portable {
-            exclusion::ensure(&self.root).map_err(|_| RECOVERY)?;
+        let source = self.pin_location(self.pins.local);
+        let mut local = self.pins.local;
+        if !local {
+            if let Some(dir) = source.dir(false).map_err(|_| RECOVERY)? {
+                Self::check_leaf(&dir)?;
+            }
+            let policy = exclusion::ensure(&self.root);
+            let writable_pins = || -> io::Result<()> {
+                let dir = source
+                    .dir(true)?
+                    .ok_or_else(|| io::Error::other(RECOVERY))?;
+                Self::check_leaf(&dir).map_err(io::Error::other)?;
+                for slot in [Favorites, Bookmarks, Profile] {
+                    let path = dir.join(slot.name());
+                    if path.try_exists()? && fs::symlink_metadata(path)?.permissions().readonly() {
+                        return Err(io::Error::other(WRITE_ERROR));
+                    }
+                }
+                tempfile::tempfile_in(&dir).map(drop)
+            };
+            if self.on_pc || policy.is_err() || writable_pins().is_err() {
+                local = true;
+                // Neither a later edit to the source nor an existing PC
+                // snapshot may be overwritten by this migration.
+                if let Some(dir) = source.dir(false).map_err(|_| RECOVERY)? {
+                    Self::check_leaf(&dir)?;
+                    if transaction::pending(&dir).map_err(|_| RECOVERY)? {
+                        return Err(RECOVERY.into());
+                    }
+                    for key in [Profile, Favorites, Bookmarks] {
+                        if optional(&dir, key.name(), MAX_FILE)
+                            .map_err(|_| RECOVERY)?
+                            .as_ref()
+                            != self.pins.files.get(&key)
+                        {
+                            return Err(RECOVERY.into());
+                        }
+                    }
+                } else if !self.pins.files.is_empty() {
+                    return Err(RECOVERY.into());
+                }
+            }
         }
+        let loc = self.pin_location(local);
+        let portable = !local;
         let dir = loc.dir(true).map_err(|_| WRITE_ERROR)?.ok_or(WRITE_ERROR)?;
-        transaction::commit(&dir, &self.owner, &self.pins.files, &changes, || {
-            self.verify(&loc, portable)
-        })?;
+        let verify = || self.verify_pin_dir(&loc, portable);
+        verify()?;
+        let empty = Files::new();
+        let old = if local == self.pins.local {
+            &self.pins.files
+        } else {
+            &empty
+        };
+        if transaction::pending(&dir).map_err(|_| RECOVERY)? {
+            transaction::recover(&dir, &self.owner, &verify)?;
+        }
+        transaction::commit(&dir, &self.owner, old, &changes, verify)?;
+        if local && !self.pins.local {
+            self.notice = format!("{} · 즐겨찾기 {PC}", self.notice);
+        }
+        self.pins.local = local;
         self.pins.files = changes;
         Ok(json!({"notice":self.notice()}))
     }

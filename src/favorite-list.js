@@ -104,7 +104,9 @@ export function installFavoriteList({get,change,report,menu,list,graph,openItem,
   $("#favorite-cancel").onclick=close;
   title.onkeydown=ev=>{if(ev.key==="Escape"){ev.preventDefault();close();}};
   form.onsubmit=ev=>{
-    ev.preventDefault();if(!editing||blocked()||shortcuts.widgetBlocked(ev))return;
+    const ignore = !editing || blocked() || shortcuts.widgetBlocked(ev);
+    ev.preventDefault();
+    if (ignore) return;
     const {id,parent}=editing;
     try{
       const key=id||crypto.randomUUID();

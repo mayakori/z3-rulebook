@@ -214,10 +214,15 @@ impl Folder {
         let mut pin_sources = std::collections::BTreeMap::new();
         if let Some(store)=&self.personal {
             personal["pins"]=store.pins();
-            for item in personal["pins"]["items"].as_array().into_iter().flatten(){
-                if item["kind"]!="position"{continue;}
-                if let Some(doc)=item["id"].as_str().and_then(|id|self.catalog.find(id)) {
-                    pin_sources.entry(doc.id.clone()).or_insert_with(||markdown::runs(doc));
+            let wanted: std::collections::HashSet<_> = personal["pins"]["items"]
+                .as_array().into_iter().flatten()
+                .filter(|p| p["kind"] == "position")
+                .filter_map(|p| p["id"].as_str()).collect();
+            let mut budget = 8 * 1024 * 1024;
+            for doc in &self.catalog.docs {
+                if !doc.conflict && wanted.contains(doc.id.as_str()) && doc.body.len() <= budget {
+                    budget -= doc.body.len();
+                    pin_sources.insert(doc.id.clone(),markdown::runs(doc));
                 }
             }
         }

@@ -208,7 +208,7 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         created: None,
         modified: None,
         path: path.to_owned(),
-        body_start: header.lines().count() + 3,
+        body_start: rest[..len].lines().count() + 3,
         body,
         hash: digest(header),
     }))

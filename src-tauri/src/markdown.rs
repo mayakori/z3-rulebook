@@ -121,6 +121,8 @@ pub struct TextRun {
     line: usize,
     column: usize,
     text: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unmapped: bool,
 }
 
 // Map visible text, never tag attributes or image URLs. Only exact source
@@ -133,14 +135,16 @@ pub fn runs(doc: &Document) -> Vec<TextRun> {
     let mut column = 1;
     let mut cursor = 0;
     for (ev, range) in Parser::new_ext(body, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
+        let code = matches!(ev,Event::Code(_));
         let text = match ev {
             Event::Start(Tag::Image { .. }) => { images += 1; continue; }
             Event::End(TagEnd::Image) => { images = images.saturating_sub(1); continue; }
             Event::Text(t) | Event::Code(t) | Event::Html(t) | Event::InlineHtml(t) if images==0 => t,
             _ => continue,
         };
-        let Some(start)=body[range.clone()].find(text.as_ref()) else {continue};
-        let start=range.start+start;
+        let raw=&body[range.clone()];
+        let literal=if code {raw.find(text.as_ref())}else{(raw==text.as_ref()).then_some(0)};
+        let start=range.start+literal.unwrap_or(0);
         if start<cursor {continue;}
         for ch in body[cursor..start].chars(){
             if ch=='\n' {line+=1;column=1;} else {column+=1;}
@@ -148,7 +152,7 @@ pub fn runs(doc: &Document) -> Vec<TextRun> {
         cursor=start;
         for (offset,part) in text.split('\n').enumerate(){
             if !part.is_empty() {
-                result.push(TextRun{line:line+offset,column:if offset==0{column}else{1},text:part.into()});
+                result.push(TextRun{line:line+offset,column:if offset==0{column}else{1},text:part.into(),unmapped:literal.is_none()});
             }
         }
     }

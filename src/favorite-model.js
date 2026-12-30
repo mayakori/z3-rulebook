@@ -19,6 +19,7 @@ export function relocate(point, runs) {
   const needle = point.right || point.left;
   if (!needle) return null;
   for (const run of runs) {
+    if (run.unmapped) continue;
     let cursor = 0, column = 0;
     for (;;) {
       const found = run.text.indexOf(needle, cursor);

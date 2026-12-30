@@ -69,6 +69,23 @@ test("Q14 folder hierarchy preserves children and rejects duplicate siblings",as
   expect(s.items[0].folder).toBe("p");
 });
 
+test("Q14 submitting the folder form creates a folder and rejects a duplicate name",()=>{
+  fav();
+  const create=()=>{
+    find("#favorite-new").click();
+    find("#favorite-title").value="설비";
+    find("#favorite-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+  };
+  create();
+  expect(find("[data-pin-folder]")?.textContent).toContain("설비");
+  expect(find("#favorite-form").hidden).toBe(true);
+  create();
+  expect(find("#favorite-form").hidden).toBe(false);
+  expect(find("#favorite-form [role=alert]").textContent).toMatch(/이름/);
+  key(find("#favorite-title"),"Escape",{});
+  expect(find("#favorite-form").hidden).toBe(true);
+});
+
 test("Q14 anchors follow the original right side and reject ambiguous or removed text",async()=>{
   const { pointAt, relocate }=await import("../../src/favorite-model.js");
   const runs=[{line:30,column:1,text:"기존 증기터빈"}];
