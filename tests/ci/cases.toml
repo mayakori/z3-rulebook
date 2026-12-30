@@ -1,6 +1,7 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
 schema = 1
 [targets]
+F09B = "Rulegraph F09-B / 공통 입력란과 현재 시트 명령"
 F15 = "Rulegraph F15-P01 / Windows 공통 제목 표시줄"
 Q15 = "Rulegraph Q15 / 시트·문서 이동과 최근 방문"
 Q14 = "Rulegraph Q14 / 즐겨찾기와 본문 위치"
@@ -80,6 +81,64 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "F09B_MAIN"
+scope = "F09B"
+runner = "vitest"
+source = "tests/frontend/f09b.test.js"
+dependencies = ["src/palette.js","src/palette-model.js","src/palette.css","src/workspace.js","src/board.js","src/graph-history.js","src/titlebar.js","src/selection.js","src/navigation.js","src/personal.js"]
+decisions = ["Q02-026","Q07-022","Q07-029","Q07-033","Q07-052","Q08-003"]
+given = "발전 설비 폴더와 독립된 창별 상태"
+keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
+cases = [
+  { key="PAIR", test="F09B previews just one relation without writing and undoes the committed pair", input="한 관계 이동·확정·취소", expected="임시 저장 없음, 두 카드 한 단계" },
+  { key="MODE", test="F09B cycles one input and never records IME or Codex drafts", input="조합·Tab·Enter", expected="초안과 검색 분리, 전송 없음" },
+  { key="SHEET", test="F09B scopes hidden results and changes only the active sheet", input="숨김과 새 탭 전환", expected="현재 시트에만 확정" },
+  { key="CALLER", test="F09B Esc restores the caller and a no-op does not steal focus", input="상세에서 호출·취소·무변화", expected="호출 창에만 복귀" },
+  { key="COMMAND", test="F09B handles recent commands, zero hits, preview card clicks and safe removal", input="0건·기록·임시 카드·제거", expected="질의 복원, 한 카드만 선택·원본 유지" },
+  { key="POLL", test="F09B revalidates external deletions before committing", input="원본 삭제 직후 Enter", expected="삭제됨으로 표시, 확정 중단" },
+]
+
+[[behavior]]
+id = "F09B_READER"
+scope = "F09B"
+runner = "vitest"
+source = "tests/frontend/f09b-reader.test.js"
+dependencies = ["src/article.js","src/palette.js","src/palette-model.js","src/titlebar.js","src-tauri/src/workspace/navigation.rs"]
+decisions = ["Q02-004","Q02-005","Q05-009"]
+given = "발전 설비 폴더와 독립된 창별 상태"
+keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
+cases = [
+  { key="SCOPE", test="F09B reader sends Ctrl P to main and searches only the displayed document", input="상세 창 Ctrl+F·Ctrl+P", expected="현재 명제만 검색, 팔레트는 메인" },
+]
+
+[[behavior]]
+id = "F09B_MODEL"
+scope = "F09B"
+runner = "vitest"
+source = "tests/frontend/f09b-model.test.js"
+dependencies = ["src/palette-model.js"]
+decisions = ["Q05-003","Q05-004","Q05-009","Q08-003"]
+given = "발전 설비 폴더와 독립된 창별 상태"
+keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
+cases = [
+  { key="MATCH", test="F09B ranks title initials and arithmetic without matching descriptions", input="정의·초성·숫자", expected="표시값과 설명 제외, 일치 범위" },
+  { key="LIMIT", test="F09B deduplicates confirmed queries and retains one hundred independently of commands", input="검색어 101개·중복·중지", expected="최신순 100개 이내" },
+]
+
+[[behavior]]
+id = "F09B_STORE"
+scope = "F09B"
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/personal.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/workspace.rs"]
+decisions = ["Q08-003"]
+given = "발전 설비 폴더와 독립된 창별 상태"
+keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
+cases = [
+  { key="SCOPE", test="workspace::personal_tests::f09_search_history_is_profile_bound_and_rejects_invalid_data", input="임시 프로필·재열기·손상", expected="원본 보존 및 저장 거절" },
+]
 
 [[behavior]]
 id = "Q15_MAIN"

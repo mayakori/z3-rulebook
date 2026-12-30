@@ -1,0 +1,146 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+
+const ipc = mount("workspace.html", "main");
+const { control, flushPersonal } = await import("../../src/workspace.js");
+const all = s => [...document.querySelectorAll(s)];
+const node = (id, name) => ({id, name, kind:"node", category:"설비", nodes:[], notes:[], file:id+".md"});
+const claim = (id, name, nodes) => ({ ...node(id,name),kind:"relation",nodes,text:name+" 원문" });
+const docs = [node("t","증기터빈"),node("o","석유 발전기"),node("s","증기"),node("f","석유"),
+  claim("oil","석유 공급 조건",["f","o"]),claim("steam","증기 공급 조건",["s","t"]),
+  claim("cap","출력 상한",["t","o"])];
+let data;
+const field = () => find("#palette-query");
+const resultIds = () => all("#palette-results [data-result]").map(el=>el.dataset.result);
+const press = (key, more = {}, el = document.activeElement) => el.dispatchEvent(
+  new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true,...more}));
+const input = (value) => {
+  field().value = value;
+  field().dispatchEvent(new Event("input",{bubbles:true}));
+};
+const snapshot = () => control({command:"state",project:data.project});
+const stateKeys = () => ipc.mock.calls.filter(([c])=>c==="save_personal").map(([,args])=>Object.keys(args.change)[0]);
+async function open(personal = {}) {
+  data = { project:crypto.randomUUID(),folder:"발전",docs,watching:true,revision:1,warnings:[],
+    report:{issues:[],checks:{},state:"none",message:"없음"},personal:{appZoom:100,...personal} };
+  ipc.mockImplementation(async c=>c==="choose_folder" ? data : null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  find("#rg-board").focus();
+  expect(field()).toBeTruthy();
+}
+afterEach(async()=>{
+  press("Escape");
+  await flushPersonal();
+  window.dispatchEvent(new Event("blur"));
+});
+
+test("F09B previews just one relation without writing and undoes the committed pair",async()=>{
+  await open();
+  const before = await snapshot();
+  press("p",{ctrlKey:true});
+  expect(document.activeElement).toBe(field());
+  input("공급망");
+  expect(resultIds()).toEqual(["oil","steam"]);
+  expect(all("[data-el]").map(el=>el.dataset.el).sort()).toEqual(["f","o"]);
+  expect(find("[data-mark=oil]")).toBeTruthy();
+  press("ArrowDown");
+  expect(find("[data-el=o]")).toBeNull();
+  expect(find("[data-mark=steam]")).toBeTruthy();
+  press("Enter",{shiftKey:true});press("Enter",{ctrlKey:true});
+  expect(await snapshot()).toEqual(before);
+  expect(stateKeys()).toEqual([]);
+  press("Enter");
+  expect((await snapshot()).selected.sort()).toEqual(["s","t"]);
+  expect(document.activeElement).toBe(find("#rg-board"));
+  await flushPersonal();
+  expect(stateKeys()).toEqual(expect.arrayContaining(["workspace","search"]));
+  expect(stateKeys()).not.toContain("visits");
+  press("z",{ctrlKey:true});
+  expect((await snapshot()).placed).toEqual([]);
+});
+
+test("F09B cycles one input and never records IME or Codex drafts",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  field().dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));
+  press("Enter");press("Tab");
+  expect(find("#command-palette").dataset.mode).toBe("command");
+  field().dispatchEvent(new CompositionEvent("compositionend",{bubbles:true}));
+  press("Tab");
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(resultIds()).toEqual(["oil","steam"]);
+  expect(all("[data-el]")).toHaveLength(0);
+  press("Tab");
+  expect(find("#command-palette").dataset.mode).toBe("codex");
+  expect(field().value).toBe("");
+  input("임시 문장");press("Enter");press("Enter",{ctrlKey:true});press("Tab");
+  expect(field().value).toBe("공급망");
+  expect(document.activeElement).toBe(field());
+  press("Tab");press("Tab");
+  expect(field().value).toBe("임시 문장");
+  press("Escape");
+  expect((await snapshot()).placed).toEqual([]);
+  expect(stateKeys()).toEqual([]);
+});
+
+test("F09B scopes hidden results and changes only the active sheet",async()=>{
+  await open();
+  await control({command:"node.show",project:data.project,args:{ids:["o"]}});
+  await control({command:"node.hide",project:data.project,args:{ids:["o"]}});
+  press("p",{ctrlKey:true});input("공급망");
+  expect(resultIds()).toEqual(["steam"]);
+  press("Escape");find("#sheet-new").click();
+  press("p",{ctrlKey:true});input("공급망");
+  expect(resultIds()).toEqual(["oil","steam"]);
+  find("[data-result=oil]").click();
+  expect((await snapshot()).placed.sort()).toEqual(["f","o"]);
+  all("[data-sheet-index]")[0].click();
+  expect((await snapshot()).placed).toEqual([]);
+  expect((await snapshot()).hidden).toEqual(["o"]);
+});
+
+test("F09B Esc restores the caller and a no-op does not steal focus",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const before=await snapshot();
+  const request=()=>window.dispatchEvent(new CustomEvent("rulegraph-palette",{detail:{project:data.project,reader:"reader-a"}}));
+  request();input("석유");press("Escape");
+  expect(ipc).toHaveBeenCalledWith("palette_window",{project:data.project,reader:"reader-a"});
+  expect(await snapshot()).toEqual(before);
+  ipc.mockClear();request();input("증기터빈");press("Enter");
+  expect(ipc).toHaveBeenCalledWith("palette_window",{project:data.project,reader:"reader-a"});
+  ipc.mockClear();request();input("석유");press("Enter");
+  expect(ipc).not.toHaveBeenCalledWith("palette_window",expect.anything());
+  expect((await snapshot()).selected).toEqual(["f"]);
+});
+
+test("F09B handles recent commands, zero hits, preview card clicks and safe removal",async()=>{
+  await open();
+  press("p",{ctrlKey:true});
+  expect(find("[data-operation=add]")).toBeTruthy();
+  input("일치없는검색");press("Enter");press("Escape");
+  press("p",{ctrlKey:true});press("Enter");
+  expect(field().value).toBe("일치없는검색");
+  input("공급망");find("[data-el=o] button").click();
+  expect((await snapshot()).placed).toEqual(["o"]);
+  press("p",{ctrlKey:true});input("제거");press("Enter");
+  expect(resultIds()).toEqual(["o"]);
+  press("Enter");
+  expect((await snapshot()).hidden).toEqual([]);
+  expect((await snapshot()).placed).toEqual([]);
+  press("p",{ctrlKey:true});input("석유 발전기");
+  expect(resultIds()).toContain("o");
+});
+
+test("F09B revalidates external deletions before committing",async()=>{
+  await open();
+  press("p",{ctrlKey:true});input("공급망");
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? {...data,revision:2,docs:docs.filter(d=>d.id!=="oil")} : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find("[data-result=oil]")?.getAttribute("aria-disabled")).toBe("true"));
+  press("Enter");
+  expect((await snapshot()).placed).toEqual([]);
+  input("공급");
+  expect(resultIds()).toEqual(["steam"]);
+});

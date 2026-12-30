@@ -47,6 +47,28 @@ fn personal(view: &View) -> Value {
 }
 
 #[test]
+fn f09_search_history_is_profile_bound_and_rejects_invalid_data() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    let record = json!({"text":"공급망","at":123});
+    let history = json!({"version":1,"paused":false,"items":[record],"commands":[]});
+    save(&app, &view, json!({"search":history})).unwrap();
+    let file = f.data().join(f.id.to_string()).join("search-history.json");
+    let next = f.open(&app);
+    assert_eq!(personal(&next)["search"], history);
+    assert!(save(&app, &view, json!({"search":history})).is_err());
+    let mut invalid = history.clone();
+    invalid["items"] = json!(vec![record; 101]);
+    assert!(save(&app, &next, json!({"search":invalid})).is_err());
+    fs::write(&file,"broken").unwrap();
+    let damaged = f.open(&app);
+    assert_eq!(personal(&damaged)["searchReadOnly"], true);
+    assert!(save(&app, &damaged, json!({"search":history})).is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), "broken");
+}
+
+#[test]
 fn q15_visits_survive_reopen_without_sharing_or_mutating_pin_files() {
     let f = Fixture::new();
     let app = Workspace::default();
