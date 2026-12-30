@@ -129,6 +129,47 @@ test("F08 feedback uses one plain command and does not capture text input",async
   expect(card("t")).toBeTruthy();
 });
 
+test("F08 fades the current command before hiding and cancels obsolete completions",async()=>{
+  await open();
+  find("[data-list=t]").click();
+  const toast=find("#work-notice");
+  const animations=[];
+  toast.animate=vi.fn((frames, options)=>{
+    const animation={frames,options,cancel:vi.fn()};
+    animations.push(animation);
+    return animation;
+  });
+  vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
+  try {
+    press("z");
+    vi.advanceTimersByTime(2700);
+    expect(animations).toHaveLength(1);
+    expect(animations[0].frames.map(frame=>frame.opacity)).toEqual([1,0]);
+    expect(animations[0].options.duration).toBeGreaterThan(0);
+    expect(toast.hidden).toBe(false);
+    const obsolete=animations[0].onfinish;
+    press("y");
+    expect(animations[0].cancel).toHaveBeenCalledOnce();
+    obsolete();
+    expect(toast.hidden).toBe(false);
+    expect(toast.textContent).toBe("다시 실행 배치");
+    vi.advanceTimersByTime(2700);
+    expect(animations).toHaveLength(2);
+    expect(toast.hidden).toBe(false);
+    animations[1].onfinish();
+    expect(toast.hidden).toBe(true);
+    press("z");
+    find("[data-list=o]").click();
+    expect(animations).toHaveLength(3);
+    expect(toast.hidden).toBe(false);
+    animations[2].onfinish();
+    expect(toast.hidden).toBe(true);
+  } finally {
+    delete toast.animate;
+    vi.useRealTimers();
+  }
+});
+
 test("F08 closing a tab retires only its layout and leaves global pins",async()=>{
   await open();
   find("[data-star=o]").click();

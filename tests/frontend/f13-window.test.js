@@ -152,6 +152,19 @@ test("F13 zoom shortcuts outside the stepper apply immediately and follow live c
   expect(messages("zoom").at(-1).percent).toBe(140);
 });
 
+test("F13 Ctrl wheel routes through the owner once without changing font size", () => {
+  const size=find("#size").value;
+  for(const selector of ["#size","#zoom","#appearance-tab"]){
+    const event=new WheelEvent("wheel",{ctrlKey:true,deltaY:-120,bubbles:true,cancelable:true});
+    find(selector).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  }
+  expect(messages("zoom-step").map(m=>m.delta)).toEqual([10,10,10]);
+  expect(find("#size").value).toBe(size);
+  expect(find("#zoom").value).toBe("130");
+  expect(messages("zoom")).toHaveLength(0);
+});
+
 test("F13 zoom commits once on leaving the group and never by timeout", () => {
   vi.useFakeTimers();
   const input = find("#zoom");
