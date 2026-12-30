@@ -368,6 +368,9 @@ impl Service {
                                         | "app.state"
                                         | "window.get"
                                         | "folder.open"
+                                        | "settings.open"
+                                        | "help.open"
+                                        | "dialog.close"
                                         | "plan.apply"
                                         | "request.get"
                                         | "window.close"
@@ -530,8 +533,13 @@ impl Service {
             ui.call("flush", &json!({}), project)?;
             let change =
                 serde_json::from_value(a["change"].clone()).map_err(|_| "INVALID_REQUEST")?;
+            let replace_sheet = matches!(change, crate::personal::Change::Workspace(_));
             let result = ws.save(project.ok_or("TARGET_CHANGED")?, change)?;
-            ui.call("sync", &json!({"personal":true}), project)?;
+            ui.call(
+                "sync",
+                &json!({"personal":true,"replaceSheet":replace_sheet}),
+                project,
+            )?;
             return Ok(result);
         }
         let mut result = with_folder(ws, project, |f| data::execute(f, &self.base, state, cmd, a))?;

@@ -222,6 +222,11 @@ fn dev_zoom(window: WebviewWindow) -> Option<u16> {
     window.try_state::<dev::Profile>()?.zoom()
 }
 
+#[tauri::command]
+fn ai_data_guide() -> &'static str {
+    api::DATA_GUIDE
+}
+
 #[cfg(not(test))]
 fn main() {
     let arg = std::env::args_os().nth(1);
@@ -265,6 +270,7 @@ fn main() {
             set_app_zoom,
             save_dev_zoom,
             dev_zoom,
+            ai_data_guide,
             workspace::choose_folder,
             workspace::save_personal,
             workspace::refresh_folder,
@@ -372,6 +378,8 @@ mod folder_tests;
 
 #[cfg(test)]
 mod f04_tests;
+#[cfg(test)]
+mod f07_tests;
 
 #[cfg(test)]
 mod tests {

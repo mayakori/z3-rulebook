@@ -57,8 +57,28 @@ test("F13 opens appearance and shortcut tabs before folder selection and filters
   expect(find(".rg-window > #help.corner-help + #settings.corner-help")).toBe(find("#settings"));
   expect(find("#settings").getAttribute("aria-label")).toBe("설정");
   expect(find("#settings .rg-i")).toBeTruthy();
-  open();
+  find("#settings").click();
+  expect(sheet().open).toBe(true);
   expect(all("#settings-sheet [role=tab]").map(b => b.textContent.trim())).toEqual(["외형", "단축키"]);
+  expect(find("#appearance-tab").getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(find("#appearance-tab"));
+  clickTabAndFilter();
+  find("#appearance-tab").click();
+  expect(find("#shortcut-tab").getAttribute("aria-selected")).toBe("false");
+  clickTabAndFilter();
+
+  function clickTabAndFilter() {
+    find("#shortcut-tab").click();
+    mode("name");
+    search("설정 열기");
+    expect(ids()).toEqual(["settings.open"]);
+  }
+});
+
+test("F13 opens a single settings tab before folder selection and filters live commands", () => {
+  open();
+  expect(all('#settings-sheet [role=tab][aria-selected=true]')).toEqual([find("#shortcut-tab")]);
+  expect(all("#settings-sheet #shortcut-tab")).toHaveLength(1);
   expect(find("#shortcut-tab").textContent.trim()).toBe("단축키");
   expect(find("#shortcut-tab").getAttribute("aria-selected")).toBe("true");
   expect(new Set(ids())).toEqual(new Set(shortcuts.commands.list().map((c) => c.id)));
@@ -141,11 +161,15 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  expect(ids()).toEqual(["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open"]);
+  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo"];
+  expect(ids()).toEqual(ctrlCommands);
   press("Alt", { ctrlKey: true, altKey: true });
   expect(ids()).toEqual([]);
   press("Alt", { ctrlKey: true, altKey: true }, "keyup");
-  expect(ids()).toHaveLength(4);
+  expect(ids()).toEqual(ctrlCommands);
+  expect(key(",").dataset.state).toBe("bound");
+  expect(key("z").dataset.state).toBe("bound");
+  expect(key("y").dataset.state).toBe("bound");
   press("Control", { ctrlKey: true }, "keyup");
   expect(ids()).toContain("node.hide");
   expect(mod("ctrl").getAttribute("aria-pressed")).toBe("false");
@@ -194,6 +218,7 @@ test("F13 captures one full chord cancels with Escape and runs only after closin
 
 test("F13 shows both conflicting commands and supports clearing and restoring a binding", () => {
   open();
+  expect(slot("graph.fit").textContent.trim()).toBe("F");
   slot("graph.fit").click();
   press("0", { ctrlKey: true });
   const banner = find("#shortcut-conflicts");
@@ -210,6 +235,10 @@ test("F13 shows both conflicting commands and supports clearing and restoring a 
   expect(slot("app.zoomReset").getAttribute("aria-label")).toContain("단축키 추가");
   act("graph.fit", "clear-key");
   act("app.zoomReset", "restore-key");
+  expect(updates()).toEqual([{ command: "-graph.fit" }]);
+  expect(slot("graph.fit").getAttribute("aria-label")).toContain("단축키 추가");
+  act("graph.fit", "restore-key");
+  expect(slot("graph.fit").textContent.trim()).toBe("F");
   expect(updates()).toEqual([]);
   expect(banner.hidden).toBe(true);
 });

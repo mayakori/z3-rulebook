@@ -157,24 +157,32 @@ single("F13.SETTINGS", async (app, row) => {
   assert.equal(files.length, 1);
   const bindings = () => JSON.parse(fs.readFileSync(files[0], "utf8"));
   assert.deepEqual(bindings(), [{ command: "graph.zoomIn", key: "F8", global: false }]);
+  // The emulated viewport is expressed before WebView2 app zoom.
+  const scale = await page.evaluate(() => Number(localStorage.getItem("rulegraph.preview.appZoom.v1") || 100) / 100);
+  assert.equal(scale, 2);
+  async function narrowView(scale, name) {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        mobile: false, width: 480 * scale, height: 610 * scale, deviceScaleFactor: 1,
+      });
+      await page.waitForFunction(() => innerWidth === 480 && innerHeight === 610);
+      const view = await state();
+      assert.ok(view.overflow <= 1 && view.keys > 50 && view.tab === "단축키");
+      await shot(name);
+      return view;
+    } finally {
+      await cdp.send("Emulation.clearDeviceMetricsOverride");
+      await cdp.detach();
+    }
+  }
+  row.narrow = await narrowView(scale, "narrow");
   await main.keyboard.press("Control+0");
   await page.waitForFunction(()=>document.documentElement.style.getPropertyValue("--caption-scale")==="1");
   assert.ok(Math.abs(await page.evaluate(() => innerWidth) - 2 * row.opening.width) <= 2);
   row.mapWidths.push(await wideMap(page, 100));
   assert.deepEqual(row.mapWidths, [1080, 1080]);
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    await cdp.send("Emulation.setDeviceMetricsOverride", {
-      mobile: false, width: 480, height: 610, deviceScaleFactor: 1,
-    });
-    await page.waitForFunction(() => innerWidth === 480);
-    row.narrow = await state();
-    assert.ok(row.narrow.overflow <= 1);
-    await shot("narrow");
-  } finally {
-    await cdp.send("Emulation.clearDeviceMetricsOverride");
-    await cdp.detach();
-  }
+  row.narrow100 = await narrowView(1, "narrow100");
   await Promise.all([page.waitForEvent("close"), page.locator(".titlebar [data-action=close]").click()]);
   await main.waitForFunction(() => document.activeElement.id === "settings");
   row.focus = await main.evaluate(() => document.activeElement.id);

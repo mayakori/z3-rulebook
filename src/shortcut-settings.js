@@ -297,7 +297,7 @@ export function installShortcutEditor(commands, changed) {
   };
 }
 
-export function installShortcutSettings(closeMenu, reportError) {
+export function installShortcutSettings(closeMenu, reportError, keysChanged) {
   const sheet = $("#settings-sheet"), launcher = $("#settings");
   const { commands } = shortcuts;
   let project, received, origin, boundWriter;
@@ -313,6 +313,7 @@ export function installShortcutSettings(closeMenu, reportError) {
     restoreFocus, reportError,
     edit(keys) {
       shortcuts.applyKeybindings(keys);
+      keysChanged?.();
       save.change();
     },
     retry: () => save.retry(),
@@ -360,8 +361,10 @@ export function installShortcutSettings(closeMenu, reportError) {
         }
       }
       // Never carry a previous folder's edits into a different project.
-      if (project !== undefined || Object.hasOwn(data, "keybindings"))
+      if (project !== undefined || Object.hasOwn(data, "keybindings")) {
         shortcuts.applyKeybindings(data.keybindings);
+        keysChanged?.();
+      }
       project = data.project;
       received = incoming;
       host?.bind(data, writer);

@@ -2,6 +2,42 @@ import { expect, test, vi } from "vitest";
 import { mount, find } from "./fixture.js";
 const ipc = mount("workspace.html","main");
 const workspace = await import("../../src/workspace.js");
+test("F14 AI guide is available without a folder and copies only its Markdown", async () => {
+  const panel = find("#help-sheet #ai-guide");
+  expect(panel).not.toBeNull();
+  const source = find("#ai-guide-source");
+  const copy = find("#ai-guide-copy");
+  const feedback = find("#ai-guide-status");
+  const guide = "# 데이터 작성 안내\n\n<예시>\n종류: 정의명제";
+  const writeText = vi.fn().mockResolvedValueOnce().mockRejectedValueOnce(new Error("denied"));
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    ipc.mockRejectedValueOnce(new Error("offline"))
+      .mockImplementation(async (cmd) => cmd === "ai_data_guide" ? guide : null);
+    panel.querySelector("summary").click();
+    await vi.waitFor(() => expect(feedback.textContent).toContain("다시 열어"));
+    expect(copy.disabled).toBe(true);
+    panel.querySelector("summary").click();
+    panel.querySelector("summary").click();
+    await vi.waitFor(() => expect(source.value).toBe(guide));
+    expect(source.readOnly).toBe(true);
+    expect(writeText).not.toHaveBeenCalled();
+    copy.click();
+    await vi.waitFor(() => expect(feedback.textContent).toContain("복사했습니다"));
+    expect(writeText).toHaveBeenCalledWith(guide);
+    copy.click();
+    await vi.waitFor(() => expect(feedback.textContent).toContain("Ctrl+C"));
+    expect(source.selectionStart).toBe(0);
+    expect(source.selectionEnd).toBe(guide.length);
+    expect(ipc.mock.calls.map(([cmd]) => cmd)).toEqual(["ai_data_guide", "ai_data_guide"]);
+  } finally {
+    panel.open = false;
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else delete navigator.clipboard;
+  }
+});
+
 async function start() {
   const data = {project:crypto.randomUUID(),revision:4,watching:true,folder:"발전 설비",warnings:[],
     report:{state:"none",message:"결과 없음",issues:[],checks:{}},

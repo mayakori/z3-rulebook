@@ -1,18 +1,19 @@
 import { invoke } from "./project.js";
+import { restoredSelection, selectionSnapshot } from "./selection.js";
 
 // A missing or conflicting document is dormant. Never choose a similarly
 // named file or let a temporary scan failure erase its last placement.
 export function restoreSheet(view, index) {
   const node = (id) => index.byId.get(id)?.kind === "node";
   const placed = new Set(view.placed.filter(node));
-  const selected = placed.has(view.selected) ? view.selected : null;
-  const claim = index.byId.get(view.mark);
   return {
     placed,
     hidden: new Set(view.hidden),
     folded: new Set(view.folded),
-    selected,
-    mark: selected && claim?.nodes.includes(selected) ? claim.id : null,
+    library: view.library,
+    expanded: new Set(view.expanded),
+    companions: new Set(view.companions),
+    ...restoredSelection(view, index, placed),
   };
 }
 
@@ -27,13 +28,19 @@ export function snapshotSheet(state, board, previous, index) {
     if (!positions.has(id) && (state.hidden.has(id) || placed.has(id)))
       positions.set(id, point);
   }
+  const expanded = [...state.expanded].filter((id) => placed.has(id));
+  const companions = [...state.companions].filter((id) => placed.has(id));
   return {
     version: 1,
     selected: state.selected,
     mark: state.mark,
+    selection: selectionSnapshot(state),
     placed: [...placed],
     hidden: [...state.hidden],
     folded: [...state.folded],
+    ...(state.library && { library: state.library }),
+    ...(expanded.length && { expanded }),
+    ...(companions.length && { companions }),
     board: { ...board, positions: [...positions] },
   };
 }

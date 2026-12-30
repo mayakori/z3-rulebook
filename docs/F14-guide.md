@@ -1,5 +1,7 @@
 # AI용 Rulegraph 조작 안내 · F14
 
+게임 데이터를 만들거나 변환·수정할 때는 [AI용 데이터 작성 안내](ai-data-guide.md)를 먼저 읽는다. 앱을 실행하지 않아도 `gamerules help data --json`이 같은 원문을 `markdown`에 반환한다. `gamerules --help`와 `commands.list`의 `dataGuide.command`에서도 조회 방법을 확인할 수 있다. 아래에서는 그 데이터를 CLI로 읽고 편집하는 절차를 다룬다.
+
 **Windows CLI v2 · 사용 안내**　설치판과 개발판은 동일한 실행 ID 형식을 쓴다. 실행 파일이나 명령이 없을 때 실제로 적용했다고 답하지 않는다. [F14 설계](F14.md) · [시연](<mockups/F14 · AI 앱 제어 CLI와 사용 안내.html#edit>) · [기존 v1](ai-cli.md) · [v1 요청 스키마](ai-command.schema.json)
 
 **CLI 요청은 승인 없이 바로 실행한다.** 최초 연결, 원본 변경, 삭제, 복구에도 별도 사용자 입력이 없다. 묶음과 미리보기는 AI가 순서를 관리하고 버전을 대조하는 수단이다.
@@ -88,6 +90,23 @@ gamerules document.links --session $sid --document c
 | 원문·표·그림·설계 의도 | `document.read`와 `asset.read`로 바로 읽는다. 요청한 자료와 연결 범위를 지킨다. |
 | 설정·기록·작업 공간 | `personal.get`으로 지정한 소유 범위와 항목만 확인한다. 저장 성공 여부를 별도로 검사한다. |
 | 검증 | `verification.get`의 회차, 최신 여부, 문제 대상과 근거를 대조한다. `model.export`로 현재 전체 입력과 지문을 읽는다. |
+
+## 노드 뷰 다중선택
+
+증기터빈과 석유 발전기를 함께 선택하고 ‘출력 상한’을 강조하는 예다. `app.state`에서 확인한 실행 ID, 프로젝트, 상태 번호를 사용한다. 다음 변경은 새 상태 번호와 새 요청 ID로 보낸다.
+
+```json
+{"v":2,"sessionId":"29bbd17e-43a8-4b20-9ecc-bcf328378203","project":"folder-a-17","ifRevision":17,"requestId":"select-01","command":"selection.set","args":{"ids":["t","o"],"claims":["c"]}}
+```
+
+| 명령 | 대상과 결과 |
+| --- | --- |
+| `selection.set` | `id` 한 개 또는 `ids` 배열로 노드 선택을 교체한다. 마지막 노드가 대표다. `claims`를 생략하면 명제 강조를 해제한다. `{"ids":[]}`로 모두 해제한다. |
+| `claim.highlight` | 노드는 그대로 두고 명제 `id` 또는 `ids`만 강조한다. `ids: []`로 강조를 해제한다. |
+| `node.hide` | `id` 또는 비어 있지 않은 `ids`에 있는 배치 노드만 함께 숨긴다. 선택한 다른 카드는 남는다. |
+| `sheet.get` · `app.state` | `selected`와 `marks`는 노드와 명제 ID 배열이다. `representative`는 설명 패널의 노드, `mark`는 단일 문서 명령의 대상 명제다. 대상이 없으면 해당 값은 `null`이다. |
+
+인자 방식은 기존 단일 대상에 `--node`, 복수 대상에 `--ids`, 함께 강조할 명제에 `--claims`를 쓴다. 배열은 JSON으로 입력한다. `id`와 `ids` 동시 지정, 중복 ID, 빈 문자열을 거절한다. 요청한 대상 중 한 건이라도 찾지 못하면 전체 조작을 중단한다. `gamerules help selection.set --json`에서 스키마와 예시를 확인할 수 있다.
 
 ## 앱 직접 시작
 

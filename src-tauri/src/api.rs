@@ -6,6 +6,8 @@ use serde::{
 use serde_json::{json, Value as V};
 use uuid::Uuid;
 pub const MAX: usize = 65536;
+pub const DATA_GUIDE: &str = include_str!("../../docs/ai-data-guide.md");
+pub const GUIDE_HELP: &str = "gamerules help data --json";
 pub type Res<T> = Result<T, String>;
 
 pub fn uuid(s: &str) -> Res<Uuid> {
@@ -146,10 +148,25 @@ const COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("window.restore", "ui", "", "최소화한 창 복원"),
     ("sheet.get", "read", "sheetId", "배치·선택·배율·숨김 조회"),
     ("node.show", "ui", "!ids", "지정한 노드 표시"),
-    ("node.hide", "ui", "!id", "노드 숨기기"),
+    (
+        "node.hide",
+        "ui",
+        "id ids",
+        "id 또는 ids로 지정한 노드만 함께 숨기기",
+    ),
     ("node.move", "ui", "!id !x !y", "시트 좌표로 이동"),
-    ("selection.set", "ui", "!id", "선택한 노드 변경"),
-    ("claim.highlight", "ui", "!id", "명제 강조"),
+    (
+        "selection.set",
+        "ui",
+        "id ids claims",
+        "id 또는 ids로 노드 선택 교체, 마지막 ID가 대표. claims로 명제도 지정. 빈 배열은 해제",
+    ),
+    (
+        "claim.highlight",
+        "ui",
+        "id ids",
+        "노드 선택 유지, id 또는 ids로 명제 강조 교체. 빈 배열은 해제",
+    ),
     ("search.set", "ui", "!query", "노드 리스트 검색"),
     (
         "category.set",
@@ -157,7 +174,7 @@ const COMMANDS: &[(&str, &str, &str, &str)] = &[
         "!category !folded",
         "목록 분류 접기 또는 펼치기",
     ),
-    ("settings.open", "ui", "", "단축키 설정 열기"),
+    ("settings.open", "ui", "", "외형·단축키 설정 창 열기 또는 재호출"),
     ("help.open", "ui", "", "도움말 열기"),
     (
         "dialog.close",
@@ -301,8 +318,10 @@ fn sample(cmd: &str) -> V {
         "startup.get" | "request.get" => json!({"targetRequestId":run}),
         "folder.open" => json!({"folder":folder}),
         "node.show" => json!({"ids":["t","o"]}),
-        "node.hide" | "selection.set" => json!({"id":"t"}),
-        "data.get" | "claim.highlight" => json!({"id":"c"}),
+        "node.hide" => json!({"ids":["t","o"]}),
+        "selection.set" => json!({"ids":["t","o"],"claims":["c"]}),
+        "claim.highlight" => json!({"ids":["b","c"]}),
+        "data.get" => json!({"id":"c"}),
         "node.move" => json!({"id":"t","x":300,"y":180}),
         "category.set" => json!({"category":"설비","folded":false}),
         "dialog.close" => json!({"dialog":"settings"}),
@@ -356,7 +375,7 @@ pub fn help(cmd: &str) -> Option<V> {
             required.push(key)
         }
         let ty = match key {
-            "operations" | "actions" | "ids" | "fields" => "array",
+            "operations" | "actions" | "ids" | "claims" | "fields" => "array",
             "resolve" | "action" | "change" | "report" => "object",
             "line" | "count" | "index" | "length" | "step" | "v" | "percent" => "integer",
             "x" | "y" => "number",
@@ -365,7 +384,24 @@ pub fn help(cmd: &str) -> Option<V> {
         };
         fields[key] = json!({"type":ty});
     }
+    let mut schema = json!({"type":"object","properties":fields,"required":required,"additionalProperties":false});
+    if multi_target(cmd) {
+        schema["oneOf"] = json!([{"required":["id"]},{"required":["ids"]}]);
+        schema["properties"]["id"]["minLength"] = json!(1);
+        for key in ["ids", "claims"] {
+            if let Some(list) = schema["properties"].get_mut(key) {
+                list["items"] = json!({"type":"string","minLength":1});
+                list["uniqueItems"] = json!(true);
+                if cmd == "node.hide" {
+                    list["minItems"] = json!(1);
+                }
+            }
+        }
+    }
     let completion = match cmd {
+        "sheet.get" | "selection.set" | "claim.highlight" | "node.hide" => {
+            "selected[], representative, marks[], mark, placed[], hidden[], board"
+        }
         "document.open" => "documentId, windowId, line, highlighted, focused",
         "change.commit" | "change.apply" | "change.restore" => {
             "changeId, documentCount, documentIds, verificationPending"
@@ -380,18 +416,29 @@ pub fn help(cmd: &str) -> Option<V> {
     Some(
         json!({"v":2,"id":cmd,"purpose":purpose,"execution":"direct","kind":k,
         "completion":completion,"example":sample(cmd),
-        "effects":{"opensWindow":matches!(cmd,"session.open"|"document.open"),
+        "effects":{"opensWindow":matches!(cmd,"session.open"|"document.open"|"settings.open"),
             "writesSource":matches!(cmd,"change.apply"|"change.commit"|"change.restore"|"folder.open"|"session.open"),
             "returnsContent":matches!(cmd,"document.read"|"asset.read"|"model.export"|"change.preview"|"page.get"),
             "dependsOnSteps":cmd.starts_with("plan.")},
         "requiresSession":!matches!(*k,"local"|"start"),"requiresRevision":mutates(cmd),
-        "argsSchema":{"type":"object","properties":fields,"required":required,"additionalProperties":false},
+        "argsSchema":schema,
         "resultFields":["sessionId","requestId","revision","exitCode","result","error"],
         "onDisconnect":"request.get with original requestId, startup.get before sessionId"}),
     )
 }
 pub fn index() -> V {
-    json!({"v":2,"maxBytes":MAX,"execution":"direct","commands":COMMANDS.iter().map(|x|x.0).collect::<Vec<_>>()})
+    json!({
+        "v":2, "maxBytes":MAX, "execution":"direct",
+        "dataGuide":{
+            "readFirst":"게임 데이터를 생성·변환·수정하기 전에 먼저 작성 안내의 markdown을 읽으세요.",
+            "command": GUIDE_HELP,
+            "requiresSession":false
+        },
+        "commands":COMMANDS.iter().map(|x|x.0).collect::<Vec<_>>()
+    })
+}
+fn multi_target(cmd: &str) -> bool {
+    matches!(cmd, "selection.set" | "claim.highlight" | "node.hide")
 }
 pub fn check_args(cmd: &str, args: &V) -> Res<()> {
     let h = help(cmd).ok_or("UNSUPPORTED_COMMAND")?;
@@ -413,6 +460,27 @@ pub fn check_args(cmd: &str, args: &V) -> Res<()> {
         };
         if !valid {
             return Err(format!("INVALID_REQUEST:{cmd}.{key}"));
+        }
+    }
+    if multi_target(cmd) {
+        if args.get("id").is_some() == args.get("ids").is_some() {
+            return Err("INVALID_REQUEST".into());
+        }
+        if args.get("id").is_some() {
+            string(args, "id")?;
+        }
+        for key in ["ids", "claims"] {
+            if let Some(ids) = args[key].as_array() {
+                let mut seen = std::collections::HashSet::new();
+                if (cmd == "node.hide" && ids.is_empty())
+                    || !ids.iter().all(|v| {
+                        v.as_str()
+                            .is_some_and(|s| !s.is_empty() && !s.contains('\0') && seen.insert(s))
+                    })
+                {
+                    return Err("INVALID_REQUEST".into());
+                }
+            }
         }
     }
     Ok(())
@@ -529,7 +597,7 @@ pub fn arguments(argv: &[&str]) -> Res<V> {
         }
         dst[k] = match k {
             "ifRevision" | "line" | "percent" | "count" | "index" | "step" | "v" | "length"
-            | "x" | "y" | "ids" | "operations" | "includeLinked" | "folded" => {
+            | "x" | "y" | "ids" | "claims" | "operations" | "includeLinked" | "folded" => {
                 decode(raw.as_bytes())?
             }
             "project" if raw == "null" => V::Null,

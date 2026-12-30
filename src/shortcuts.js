@@ -181,6 +181,12 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
 
   return {
     commands, start, capture, applyKeybindings, runGlobal,
+    localKeys(id) {
+      const binding = bindings.find((b) => b.command === id);
+      if (!binding) return [];
+      return [binding.key, ...(binding.aliases || [])]
+        .filter((key) => locals.get(normKey(key))?.binding === binding);
+    },
     keymap: () => structuredClone({ overrides, effective: bindings }),
     setContext(provider) { viewContext = provider; },
     widgetBlocked: (event) => unavailable(event) || repeating(event) || captures.length > 0,

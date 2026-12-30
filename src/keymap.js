@@ -1,10 +1,14 @@
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
+  // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
+  { command: "settings.open", key: "Ctrl+,", fallback: true },
+  { command: "graph.fit", key: "F", fallback: true },
+  { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && !inputFocused" },
+  { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && !inputFocused" },
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },
-  { command: "settings.open", key: "Ctrl+," },
   {
     command: "node.hide",
     key: "Delete",
@@ -139,14 +143,21 @@ export function readKeybindings(contents) {
 }
 
 export function resolveKeymap(defaults, contents) {
-  const byId = new Map(defaults.map((b) => [b.command, { ...b }]));
+  const byId = new Map();
+  const fallbackIds = new Set();
+  for (const { fallback, ...binding } of defaults) {
+    byId.set(binding.command, binding);
+    if (fallback) fallbackIds.add(binding.command);
+  }
   for (const patch of readKeybindings(contents)) {
     const id = patch.command;
     if (id.startsWith("-")) {
       if (!byId.delete(id.slice(1))) console.warn("[shortcuts] no binding to remove", id);
       continue;
     }
-    // Map.set replaces an existing value without changing its priority.
+    // A newly introduced fallback must not move a pre-existing personal
+    // binding ahead of the other commands in the user's file.
+    if (fallbackIds.delete(id)) byId.delete(id);
     const prior = byId.get(id);
     const next = { ...prior, ...patch };
     if (!patch.aliases && prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
@@ -196,7 +207,7 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
       explicit.delete(id);
     } else explicit.set(patch.command, patch.when ?? explicit.get(patch.command));
   }
-  const initial = defaults.map((b) => b.command).filter((id) => !removed.has(id));
+  const initial = defaults.filter((b) => !b.fallback && !removed.has(b.command)).map((b) => b.command);
   const order = new Set([...initial, ...explicit.keys(), ...desired.keys()]);
   for (const command of order) {
     if (!registeredIds.has(command) || !desired.has(command)) continue;
@@ -207,10 +218,13 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
       continue;
     }
     const when = explicit.get(command);
+    const keepPriority = def?.fallback && explicit.has(command) &&
+      [...desired].some(([id, value]) => id !== command &&
+        [value.key, ...(value.aliases || [])].some(other => normKey(other) === normKey(key)));
     // Re-adding a removed default moves it to the end at that point in the
     // file. Keep the removal so later edits cannot change the winner.
     if (def && removed.has(command) && explicit.has(command)) out.push({ command: "-" + command });
-    else if (def && sameAliases(aliases, def.aliases) && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
+    else if (def && !keepPriority && sameAliases(aliases, def.aliases) && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
         (when === undefined || when === def.when)) continue;
     const change = { command, key, global };
     // [] explicitly clears a default alias. Keep single-key files unchanged.

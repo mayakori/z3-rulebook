@@ -85,6 +85,8 @@ async function choose(s, folder) {
   await s.page.waitForFunction((name) => !document.querySelector("#choose").disabled &&
     document.querySelector("#folder").textContent === name, path.basename(folder), { timeout: 3000 });
   assert.equal(await s.page.evaluate(() => window.__RULEGRAPH_SESSION_ID__), s.id);
+  // Only this test WebView. Keep the shared installed profile untouched.
+  await s.page.evaluate(() => window.__TAURI__.core.invoke("set_app_zoom", { percent: 200 }));
 }
 
 const pages = (browser) => browser.contexts().flatMap((c) => c.pages())

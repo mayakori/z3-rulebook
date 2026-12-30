@@ -84,21 +84,34 @@
 #rg-workbench .rg-worktop .rg-tool {
   flex: none;
 }
-#rg-workbench #folder[hidden] + #choose {
+#rg-workbench #folder-path:has(#folder[hidden]) {
+  display: none;
+}
+#rg-workbench #folder-path:has(#folder[hidden]) + #choose {
   border-left: 0;
 }
 #rg-workbench #choose {
   color: var(--main);
   border-right: var(--hair);
 }
-#rg-workbench #folder {
-  flex: 0 1 var(--left);
+#rg-workbench #folder-path {
+  display: flex;
   min-width: 0;
+  overflow: hidden;
+  max-width: min(48cqi, 520px);
   padding: 0 11px;
   font-size: 13px;
   font-weight: 620;
 }
-#rg-workbench :is(#folder, #status, #summary, #article-state) {
+#rg-workbench :is(#folder-parent, #folder-separator) {
+  color: var(--soft);
+  font-weight: 500;
+}
+#rg-workbench #folder-parent {
+  flex: none;
+  max-width: min(20cqi, 210px);
+}
+#rg-workbench :is(#folder, #folder-parent, #status, #summary, #article-state) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -257,8 +270,56 @@
   min-height: 0;
   overflow: auto;
 }
+#rg-workbench.workspace .rg-library h2 {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-inline: 7px;
+}
+#rg-workbench.workspace #list-select,
+#rg-workbench.workspace #list-place {
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+}
+#rg-workbench.workspace #list-select {
+  margin-left: auto;
+  background: var(--wash);
+  color: var(--main);
+}
+#rg-workbench.workspace #list-select[aria-pressed="true"] {
+  background: var(--subtle);
+  color: var(--soft);
+}
+#rg-workbench.workspace #list-place {
+  flex: none;
+  margin: 4px 7px;
+  background: var(--main);
+  color: var(--paper);
+}
+#rg-workbench.workspace #list-place:disabled {
+  opacity: 0.55;
+}
+#rg-workbench.workspace #rg-lib.is-picking .rg-lib-item:enabled::before {
+  content: "";
+  display: inline-grid;
+  place-content: center;
+  flex: 0 0 13px;
+  height: 13px;
+  border: 1px solid var(--soft);
+  border-radius: 3px;
+  font-size: 11px;
+}
+#rg-workbench.workspace #rg-lib.is-picking .is-picked .rg-lib-item:enabled::before {
+  content: "✓";
+  background: var(--main);
+  color: var(--paper);
+  border-color: var(--main);
+}
+#rg-workbench.workspace #rg-lib.is-picking .rg-lib-item .rg-art {
+  display: none;
+}
 #rg-workbench.workspace .rg-folder {
-  cursor: pointer;
   padding: 0 9px 0 6px;
   gap: 4px;
   justify-content: flex-start;
@@ -271,11 +332,30 @@
   margin-left: auto;
 }
 #rg-workbench.workspace .rg-lib-item {
-  cursor: pointer;
   justify-content: flex-start;
   white-space: normal;
   width: 100%;
   word-break: keep-all;
+}
+#rg-workbench.workspace .rg-lib-item:disabled,
+#rg-workbench.workspace .rg-folder:disabled {
+  cursor: default;
+}
+#rg-workbench.workspace .rg-lib-item .rg-kind {
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+#rg-workbench.workspace .rg-ghost {
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-ghost div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rg-workbench.workspace .rg-board:has(.rg-dropzone:not([hidden])) #empty-graph {
+  visibility: hidden;
 }
 #rg-workbench .entry-name {
   min-width: 0;
@@ -310,6 +390,54 @@
 }
 #rg-workbench #help-sheet dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#rg-workbench #ai-guide {
+  padding: 0 16px;
+  border-bottom: var(--hair);
+  font-size: 13px;
+}
+#rg-workbench #ai-guide summary {
+  padding: 12px 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+#rg-workbench #ai-guide p {
+  margin: 0;
+  color: var(--soft);
+  line-height: 1.6;
+}
+#rg-workbench .guide-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+#rg-workbench #ai-guide-copy {
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: var(--brand);
+  color: white;
+  font-weight: 650;
+}
+#rg-workbench #ai-guide-copy:disabled {
+  opacity: 0.6;
+}
+#rg-workbench #ai-guide-source {
+  display: block;
+  width: 100%;
+  height: clamp(110px, 30dvh, 260px);
+  margin-bottom: 14px;
+  border: var(--hair);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 10px;
+  resize: vertical;
+  font: 12px/1.65 Consolas, monospace;
+  user-select: text;
 }
 #rg-workbench .hint {
   color: var(--soft);
@@ -322,9 +450,62 @@
 #rg-workbench.workspace #rg-board {
   min-height: 0;
   outline: none;
+  touch-action: none;
+  user-select: none;
+}
+#rg-workbench.workspace .rg-marquee {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--main) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--main);
+}
+#rg-workbench.workspace .rg-graph-menu {
+  position: fixed;
+  z-index: 100;
+  display: grid;
+  min-width: min(188px, 94vw);
+  max-width: min(320px, 94vw);
+  max-height: 96vh;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 4px 16px var(--shadow);
+}
+#rg-workbench.workspace .rg-graph-menu strong {
+  color: var(--soft);
+  font-size: 12px;
+  padding: 5px 8px 7px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 3px;
+}
+#rg-workbench.workspace .rg-graph-menu button {
+  padding: 6px 9px;
+  min-height: 30px;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#rg-workbench.workspace .rg-graph-menu button:is(:hover, :focus-visible) {
+  background: var(--subtle);
+  color: var(--main);
 }
 #rg-workbench.workspace #rg-board:focus-visible {
   box-shadow: inset 0 0 0 1px var(--main);
+}
+#rg-workbench.workspace #rg-board.rg-snapping::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--main), var(--main)) var(--snap-x) 0 / 1px 100% no-repeat,
+    linear-gradient(var(--main), var(--main)) 0 var(--snap-y) / 100% 1px no-repeat;
+  opacity: 0.4;
 }
 #rg-workbench.workspace #rg-world {
   transform-origin: 0 0;
@@ -406,6 +587,23 @@
 }
 #rg-workbench.workspace .rg-rule-pair {
   position: relative;
+}
+#rg-workbench.workspace .rg-rule-pair.obscured .rg-rule {
+  opacity: 0.65;
+}
+#rg-workbench.workspace #claim-sort {
+  max-width: 50%;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+#rg-workbench.workspace .rg-identity h2 {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 #rg-workbench.workspace .rg-rule-line {
   display: flex;
@@ -832,7 +1030,7 @@
     --left: 145px;
     --right: 240px;
   }
-  #rg-workbench.workspace .rg-header #folder {
+  #rg-workbench.workspace .rg-header #folder-path {
     padding-inline: 7px;
     font-size: 12px;
   }
@@ -853,8 +1051,8 @@
   #rg-workbench.workspace .rg-header {
     grid-template-columns: 0 auto minmax(0, 1fr);
   }
-  #rg-workbench.workspace .rg-header #folder {
-    max-width: 110px;
+  #rg-workbench.workspace .rg-header #folder-path {
+    max-width: 42cqi;
   }
   #rg-workbench.workspace .rg-header .rg-tool {
     padding-inline: 6px;
@@ -904,11 +1102,11 @@
   }
 }
 @container rg (max-width: 475px) {
-  #rg-workbench.workspace .rg-header #folder {
-    display: none;
+  #rg-workbench.workspace .rg-header #folder-path {
+    max-width: 50cqi;
   }
-  #rg-workbench.workspace #choose {
-    border-left: 0;
+  #rg-workbench.workspace .rg-header #choose span {
+    display: none;
   }
 }
 @container rg (max-width: 670px) {

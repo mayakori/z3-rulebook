@@ -55,6 +55,15 @@ single("F05.KEYS", async (app, row) => {
   assert.equal(row.selected, 1);
   await page.locator("#help").click();
   await page.locator("#help-sheet[open]").waitFor();
+  // Open the bundled guide, without writing to the shared Windows clipboard.
+  await page.locator("#ai-guide summary").click();
+  await page.locator("#ai-guide-copy:enabled").waitFor();
+  const guide = await page.locator("#ai-guide-source").inputValue();
+  const source = require("node:fs").readFileSync(
+    require("node:path").resolve(__dirname, "../../../docs/ai-data-guide.md"), "utf8",
+  );
+  assert.ok(guide === source.replace(/\r\n/g, "\n"), "unexpected guide in Help");
+  assert.ok(await page.locator("#help-sheet").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await page.keyboard.press("Control+=");
   await page.keyboard.press("Escape");
   await page.locator("#help-sheet").waitFor({ state: "hidden" });

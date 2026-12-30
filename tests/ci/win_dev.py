@@ -22,6 +22,7 @@ SUITES = {
     "WIN-REPORT": "report",
     "WIN-HEAP": "heap",
     "F05.KEYS": "f05",
+    "F07.MULTI": "f07",
     "F13.SETTINGS": "f13",
     "F15.CAPTION": "f15",
     "F14.CLI": "f14",

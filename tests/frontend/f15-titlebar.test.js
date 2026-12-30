@@ -77,7 +77,7 @@ test("F15 settings are a separate reusable window and preserve CLI exclusion", a
   ipc.mockImplementation(async (cmd, args) => {
     if (cmd !== "settings_window") return;
     if (args.action === "open") open = true;
-    if (args.action === "close") open = false;
+    if (args.action === "close") return false;
     return open;
   });
   const call = (command, args = {}) => control({command, args, project:null});
@@ -85,21 +85,36 @@ test("F15 settings are a separate reusable window and preserve CLI exclusion", a
   expect(find("#settings-sheet")?.open).toBeFalsy();
   expect((await call("settings.open")).dialogOpen).toBe(true);
   await expect(call("selection.set", {id:"o"})).rejects.toThrow("BUSY");
-  expect((await call("dialog.close", {dialog:"settings"})).dialogOpen).toBe(false);
-  expect(open).toBe(false);
+  let finished = false;
+  const close = call("dialog.close", {dialog:"settings"}).then(result => { finished = true; return result; });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  expect(finished).toBe(false);
+  expect(shortcutSettings.isOpen()).toBe(true);
+  open = false;
+  window.dispatchEvent(new Event("settings-closed"));
+  expect((await close).dialogOpen).toBe(false);
+  expect(shortcutSettings.isOpen()).toBe(false);
 });
 
 test("F15 only the bound project edits the live shortcut writer", async () => {
   const channel = channels.find(c => c.name === "rulegraph.settings.test-session");
   expect(channel).toBeDefined();
   const writer = { edit: vi.fn(), flush: vi.fn().mockResolvedValue(true) };
-  const keybindings = [{command:"graph.zoomIn",key:"F8",global:false}];
+  const keybindings = [{command:"graph.zoomIn",key:"F8",global:false},{command:"graph.fit",key:"F9",global:false}];
   shortcutSettings.bindProject({ project:"B", keybindings:[] }, writer);
   const send = project => channel.onmessage({ data:{type:"edit", project, keybindings} });
   send("A");
   await shortcutSettings.flush();
   expect(writer.edit).not.toHaveBeenCalled();
-  send("B");
+  const help = find("#help-sheet");
+  help.open = true;
+  try {
+    send("B");
+    expect(find('[data-help-command="settings.open"]').textContent).toBe("Ctrl+,");
+    expect(find("#help-fit-key").textContent).toBe("F9");
+  } finally {
+    help.open = false;
+  }
   expect(shortcuts.keymap().overrides).toEqual(keybindings);
   await shortcutSettings.flush();
   expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings", keybindings);

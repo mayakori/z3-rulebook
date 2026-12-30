@@ -113,6 +113,16 @@ fn cli_rejects_partial_ids_and_explains_commands() {
     assert!(api::arguments(&["document.open", "--session", &sid, "--document", "c"]).is_err());
     assert_eq!(api::help("document.open").unwrap()["execution"], "direct");
     assert!(api::help("shell.run").is_none());
+    let f = Fixture::new();
+    let mut empty = f.raw("commands.list", json!({}));
+    empty["project"] = Value::Null;
+    let reply = f.svc.handle(&Workspace::default(), &f.ui, empty);
+    let commands = reply["result"]["commands"].as_array().unwrap();
+    for cmd in ["settings.open", "dialog.close", "help.open"] {
+        let spec = commands.iter().find(|item| item["id"] == cmd).unwrap();
+        assert_eq!(spec["enabled"], true, "{cmd}");
+    }
+    assert_eq!(api::help("settings.open").unwrap()["effects"]["opensWindow"], true);
     assert!(api::decode(br#"{"v":2,"v":2}"#).is_err());
     assert!(api::decode(&vec![32; 65537]).is_err());
 }
@@ -603,6 +613,20 @@ fn invalid_followup_does_not_open_the_requested_folder_first() {
     second["args"]["actions"][1] =
         json!({"command":"node.show","args":{"ids":["t"]},"sessionId":"other"});
     assert!(api::validate(&second).is_err());
+}
+
+#[test]
+fn data_authoring_starts_with_the_same_guide_for_agents_and_cli() {
+    for start in [include_str!("../../AGENTS.md"), include_str!("../../README.md")] {
+        let first = start.split("\n## ").next().unwrap();
+        assert!(first.contains("docs/ai-data-guide.md"), "missing first data guide");
+    }
+    assert_eq!(crate::ai_data_guide(), include_str!("../../docs/ai-data-guide.md"));
+    let guide = &api::index()["dataGuide"];
+    assert_eq!(guide["command"], "gamerules help data --json");
+    assert!(guide["readFirst"].as_str().unwrap().contains("먼저"));
+    assert_eq!(guide["requiresSession"], false);
+    assert!(api::help("data").is_none(), "the guide is not a wire command");
 }
 
 #[test]

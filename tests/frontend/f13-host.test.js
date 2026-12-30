@@ -41,6 +41,32 @@ test("F13 settings open uses live zoom and accepts only current reader requests"
   expect(shortcutSettings.isOpen()).toBe(true);
 });
 
+test("F13 settings sync preserves F07 search and undo until the sheet is replaced", async () => {
+  const project = "sheet-sync";
+  const data = { ...catalog(project), docs:[{id:"t",kind:"node",name:"증기",nodes:[]}] };
+  ipc.mockImplementation(cmd => ["choose_folder","refresh_folder"].includes(cmd) ? data : null);
+  await choose();
+  find("[data-list=t]").click();
+  expect(find("[data-el=t]")).toBeTruthy();
+  const query = find("#find");
+  query.value = "증";
+  query.dispatchEvent(new Event("input"));
+  data.personal.appearance = {theme:"dark"};
+  await control({command:"sync", project, args:{personal:true,replaceSheet:false}});
+  expect(query.value).toBe("증");
+  expect(find("[data-el=t]")).toBeTruthy();
+  const board = find("#rg-board");
+  board.focus();
+  const undo = () => !board.dispatchEvent(new KeyboardEvent("keydown", {
+    key:"z",ctrlKey:true,bubbles:true,cancelable:true,
+  }));
+  expect(undo()).toBe(true);
+  expect(find("[data-el=t]")).toBeNull();
+  await control({command:"sync", project, args:{personal:true,replaceSheet:true}});
+  expect(query.value).toBe("");
+  expect(undo()).toBe(false);
+});
+
 test("F13 personal sync replaces both writers even with unchanged keybindings", async () => {
   const project = "sync";
   let fail = true;

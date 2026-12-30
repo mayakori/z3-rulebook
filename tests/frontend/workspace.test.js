@@ -72,6 +72,11 @@ test("quiet footer and a single help button until warnings need attention", asyn
   expect(count(".shortcuts, #placed")).toBe(0);
   expect(count("#refresh, #remove, .rg-header #help")).toBe(0);
   expect(count(".rg-window > #help.corner-help")).toBe(1);
+  expect(count(".rg-header #settings")).toBe(0);
+  expect(find("#help").nextElementSibling).toBe(find("#settings"));
+  expect(find("#settings").textContent.trim()).toBe("");
+  expect(find("#settings").getAttribute("aria-label")).toBe("설정");
+  expect(find("#settings svg")).toBeTruthy();
   const help = find("#help-sheet");
   expect(help.open).toBe(false);
   // jsdom provides the dialog element, but no native modal behavior.
@@ -102,6 +107,21 @@ test("quiet footer and a single help button until warnings need attention", asyn
   }
   await start();
   expect(find("footer").hidden).toBe(true);
+});
+
+test("the header shows just the parent and folder and replaces both on a switch", async () => {
+  await start({ ...data(), project: "path-a", folderParent: "examples", folder: "발전 설비 예시" });
+  expect(find("#folder-path")?.textContent).toBe("examples\\발전 설비 예시");
+  expect(find("#folder").textContent).toBe("발전 설비 예시");
+  expect(find("#choose").title).toContain("examples\\발전 설비 예시");
+  await start(null);
+  expect(find("#folder-path").textContent).toBe("examples\\발전 설비 예시");
+  await start({ ...data(), project: "path-b", folderParent: "다른 예시", folder: "발전 설비 예시" });
+  expect(find("#folder-path").textContent).toBe("다른 예시\\발전 설비 예시");
+  expect(find("#folder-path").title).toBe("다른 예시\\발전 설비 예시");
+  await start({ ...data(), project: "path-c", folderParent: null });
+  expect(find("#folder-path").textContent).toBe("발전 설비");
+  expect(find("#choose").title).not.toContain("다른 예시");
 });
 
 test("switching folders keeps the current view until another folder opens", async () => {

@@ -138,6 +138,9 @@ test("F13 ordered shortcut alternatives survive reload and individual removal", 
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, overrides).find(b=>b.command==="node.hide").aliases).toEqual([]);
   await snapshot({keybindings:overrides,tab:"shortcut"});
   expect(slots("node.hide")).toHaveLength(1);
+  expect(slots("graph.fit").map(b=>b.textContent)).toEqual(["F"]);
+  row("graph.fit").querySelector("[data-clear-key='0']").click();
+  expect(slots("graph.fit")).toHaveLength(0);
   for(const key of ["Tab","PageDown","F8","F8"]) {
     row("graph.fit").querySelector("[data-add-key]").click();
     send(key,{ctrlKey:true});
@@ -164,7 +167,9 @@ test("F13 keeps existing shortcuts when the second chord collides or is cancelle
   slots("app.zoomIn")[1].click();
   send("Escape");
   expect(slots("app.zoomIn")[1].textContent).toBe("F8");
-  row("graph.fit").querySelector("[data-clear-key]").click();
+  expect(slots("graph.fit").map(b=>b.textContent)).toEqual(["F","F8"]);
+  row("graph.fit").querySelector("[data-clear-key='1']").click();
+  expect(slots("graph.fit").map(b=>b.textContent)).toEqual(["F"]);
   expect(find("#shortcut-conflicts").hidden).toBe(true);
   expect(slots("app.zoomIn")).toHaveLength(2);
 });

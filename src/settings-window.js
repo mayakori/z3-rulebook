@@ -22,7 +22,7 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     return window.__TAURI__.core.invoke("settings_window", args);
   }
   let project = null, open = false, locked = false, feedback, sequence = 0;
-  let opening, folder, folderZoom, connected = false, pendingLock;
+  let opening, closing, folder, folderZoom, connected = false, pendingLock;
   let appearance = appearanceOf(), writer, timer, appearanceStatus, version = 0, dirty = false;
   const tabKey = "rulegraph.settings.tab." + window.__RULEGRAPH_SESSION_ID__;
   let tab = "appearance";
@@ -139,12 +139,32 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     }
     if (data.type === "retry") return retryAll();
   };
-  window.addEventListener("settings-closed", () => {
+  function didClose() {
     connected = open = false;
     void flush();
     pendingLock?.finish(true);
     restoreFocus();
-  });
+  }
+  window.addEventListener("settings-closed", didClose);
+  async function closeWindow() {
+    // close() queues the native request. Do not answer dialog.close or
+    // reuse the old label until the window has actually been destroyed.
+    const closed = Promise.withResolvers();
+    window.addEventListener("settings-closed", closed.resolve, { once:true });
+    let timeout;
+    try {
+      await request("close");
+      timeout = setTimeout(closed.resolve, 3000);
+      await closed.promise;
+      if (open) {
+        if (await request("state")) throw Error("APPLY_UNCONFIRMED");
+        didClose();
+      }
+    } finally {
+      clearTimeout(timeout);
+      window.removeEventListener("settings-closed", closed.resolve);
+    }
+  }
   // Reattach if only the workspace reloaded.
   request("state").then(exists => {
     if (exists) {
@@ -197,11 +217,13 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     },
     isOpen: () => open,
     async open() {
+      if (closing) await closing;
       opening ??= request("open").finally(() => { opening = undefined; });
       open = await opening;
     },
-    async close() {
-      open = await request("close");
+    close() {
+      closing ??= closeWindow().finally(() => { closing = undefined; });
+      return closing;
     },
   };
 }

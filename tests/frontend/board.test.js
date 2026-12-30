@@ -5,7 +5,7 @@ mount("workspace.html", "main");
 const { createBoard } = await import("../../src/board.js");
 const board = createBoard({});
 
-function renderPair(x, y, extra = []) {
+function renderPair(x, y, extra = [], bounds) {
   const positions = [
     ["a", { x: 0, y: 0 }],
     ["b", { x, y }],
@@ -19,7 +19,7 @@ function renderPair(x, y, extra = []) {
     { byId, nodes },
     new Set(["c"]),
     true,
-    { positions, fitted: true, camera: { x: 0, y: 0, z: 1 } },
+    { positions, bounds, fitted: true, camera: { x: 0, y: 0, z: 1 } },
   );
   const wire = find('[data-wire="c"]');
   expect(wire.children).toHaveLength(1);
@@ -56,13 +56,22 @@ test("a card at the midpoint moves the label without breaking the curve", () => 
 
 test("a short label stays on the chord when the gap between cards fits it", () => {
   // jsdom has no layout. The 66px label fits in a 91px gap at any zoom.
-  const size = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(66);
+  let labelWidth = 66;
+  const size = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
+    return this.classList.contains("rg-mark") ? labelWidth : 0;
+  });
   try {
     const [, , cx, , dx] = renderPair(245, -45);
     expect([cx, dx]).toEqual([122.5, 122.5]);
     expect(find('[data-mark="c"]').style.top).toBe("-22.5px");
-    size.mockReturnValue(142);
-    const [, , wideCx, , wideDx] = renderPair(245, -45);
+    labelWidth = 142;
+    // A wider label detours even when there is spare room on the sheet.
+    const [, , longCx, , longDx] = renderPair(245, -45);
+    expect([longCx, longDx]).toEqual([122.5, 122.5]);
+    expect(find('[data-el="b"]').style.left).toBe("245px");
+    expect(find('[data-mark="c"]').style.top).not.toBe("-22.5px");
+    const [, , wideCx, , wideDx] = renderPair(245, -45, [],
+      {left:-77, right:322, top:-100, bottom:100});
     expect([wideCx, wideDx]).toEqual([122.5, 122.5]);
     expect(find('[data-mark="c"]').style.top).not.toBe("-22.5px");
   } finally {
