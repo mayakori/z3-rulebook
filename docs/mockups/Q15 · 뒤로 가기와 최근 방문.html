@@ -446,6 +446,24 @@
   color:var(--ink); background:var(--wash); border:1px solid var(--main); border-radius:3px; box-shadow:0 3px 14px var(--shadow)
 }
 #rg-workbench #undo-notice .rg-i { color:var(--main) }
+#rg-workbench #route { margin-top:4px; gap:4px; flex-wrap:wrap }
+#rg-workbench #route #stages { flex-shrink:0 }
+#rg-workbench #route button { min-height:26px; padding-inline:6px; border-color:transparent }
+#rg-workbench #route button[aria-current=true] { border-color:var(--main) }
+#rg-workbench #position { margin-left:auto; color:var(--main); font-weight:650 }
+#rg-workbench #search-record { margin-left:auto; max-width:35%; overflow:hidden; text-overflow:ellipsis }
+#rg-workbench #matches button:disabled { opacity:.65 }
+#rg-workbench #basis { color:var(--soft); font-size:12px }
+#rg-workbench #basis summary { cursor:pointer; padding:4px 12px; border-bottom:var(--hair) }
+#rg-workbench #basis p { padding:4px 12px 6px; line-height:1.5 }
+#rg-workbench #basis b { color:var(--ink) }
+#rg-workbench .doc-paper:focus-visible { outline:2px solid var(--main); outline-offset:-2px }
+@media(max-width:705px){
+  #rg-workbench #route #stages { width:100% }
+  #rg-workbench #route button { padding-inline:3px; font-size:11.5px }
+  #rg-workbench #route .dim { white-space:normal }
+  #rg-workbench #position { margin-left:0 }
+}
 </style>
 </head>
 <body class="dashboard">
@@ -483,18 +501,29 @@
         <span id="resultA"></span>
         <span id="resultB"></span>
       </div>
+      <div id="route" class="line" hidden>
+        <span class="dim" id="conditions">다른 미결은 A로 시험</span>
+        <span id="position" role="status"></span>
+      </div>
     </section>
+    <details id="basis">
+      <summary>현재 베어본 · 기존 프리뷰 · 확정한 설계와 시험 조건</summary>
+      <p><b>베어본</b>　↗를 누를 때마다 별도 상세 창을 엽니다. <b>기존 프리뷰</b>　같은 문서 창을 재사용하고 비교할 두 창을 자동 배치합니다. 여기서는 새 창 두 개를 한 화면에 그려 포커스를 비교합니다.</p>
+      <p><b>확정</b>　탭별 방문 기록과 작업 이력은 독립적입니다. 화면 이동·그래프 배율은 작업 이력에만 남고 연속 Ctrl+휠은 한 단계입니다. 최근 방문은 실제로 읽은 세부 문서만 모읍니다.</p>
+      <p><b>시험</b>　선택한 번호만 A와 B로 바꿉니다. 다른 미결 조건은 A로 둡니다. ‘자유 조작 → 동작 비교’에서 조합을 바꿀 수 있습니다. 창과 기록은 이 페이지 안에서만 바뀝니다.</p>
+    </details>
     <nav class="line guide" aria-label="목업 장면과 비교 설정" hidden>
       <button data-scene="actions" title="목록 이동 → 카드 이동 → 화면 이동 → 연속 휠 세 눈금 확대">두 이력 비교</button>
       <button data-q="find" class="primary" title="현재 창에서 고급 검색 · Ctrl+F"><svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/></svg>고급 검색</button>
       <span class="vr"></span>
-      <span class="dim">장면 바로가기</span>
+      <span class="dim" id="scene-label">장면 바로가기</span>
       <div id="stages" class="line" title="검토용 장면을 처음부터 다시 구성합니다. 아래의 예시 기록도 바뀝니다.">
         <button data-scene="search">검색</button><i data-rg-icon="right"></i>
+        <button data-scene="result">결과 선택</button><i data-rg-icon="right"></i>
         <button data-scene="detail">출력 상한 ↗</button><i data-rg-icon="right"></i>
         <button data-scene="pair">비교</button><i data-rg-icon="right"></i>
         <button data-scene="close">비교 창 닫기</button><i data-rg-icon="right"></i>
-        <button data-scene="back">뒤로 가기</button>
+        <button data-scene="back">← 뒤로 가기</button>
       </div>
       <label class="extra"><select id="sample" aria-label="다른 예시">
         <option value="">다른 예시 ▾</option>
@@ -505,6 +534,8 @@
         <option value="missing">사라진 방문 위치</option>
         <option value="hidden">숨긴 노드로 복귀</option>
         <option value="none">검색 결과 0건 · Esc 취소</option>
+        <option value="changed">검색한 구절 변경 · Enter</option>
+        <option value="deleted">검색한 문서 삭제</option>
         <option value="cancel">비교 메뉴 · Esc 취소</option>
         <option value="failure">상세 창 열기 실패</option>
         <option value="many">최근 방문 한도 초과</option>
@@ -873,6 +904,7 @@
     <section class="track">
       <div class="line">
         <b class="caption">활성 창</b><div id="wins" class="line"></div>
+        <span id="search-record" class="dim"></span>
       </div>
       <div class="line" id="edit-path">
         <button data-q="history" id="history" title="작업 목록에서 단계 선택"><i data-rg-icon="list"></i>작업 이력</button>
@@ -2365,31 +2397,31 @@ function showDrawer() {
   const questions = {
     1:['첫 위치에서 뒤로 가기','현재 창에 머물기','열었던 곳으로 이동','창마다 작업 위치를 지킵니다.'],
     2:['비교 직후 활성 창','새 비교 대상','비교를 요청한 창','바로 조작할 수 있습니다.'],
-    3:['새 창을 열었을 때','새 창에만 첫 방문 추가','열어 준 곳에도 한 단계 추가','출발지 목록에 같은 위치가 쌓이지 않습니다.'],
+    3:['새 창을 열었을 때','새 창에만 첫 위치','열어 준 곳에도 한 단계 추가','비교를 열기 전의 구절로 한 번에 돌아갑니다.'],
     4:['비교 창 닫기','비교를 요청한 창','직전에 쓴 창','같은 문서 창끼리 구별됩니다.'],
     5:['메인 윈도우로 복귀','출발했던 탭','현재 탭 유지','처음 작업을 이어 갑니다.'],
     6:['열어 준 창이 없어짐','남은 출발 경로 또는 활성 탭','마지막으로 쓴 창','닫은 창을 다시 열지 않습니다.'],
     7:['검색 후 ↗ 창 닫기','검색 결과 행 복원','노드 뷰 먼저, 뒤로 가면 검색','다음 명제를 찾기 쉽습니다.'],
-    8:['상세 창을 닫지 않고 복귀','열었던 곳 버튼 표시','추가 버튼 없음','뒤로 가기와 구분합니다.'],
-    12:['검색 후보 이동','확정한 위치만 기록','미리 본 행도 방문에 추가','탐색 단계를 줄입니다.'],
+    8:['구절을 오가던 도중 복귀','열었던 곳 버튼 표시','추가 버튼 없음','여러 구절을 거슬러 가지 않고 바로 돌아갑니다.'],
+    12:['고급 검색 확정 후 ← 목록','확정한 위치만 기록','거친 후보도 단계로 추가','지나친 행마다 뒤로 갈 필요가 없습니다.'],
     13:['상세 창 스크롤','마지막 위치만 갱신','멈출 때마다 한 단계 추가','긴 문서의 작은 움직임은 묶어 둡니다.'],
     14:['같은 문서 안에서 이동','지정한 구절마다 추가','문서에서 한 위치만 유지','이전 구절로 돌아갑니다.'],
     15:['열람 위치로 돌아갈 때','선택·명제 강조도 복원','현재 선택과 강조 유지','읽던 대상을 구별합니다.'],
     17:['사라진 방문 위치','알리고 건너뛰기','안내하고 그 단계에서 멈춤','탐색을 이어 갑니다.'],
-    18:['뒤로 갈 노드가 숨겨짐','목록에 표시하고 숨김 유지','노드 뷰에 다시 표시','변경한 배치를 유지합니다.'],
+    18:['목록에서 방문한 노드를 나중에 숨김','목록에 표시하고 숨김 유지','노드 뷰에 다시 표시','찾아가면서도 사용자가 바꾼 숨김 상태를 지킵니다.'],
     23:['같은 문서의 여러 위치','문서 안에 위치별로 표시','마지막 위치만','문서 한 건에서 읽은 구절을 다시 찾습니다.'],
     25:['뒤로·앞으로 이동과 창 전환','최근 방문 순서 유지','열람 시각과 순서 갱신','직접 연 순서가 남습니다.'],
-    27:['대상이 없어짐','삭제됨 표시 후 직접 제거','최근 방문에서 자동 제거','사라진 이유를 알 수 있습니다.'],
+    27:['문서 삭제가 확인됨','삭제됨 표시 후 직접 제거','최근 방문에서 자동 제거','사라진 이유를 알 수 있습니다.'],
     28:['최근 방문 최대 수','200개','100개','여러 문서 위치를 보관합니다.'],
     29:['보관 기간','개수 한도만 적용','90일이 지나면 자동 삭제','오래된 방문도 찾습니다.'],
     30:['삭제 방법','개별·전체 삭제','전체 삭제만','필요한 기록은 남깁니다.'],
-    31:['문서 삭제 범위','최근 방문만 삭제','문서 안의 이동 이력도 삭제','열린 문서의 탐색을 유지합니다.'],
+    31:['최근 방문을 지울 때','최근 방문만 삭제','문서 안의 이동 이력도 삭제','열린 문서의 탐색을 유지합니다.'],
     32:['저장 중지 범위','이 프로필에서 재시작 후에도 유지','이번 실행의 모든 창에서만 중지','다시 켜기 전까지 유지합니다.'],
     33:['저장 중지 시 기존 기록','그대로 보존','최근 방문 비우기','기존 열람 정보를 보존합니다.'],
     34:['저장 중지 중 상세 창 이동','문서 안에서는 계속 기록','문서 안의 새 이동도 중지','읽던 문서 안에서 이동할 수 있습니다.']
   };
-  const groups={1:'창 이동과 포커스',12:'위치 이동과 복원',23:'최근 방문 · 세부 문서',28:'보관·삭제·저장 중지'};
-  // Q15-001~004는 모든 장면에서 적용합니다. 단순 선택·강조는 Q12-032, 새 작업 후 다시 실행은 세션 이력 기준을 따릅니다.
+  const groups={1:'검색 → 상세 → 비교 → 닫기 → 뒤로 가기',4:'다른 창·탭을 거친 뒤 복귀',7:'검색 복원과 바로 복귀',12:'위치 이동과 복원',23:'최근 방문 · 세부 문서',28:'보관·삭제·저장 중지'};
+  // Q15-004~008이 앞선 Q15-001~003보다 우선합니다. A·B 시연 결과는 결정으로 저장하지 않습니다.
   // Q15-005 · Blender 5.1 PreferencesEdit.undo_steps의 최댓값. 현재 화면은 취소 횟수에서 제외합니다.
   const UNDO_LIMIT=256;
   const agreed=Object.freeze({37:'B',36:'A'});
@@ -2429,6 +2461,7 @@ function showDrawer() {
   const panes=new Map();
   let work={past:[],future:[],base:"시작 상태"};
   let active,mainTab,order,serial,recent,paused,query,menu,scene,missing,searchIndex,results;
+  let lastSearch='',changedResult=false;
   const main=$('#main-window'), stack=$('#documents');
   const here=()=>panes.get(active);
   const isDoc=p=>!!p?.doc;
@@ -2436,16 +2469,36 @@ function showDrawer() {
   const pointName=entry=>entry?.title || '시작 위치';
   const graphPoint=(id='t',r='',label='')=>({node:id,r,ref:r||id,title:label||rule(r)?.name||name(id),zoom:1,dx:0,dy:0});
   const anchors={body:'명제 본문',result:'비교식',intent:'설계 의도',cases:'사례',compare:'비교 버튼'};
-  const docPoint=(id,loc='body')=>({documentVisit:true,ref:id,loc,title:loc==='result'&&id!=='c'?'계산식':anchors[loc],scroll:0});
+  const docPoint=(id,loc='body')=>({documentVisit:true,ref:id,loc,title:loc==='result'&&id!=='c'?'계산식':anchors[loc],scroll:loc==='body'?0:null});
   function newPane(key,current,props={}){
     const p={key,current,prev:[],next:[],offsets:{},...props};panes.set(key,p);return p;
   }
   function note(t){$('#status').textContent=t}
+  // 창은 같은 페이지에서 모의한다. 강조한 창과 실제 키보드 입력 대상이 일치해야 한다.
+  function focusAt(el){
+    el?.focus({preventScroll:true});
+    const target=document.activeElement;
+    if(here().doc)here().compareFocused=target.matches('.compare');
+    const label=target===$('#term')?'검색 입력란':
+      target.matches('.compare')?'비교 버튼':
+      target.matches('.rg-open-doc')?'설명 패널 ↗':
+      target.matches('.doc-paper')?here().current.title:
+      target.matches('.rg-node')?'노드 카드':target.matches('.rg-lib-item')?'노드 리스트':'노드 뷰';
+    $('#position').textContent=`포커스 · ${titleOf(here())} · ${label}`;
+  }
+  function focusReading(){
+    const p=here();
+    if(query)return focusAt($('#term'));
+    if(p.doc)return focusAt($(p.current.control?'.active .compare':'.active .doc-paper'));
+    const ref=p.current.control||p.current.search?.ref;
+    const link=main.querySelector('.rg-open-doc[data-id="'+ref+'"]');
+    focusAt(link||$('.rg-lib-item.located')||canvasNode(p.current.node)?.querySelector('button'));
+  }
   function ready(msg='노드 이동·오른쪽 드래그·Ctrl+휠을 차례로 해 보세요. 세부 문서 ↗를 열 때만 최근 방문에 남습니다.'){
     work={past:[],future:[],base:"시작 상태"};
     undoNotice(null);
     panes.clear();serial=0;recent=[];paused=false;query=null;menu=null;scene='';missing=new Set();
-    $('#term').value='';results=[];searchIndex=0;
+    $('#term').value='';results=[];searchIndex=0;lastSearch='';changedResult=false;
     hideDrawer();
     active=mainTab='A'; order=['A','B'];
     newPane('A',graphPoint('t','c','증기터빈 · 출력 상한'),{hidden:[]});
@@ -2501,6 +2554,10 @@ function showDrawer() {
     if(paused&&!isA(33))removeRecent(null);
     paint(paused?'이 프로필의 모든 창에서 최근 방문 저장을 중지했습니다.':'최근 방문을 다시 기록합니다. 중지 중 열었던 대상은 추가하지 않습니다.');
   }
+  // 25B도 삭제하거나 저장을 중지했던 문서를 창 전환만으로 다시 수집하지 않는다.
+  function revisit(p){
+    if(!isA(25)&&p.doc&&recent.some(v=>v.ref===p.doc))addRecent(p.current,p.tab);
+  }
   function activate(key,touch=false){
     if(!panes.has(key))return;
     const changed=active!==key;
@@ -2508,7 +2565,7 @@ function showDrawer() {
     active=key;
     if(!here().doc)mainTab=key;
     order=[key,...order.filter(x=>x!==key)];
-    if(changed&&touch&&here().doc&&!isA(25))addRecent(here().current,here().tab);
+    if(changed&&touch)revisit(here());
   }
   function returnTarget(p,closing=false){
     const last=()=>order.find(k=>k!==p.key&&panes.has(k));
@@ -2529,7 +2586,7 @@ function showDrawer() {
     let message=`${titleOf(p)} ${closing?'닫기':'유지'} → ${titleOf(parent)}${parent.doc?'':' · 메인 윈도우'}`;
     let restoreSearch=false;
     if(target===p.parent){
-      if(!parent.doc&&p.origin&&parent.current.search?.term===p.origin.term&&parent.current.ref===p.origin.ref){
+      if(!parent.doc&&p.origin&&parent.current.search===p.origin){
         restoreSearch=isA(7)||!closing;
         if(!restoreSearch)message+=' · 뒤로 가기를 누르면 검색 결과가 열립니다.';
       }
@@ -2538,9 +2595,10 @@ function showDrawer() {
     paint(message);
     if(restoreSearch) startFind(p.origin.term,p.origin.ref,true);
     else if(target===p.parent){
-      const btn=parent.doc?$(`[data-pane="${parent.key}"] .compare`):main.querySelector(`[data-act="document"][data-id="${p.doc}"]`);
-      btn?.focus({preventScroll:true});
-    }
+      const btn=parent.doc?$(`[data-pane="${parent.key}"] .compare`):
+        parent.current===p.departure?main.querySelector(`[data-act="document"][data-id="${p.doc}"]`):null;
+      if(btn)focusAt(btn);else focusReading();
+    }else focusReading();
   }
   function closePane(key){
     const p=panes.get(key);
@@ -2549,18 +2607,28 @@ function showDrawer() {
     if(p.doc&&active===key) { leave(p,true);return }
     if(!p.doc&&[...panes.values()].filter(x=>!x.doc).length===1)return;
     panes.delete(key);order=order.filter(k=>k!==key);
+    // 닫은 탭의 A·B 표시를 새 탭이 받아도 예전 호출 관계까지 물려받지는 않는다.
+    if(!p.doc)for(const child of panes.values()){
+      if(child.parent===key)child.parent=null;
+      if(child.lineage)child.lineage=child.lineage.filter(k=>k!==key);
+    }
     if(mainTab===key)mainTab=order.find(k=>!panes.get(k).doc);
     if(active===key)activate(mainTab,true);
     paint(`${titleOf(p)}만 닫았습니다. 다른 상세 창의 읽던 위치를 유지합니다.`);
+    if(here().compareFocused)focusAt($('.active .compare'));else focusReading();
   }
   function openDoc(id,loc='body',comparison=false,fromSearch=null){
-    if(!rule(id)||missing.has(id)){note('해당 명제를 찾을 수 없습니다. 방문 기록은 그대로입니다.');return}
+    if(!rule(id)||missing.has(id)){
+      paint('해당 명제를 찾을 수 없습니다. 새 창과 방문 단계는 생기지 않습니다.');
+      if(comparison)focusAt($('.active .compare'));else focusReading();
+      return;
+    }
     const p=here();
     const origin=fromSearch||(!p.doc&&p.current.ref===id?p.current.search:null);
     // Q06-006 · 같은 명제 행의 ↗에서만 일치 지점을 이어받습니다.
     if(origin?.loc&&loc==='body')loc=origin.loc;
     if(!isA(3)){
-      const marker={...p.current,kind:'visit',title:comparison?'비교 버튼':`${rule(id).name} ↗`};
+      const marker={...p.current,kind:'visit',control:id,title:comparison?'비교 버튼':`${rule(id).name} ↗`};
       visit(p,marker);
       if(origin&&!isA(7)&&p.prev.at(-1)?.search&&!blocked()){
         const prev=p.prev.at(-1);
@@ -2570,7 +2638,7 @@ function showDrawer() {
     }
     const key='w'+(++serial);
     const doc=newPane(key,docPoint(id,loc),{serial,doc:id,tab:p.tab||mainTab,comparison,parent:p.key,
-      lineage:[p.key,...(p.lineage||[])],origin,media:''});
+      lineage:[p.key,...(p.lineage||[])],origin,departure:p.current,media:''});
     if(origin){doc.current.scroll=null;doc.current.match=origin.term}
     if(comparison){
       const old=panes.get(p.pair);
@@ -2580,7 +2648,8 @@ function showDrawer() {
     addRecent(doc.current,doc.tab);
     if(!comparison||isA(2))activate(key);
     else order.splice(1,0,key);
-    paint(comparison?`비교 중 · ${titleOf(here())} 활성. 오른쪽 상세 창의 ×를 눌러 보세요.`:`${titleOf(doc)}을 열었습니다. 비교에서 석유 발전기 정의를 선택하세요.`);
+    paint(comparison?`비교 중 · ${titleOf(here())} 활성. ${titleOf(doc)}의 ×로 비교를 마칩니다.`:`${titleOf(doc)}을 열었습니다. 비교에서 다른 명제를 선택하세요.`);
+    if(comparison&&!isA(2))focusAt($('.active .compare'));else focusReading();
   }
   function canStep(p,dir){
     return !!p[dir].length || (dir==='prev'&&p.doc&&!isA(1)&&!!panes.get(returnTarget(p)));
@@ -2603,19 +2672,21 @@ function showDrawer() {
     push(opposite,p.current);
     const next={...source.pop()};
     p.wheel=null;
-    const hidden=!p.doc&&p.hidden.includes(next.node);
-    if(hidden&&!isA(18))p.hidden=p.hidden.filter(x=>x!==next.node);
-    if(!p.doc&&(!isA(15)||hidden&&isA(18))){
+    const hidden=!p.doc&&p.hidden.includes(next.ref);
+    const keepHidden=hidden&&(next.search||next.popup||isA(18));
+    if(hidden&&!keepHidden)p.hidden=p.hidden.filter(x=>x!==next.ref);
+    if(!p.doc&&(!isA(15)||keepHidden)){
       next.node=p.current.node;next.r=p.current.r;
     }
     // 열람 이력을 오갈 때는 작업 이력의 화면 이동과 배율을 보존합니다.
     if(!p.doc)Object.assign(next,cameraOf(p.current));
     p.current=next;
     if(batch)return;
-    if(p.doc&&!isA(25))addRecent(next,p.tab);
-    paint((skipped?'사라진 위치를 건너뛰었습니다. ':'')+(hidden&&isA(18)?'숨김을 유지하고 노드 리스트에서 표시합니다.':`${titleOf(p)} · ${dir==='prev'?'뒤로 가기':'앞으로 가기'} · ${next.title}`));
-    if(hidden&&isA(18))$(`.rg-lib-item[data-id="${next.ref}"]`)?.classList.add('located');
+    revisit(p);
+    paint((skipped?'사라진 위치를 건너뛰었습니다. ':'')+(keepHidden?'숨김을 유지하고 노드 리스트에서 표시합니다.':`${titleOf(p)} · ${dir==='prev'?'뒤로 가기':'앞으로 가기'} · ${next.title}`));
+    if(keepHidden)$(`.rg-lib-item[data-id="${next.ref}"]`)?.classList.add('located');
     if(next.popup)startFind(next.popup.term,next.popup.ref,true);
+    else focusReading();
   }
 
 
@@ -2623,6 +2694,7 @@ function showDrawer() {
   function renderMonitor(){
     const p=here();
     const tabs=[...panes.values()].filter(x=>!x.doc);
+    $('#search-record').textContent='최근 검색 · '+(lastSearch||'없음');
     $('#wins').innerHTML=[...panes.values()].map(w=>`<span class="win ${p===w?'on':''}">
       <button data-w="${w.key}" aria-pressed="${p===w}" title="${titleOf(w)} · ${e(w.current.title)}">${ic(w.doc?'page':'graph')}${titleOf(w)}</button>
       ${w.doc||tabs.length>1?`<button class="x" data-close="${w.key}" aria-label="${titleOf(w)} 닫기">${ic('close')}</button>`:''}</span>`).join('')+
@@ -2723,7 +2795,8 @@ function showDrawer() {
       if(!el.isConnected||p.media)return;
       if(p.current.scroll==null&&anchor){
         const a=anchor.getBoundingClientRect(),b=paper.getBoundingClientRect();
-        paper.scrollTop=paper.scrollTop+a.top-b.top-Math.max(6,(b.height-a.height)*.4);
+        const scroll=paper.scrollTop+a.top-b.top-Math.max(6,(b.height-a.height)*.4);
+        paper.scrollTop=scroll<30?0:scroll;
       }else paper.scrollTop=p.current.scroll||0;
       p.current.scroll=paper.scrollTop;
     };
@@ -2794,7 +2867,7 @@ function showDrawer() {
     p.media='';
     const pt={...docPoint(p.doc,loc),scroll:null};
     visit(p,pt,isA(14)&&loc!==p.current.loc);
-    addRecent(pt,p.tab);paint(`${titleOf(p)} · ${pt.title} 위치를 표시합니다.`);
+    addRecent(pt,p.tab);paint(`${titleOf(p)} · ${pt.title} 위치를 표시합니다.`);focusReading();
   }
   function chooseNode(id,fromList=false,fromRecent=false){
     if(missing.has(id)){note('삭제된 노드입니다. 다른 노드로 이동하지 않습니다.');return}
@@ -2805,12 +2878,12 @@ function showDrawer() {
     const changed=p.current.node!==id||!!p.current.r||!!p.current.search;
     const logs=fromList&&(changed||added.length>0);
     if(logs)visit(p,pt);
-    else p.current={...p.current,node:id,r:'',search:null,popup:null};
+    else p.current={...p.current,node:id,r:'',control:null,search:null,popup:null};
     paint(`${name(id)} · ${logs?'목록 이동을 기록했습니다.':'선택만 변경했습니다.'} 최근 방문은 그대로입니다.`);
   }
   function chooseRule(id){
     const p=here(),r=rule(id),node=subjects(r).includes(p.current.node)?p.current.node:subjects(r)[0];
-    p.current={...p.current,node,r:id,search:null,popup:null};
+    p.current={...p.current,node,r:id,control:null,search:null,popup:null};
     paint(`${r.name} 명제 행 강조 · ↗로 세부 문서를 열 때만 최근 방문에 남습니다.`);
   }
 
@@ -2941,7 +3014,7 @@ function showDrawer() {
   function matchesFor(text){
     const p=here(),n=norm(text);
     const rows=p.doc?[rule(p.doc)]:[...ids.map(id=>({id,name:name(id),icon:'cube'})),...statements];
-    return rows.filter(r=>!missing.has(r.id)&&[r.name,r.body,r.result].some(x=>norm(x).includes(n)))
+    return rows.filter(r=>!missing.has(r.id)&&!(changedResult&&r.id==='c'&&n==='130kw')&&[r.name,r.body,r.result].some(x=>norm(x).includes(n)))
       .sort((a,b)=>Number(norm(b.name).includes(n))-Number(norm(a.name).includes(n))||a.name.localeCompare(b.name,'ko'));
   }
   function resultPoint(p,r,term){
@@ -2966,7 +3039,7 @@ function showDrawer() {
       const list=$('#trail');list.innerHTML=[...query.previews.slice(-3).map(v=>e(v.title)),'<strong>미리보기</strong>'].join(pathIcon());
       note('12B · 후보 이동도 뒤로 가기 단계에 포함합니다. 최근 방문 목록은 그대로입니다.');
     }
-    if(!here().doc){layout();markSearch(row.id)}
+    if(!here().doc){layout();markSearch(missing.has(row.id)?null:row.id)}
   }
   function refreshFind(ref){
     const text=$('#term').value;
@@ -2983,21 +3056,38 @@ function showDrawer() {
   function startFind(term='130 kW',ref='',restored=false){
     if(menu){menu=null;renderStack()}
     if(query){$('#term').focus();$('#term').select();return}
-    query={key:active,restored,previews:[]};
+    query={key:active,restored,previews:[],caller:document.activeElement};
     $('#finder').hidden=false;
     $('#scope').textContent=titleOf(here())+(restored?' · 검색 위치 복원':'');
     $('#term').value=term;renderMonitor();refreshFind(ref);
-    $('#term').focus({preventScroll:true});$('#term').select();
+    focusAt($('#term'));$('#term').select();
     note(restored?`‘${term}’ 검색 결과로 돌아왔습니다. 이전에 보던 행이 선택되어 있습니다.`:'출력 상한의 위치를 확인한 다음 설명 패널에서 ↗를 누르세요. Esc로 취소할 수 있습니다.');
   }
   function dismissFind(redraw=true){
     if(!query)return;
+    const caller=query.caller;
     query=null;$('#finder').hidden=true;
-    if(redraw)paint('검색을 닫았습니다. 최근 방문과 노드 배치는 바뀌지 않았습니다.');
+    if(redraw){
+      paint('검색을 닫았습니다. 최근 방문과 노드 배치는 바뀌지 않았습니다.');
+      if(caller?.isConnected&&caller!==document.body&&!caller.closest('#finder,[hidden],#trial'))focusAt(caller);
+      else focusReading();
+    }
   }
   function selectFound(i){
-    const row=results[i];if(!row||!query)return;
-    const p=here(),term=$('#term').value.trim(), pt=resultPoint(p,row,term);
+    if(!query)return;
+    const row=results[i],p=here(),term=$('#term').value.trim();
+    if(!row){
+      if(term&&!results.length){
+        lastSearch=term;renderMonitor();note('결과 0건 · 검색어만 기록했습니다. Esc로 닫을 수 있습니다.');
+      }
+      return;
+    }
+    if(missing.has(row.id)){note('삭제된 명제입니다. 다른 결과를 선택하세요.');return}
+    if(changedResult&&row.id==='c'&&norm(term)==='130kw'){
+      refreshFind();focusAt($('#term'));note('구절이 달라져 이동을 멈췄습니다. 갱신한 결과에서 다시 선택하세요.');return;
+    }
+    if(term&&!query.restored)lastSearch=term;
+    const pt=resultPoint(p,row,term);
     const old=query;
     dismissFind(false);
     for(const item of old.previews)if(item.ref!==row.id)visit(p,item);
@@ -3017,8 +3107,8 @@ function showDrawer() {
     if(!p.doc){
       if($('#rg-match'))note('현재 노드 뷰의 일치 구절을 표시합니다. 선택과 설명 패널은 유지합니다.');
       const button=main.querySelector(`.rg-open-doc[data-id="${row.id}"]`);
-      if(button){button.focus({preventScroll:true});button.scrollIntoView({block:'nearest'})}
-    }
+      if(button){focusAt(button);button.scrollIntoView({block:'nearest'})}
+    }else focusReading();
   }
   function restart(){
     dismissFind(false);
@@ -3043,6 +3133,20 @@ function showDrawer() {
       return;
     }
     if(id==='none'){startFind('출력 상한 없음');note('검색 결과가 없습니다. Esc로 취소하면 원래 시트와 방문 기록이 유지됩니다.');return}
+    if(id==='changed'||id==='deleted'){
+      startFind('130 kW','c');
+      if(id==='changed'){
+        changedResult=true;
+        note('검색 후 출력 상한의 비교식이 바뀌었습니다. Enter로 이전 구절을 열어 보세요.');
+      }else{
+        missing.add('c');
+        const row=$(`[data-result="${searchIndex}"]`);
+        row.disabled=true;row.querySelector('em').textContent='삭제됨';
+        markSearch(null);
+        note('출력 상한 원본이 삭제됐습니다. 검색어를 다시 입력하면 이 행이 사라집니다.');
+      }
+      return;
+    }
     if(id==='cancel'){
       openDoc('c');menu=active;renderStack();
       note('Esc로 비교를 취소하면 출력 상한 창만 남고 최근 방문은 한 건입니다.');return;
@@ -3073,6 +3177,7 @@ function showDrawer() {
     startFind('130 kW','c');
     if(id==='search')return;
     selectFound(results.findIndex(x=>x.id==='c'));
+    if(id==='result')return;
     openDoc('c');
     if(id==='detail')return;
     openDoc('def-o','body',true);
@@ -3083,7 +3188,7 @@ function showDrawer() {
     }
     closePane('w2');
     if(id==='back')step('prev');
-    else note('비교 창을 닫았습니다. 첫 위치에서 ←를 누를 때의 A/B 차이는 위의 ‘뒤로 가기’ 장면으로 확인하세요.');
+    else note('비교 창을 닫았습니다. ‘출력 상한’의 이전 열람 위치와 비교 버튼을 확인하세요.');
   }
   function showRecent(i){
     const v=recent[i];if(!v||missing.has(v.ref))return;
@@ -3113,7 +3218,7 @@ function showDrawer() {
   const compareOil=()=>openDoc('def-o','body',true);
   const goBack=()=>step('prev');
   const useList=id=>chooseNode(id,true);
-  const chooseTab=key=>{activate(key,true);paint()};
+  const chooseTab=key=>{activate(key,true);paint();focusReading()};
   function searchOutput(){
     startFind('130 kW','c');
     selectFound(results.findIndex(x=>x.id==='c'));
@@ -3150,17 +3255,20 @@ function showDrawer() {
     if(p.current.scroll!==pt.scroll)visit(p,pt,!isA(13));
     paint();
   }
+  const routeSteps={1:'back',2:'pair',3:'close'};
   const trialCases={
     // 문장, 같은 출발 조건과 입력, 준비, 실제로 실행할 조작, 관찰값, 강조할 영역
-    1:['비교 창을 닫고 ‘출력 상한’의 첫 위치에서 ←를 누르면 어디로 갈까요?',
-      '130 kW 검색 → 출력 상한 ↗ → 비교 창 닫기 → ←',
-      ()=>{searchOutput();compareOil();closePane('w2')},goBack,focusReport,'windows'],
+    1:['비교 창을 닫고 ‘출력 상한’에 이전 위치가 없을 때 ←는 어디로 갈까요?',
+      '130 kW 검색 → 출력 상한 ↗ → 석유 발전기 정의 비교 → × → ←',
+      ()=>play('close'),goBack,
+      ()=>query?`${currentName()} · ${$('#term').value} 검색 결과 · #1 ${panes.has('w1')?'유지':'닫힘'}`:
+        `${currentName()} · 이전 ${here().prev.length}단계 · ← ${canStep(here(),'prev')?'켜짐':'꺼짐'}`,'windows'],
     2:['출력 상한에서 석유 발전기 정의를 비교하면 어느 창이 활성화될까요?',
       '출력 상한 #1 → 비교 → 석유 발전기 정의',
-      output,compareOil,()=>currentName()+' 활성','windows'],
+      searchOutput,compareOil,()=>$('#position').textContent.replace('포커스 · ',''),'windows'],
     3:['비교 창을 열면 출력 상한 창에도 방문 한 단계가 생길까요?',
       '출력 상한에서 비교한 뒤 비교 창만 닫기',
-      output,()=>{compareOil();closePane('w2')},()=>`${currentName()} · 이전 ${here().prev.length}단계`,'journey'],
+      searchOutput,()=>{compareOil();closePane('w2')},()=>`${currentName()} · 이전 ${here().prev.length}단계`,'journey'],
     4:['출력 상한 창 두 개를 오간 뒤 비교 창을 닫으면 어느 창으로 돌아갈까요?',
       '#1에서 비교 → #3을 읽고 비교 창 #2 닫기',
       ()=>{
@@ -3177,15 +3285,15 @@ function showDrawer() {
     7:['검색 후 ↗로 연 출력 상한을 닫으면 결과 행이 바로 보일까요?',
       '130 kW 검색 → 출력 상한 ↗ → ×',
       searchOutput,()=>closePane('w1'),()=>query?`검색 ‘${$('#term').value}’ · ${results[searchIndex].name}`:'노드 뷰 · ←로 검색 복원','windows'],
-    8:['출력 상한을 닫지 않고 출발지로 돌아가는 전용 버튼을 둘까요?',
-      '출력 상한 열기 → ‘열었던 곳’으로 복귀 시도',
+    8:['이전 구절이 있어도 상세 창을 닫지 않고 출발지로 바로 갈 버튼을 둘까요?',
+      '출력 상한 본문 → 설계 의도 → ‘열었던 곳’으로 복귀 시도',
       noSetup,()=>{
-        output();
+        inDoc();
         const back=$('.active [data-doc=return]');
         if(back)leave(here(),false);
         else note('전용 버튼이 없습니다. 아래 활성 창에서 탭 A를 직접 선택할 수 있습니다.');
       },()=>`${currentName()} · 상세 창 ${[...panes.values()].filter(isDoc).length}개 유지`,'windows'],
-    12:['검색에서 강화 효과를 거쳐 출력 상한을 열면 중간 후보도 남길까요?',
+    12:['고급 검색에서 출력 상한을 확정한 뒤, 탭의 ← 목록에 중간 후보도 남길까요?',
       '130 kW → 강화 효과 미리보기 → 출력 상한 확정',
       ()=>startFind('130 kW','c'),()=>{
         moveFind(results.findIndex(r=>r.id==='b'));
@@ -3208,8 +3316,8 @@ function showDrawer() {
         here().current=graphPoint('u');useList('o');useList('t');
         missing.add('o');here().hidden=['o'];consolidate();paint();
       },goBack,()=>`선택 ${name(sel)} · 이전 ${here().prev.length}단계`,'selection'],
-    18:['뒤로 갈 석유 발전기가 숨겨져 있으면 노드 뷰에 다시 표시할까요?',
-      '석유 발전기 → 증기터빈 → 석유 발전기 숨김 → ←',
+    18:['목록에서 방문한 석유 발전기를 나중에 숨겼다면 ←로 다시 표시할까요?',
+      '노드 리스트에서 석유 발전기 → 증기터빈 → 석유 발전기 숨김 → ←',
       ()=>{seedTwo();here().hidden=['o'];paint()},goBack,
       ()=>`${canvasNode('o')?'노드 뷰에 복원':'노드 리스트에만 표시'} · ${visibleIds().length}개`,'hidden'],
     23:['출력 상한 문서 한 건에서 여러 구절을 읽으면 다시 열 위치를 어떻게 보여 줄까요?',
@@ -3268,9 +3376,12 @@ function showDrawer() {
     $('#mode').hidden=!pending.length;
     $('#options').hidden=reviewing||!pending.length;
     $('.quick').hidden=!pending.includes(1);
-    $('#pending').textContent=pending.length?`미결 ${pending.length}건`:'미결 없음';
+    $('#pending').textContent=pending.length?(trial?.id<=3?'미결 · 기본 흐름':'미결 · 시험용'):'미결 없음';
     $('#mode').textContent=reviewing?'자유 조작':'미결 시연';
-    $('#trial-note').textContent=reviewing?'← → 열람 위치　/　Ctrl+Z 작업 취소　/　최근 방문은 세부 문서만　/　A·B는 시험용':
+    const route=reviewing&&Object.hasOwn(routeSteps,trial.id);
+    $('#route').hidden=!route;
+    (route?$('#conditions'):$('#scene-label')).after($('#stages'));
+    $('#trial-note').textContent=reviewing?'확정 · ← → 열람 위치　/　Ctrl+Z 작업 취소　/　최근 방문은 세부 문서만':
       (pending.length?'캔버스에서 오른쪽 드래그로 화면을 옮기고 Ctrl+휠로 확대·축소하세요.':'합의한 동작을 확인하세요.');
     if(!reviewing)return;
     const {id,test,values}=trial;
@@ -3299,7 +3410,10 @@ function showDrawer() {
     const [,,prepare,apply,read,area]=trialCases[id];
     trial={id,test:null,time:repeated?trial.time:Date.now(),values:repeated?trial.values:{}};
     clearResults();updateTrialControls();ready();prepare();
-    scene='';
+    if(routeSteps[id]){
+      scene=option?routeSteps[id]:id===1?'close':'detail';
+      if(!option)renderMonitor();
+    }
     if(option){
       trial.test=option;
       renderMonitor();
@@ -3319,7 +3433,7 @@ function showDrawer() {
   let lastQuestion=null;
   function saveFree(){
     savedFree=structuredClone({
-      panes,active,mainTab,order,serial,recent,paused,scene,missing,folded,work,
+      panes,active,mainTab,order,serial,recent,paused,scene,missing,folded,work,lastSearch,changedResult,
       drawer:$('.rg-main').classList.contains('rg-show'),
       term:query?$('#term').value:null,ref:query?results[searchIndex]?.id:null,
       status:$('#status').textContent
@@ -3331,7 +3445,7 @@ function showDrawer() {
     trial=null;clearResults();updateTrialControls();
     if(!savedFree){ready();return}
     const snapshot=savedFree;savedFree=null;
-    ({active,mainTab,order,serial,recent,paused,scene,missing,work}=snapshot);
+    ({active,mainTab,order,serial,recent,paused,scene,missing,work,lastSearch,changedResult}=snapshot);
     panes.clear();for(const [key,value] of snapshot.panes)panes.set(key,value);
     folded.clear();for(const key of snapshot.folded)folded.add(key);
     query=null;
@@ -3458,12 +3572,17 @@ function showDrawer() {
     const b=event.target.closest('button,[data-act=hide]'),d=b?.dataset||{};
     if(modal.open&&!modal.contains(event.target))return;
     if(d.trial){trialAction(d.trial,d.id);return}
-    if($('#trial').contains(event.target))return;
+    if($('#trial').contains(event.target)&&!d.scene)return;
     if(d.opt){
       draft[d.opt]=d.val;
       for(const choice of $$(`[data-opt="${d.opt}"]`))choice.setAttribute('aria-pressed',String(choice===b));summarize();return;
     }
-    if(d.scene){play(d.scene);return}
+    if(d.scene){
+      if(trial&&d.scene===routeSteps[trial.id]){
+        demonstrate(trial.id,trial.test||'A');return;
+      }
+      clearResults();play(d.scene);return;
+    }
     if(d.first){
       settings[1]=d.first;
       if(scene==='back')play('back');
@@ -3482,7 +3601,7 @@ function showDrawer() {
     if(d.recent!==undefined){scene='';showRecent(+d.recent);return}
     if(query){dismissFind();return}
     if(d.close){scene='';closePane(d.close);return}
-    if(d.w){scene='';activate(d.w,true);paint(`${titleOf(here())} · ${here().current.title}`);return}
+    if(d.w){scene='';chooseTab(d.w);note(`${titleOf(here())} · ${here().current.title}`);return}
     const detail=event.target.closest('[data-pane]');
     if(detail){
       scene='';clickDetail(event,detail,b);return;
@@ -3496,7 +3615,10 @@ function showDrawer() {
     const value=evt.target.value;evt.target.value='';
     if(value)play(value);
   });
-  $('#term').addEventListener('input',()=>refreshFind());
+  $('#term').addEventListener('input',()=>{
+    if(query)query.restored=false;
+    refreshFind();
+  });
   $('#matches').addEventListener('pointermove',evt=>{
     const button=evt.target.closest('[data-result]');
     if(button&&+button.dataset.result!==searchIndex)moveFind(+button.dataset.result);
@@ -3516,7 +3638,7 @@ function showDrawer() {
       event.preventDefault();
       if(key==='Escape'){
         const k=menu;menu=null;renderStack();
-        $(`[data-pane="${k}"] .compare`)?.focus({preventScroll:true});note('비교를 취소했습니다. 새 방문 기록이 없습니다.');return;
+        focusAt($(`[data-pane="${k}"] .compare`));note('비교를 취소했습니다. 새 방문 기록이 없습니다.');return;
       }
       const list=$$('.rg-menu:not([hidden]) [data-compare]');
       const index=key==='Home'?0:key==='End'?list.length-1:cap(list.indexOf(document.activeElement)+(key==='ArrowDown'?1:-1),0,list.length-1);
