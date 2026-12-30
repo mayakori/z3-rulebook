@@ -214,6 +214,20 @@ single("F07.MULTI", async (app, row, attempt) => {
   row.snap = snapped.o;
   assert.deepEqual(row.snap, [16,32]);
   assert.deepEqual(snapped.t.map((v,i)=>v-snapped.o[i]),initial.t.map((v,i)=>v-initial.o[i]));
+  row.gridAligned = await p.locator(o).evaluate(el => {
+    const board = document.querySelector("#rg-board");
+    const style = getComputedStyle(board);
+    const pitch = parseFloat(style.backgroundSize);
+    const r = board.getBoundingClientRect(), card = el.getBoundingClientRect();
+    const onDot = (v, offset) => {
+      const n = (v - parseFloat(offset)) / pitch - 0.5;
+      return Math.abs(n - Math.round(n)) * pitch < 0.5;
+    };
+    return board.classList.contains("rg-snapping") &&
+      onDot(card.x + card.width / 2 - r.x, style.backgroundPositionX) &&
+      onDot(card.y + card.height / 2 - r.y, style.backgroundPositionY);
+  });
+  assert.ok(row.gridAligned);
   await shot("grid-snap.png");
   await p.keyboard.up("Control");
   row.snapReleased = JSON.stringify(await coords()) === JSON.stringify(free);

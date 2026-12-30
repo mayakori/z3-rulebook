@@ -630,7 +630,7 @@ decisions = ["Q03-003","Q03-005","Q03-008","Q03-011","Q03-013","Q09-004","Q09-00
 given = "발전 설비 네 카드와 관계 네 건, 증기터빈을 선택한 시트와 포인터 캡처"
 keep = "원본 ID와 검증 결과, 창 밖에서 마친 조작과 취소한 조작을 구분한다."
 cases = [
-  { key="SNAP", test="F07 pressing and releasing Ctrl snaps a grabbed centre without needing pointer motion", input="카드 중심 밖에서 이동 시작 후 Ctrl 누름·해제·재입력·놓기", expected="포인터 정지 중 16px 그리드 맞춤과 해제가 즉시 적용되며 최종 좌표 한 번 저장·취소·재실행" },
+  { key="SNAP", test="F07 pressing and releasing Ctrl snaps a grabbed centre without needing pointer motion", input="카드 중심 밖에서 이동 시작 후 좌우 Ctrl 누름·한쪽과 양쪽 해제·재입력·놓기", expected="정지 중 16px 그리드 맞춤, 마지막 Ctrl을 놓으면 해제, 최종 좌표 한 번 저장·취소·재실행" },
   { key="SNAPGRID", test="F07 the dotted grid and snapped card share the board origin through pan and zoom", input="이동된 시점과 그래프 배율 200% 및 50%에서 음수 좌표로 드래그", expected="카드 중심과 화면 격자점 일치, 그래프 16px 간격과 시점 유지" },
   { key="SNAPGROUP", test="F07 group snapping uses the grabbed member and reversibly pushes neighbours", input="두 카드를 함께 끌어 이웃과 부딪친 뒤 Ctrl 전환과 놓기", expected="잡은 카드 기준으로 묶음 상대 거리와 대표 유지, 이웃까지 한 단계로 취소" },
   { key="SNAPLIMIT", test="F07 snapping respects sheet limits and cancelling never leaves a snap or a placement", input="경계에서 Ctrl 반복, Esc·포인터 취소·창 이탈과 늦은 해제, 새 4px 이동", expected="한 축만 제한, 자유 이동 위치 누적 오차 없음, 취소한 좌표 저장 없음, 5px 미만 스냅 없음" },

@@ -6,7 +6,9 @@ import { nearestWires } from "./graph-menu.js";
 
 const width = 154,
   height = 58,
-  gap = 8;
+  gap = 8,
+  grid = 16;
+const gridPoint = (n) => Math.round(n / grid) * grid;
 const overlap = (a, b, x = width + gap, y = height + gap) =>
   Math.abs(a.x - b.x) < x && Math.abs(a.y - b.y) < y;
 export function vacant(pos, others) {
@@ -124,18 +126,17 @@ export function createBoard({
     w: board.clientWidth || 720,
     h: board.clientHeight || 500,
   });
-  function cameraView() {
+  function worldOrigin() {
     const { w, h } = limits();
-    world.style.transform =
-      "translate(" +
-      (w / 2 + camera.x) +
-      "px," +
-      ((h - 34) / 2 + camera.y) +
-      "px) scale(" +
-      camera.z +
-      ")";
-    board.style.backgroundSize = 16 * camera.z + "px " + 16 * camera.z + "px";
-    board.style.backgroundPosition = camera.x + "px " + camera.y + "px";
+    return { x: w / 2 + camera.x, y: (h - 34) / 2 + camera.y };
+  }
+  function cameraView() {
+    const { x, y } = worldOrigin();
+    const pitch = grid * camera.z;
+    world.style.transform = `translate(${x}px,${y}px) scale(${camera.z})`;
+    // Each background tile has its dot at its centre, not its corner.
+    board.style.backgroundSize = `${pitch}px ${pitch}px`;
+    board.style.backgroundPosition = `${x - pitch / 2}px ${y - pitch / 2}px`;
     $(".rg-ratio").textContent = Math.round(camera.z * 100) + "%";
   }
   function fit() {
@@ -498,14 +499,35 @@ export function createBoard({
   function focusBoard() {
     board.focus({ preventScroll: true });
   }
-  function updatePositions() {
+  function updatePositions(points = positions) {
     for (const [id, el] of cards) {
-      const p = positions.get(id);
+      const p = points.get(id);
       el.style.left = p.x + "px";
       el.style.top = p.y + "px";
     }
-    wires();
+    wires(points);
   }
+
+  function previewNodes(snap) {
+    const centre = positions.get(drag.node);
+    drag.preview = snap ? drag.advance.preview(
+      gridPoint(centre.x) - centre.x, gridPoint(centre.y) - centre.y,
+    ) : null;
+    board.classList.toggle("rg-snapping", snap);
+    if (snap) {
+      const p = drag.preview.get(drag.node), origin = worldOrigin();
+      board.style.setProperty("--snap-x", origin.x + p.x * camera.z + "px");
+      board.style.setProperty("--snap-y", origin.y + p.y * camera.z + "px");
+    }
+    updatePositions(drag.preview ?? positions);
+  }
+  function controlKey(ev) {
+    if (ev.key !== "Control" || ev.repeat || drag?.kind !== "node") return;
+    drag.control = ev.type === "keydown" || ev.ctrlKey;
+    if (drag.moved) previewNodes(drag.control);
+  }
+  window.addEventListener("keydown", controlKey);
+  window.addEventListener("keyup", controlKey);
 
   function viewport() {
     const r = board.getBoundingClientRect();
@@ -589,13 +611,16 @@ export function createBoard({
       drag.dx = dx;
       drag.dy = dy;
       if (kind === "label") drawWires();
-      else updatePositions();
+      else previewNodes(ev.ctrlKey || !!drag.control);
     }
   }
   function finish() {
     const current = drag;
     drag = null;
     current.box?.remove();
+    board.classList.remove("rg-snapping");
+    board.style.removeProperty("--snap-x");
+    board.style.removeProperty("--snap-y");
     world.classList.remove("rg-panning");
     if (board.hasPointerCapture(current.id)) board.releasePointerCapture(current.id);
     // Complete the placement or rollback before letting a queued scan render.
@@ -664,6 +689,9 @@ export function createBoard({
     } else if (kind === "pan") {
       changed();
     } else {
+      if (gesture.preview) {
+        for (const [id, p] of gesture.preview) positions.set(id, p);
+      }
       if (kind === "label") {
         // Persist any repaired manual positions with this gesture. An
         // automatic label that returned to its midpoint stays automatic.

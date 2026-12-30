@@ -138,7 +138,7 @@ export function createMovement(positions, sizes, moving, bounds) {
     return { points, nextContacts };
   }
 
-  function step(dx, dy) {
+  function planStep(dx, dy) {
     const targets = new Map();
     for (const id of direct) {
       const p = positions.get(id);
@@ -148,11 +148,7 @@ export function createMovement(positions, sizes, moving, bounds) {
     // Allow the remaining cards and the other axis to keep advancing.
     for (let attempt = 0; attempt < 4 * direct.length + 4; attempt++) {
       const result = resolve(targets, primary(dx, dy));
-      if (result.points) {
-        contacts = result.nextContacts;
-        for (const [id, p] of result.points) positions.set(id, p);
-        return;
-      }
+      if (result.points) return result;
       const { blocked, other, axis, sign, excess } = result;
       function reduce(id, coord, towards) {
         const p = targets.get(id);
@@ -168,7 +164,7 @@ export function createMovement(positions, sizes, moving, bounds) {
     }
   }
 
-  return (dx, dy) => {
+  function advance(dx, dy) {
     if (!dx && !dy) return;
     // Subdivide large jumps to catch contacts in the path, including a
     // pointerup outside the window without intervening pointermove events.
@@ -176,11 +172,18 @@ export function createMovement(positions, sizes, moving, bounds) {
     const steps = Math.ceil(length / 24);
     for (let i = 0; i < steps; i++) {
       const fraction = Math.min(24, length - 24 * i) / length;
-      step(dx * fraction, dy * fraction);
+      const result = planStep(dx * fraction, dy * fraction);
+      if (!result) continue;
+      contacts = result.nextContacts;
+      for (const [id, p] of result.points) positions.set(id, p);
     }
     for (const [id, p] of positions) {
       const snap = (n) => Math.abs(n - Math.round(n)) < 1e-8 ? Math.round(n) : n;
       positions.set(id, { x: snap(p.x), y: snap(p.y) });
     }
-  };
+  }
+  // Grid corrections are at most half a cell. Do not feed their contacts
+  // or boundary clamping back into the pointer's free movement.
+  advance.preview = (dx, dy) => planStep(dx, dy)?.points ?? positions;
+  return advance;
 }

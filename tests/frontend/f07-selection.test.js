@@ -716,6 +716,9 @@ test("F07 pressing and releasing Ctrl snaps a grabbed centre without needing poi
   expect(centre("t")).toEqual([-160,16]);
   expect(find(".rg-marquee")).toBeNull();
   expect((await call()).board.positions).toEqual(positions);
+  key("Control", {code:"ControlRight", ctrlKey:true});
+  window.dispatchEvent(new KeyboardEvent("keyup", {key:"Control",code:"ControlLeft",ctrlKey:true}));
+  expect(centre("t")).toEqual([-160,16]);
   releaseCtrl();
   expect(centre("t")).toEqual([-166,11]);
   key("Control", ctrl);
@@ -727,8 +730,8 @@ test("F07 pressing and releasing Ctrl snaps a grabbed centre without needing poi
   releaseCtrl();
   expect(centre("t")).toEqual([-144,16]);
   await workspace.flushPersonal();
-  expect(saves()).toHaveLength(1);
-  expect(new Map(saves()[0].board.positions).get("t")).toEqual({x:-144,y:16});
+  expect(saved()).toHaveLength(1);
+  expect(new Map(saved()[0].board.positions).get("t")).toEqual({x:-144,y:16});
   key("z",ctrl);
   expect((await call()).board.positions).toEqual(positions);
   key("y",ctrl);
@@ -800,7 +803,7 @@ test("F07 snapping respects sheet limits and cancelling never leaves a snap or a
     expect(board.classList.contains("rg-snapping")).toBe(false);
     expect((await call()).dragging).toBe(false);
   }
-  expect(saves()).toHaveLength(0);
+  expect(saved()).toHaveLength(0);
   down(card("t"),0,0);
   move(4,0,ctrl);
   key("Control",ctrl);
