@@ -7,6 +7,12 @@ const { single, example } = require("./windows.cjs");
 single("F07.MULTI", async (app, row, attempt) => {
   await example(app, "다중선택");
   const p = app.page;
+  row.appZoom = await p.evaluate(async () => {
+    const zoom = await import(new URL("app-zoom.js", location.href).href);
+    await zoom.waitForZoom();
+    return zoom.currentZoom();
+  });
+  assert.equal(row.appZoom, 200);
   const active = () => p.locator(".rg-active").evaluateAll((els) => els.map(e => e.dataset.el).sort());
   const centre = async (selector) => {
     const box = await p.locator(selector).boundingBox();
@@ -61,4 +67,36 @@ single("F07.MULTI", async (app, row, attempt) => {
   await p.keyboard.press("Control+z");
   row.restored = await active();
   assert.deepEqual(row.restored, ["o","t"]);
+
+  // Move the centre of one label onto the other. Inspect both visible
+  // rectangles and the saved graph coordinates independently of node size.
+  const source = "[data-mark=b]", other = "[data-mark=c]";
+  const layout = () => p.evaluate(() => {
+    const positions = (selector) => [...document.querySelectorAll(selector)]
+      .map(el => [el.style.left, el.style.top, el.getAttribute("aria-pressed")]);
+    return { cards: positions(".rg-vertex"), labels: positions(".rg-mark") };
+  });
+  const original = await layout();
+  const start = await centre(source), end = await centre(other);
+  await p.mouse.move(...start);
+  await p.mouse.down();
+  await p.mouse.move(...end, { steps: 12 });
+  await p.mouse.up();
+  const displaced = await centre(other);
+  const arrived = await centre(source);
+  row.labelGap = await p.evaluate(([first, second]) => {
+    const a = document.querySelector(first).getBoundingClientRect();
+    const b = document.querySelector(second).getBoundingClientRect();
+    const z = new DOMMatrix(document.querySelector("#rg-world").style.transform).a;
+    return Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom) / z;
+  }, [source, other]);
+  row.labelPush = displaced.some((n, i) => Math.abs(n - end[i]) > 1) &&
+    arrived.every((n, i) => Math.abs(n - end[i]) <= 1);
+  assert.ok(row.labelPush && row.labelGap >= 5.5, JSON.stringify({start,end,displaced,arrived,gap:row.labelGap}));
+  assert.deepEqual((await layout()).cards, original.cards);
+  assert.deepEqual(await active(), ["o","t"]);
+  if (attempt === 1) await p.screenshot({ path: path.join(global.runFolder, "label-push.png") });
+  await p.keyboard.press("Control+z");
+  row.labelUndo = JSON.stringify(await layout()) === JSON.stringify(original);
+  assert.equal(row.labelUndo, true);
 }, 3);

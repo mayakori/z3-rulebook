@@ -59,7 +59,7 @@ function box(x, y, endX, endY, keys) {
 async function start(work = view, source = docs) {
   const project = crypto.randomUUID();
   const data = { project, revision: 1, folder: "발전 설비", warnings: [], watching: true,
-    docs: structuredClone(source), personal: { workspace: structuredClone(work), keybindings: [] },
+    docs: structuredClone(source), personal: { workspace: structuredClone(work), keybindings: [], appZoom: 200 },
     report: { state: "complete", checks: {}, message: "문제 1건",
       issues: [{ targets: ["c"], related: [], message: "위반" }] } };
   ipc.mockImplementation(async (cmd) => cmd === "choose_folder" ? data : null);
@@ -72,6 +72,14 @@ async function start(work = view, source = docs) {
   };
   return call;
 }
+
+const labelPoint = (id) => {
+  const { left, top } = label(id).style;
+  return { x: parseFloat(left), y: parseFloat(top) };
+};
+const labelLine = [["c", { x: -160, y: -100 }], ["b", { x: 0, y: -100 }], ["m", { x: 160, y: -100 }]];
+const withLabels = (labels, camera = view.board.camera) =>
+  ({ ...view, board: { ...view.board, labels, camera } });
 
 test("F07 legacy sheets preserve graph travel at four percent beyond the viewport", async () => {
   const call = await start({ ...view, placed: ["t"], board: {
@@ -197,6 +205,107 @@ test("F07 repeated conflict refreshes never revive a pruned highlight", async ()
   await call.refresh(docs);
   expect((await call()).selected).toEqual(["o","t"]);
   expect((await call()).marks).toEqual([]);
+});
+
+test("F07 manual labels push a chain in either direction and undo as one placement", async () => {
+  const call = await start(withLabels(labelLine));
+  expect((await call()).appZoom).toBe(200);
+  click(row("m"));
+  const original = (await call()).board;
+  const xs = () => ["c", "b", "m"].map((id) => labelPoint(id).x);
+  down(label("c"), -160, -100);
+  move(-116, -100);
+  expect(xs()).toEqual([-116, 32, 180]);
+  expect((await call()).board).toEqual(original);
+  move(-116, -150);
+  expect(xs()).toEqual([-116, 0, 160]);
+  key("Escape");
+  up(-116, -150);
+  expect(xs()).toEqual([-160, 0, 160]);
+  down(label("m"), 160, -100);
+  up(116, -100);
+  expect(xs()).toEqual([-180, -32, 116]);
+  expect(marked("mark")).toEqual(["m"]);
+  expect(active()).toEqual(["t"]);
+  expect((await call()).board.positions).toEqual(positions);
+  const moved = (await call()).board.labels;
+  expect(new Map(moved).get("c")).toEqual({x:-180, y:-100});
+  key("z", ctrl);
+  expect(xs()).toEqual([-160, 0, 160]);
+  key("y", ctrl);
+  expect(xs()).toEqual([-180, -32, 116]);
+  await workspace.flushPersonal();
+  await start(saved().at(-1));
+  expect(xs()).toEqual([-180, -32, 116]);
+  expect(marked("mark")).toEqual(["m"]);
+});
+
+test("F07 dragging a later label pushes an earlier automatic label at the current graph zoom", async () => {
+  const call = await start(withLabels([["b", {x:0, y:-65}]], {x:0,y:0,z:0.5}));
+  const initial = (await call()).board;
+  const curve = () => find("[data-wire=c] path").getAttribute("d");
+  const original = curve();
+  down(label("b"), 0, -32);
+  move(0, -7);
+  expect(labelPoint("b")).toEqual({x:0,y:-15});
+  expect(labelPoint("c")).toEqual({x:0,y:14});
+  expect(curve()).not.toBe(original);
+  point("cancel", 0, -7);
+  up(0,-7);
+  expect(curve()).toBe(original);
+  expect((await call()).board).toEqual(initial);
+  down(label("b"), 0, -32);
+  up(0,-7);
+  expect(labelPoint("c").y).toBe(14);
+  await call.refresh([...docs].reverse());
+  expect(labelPoint("c").y).toBe(14);
+  expect((await call()).board.positions).toEqual(positions);
+  expect(marked("mark")).toEqual([]);
+});
+
+test("F07 overlapping saved labels separate on render and node movement avoids manual labels", async () => {
+  const coincident = labelLine.map(([id]) => [id,{x:0,y:-100}]);
+  const separated = (a,b) => Math.abs(labelPoint(a).x-labelPoint(b).x) >= 148 ||
+    Math.abs(labelPoint(a).y-labelPoint(b).y) >= 29;
+  await start(withLabels(coincident));
+  expect(separated("c","b") && separated("c","m") && separated("b","m")).toBe(true);
+  expect(saved()).toHaveLength(0);
+  await start(withLabels([["b",{x:0,y:60}]]));
+  click(card("o"), shift);
+  down(card("t"), -180, 0);
+  move(-180,54);
+  expect(separated("c","b")).toBe(true);
+  expect(separated("m","b")).toBe(true);
+  up(-180,54);
+  expect(separated("c","b")).toBe(true);
+  expect(labelPoint("b")).toEqual({x:0,y:60});
+  key("z", ctrl);
+  expect(labelPoint("c")).toEqual({x:0,y:0});
+});
+
+test("F07 label contact uses measured widths and heights and leaves hidden labels alone", async () => {
+  const dims = { c:[68,24], b:[92,34] };
+  const spies = ["offsetWidth","offsetHeight"].map((prop, i) =>
+    vi.spyOn(HTMLElement.prototype, prop, "get").mockImplementation(function () {
+      return dims[this.dataset.mark]?.[i] || 0;
+    }));
+  try {
+    const manual = [["c",{x:-100,y:-90}],["b",{x:0,y:-90}],["absent",{x:86,y:-90}]];
+    const call = await start(withLabels(manual));
+    down(label("c"), -100,-90);
+    move(-86,-90);
+    expect(labelPoint("b")).toEqual({x:0,y:-90});
+    up(-60,-90);
+    expect(labelPoint("b")).toEqual({x:26,y:-90});
+    expect(new Map((await call()).board.labels).get("absent")).toEqual({x:86,y:-90});
+    down(label("c"),-60,-90);
+    move(-60,-135);
+    move(26,-135);
+    up(26,-110);
+    expect(labelPoint("b")).toEqual({x:26,y:-75});
+  } finally {
+    spies.forEach((spy) => spy.mockRestore());
+  }
 });
 
 test("F07 canvas clicks freeze modifiers and count nodes only", async () => {

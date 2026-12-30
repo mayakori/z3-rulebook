@@ -4,6 +4,10 @@ from .windows_cases import validate
 def test_canvas_multiselect_requires_every_observation():
     name = "WIN.F07.MULTI"
     row = {
+        "appZoom": 200,
+        "labelPush": True,
+        "labelGap": 6,
+        "labelUndo": True,
         "selected": ["o", "t"],
         "moved": ["o", "t"],
         "deltas": [[12, 8], [12, 8]],
@@ -20,6 +24,11 @@ def test_canvas_multiselect_requires_every_observation():
         assert validate(name, without) == "BLOCKED"
     assert validate(name, {**row, "deltas": [[11, 8], [12, 9]]}) == "PASS"
     for key, bad in (
+        ("appZoom", 100),
+        ("labelPush", False),
+        ("labelGap", 4),
+        ("labelGap", float("nan")),
+        ("labelUndo", False),
         ("selected", ["t"]),
         ("moved", ["o", "u"]),
         ("deltas", [[12, 8], [10, 8]]),
