@@ -244,7 +244,8 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       removeTab(target,focus);
       // Discard is explicit permission to reconcile the provisional copies.
       // Flush the remaining list before releasing the queued workspace.
-      if (copies?.length) void get().writer?.retryCanvas();
+      if (target.closingCopies?.length && saveFailed())
+        void get().writer.retryAfterDiscard();
       return;
     }
     // Wait until the caption-aware dialog releases the workspace before

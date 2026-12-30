@@ -182,6 +182,7 @@ test("F18 rejected deletion keeps stored workspace links and a failed close stil
     aux(tabs()[1]);click("[data-answer=save]");
     await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(false));
     await flushPersonal();
+    key(find("#tree-name"),"Enter");
     if (slot==="canvases") {
       menu(rows()[0],"delete");click("#canvas-delete-confirm");
     }
