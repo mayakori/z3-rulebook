@@ -175,11 +175,6 @@
 #rg-workbench #review .rg-issue[data-related] > .rg-i:first-child {
   color: var(--soft);
 }
-#rg-workbench .rg-actions {
-  margin-left: auto;
-  min-width: 0;
-  height: 100%;
-}
 #rg-workbench #welcome {
   display: grid;
   place-items: center;
@@ -288,10 +283,13 @@
   margin-left: auto;
   display: flex;
 }
-#rg-workbench.workspace #help {
+#rg-workbench.workspace :is(#help, #settings) {
   grid-area: 2 / 1;
   place-self: end start;
   z-index: 5;
+}
+#rg-workbench.workspace #settings {
+  margin-inline-start: var(--help-slot);
 }
 #rg-workbench #help-sheet dl {
   display: grid;

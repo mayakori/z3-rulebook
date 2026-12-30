@@ -111,7 +111,35 @@ async function measure(app, view, percent) {
   assert.ok(!await page.locator(".titlebar").evaluate((el,tag)=>el.innerText.includes(tag),app.tag));
   near(data.glyph[1]+data.glyph[3]/2,20.5*ratio);
   if (name==="main") {
-    assert.equal(data.tools.length,2);
+    assert.equal(data.tools.length,1);
+    // The launcher can still be hovered after opening the settings window.
+    await page.mouse.move(12, 20);
+    await page.locator("#settings").evaluate(el => Promise.all(el.getAnimations().map(a=>a.finished)));
+    const corner = await page.locator("#help, #settings").evaluateAll(buttons =>
+      buttons.map(b => {
+        const rect = b.getBoundingClientRect();
+        const icon = b.querySelector("svg").getBoundingClientRect();
+        const style = getComputedStyle(b);
+        return {
+          id:b.id, x:rect.x, y:rect.y, width:rect.width, height:rect.height,
+          icon:[icon.width,icon.height], radius:style.borderRadius, color:style.color,
+          bottom:document.querySelector("#work").getBoundingClientRect().bottom-rect.bottom,
+          hit:document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.closest("button")===b,
+        };
+      }));
+    note("corner buttons",percent,corner);
+    assert.deepEqual(corner.map(b=>b.id),["help","settings"]);
+    const [help,settings] = corner;
+    for (const b of corner) {
+      assert.deepEqual([b.width,b.height,...b.icon],[28,28,17,17]);
+      assert.equal(b.radius,"3px");
+      assert.ok(b.hit);
+    }
+    near(help.x,4);
+    near(help.bottom,4);
+    near(settings.x-help.x-help.width,4);
+    near(settings.y,help.y);
+    assert.equal(settings.color,help.color);
     assert.equal(data.heading,"발전 설비 예시");
     const group = await page.locator(".project-slot").evaluate(el => {
       const name = el.querySelector("#folder"), button = el.querySelector("#choose");

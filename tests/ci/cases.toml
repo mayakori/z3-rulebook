@@ -481,7 +481,7 @@ decisions = ["B00-007","B00-009","Q28-002","Q28-046"]
 given = "비활성 Win32 데스크톱의 실제 메인·상세·설정 HWND와 WebView2"
 keep = "전역 입력 없이 소유 창만 측정하며 운영체제 스냅 메뉴 육안 확인과 구분한다."
 cases = [
-  { key="CAPTION", test="F15.CAPTION", input="앱 200·100·50%, 좁은 상세 창, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="한 줄 높이 41, 버튼 기본 44×41(좁은 폭 24~44), 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 앱 로고·작업명 없이 프로젝트명 칸 오른쪽에 폴더 아이콘, 위반은 왼쪽 세로선. OS 창 제목·구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
+  { key="CAPTION", test="F15.CAPTION", input="앱 200·100·50%, 좁은 상세 창, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="한 줄 높이 41, 버튼 기본 44×41(좁은 폭 24~44), 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 앱 로고·작업명 없이 프로젝트명 칸 오른쪽에 폴더 아이콘, 위반은 왼쪽 세로선. 좌하단 도움말과 설정은 각 28×28에 아이콘 17, 간격 4. OS 창 제목·구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
 ]
 
 [[behavior]]
@@ -496,7 +496,7 @@ keep = "다른 창이나 이전 프로젝트가 현재 폴더에 쓰지 않는�
 cases = [
   { key="ACTIONS", test="F15 keeps the task in the OS title and routes only local controls", input="작업명과 세 버튼, 제목 영역 더블클릭", expected="창 내부의 앱 로고·작업명은 숨기고 OS 창 제목을 유지하며 대상 창 지정 없이 동작별 한 번 요청" },
   { key="FRAME", test="F15 the outer frame uses the quiet divider in both activation states", input="공통 표시줄의 일반·활성 외곽선 규칙", expected="포커스에 따라 강조하지 않고 구분선 색의 1px 외곽선 유지" },
-  { key="MERGED", test="F15 merges the toolbar and keeps tools out of caption actions", input="통합 바의 도구와 빈 공간 조작, 검증 결과 위치", expected="폴더·설정은 같은 줄에서 창 조작과 분리하고 검증 결과는 설명 패널 최상단에 배치" },
+  { key="MERGED", test="F15 merges the toolbar and keeps tools out of caption actions", input="통합 바의 도구와 빈 공간 조작, 검증 결과 위치", expected="폴더 변경은 창 조작과 분리하고 설정과 도움말은 상단바 밖에, 검증 결과는 설명 패널 최상단에 배치" },
   { key="ZOOM", test="F15 the shared bar follows committed WebView zoom including failed steps", input="200·50·110·100·200% 적용 후 실패", expected="상단바 전체에 확정된 앱 배율 적용, 실패 시 직전 배율 유지" },
   { key="LIVE", test="F15 unsaved installed sessions answer late zoom subscribers without profile writes", input="설치판 프로필 미확정 세션에서 배율 200% 적용 후 새 창 구독", expected="세션 한정으로 배율을 응답하고 개인 저장 없음" },
   { key="CLI", test="F15 settings are a separate reusable window and preserve CLI exclusion", input="CLI로 설정 열기 두 번, 선택, 닫기", expected="메인 모달 없이 창 열기·재사용·BUSY·닫기 상태 확인" },
@@ -737,7 +737,7 @@ given = "모의 폴더 선택과 문서 목록, 베어본 메인 화면"
 keep = "원본을 삭제하거나 충돌 ID를 추측하지 않는다."
 cases = [
   { key = "VACANT", test = "new cards occupy empty space and never displace previous nodes", input = "같은 지점 근처에 카드 36개 추가", expected = "기존 카드와 겹치지 않는 위치에만 추가" },
-  { key = "FOOTER", test = "quiet footer and a single help button until warnings need attention", input = "기본 화면·감시 중단·복구·도움말 확인", expected = "필요할 때만 하단 상태, 도움말 한 개" },
+  { key = "FOOTER", test = "quiet footer and a single help button until warnings need attention", input = "기본 화면·감시 중단·복구·도움말과 설정 위치 확인", expected = "필요할 때만 하단 상태, 왼쪽 아래 도움말 오른쪽에 같은 모양의 설정 아이콘 한 개" },
   { key = "STALE", test = "refresh removes stale highlights, retains selection, and never remaps a deleted ID", input = "선택 후 문서 삭제 및 오래된 보고서 갱신", expected = "선택 유지, 삭제 표시, 이전 경고 강조 해제" },
   { key = "HUB", test = "search, direct neighbours, one hub for a three-way rule, and navigation", input = "이름 검색 후 참여 노드 세 개 중 하나 숨기기", expected = "라벨 하나, 연결선 3→2, 숨김 +1, 상세 창 대상 일치" },
   { key = "SWITCH", test = "switching folders keeps the current view until another folder opens", input = "프로젝트명 옆 폴더 변경 아이콘으로 전환 중 취소·실패·성공", expected = "버튼의 접근성 이름과 도구 설명 유지, 취소·실패 시 기존 배치 유지, 성공 시 선택과 검색 초기화" },

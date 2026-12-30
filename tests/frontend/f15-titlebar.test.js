@@ -67,7 +67,8 @@ test("F15 merges the toolbar and keeps tools out of caption actions", () => {
   const bar = find(".titlebar");
   expect(bar.parentElement).toBe(find(".rg-window"));
   expect(bar.contains(find("#choose"))).toBe(true);
-  expect(bar.contains(find("#settings"))).toBe(true);
+  expect(bar.contains(find("#settings"))).toBe(false);
+  expect(bar.contains(find("#help"))).toBe(false);
   expect(find("#rg-inspect").firstElementChild.contains(find("#issues"))).toBe(true);
   expect(find("#rg-inspect").contains(find("#review"))).toBe(true);
   const choose = find("#choose");

@@ -72,6 +72,11 @@ test("quiet footer and a single help button until warnings need attention", asyn
   expect(count(".shortcuts, #placed")).toBe(0);
   expect(count("#refresh, #remove, .rg-header #help")).toBe(0);
   expect(count(".rg-window > #help.corner-help")).toBe(1);
+  expect(count('button[aria-label="설정"]')).toBe(1);
+  expect(count(".rg-window > #help + #settings.corner-help")).toBe(1);
+  expect(find("#settings").textContent.trim()).toBe("");
+  expect(find("#settings").getAttribute("aria-label")).toBe("설정");
+  expect(find("#settings svg")).toBeTruthy();
   const help = find("#help-sheet");
   expect(help.open).toBe(false);
   // jsdom provides the dialog element, but no native modal behavior.

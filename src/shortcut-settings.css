@@ -1,9 +1,4 @@
 /* Use the workbench's strip, buttons, status colors and shared scrollbars. */
-#rg-workbench.workspace #settings {
-  flex: none;
-  gap: var(--step);
-  padding: 0 12px;
-}
 #rg-workbench #settings-sheet {
   width: min(808px, calc(100vw - 32px));
   height: min(776px, calc(100dvh - 40px));
@@ -324,8 +319,7 @@
 #shortcut-status { margin-left: auto; text-align: right; }
 #rg-workbench #shortcut-retry { color: var(--main); }
 @container rg (max-width: 660px) {
-  #rg-workbench.workspace #settings { padding: 0 8px; }
-  #rg-workbench.workspace #settings span, #shortcut-count, #settings-sheet [data-reset-keys] span { display: none; }
+  #shortcut-count, #settings-sheet [data-reset-keys] span { display: none; }
   .ks-toolbar, .ks-map-box, #shortcut-list li, .ks-bottom { padding-inline: 8px; }
   .ks-legend { gap: 8px; }
   #shortcut-map { --key-gap: 2px; padding: 4px; }
