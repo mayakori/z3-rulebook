@@ -4,6 +4,10 @@
   const board = $("#rg-board"), query = $("#query"), list = $("#results"), dialog = $("#connectDialog");
   const dock = $("#palette"), header = $(".rg-header");
   const finding = () => palette?.mode==="find";
+  const drafting = () => palette?.mode==="codex";
+  const inputMode = () => drafting() ? "codex" : finding() ? "find" : "command";
+  const nextMode = { command:"find", find:"codex", codex:"command" };
+  let codexDraft = "";
   const frontWindow = () => $("#windows").hidden ? null : $("#windows .front");
   const clone = structuredClone;
   const unique = values => [...new Set(values)];
@@ -15,7 +19,8 @@
   let pages, tab, sheet, scene, palette, preview, drag, ask, preferred = "keep";
   let recent, visits, stars, removed, folded, caller, detailId, lastFocus, composing, revision = 0;
   const sceneText = {
-    commands: "‘공급망’을 다시 찾거나 명령 이름을 입력하세요. 실행한 명령은 다음에 열 때 위로 올라옵니다.",
+    commands: "입력란에서 Tab을 누르면 명령 → 고급 검색 → Codex 입력 순으로 전환합니다.",
+    codex: "Codex 입력은 초안만 작성합니다. 전송은 지원하지 않습니다. Tab을 누르면 명령으로 돌아갑니다.",
     fresh: "사용 기록이 없어도 현재 실행할 수 있는 명령이 표시됩니다.",
     supply: "‘공급망’의 첫 후보를 미리 봅니다. ↓로 바꾸거나 Enter로 한 건만 추가하세요.",
     advanced: "현재 창에서만 찾습니다. 돋보기나 Ctrl+P로 명령 모드에 돌아갑니다.",
@@ -103,13 +108,16 @@
   function evidence() {
     const reading = !$("#windows").hidden && $("#windows .front");
     const stage = reading ? "read" : palette ? "search" : shown("o") && shown("f") ? "apply" : "before";
-    const demo = ["advanced","supply"].includes(scene) && palette && !reading
-      ? finding() ? "advanced" : "supply" : scene;
+    let demo = scene;
+    if (drafting()) demo = "codex";
+    else if (palette && !reading && ["advanced","supply","commands","codex"].includes(scene)) {
+      demo = finding() ? "advanced" : ["advanced","supply"].includes(scene) ? "supply" : "commands";
+    }
     for (const btn of $$("[data-scene]")) btn.setAttribute("aria-pressed",btn.dataset.scene===demo);
     for (const btn of $$("[data-stage]")) btn.setAttribute("aria-pressed",demo==="supply" && btn.dataset.stage===stage);
     const focused = document.activeElement;
     const win = focused?.closest("[data-win]");
-    const focus = focused === query ? (finding() ? "고급 검색" : "팔레트") :
+    const focus = focused === query ? (drafting() ? "Codex 입력" : finding() ? "고급 검색" : "팔레트") :
       win ? `상세 창 ${win.dataset.win} · ${win.dataset.place}` : focused === board ? "노드 뷰" :
       focused === $("#find") ? "노드 리스트" : focused === $("#rg-input") ? "요청 초안" :
       dialog.open ? "연결 확인" : "시연 조작";
@@ -259,8 +267,8 @@
       renderSide();
     }
     $("#guide").textContent=win
-      ? "고급 검색은 이 상세 창의 명제와 식만 찾습니다. Ctrl+P를 누르면 메인 윈도우의 팔레트를 엽니다."
-      : "현재 창에서만 찾습니다. 돋보기나 Ctrl+P로 명령 모드에 돌아갑니다.";
+      ? "이 상세 창에서만 찾습니다. Tab은 Codex 입력, Ctrl+P는 메인 윈도우의 명령으로 전환합니다."
+      : "고급 검색은 현재 창에서만 찾습니다. Tab은 Codex 입력, Ctrl+P는 명령으로 전환합니다.";
     if (!row || row.previous || removed.has(row.id)) {
       note(!palette.text.trim() ? "고급 검색 · 현재 창에서 찾기" : "현재 창에서 일치하는 결과 없음 · 배치 유지");
       return;
@@ -309,20 +317,23 @@
   }
   function chooseTool(tool) {
     if (composing || dialog.open) return;
-    const find=tool==="find";
-    if (palette && finding()===find) {
+    if (palette && inputMode()===tool) {
       palette.collapsed=false;
       showRows();
       return focus(query);
     }
+    // 명령과 검색의 입력만 공유한다. Codex 초안은 검색기로 넘기지 않는다.
     const text=palette?.text || "";
     const origin=caller;
+    const previous=palette?.previous;
     if (palette) end();
-    if (!find) $("#guide").textContent="명령 모드 · 데이터 폴더에서 찾은 후보 한 건을 현재 시트에 적용합니다.";
-    openPalette(text,find ? "find" : "command");
+    openPalette(text,tool);
+    if (tool==="command") $("#guide").textContent=sceneText.commands;
+    if (previous) palette.previous=previous;
     if (origin && !caller) caller=origin;
-    query.select();
+    if (!drafting()) query.select();
   }
+  function cycleMode() { chooseTool(nextMode[inputMode()]); }
 
   // 최근 검색은 Q08의 문자열을 다시 찾는다. 명령 순서는 이 시연의 메모리에만 둔다.
   const commands = [
@@ -390,32 +401,43 @@
   }
 
   function showRows(reset = false) {
-    const find = finding();
-    dock.dataset.toolActive = find ? "find" : "command";
+    const find = finding(), draft = drafting();
+    dock.dataset.toolActive = inputMode();
     const tool=$("#tool");
-    tool.innerHTML=ic(find ? "search" : "right");
-    tool.title=find ? "커맨드 팔레트로 전환 · Ctrl+P" : "고급 검색으로 전환 · Ctrl+F";
+    tool.innerHTML=ic(draft ? "terminal" : find ? "search" : "right");
+    tool.title=find || draft ? "커맨드 팔레트로 전환 · Ctrl+P" : "고급 검색으로 전환 · Ctrl+F";
     tool.setAttribute("aria-label",tool.title);
-    $("#tool-state").textContent = find ? "검색 중" : "";
+    $("#tool-state").innerHTML = draft ? 'Codex<span class="pending-label"> · 미구현</span>' : find ? "검색 중" : "";
     $("#findScope").hidden = !find;
     if (find) {
       $("#findScope span").textContent = palette.win ? `고급 검색 · ${rule(palette.win.dataset.docId).name}` : "고급 검색 · 메인 윈도우";
       $("#findScope b").textContent = palette.text.trim() ? `${palette.rows.filter(r=>!removed.has(r.id)).length}건` : "";
     }
-    query.setAttribute("aria-label",find ? "고급 검색" : "커맨드 팔레트 검색");
-    query.placeholder = !palette ? "명령 또는 노드 찾기" : find ? "현재 창에서 찾기" :
+    query.setAttribute("aria-label",draft ? "Codex 입력 · 전송 미지원" : find ? "고급 검색" : "커맨드 팔레트 입력");
+    query.placeholder = !palette ? "명령 또는 노드 찾기" : draft ? "요청 초안 입력" : find ? "현재 창에서 찾기" :
       palette.mode==="remove" ? "시트에서 제거할 노드 선택" : palette.mode==="add" ? "추가할 노드 또는 명제 선택" : "";
     $("#enterHint").textContent = find ? "위치 확인" : "확정";
     $("#keyhelp").hidden = !find;
     list.setAttribute("aria-label",find ? "현재 창의 결과" : "최근 검색과 실행할 명령");
-    $("#popup").hidden = !palette || !!palette.collapsed;
+    $("#popup").hidden = !palette || draft || !!palette.collapsed;
     $("#sheet-nav").inert = !$("#popup").hidden && !palette?.win;
-    $("#cancel").hidden = !find;
+    $("#cancel").hidden = !find && !draft;
+    $("#cancel").setAttribute("aria-label",draft ? "Codex 입력 닫기" : "검색 취소");
+    $("#cancel").title = draft ? "Codex 입력 닫기 · Esc" : "검색 취소 · Esc";
     $("#hint").hidden = !!palette;
-    query.setAttribute("aria-expanded", !$("#popup").hidden);
+    query.setAttribute("role",draft ? "textbox" : "combobox");
+    if (draft) {
+      query.removeAttribute("aria-expanded");
+      query.removeAttribute("aria-controls");
+      query.removeAttribute("aria-autocomplete");
+    } else {
+      query.setAttribute("aria-expanded", !$("#popup").hidden);
+      query.setAttribute("aria-controls","results");
+      query.setAttribute("aria-autocomplete","list");
+    }
     query.removeAttribute("aria-activedescendant");
-    if (!palette) {
-      query.value = "";
+    if (!palette || draft) {
+      query.value = draft ? codexDraft : "";
       list.replaceChildren();
       return;
     }
@@ -464,6 +486,15 @@
     palette.index = 0;
     palette.expanded.clear();
     palette.version = ++revision;
+    if (drafting()) {
+      preview = null;
+      palette.rows = [];
+      showRows();
+      graph();
+      $("#guide").textContent=sceneText.codex;
+      actions();
+      return note("Codex 입력 · 목업 전용 초안 · 전송 안 함");
+    }
     if (finding()) {
       palette.rows = text.trim() ? windowResults(text) : recent.map(name=>({ name, previous: true }));
     } else if (palette.mode==="command") {
@@ -487,7 +518,7 @@
       $(".rg-main").classList.remove("rg-show");
       if (scene==="supply") $("#guide").textContent="발전 설비 폴더 전체에서 찾고, 현재 후보 한 건만 캔버스에 미리 봅니다.";
       caller = front ? { win: front, element: front.querySelector("[data-reading]") } : null;
-      const win = mode==="find" ? front : null;
+      const win = mode==="find" || mode==="codex" ? front : null;
       if (win) {
         header.insertAdjacentHTML("beforeend",`<div class="title-field idle-copy" aria-hidden="true">
           <div class="bar">${ic("right")}명령 또는 노드 찾기</div></div>`);
@@ -542,6 +573,10 @@
     }
   }
   function cancel() {
+    if (drafting()) {
+      $("#guide").textContent="Codex 입력을 닫았습니다. 이 장면에서 다시 전환하면 초안이 남아 있습니다.";
+      return finish(false,"Codex 입력 종료 · 전송 안 함");
+    }
     if (finding()) {
       $("#guide").textContent = "고급 검색을 닫았습니다. Ctrl+P로 명령을 열고 Ctrl+F로 현재 창에서 찾습니다.";
       return finish(false,"고급 검색 종료 · 배치 유지");
@@ -556,7 +591,7 @@
     remember("q:"+key);
   }
   function confirmRow() {
-    if (!palette || composing || dialog.open) return;
+    if (!palette || drafting() || composing || dialog.open) return;
     const row = active();
     if (row?.command) return runCommand(row);
     if (row?.previous) return openPalette(row.name);
@@ -579,7 +614,7 @@
     commit(row.nodes, { relation: row.a && row.id });
   }
   function commit(nodes, opts={}) {
-    if (!palette || finding() || palette.sheet!==sheet || palette.version!==revision) return;
+    if (!palette || finding() || drafting() || palette.sheet!==sheet || palette.version!==revision) return;
     const { relation, node, pos, approved } = opts;
     if (relation && (!related(rule(relation)) || relation !== preview?.id)) return;
     const existing = nodes.filter(id=>sheet.points[id]);
@@ -713,6 +748,11 @@
   function byKey(ev) {
     const key = ev.key;
     if (dialog.open || ev.defaultPrevented) return;
+    if (palette && ev.target===query && key==="Tab" && !ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+      ev.preventDefault();
+      if (!ev.repeat && !composing && !ev.isComposing && ev.keyCode!==229) cycleMode();
+      return;
+    }
     if (composing || ev.isComposing || ev.keyCode===229) {
       if (ev.ctrlKey && ["f","p"].includes(key.toLowerCase())) ev.preventDefault();
       if (key==="Enter") note("조합 중 · 배치와 기록은 그대로입니다.");
@@ -748,6 +788,13 @@
       return;
     }
     if (ev.target!==query) return;
+    if (drafting()) {
+      if (key==="Enter") {
+        ev.preventDefault();
+        note("Codex 전송 미구현 · 초안만 유지합니다.");
+      }
+      return;
+    }
     if (key==="Enter") {
       ev.preventDefault();
       if (ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey)
@@ -767,12 +814,16 @@
     evidence();
   });
   query.onfocus = () => { if (!palette) openPalette(); };
-  $("#tool").onclick=()=>chooseTool(finding() ? "command" : "find");
-  query.oninput = () => refresh(query.value);
+  $("#tool").onclick=()=>chooseTool(finding() || drafting() ? "command" : "find");
+  query.oninput = () => {
+    if (drafting()) codexDraft=query.value;
+    else if (palette) refresh(query.value);
+  };
   query.addEventListener("compositionstart", () => { composing = true; });
   query.addEventListener("compositionend", () => {
     composing = false;
-    if (palette && query.value!==palette.text) refresh(query.value);
+    if (drafting()) codexDraft=query.value;
+    else if (palette && query.value!==palette.text) refresh(query.value);
   });
   $("#cancel").onclick = cancel;
   $("#palette").onmousedown = ev => { if (ev.target!==query) ev.preventDefault(); };
@@ -874,7 +925,7 @@
   const rect = $("#rectangle"), menu = $("#menu");
   board.onpointerdown = ev => {
     if (ev.button!==0 || drag || ev.target.closest(".rg-zoom,#all,#menu,#sideToggle")) return;
-    if (finding()) { ev.preventDefault(); return focus(query); }
+    if (finding() || drafting()) { ev.preventDefault(); return focus(query); }
     menu.hidden=true;
     ev.preventDefault();
     focus(board);
@@ -968,7 +1019,7 @@
   board.onclick = ev => {
     if (ev.detail!==0) return;
     const {node,label}=ev.target.closest("button")?.dataset || {};
-    if (!finding() && (node || label)) { drag={node,label}; stopDrag(false); }
+    if (!finding() && !drafting() && (node || label)) { drag={node,label}; stopDrag(false); }
   };
 
   const special = {
@@ -979,7 +1030,9 @@
   function actions() {
     const front = !$("#windows").hidden && $("#windows .front");
     let controls;
-    if (finding()) {
+    if (drafting()) {
+      controls=[["cycle","Tab · 명령"],["esc","Esc 닫기"]];
+    } else if (finding()) {
       controls=[["power","130 kW"],["supply","공급망"],["enter","위치 확인"],["esc","Esc 취소"]];
     } else if (front) {
       controls=[["call","Ctrl+P 호출"],["return","호출 → Esc"]];
@@ -999,6 +1052,7 @@
       controls=[["call","Ctrl+P 명령"],["supply","공급망 다시 검색"],["power","130 kW"],["initial","ㅈㄱㅌㅂ"]];
       if ($("#windows .front")) controls.unshift(["front","상세 창 보기"]);
     }
+    if (palette && !drafting()) controls.unshift(["cycle",finding() ? "Tab · Codex" : "Tab · 고급 검색"]);
     const html=controls.map(([id,text])=>`<button data-action="${id}" class="${["call","enter","supply"].includes(id) ? "primary" : ""}">${text}</button>`).join("");
     if ($("#actions").dataset.content===html) return;
     $("#actions").dataset.content=html;
@@ -1015,6 +1069,7 @@
         byKey({key:"Enter",target:query,preventDefault(){}});
         break;
       case "esc": cancel(); break;
+      case "cycle": cycleMode(); break;
       case "call": chooseTool("command"); break;
       case "fresh": start("fresh"); break;
       case "sheet": changeSheet(tab,true); break;
@@ -1077,6 +1132,7 @@
     detailId=0;
     folded=new Set(scene==="empty" ? ["자원"] : []);
     recent=[]; usage=[]; visits=[]; stars=new Set(); removed=new Set();
+    codexDraft="";
     const alt=()=>makeSheet(["t","u","o"],["t"],["o"]);
     tab="B";
     sheet=makeSheet(["t","u"],["t"]);
@@ -1087,6 +1143,7 @@
         usage=["q:공급망","fit"];
         text="";
         break;
+      case "codex":
       case "fresh": text=""; break;
       case "empty": sheet=makeSheet([],[]); break;
       case "escape":
@@ -1132,7 +1189,8 @@
       openDetail("c","A",true);
       if (scene==="unchanged") openPalette("증기터빈");
     } else {
-      openPalette(text,scene==="advanced" ? "find" : scene==="remove" ? "remove" : "command");
+      const mode = { advanced:"find", remove:"remove", codex:"codex" }[scene] || "command";
+      openPalette(text,mode);
       if (scene==="zero") refresh("공급망 없음");
       if (scene==="ime") {
         composing=true;

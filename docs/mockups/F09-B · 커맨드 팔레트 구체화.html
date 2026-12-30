@@ -39,6 +39,7 @@
         </optgroup>
         <optgroup label="검색과 복귀">
           <option value="fresh">기록이 없는 팔레트</option>
+          <option value="codex">Codex 입력 · 미구현</option>
           <option value="unchanged">상세 창에서 변화 없이 확정</option>
           <option value="ime">한글 조합 중 입력</option>
           <option value="zero">결과 없음과 최근 검색</option>
@@ -56,10 +57,11 @@
   <div class="rg-window" id="app" aria-label="메인 윈도우 · 발전 설비">
     <header class="rg-header">
       <div class="project" title="공장 자동화 › 발전 설비"><strong>발전 설비</strong><i data-rg-icon="folderOpen"></i></div>
-      <div id="palette" class="title-field" role="search" aria-label="커맨드 팔레트와 고급 검색">
+      <div id="palette" class="title-field" role="group" aria-label="명령, 고급 검색, Codex 입력">
         <div class="bar">
           <button id="tool" aria-label="고급 검색으로 전환" title="고급 검색으로 전환 · Ctrl+F"><i data-rg-icon="right"></i></button>
-          <input id="query" role="combobox" type="text" placeholder="노드 또는 명제 찾기" aria-label="커맨드 팔레트 검색" aria-keyshortcuts="Control+P Control+F" aria-autocomplete="list" aria-expanded="false" aria-controls="results" autocomplete="off" spellcheck="false">
+          <input id="query" role="combobox" type="text" placeholder="노드 또는 명제 찾기" aria-label="커맨드 팔레트 입력" aria-keyshortcuts="Control+P Control+F Tab" aria-describedby="mode-help" aria-autocomplete="list" aria-expanded="false" aria-controls="results" autocomplete="off" spellcheck="false">
+          <span id="mode-help" class="rg-sr">Tab으로 명령, 고급 검색, Codex 입력을 순환합니다. Esc로 닫습니다.</span>
           <span id="tool-state" aria-live="polite"></span>
           <kbd id="hint">Ctrl P</kbd><button id="cancel" hidden aria-label="검색 취소" title="검색 취소 · Esc"><i data-rg-icon="close"></i></button>
         </div>
