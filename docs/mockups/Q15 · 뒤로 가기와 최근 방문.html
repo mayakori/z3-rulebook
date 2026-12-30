@@ -508,7 +508,7 @@
         <span id="resultB"></span>
       </div>
       <div id="route" class="line" hidden>
-        <span class="dim" id="conditions">확정 · 방문 기록은 창별로, 최근 방문은 모든 창에서 공유</span>
+        <span class="dim" id="conditions">확정 · 모든 창에서 직접 연 문서가 최신순으로 표시됩니다</span>
         <span id="position" role="status"></span>
       </div>
     </section>
@@ -516,7 +516,8 @@
       <summary>현재 베어본 · 기존 프리뷰 · 확정한 설계와 시험 조건</summary>
       <p><b>베어본</b>　↗를 누를 때마다 별도 상세 창을 엽니다. <b>기존 프리뷰</b>　같은 문서 창을 재사용하고 비교할 두 창을 자동 배치합니다. 여기서는 새 창 두 개를 한 화면에 그려 포커스를 비교합니다.</p>
       <p><b>방문 기록 · 확정</b>　메인 윈도우는 탭별로, 상세 창은 창별로 ← → 목록을 따로 둡니다. 첫 위치에서 ←로 창을 옮기지 않습니다(1A). 새 창을 열어도 원래 창의 목록은 그대로입니다(3A).</p>
-      <p><b>최근 방문 · 확정</b>　메인 윈도우와 상세 창에서 열어 읽은 세부 문서를 같은 프로필의 한 목록에 모읍니다. 작업 이력은 별도입니다. 화면 이동·그래프 배율은 작업 이력에만 남고 연속 Ctrl+휠은 한 단계입니다.</p>
+      <p><b>최근 방문 · 확정</b>　모든 창에서 직접 열어 읽은 세부 문서를 한 목록에 모읍니다. 같은 문서를 다시 열면 맨 위로 올라갑니다. 창 전환과 닫기, ← →, 문서 안의 이동은 순서와 시각을 바꾸지 않습니다(25A).</p>
+      <p><b>작업 이력 · 확정</b>　화면 이동·그래프 배율은 작업 이력에만 남고 연속 Ctrl+휠은 한 단계입니다.</p>
       <p><b>시험</b>　선택한 번호만 A와 B로 바꿉니다. 다른 미결 조건은 A로 둡니다. ‘자유 조작 → 동작 비교’에서 조합을 바꿀 수 있습니다. 창과 기록은 이 페이지 안에서만 바뀝니다.</p>
     </details>
     <nav class="line guide" aria-label="목업 장면과 비교 설정" hidden>
@@ -2410,7 +2411,6 @@ function showDrawer() {
     17:['사라진 방문 위치','알리고 건너뛰기','안내하고 그 단계에서 멈춤','탐색을 이어 갑니다.'],
     18:['목록에서 방문한 노드를 나중에 숨김','목록에 표시하고 숨김 유지','노드 뷰에 다시 표시','찾아가면서도 사용자가 바꾼 숨김 상태를 지킵니다.'],
     23:['같은 문서의 여러 위치','문서 안에 위치별로 표시','마지막 위치만','문서 한 건에서 읽은 구절을 다시 찾습니다.'],
-    25:['뒤로·앞으로 이동과 창 전환','직접 연 순서 유지','다시 본 문서를 맨 위로','창을 오가도 직접 찾아 읽은 문서의 순서가 남습니다.'],
     27:['문서 삭제가 확인됨','삭제됨 표시 후 직접 제거','최근 방문에서 자동 제거','사라진 이유를 알 수 있습니다.'],
     28:['최근 방문 최대 수','200개','100개','여러 문서 위치를 보관합니다.'],
     29:['보관 기간','개수 한도만 적용','90일이 지나면 자동 삭제','오래된 방문도 찾습니다.'],
@@ -2420,13 +2420,13 @@ function showDrawer() {
     33:['저장 중지 시 기존 기록','그대로 보존','최근 방문 비우기','기존 열람 정보를 보존합니다.'],
     34:['저장 중지 중 상세 창 이동','문서 안에서는 계속 기록','문서 안의 새 이동도 중지','읽던 문서 안에서 이동할 수 있습니다.']
   };
-  const groups={25:'최근 방문 · 모든 창에서 공유',2:'비교할 때 포커스',4:'다른 창·탭을 거친 뒤 복귀',7:'검색 복원과 바로 복귀',12:'방문 기록 · 창 안에서 이동과 복원',23:'최근 방문 · 세부 문서',28:'보관·삭제·저장 중지'};
-  // Q15-009·010의 두 범위는 모든 장면에 적용한다. 미결안만 시험할 수 있다.
+  const groups={23:'최근 방문 · 문서 안의 위치',27:'최근 방문 · 보관·삭제·저장 중지',2:'비교할 때 포커스',4:'다른 창·탭을 거친 뒤 복귀',7:'검색 복원과 바로 복귀',12:'방문 기록 · 창 안에서 이동과 복원'};
+  // Q15-009~011은 모든 장면에 적용한다. 미결안만 시험할 수 있다.
   // Q15-005 · Blender 5.1 PreferencesEdit.undo_steps의 최댓값. 현재 화면은 취소 횟수에서 제외합니다.
   const UNDO_LIMIT=256;
-  const agreed=Object.freeze({1:'A',3:'A',37:'B',36:'A'});
+  const agreed=Object.freeze({1:'A',3:'A',25:'A',37:'B',36:'A'});
   const pending=Object.keys(questions).map(Number).filter(n=>!Object.hasOwn(agreed,n))
-    .sort((a,b)=>Number(b===25)-Number(a===25));
+    .sort((a,b)=>Number(b>=23)-Number(a>=23));
   let settings={}, draft={}, trial=null, savedFree=null;
   const isA=n=>(agreed[n]??(trial ? (trial.id===n ? trial.test : 'A') : settings[n]))!=='B';
   const maxRecent=()=>isA(28)?200:100;
@@ -2528,13 +2528,24 @@ function showDrawer() {
       taken.add(x.ref);return true;
     }).slice(0,maxRecent());
   }
-  function addRecent(entry,tab=mainTab,time=trial?.time??Date.now()){
+  // 23번은 한 행에서 다시 열 수 있는 위치만 바꾼다. 25A의 순서·시각은 문서를 열 때만 갱신한다.
+  function rememberPlace(record,loc){
+    record.loc=loc;
+    record.places=[loc,...(isA(23)?record.places.filter(x=>x!==loc):[])];
+  }
+  function updateRecentPlace(entry){
+    if(paused||missing.has(entry.ref))return;
+    const record=recent.find(v=>v.ref===entry.ref);
+    if(record)rememberPlace(record,entry.loc);
+  }
+  function addRecent(entry,tab=mainTab,time=Date.now()){
     if(paused||!entry?.documentVisit||missing.has(entry.ref))return;
-    const ref=entry.ref,loc=entry.loc==='compare'?'body':entry.loc;
+    const ref=entry.ref;
     if(!documents[ref]&&!entry.custom)return;
     const old=recent.find(v=>v.ref===ref);
-    const places=[loc,...(isA(23)?(old?.places||[]).filter(x=>x!==loc):[])];
-    recent.unshift({ref,loc,title:entry.custom||rule(ref).name,tab,time,places,custom:entry.custom});
+    const record={ref,title:entry.custom||rule(ref).name,tab,time,places:old?.places||[],custom:entry.custom};
+    rememberPlace(record,entry.loc);
+    recent.unshift(record);
     consolidate();
   }
   function removeRecent(index){
@@ -2555,18 +2566,13 @@ function showDrawer() {
     if(paused&&!isA(33))removeRecent(null);
     paint(paused?'이 프로필의 모든 창에서 최근 방문 저장을 중지했습니다.':'최근 방문을 다시 기록합니다. 중지 중 열었던 대상은 추가하지 않습니다.');
   }
-  // 25B도 삭제하거나 저장을 중지했던 문서를 창 전환만으로 다시 수집하지 않는다.
-  function revisit(p){
-    if(!isA(25)&&p.doc&&recent.some(v=>v.ref===p.doc))addRecent(p.current,p.tab);
-  }
-  function activate(key,touch=false){
+  function activate(key){
     if(!panes.has(key))return;
     const changed=active!==key;
     if(changed&&here())here().wheel=null;
     active=key;
     if(!here().doc)mainTab=key;
     order=[key,...order.filter(x=>x!==key)];
-    if(changed&&touch)revisit(here());
   }
   function returnTarget(p,closing=false){
     const last=()=>order.find(k=>k!==p.key&&panes.has(k));
@@ -2582,7 +2588,7 @@ function showDrawer() {
   function leave(p,closing){
     const target=returnTarget(p,closing);
     if(closing) { panes.delete(p.key);order=order.filter(k=>k!==p.key) }
-    activate(target,true);
+    activate(target);
     const parent=here();
     let message=`${titleOf(p)} ${closing?'닫기':'유지'} → ${titleOf(parent)}${parent.doc?'':' · 메인 윈도우'}`;
     let restoreSearch=false;
@@ -2614,7 +2620,7 @@ function showDrawer() {
       if(child.lineage)child.lineage=child.lineage.filter(k=>k!==key);
     }
     if(mainTab===key)mainTab=order.find(k=>!panes.get(k).doc);
-    if(active===key)activate(mainTab,true);
+    if(active===key)activate(mainTab);
     paint(`${titleOf(p)}만 닫았습니다. 다른 상세 창의 읽던 위치를 유지합니다.`);
     if(here().compareFocused)focusAt($('.active .compare'));else focusReading();
   }
@@ -2674,7 +2680,6 @@ function showDrawer() {
     if(!p.doc)Object.assign(next,cameraOf(p.current));
     p.current=next;
     if(batch)return;
-    revisit(p);
     paint((skipped?'사라진 위치를 건너뛰었습니다. ':'')+(keepHidden?'숨김을 유지하고 노드 리스트에서 표시합니다.':`${titleOf(p)} · ${dir==='prev'?'뒤로 가기':'앞으로 가기'} · ${next.title}`));
     if(keepHidden)$(`.rg-lib-item[data-id="${next.ref}"]`)?.classList.add('located');
     if(next.popup)startFind(next.popup.term,next.popup.ref,true);
@@ -2859,7 +2864,7 @@ function showDrawer() {
     p.media='';
     const pt={...docPoint(p.doc,loc),scroll:null};
     visit(p,pt,isA(14)&&loc!==p.current.loc);
-    addRecent(pt,p.tab);paint(`${titleOf(p)} · ${pt.title} 위치를 표시합니다.`);focusReading();
+    updateRecentPlace(pt);paint(`${titleOf(p)} · ${pt.title} 위치를 표시합니다.`);focusReading();
   }
   function chooseNode(id,fromList=false,fromRecent=false){
     if(missing.has(id)){note('삭제된 노드입니다. 다른 노드로 이동하지 않습니다.');return}
@@ -3093,7 +3098,7 @@ function showDrawer() {
     }
     visit(p,pt,false);
     p.next=[];
-    if(p.doc)addRecent(pt,p.tab);
+    if(p.doc)updateRecentPlace(pt);
     if(p.doc)p.media='';
     paint(p.doc?`${row.name}에서 ${pt.title}을 찾았습니다.`:`${row.name} 위치를 표시했습니다. ${items[row.id]?'노드 뷰와 노드 리스트에서 일치한 항목을 확인하세요.':'설명 패널의 해당 명제 행에서 ↗를 누르세요.'}`);
     if(!p.doc){
@@ -3180,7 +3185,7 @@ function showDrawer() {
     }
     closePane('w2');
     if(id==='back')step('prev');
-    else note('비교 창을 닫았습니다. ‘출력 상한’의 이전 열람 위치와 비교 버튼을 확인하세요.');
+    else note(paused?'최근 방문 저장을 중지한 상태입니다.':'25A · 비교 창을 닫아도 석유 발전기 정의가 먼저입니다. 최근 방문에서 출력 상한을 다시 열면 맨 위로 올라갑니다.');
   }
   function showRecent(i){
     const v=recent[i];if(!v||missing.has(v.ref))return;
@@ -3210,7 +3215,7 @@ function showDrawer() {
   const compareOil=()=>openDoc('def-o','body',true);
   const goBack=()=>step('prev');
   const useList=id=>chooseNode(id,true);
-  const chooseTab=key=>{activate(key,true);paint();focusReading()};
+  const chooseTab=key=>{activate(key);paint();focusReading()};
   function searchOutput(){
     startFind('130 kW','c');
     selectFound(results.findIndex(x=>x.id==='c'));
@@ -3247,7 +3252,6 @@ function showDrawer() {
     if(p.current.scroll!==pt.scroll)visit(p,pt,!isA(13));
     paint();
   }
-  const routeSteps={2:'pair',25:'close'};
   const trialCases={
     // 문장, 같은 출발 조건과 입력, 준비, 실제로 실행할 조작, 관찰값, 강조할 영역
     2:['출력 상한에서 석유 발전기 정의를 비교하면 어느 창이 활성화될까요?',
@@ -3304,12 +3308,10 @@ function showDrawer() {
       '노드 리스트에서 석유 발전기 → 증기터빈 → 석유 발전기 숨김 → ←',
       ()=>{seedTwo();here().hidden=['o'];paint()},goBack,
       ()=>`${canvasNode('o')?'노드 뷰에 복원':'노드 리스트에만 표시'} · ${visibleIds().length}개`,'hidden'],
-    23:['출력 상한 문서 한 건에서 여러 구절을 읽으면 다시 열 위치를 어떻게 보여 줄까요?',
-      '출력 상한의 비교식과 사례 열람 → 최근 방문 확인',
-      ()=>openDoc('c','result'),()=>jump(here(),'cases'),()=>`문서 ${recent.length}건 · 다시 열 위치 ${recent[0].places.length}곳`,'recent'],
-    25:['비교 창을 닫고 ‘출력 상한’으로 돌아오면 최근 방문의 순서도 바꿀까요?',
-      '메인 → 출력 상한 → 석유 발전기 정의 → 비교 창 닫기',
-      ()=>play('pair'),()=>closePane('w2'),()=>recent.map(v=>v.title).join(' → '),'recent'],
+    23:['최근 방문에서 ‘출력 상한’을 다시 열 때 읽었던 여러 위치를 고를 수 있게 할까요?',
+      '비교 창 닫기 → 출력 상한의 비교식에서 사례로 이동',
+      ()=>play('close'),()=>jump(here(),'cases'),
+      ()=>`출력 상한 · ${recent.find(v=>v.ref==='c').places.map(x=>anchors[x]).join(' · ')}`,'recent'],
     27:['읽었던 석유 발전기 정의 문서가 삭제되면 최근 방문에서 지울까요?',
       '문서 두 개 열람 → 석유 발전기 정의 삭제',
       seedDocs,()=>{missing.add('def-o');consolidate();paint('원본이 사라진 경우입니다. 동명의 다른 문서로 연결하지 않습니다.')},
@@ -3359,9 +3361,9 @@ function showDrawer() {
     $('.guide').hidden=reviewing;
     $('#mode').hidden=!pending.length;
     $('#options').hidden=reviewing||!pending.length;
-    $('#pending').textContent=pending.length?(trial?.id===25?'미결 · 최근 방문 순서':'미결 · 시험용'):'미결 없음';
+    $('#pending').textContent=pending.length?(trial?.id===23?'미결 · 다시 열 위치':'미결 · 시험용'):'미결 없음';
     $('#mode').textContent=reviewing?'자유 조작':'미결 시연';
-    const route=reviewing&&Object.hasOwn(routeSteps,trial.id);
+    const route=reviewing&&[2,23].includes(trial.id);
     $('#route').hidden=!route;
     (route?$('#conditions'):$('#scene-label')).after($('#stages'));
     $('#trial-note').textContent=reviewing?'확정 · ← → 방문 기록　/　Ctrl+Z 작업 이력　/　최근 방문은 세부 문서만':
@@ -3393,8 +3395,8 @@ function showDrawer() {
     const [,,prepare,apply,read,area]=trialCases[id];
     trial={id,test:null,time:repeated?trial.time:Date.now(),values:repeated?trial.values:{}};
     clearResults();updateTrialControls();ready();prepare();
-    if(routeSteps[id]){
-      scene=option?routeSteps[id]:id===25?'pair':'detail';
+    if(id===2){
+      scene=option?'pair':'detail';
       if(!option)renderMonitor();
     }
     if(option){
@@ -3404,8 +3406,8 @@ function showDrawer() {
       trial.values[option]=read();
       updateTrialControls();
       spotlight(area);
-      if(id===25){
-        note(`${titleOf(here())} · 이전 ${here().prev.length}단계 · 최근 방문 ${recent.length}건. 두 안 모두 ←로 메인 윈도우에 넘어가지 않습니다.`);
+      if(id===23){
+        note('25A · 문서 안을 이동해도 순서는 그대로입니다. 최근 방문에서 ‘출력 상한’을 눌러 다시 열 위치를 확인하세요.');
       }else if(![7,17,18,27,30].includes(id)||!$('#status').textContent){
         note(`${id}${option} 시연 · ${trial.values[option]}　다른 안을 누르면 같은 출발점에서 다시 실행합니다.`);
       }
@@ -3527,7 +3529,7 @@ function showDrawer() {
         showDialog('목업에서 확인하는 동작',`<p>노드 카드를 이동하고 캔버스를 오른쪽 버튼으로 끈 다음 Ctrl+휠로 확대해 보세요. 상단 도구 모음의 ←와 →는 열람 위치를 오가고, 굽은 화살표와 Ctrl+Z·Ctrl+Shift+Z는 작업을 취소·재실행합니다. 아래에서 두 이력을 각각 열 수 있습니다.</p>
         <p>세부 문서를 열 때만 최근 방문에 추가합니다. 노드, 검색어, 명제 강조와 배율 조작은 제외합니다.</p><p>고급 검색에서 130 kW를 찾고 출력 상한을 선택하세요. 설명 패널에서 출력 상한 ↗를 누른 뒤 비교 → 석유 발전기 정의로 이동합니다. 비교 창을 닫고 ←를 확인하세요.</p>
         <p>상단의 장면 바로가기는 매번 해당 장면을 새로 구성합니다. 직접 진행하려면 설명 패널의 ↗와 상세 창의 비교, ×를 누르세요. 아래에서 같은 문서의 여러 창과 두 탭을 전환할 수 있습니다.</p>
-        <p>방문 기록은 각 탭과 상세 창에서 독립적입니다. 새 창을 열어도 원래 창의 단계는 그대로이고, ←는 창을 바꾸지 않습니다. 최근 방문은 모든 창에서 공유합니다. 순서와 보관 방식은 시험 중입니다.</p>
+        <p>방문 기록은 각 탭과 상세 창에서 독립적입니다. 새 창을 열어도 원래 창의 단계는 그대로이고, ←는 창을 바꾸지 않습니다. 최근 방문은 모든 창에서 직접 연 순서대로 공유합니다. 다시 열 위치와 보관 방식은 시험 중입니다.</p>
         <p>창과 기록은 이 페이지 안에서만 바뀝니다. Codex 요청, 복사, 검사 및 실제 파일 쓰기는 하지 않습니다. 새로고침하면 예시 상태가 초기화됩니다.</p>`,
         '<button data-q="done" class="primary">확인</button>','help');break;
       default:note('방문과 창 이동을 확인하는 목업입니다. 이 조작은 실행하지 않습니다.');
@@ -3536,7 +3538,7 @@ function showDrawer() {
   function clickDetail(event,el,b){
     const key=el.dataset.pane,p=panes.get(key),changed=key!==active;
     const d=b?.dataset||{};
-    if(changed)activate(key,true);
+    if(changed)activate(key);
     if(d.compare){openDoc(d.compare,'body',true);return}
     if(d.doc==='compare'){
       menu=menu===key?null:key;
@@ -3563,7 +3565,7 @@ function showDrawer() {
       for(const choice of $$(`[data-opt="${d.opt}"]`))choice.setAttribute('aria-pressed',String(choice===b));summarize();return;
     }
     if(d.scene){
-      if(trial&&d.scene===routeSteps[trial.id]){
+      if(trial?.id===2&&d.scene==='pair'){
         demonstrate(trial.id,trial.test||'A');return;
       }
       clearResults();play(d.scene);return;
@@ -3586,7 +3588,7 @@ function showDrawer() {
       scene='';clickDetail(event,detail,b);return;
     }
     if(event.target===stack){
-      scene='';activate(mainTab,true);paint('메인 윈도우에서 이어서 작업합니다. 아래에서 상세 창으로 돌아갈 수 있습니다.');return;
+      scene='';activate(mainTab);paint('메인 윈도우에서 이어서 작업합니다. 아래에서 상세 창으로 돌아갈 수 있습니다.');return;
     }
     if(b&&main.contains(b)&&!suppressNodeClick){scene='';mainAction(b,event)}
   });
