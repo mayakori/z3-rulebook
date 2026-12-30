@@ -95,7 +95,7 @@ cases = [
   { key="LIMIT", test="Q15 orders only direct reads, caps at 200 and respects paused and deleted history", input="201건·재방문·저장 중지", expected="한 문서 한 행, 최대 200건" },
   { key="FOCUS", test="Q15 pointer navigation keeps complete tab snapshots and returns to the opener", input="마우스 4·5, 최근 방문 열기, 새 탭과 복귀, 행 삭제", expected="현재 탭 경로와 원래 행 또는 최근 방문 탭 포커스, 유효한 시트만 저장" },
   { key="ERASE", test="Q15 uncertain documents and clearing preserve unconfirmed visits", input="검사 중 읽기 오류, 삭제 확인·취소·다른 창의 신규 방문", expected="삭제 단정 없음, 확인한 항목만 삭제하고 재방문 유지" },
-  { key="VERSION", test="Q15 a reader pins across folder polls only for an unchanged document and origin", input="메인·상세 갱신 순서 교차, 본문·상위 원본 변경, 버전 누락", expected="동일 원문만 고정·해제, 변경되거나 불명확하면 기존 고정 보존" },
+  { key="VERSION", test="Q15 a reader pins across folder polls only for an unchanged document and origin", input="메인·상세 갱신 순서 교차, 본문·상위 원본 변경, 버전 누락", expected="같은 폴더 버전과 원문에서만 고정·해제, 갱신 중이거나 원문이 바뀌면 기존 고정 보존" },
   { key="HIDDEN", test="Q15 offscreen undo preserves hidden and missing positions", input="다른 시트에서 이동 취소·재실행", expected="숨김·원본 누락으로 보이지 않는 좌표 보존" },
   { key="UNDO", test="Q15 pan and wheel use 256 undo steps independently of sheet navigation", input="300회 이동·연속 휠", expected="마지막 256단계, 휠 한 번 취소" },
 ]
@@ -165,7 +165,7 @@ cases = [
   { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
   { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목·개수와 검색·선택 버튼, 탭 왕복", expected="겹치는 제목 없이 탭 한 줄과 필터 또는 폴더 생성 버튼 유지" },
   { key="TRAIL", test="Q14 a slow favorites redraw cannot turn a library drag into a click", input="목록 재정렬 뒤 700ms 지연된 후속 클릭 및 다음 누르기", expected="원래 제스처의 클릭은 무시하고 새 입력만 한 번 처리" },
-  { key="DEFERRED", test="Q14 deferred reader relocation updates the original pin without changing its folder", input="자동 점검 제외 문서를 다른 창과 조작 중인 창에서 복원", expected="해당 창의 좌표만 반영, 전환 시 한 항목 해제와 폴더 복원" },
+  { key="DEFERRED", test="Q14 deferred reader relocation updates the original pin without changing its folder", input="구버전 창으로 고정 요청, 자동 점검 제외 문서를 다른 창과 조작 중인 창에서 복원", expected="해당 창에 최신 상태를 응답하고 같은 버전의 좌표만 반영, 전환 시 한 항목 해제와 폴더 복원" },
 ]
 
 [[behavior]]
@@ -178,7 +178,7 @@ decisions = ["Q14-002","Q04-015","Q04-016","Q04-017"]
 given = "한글 강조가 있는 상세 창"
 keep = "본문 위치와 명제 구분"
 cases = [
-  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="제목 별, 커서, Ctrl+D, 조합 중, 키 반복, 누락 이미지 뒤 추가 문서", expected="명제 전체와 원문 8행 7열 각각 한 번, 추가 설명 12행 3열과 기존 표시 유지" },
+  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="연결 전과 읽기 전용, 제목 별, 커서, Ctrl+D, 조합 중, 키 반복, 누락 이미지 뒤 추가 문서", expected="같은 버전에서만 고정, 명제 전체와 원문 8행 7열 각각 한 번, 추가 설명 12행 3열과 기존 표시 유지" },
 ]
 
 [[behavior]]
@@ -211,7 +211,7 @@ decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q04-015"]
 given = "비활성 데스크톱에서 분리된 개발판과 발전 설비 사본"
 keep = "앱 200%에서 작업하고 입력 데스크톱과 원본 유지"
 cases = [
-  { key="PINS", test="Q14.PINS", input="Ctrl+D, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문장 고정, 폴더 재선택·본문 다시 열기·드래그", expected="t,c에서 t 복원, 커서 실제 표시, 두 행의 내용이 각 행 안에 표시되고 폴더와 캔버스에 놓은 뒤 t 한 개, 종료 잔존 0", repeats=3 },
+  { key="PINS", test="Q14.PINS", input="Ctrl+D, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문단 위치 고정, 폴더 재선택·본문 다시 열기·드래그", expected="t,c에서 t 복원, 200% 상세 창의 실제 클릭 한 번에 별과 목록 동기화, 커서 실제 표시, 두 행의 내용이 각 행 안에 표시되고 폴더와 캔버스에 놓은 뒤 t 한 개, 종료 잔존 0", repeats=3 },
 ]
 
 # F04 v2 adopts the user's same-folder decision. 8d7b2e3 preserves the retired

@@ -43,7 +43,8 @@ const open = async (personal = {}, extra = {}) => {
     watching: true,
     warnings: [],
     report: { issues: [], checks: {}, state: "none", message: "없음" },
-    personal: { appZoom: 200, ...personal }, ...extra,
+    personal: { appZoom: 200, ...personal },
+    ...extra,
   };
   ipc.mockImplementation(async (name) => (name === "choose_folder" ? data : null));
   find("#choose").click();
@@ -176,29 +177,40 @@ test("Q15 uncertain documents and clearing preserve unconfirmed visits", async (
   const original = globalThis.BroadcastChannel;
   let visits;
   globalThis.BroadcastChannel = class {
-    constructor(name){if(name.startsWith("rulegraph.visits."))visits=this}
-    postMessage(){}
-    close(){}
+    constructor(name) {
+      if (name.startsWith("rulegraph.visits.")) visits = this;
+    }
+    postMessage() {}
+    close() {}
   };
   const modal = find("#recent-confirm");
-  modal.showModal = function(){this.open=true;};
-  modal.close = function(){this.open=false;};
+  modal.showModal = function () {
+    this.open = true;
+  };
+  modal.close = function () {
+    this.open = false;
+  };
   try {
-    await open({visits:{version:1,paused:false,items:[visit("c",100),visit("gone",20)]}},
-      {warnings:["일부 문서를 읽지 못했습니다."],incompleteScan:true});
+    await open(
+      { visits: { version: 1, paused: false, items: [visit("c", 100), visit("gone", 20)] } },
+      { warnings: ["일부 문서를 읽지 못했습니다."], incompleteScan: true },
+    );
     find("#recent-tab").click();
     expect(find("[data-visit-id=gone] small").textContent).toBe("확인 필요");
     expect(find("[data-visit-id=gone]").disabled).toBe(true);
-    const prompt = () => {find("#recent-more").click();find("#recent-erase").click()};
+    const prompt = () => {
+      find("#recent-more").click();
+      find("#recent-erase").click();
+    };
     prompt();
     expect(find("#recent-dialog-title").textContent).toContain("2건");
     find("#recent-cancel").click();
-    expect(list()).toEqual(["c","gone"]);
+    expect(list()).toEqual(["c", "gone"]);
     prompt();
-    visits.onmessage({data:{type:"visit",id:"t"}});
-    visits.onmessage({data:{type:"visit",id:"c"}});
+    visits.onmessage({ data: { type: "visit", id: "t" } });
+    visits.onmessage({ data: { type: "visit", id: "c" } });
     find("#recent-clear").click();
-    expect(list()).toEqual(["c","t"]);
+    expect(list()).toEqual(["c", "t"]);
     prompt();
     find("#recent-clear").click();
     expect(list()).toEqual([]);
@@ -206,68 +218,137 @@ test("Q15 uncertain documents and clearing preserve unconfirmed visits", async (
     expect(saves("visits").at(-1).items).toEqual([]);
     expect(saves("pins")).toEqual([]);
   } finally {
-    globalThis.BroadcastChannel=original;
+    globalThis.BroadcastChannel = original;
     delete modal.showModal;
     delete modal.close;
   }
 });
-test("Q15 a reader pins across folder polls only for an unchanged document and origin", async()=>{
-  const original=globalThis.BroadcastChannel;
+test("Q15 a reader pins across folder polls only for an unchanged document and origin", async () => {
+  const original = globalThis.BroadcastChannel;
   let channel;
-  const messages=[];
-  globalThis.BroadcastChannel=class {
-    constructor(name){if(name.startsWith("rulegraph.favorites."))channel=this}
-    postMessage(msg){messages.push(msg)}
-    close(){}
+  const messages = [];
+  globalThis.BroadcastChannel = class {
+    constructor(name) {
+      if (name.startsWith("rulegraph.favorites.")) channel = this;
+    }
+    postMessage(msg) {
+      messages.push(msg);
+    }
+    close() {}
   };
   try {
-    const documentVersions={c:"claim-version",sim:"note-version"};
-    const reading=[...docs.slice(0,3), {...docs[3],notes:["sim"]},{...node("sim"),kind:"note"}];
-    await open({}, {revision:5, docs:reading, documentVersions});
+    const documentVersions = { c: "claim-version", sim: "note-version" };
+    const reading = [
+      ...docs.slice(0, 3),
+      { ...docs[3], notes: ["sim"] },
+      { ...node("sim"), kind: "note" },
+    ];
+    await open({}, { revision: 5, docs: reading, documentVersions });
     find("#favorites-tab").click();
-    const item={kind:"position",origin:"c",id:"sim",point:{line:15,column:62,left:"터빈",right:"출력"}};
-    const toggle=(revision,sourceVersion,originVersion)=>channel.onmessage({data:{
-      label:"reader-a",type:"toggle",revision,sourceVersion,originVersion,item
-    }});
-    toggle(4, "note-version","claim-version");
+    const item = {
+      kind: "position",
+      origin: "c",
+      id: "sim",
+      point: { line: 15, column: 62, left: "터빈", right: "출력" },
+    };
+    const toggle = (revision, sourceVersion, originVersion) =>
+      channel.onmessage({
+        data: {
+          label: "reader-a",
+          type: "toggle",
+          revision,
+          sourceVersion,
+          originVersion,
+          item,
+        },
+      });
+    toggle(4, "note-version", "claim-version");
+    expect(messages.at(-1).type).toBe("error");
+    expect(find("[data-pin-kind=position]")).toBeNull();
+    toggle(5, "note-version", "claim-version");
     expect(find("[data-pin-kind=position]")?.dataset.pinId).toBe("sim");
-    toggle(4,"edited","claim-version");
+    toggle(4, "edited", "claim-version");
     expect(messages.at(-1).type).toBe("error");
-    toggle(5,"note-version","edited");
+    toggle(5, "edited", "claim-version");
     expect(messages.at(-1).type).toBe("error");
-    toggle(6,"note-version","edited");
+    toggle(5, "note-version", "edited");
+    expect(messages.at(-1).type).toBe("error");
+    toggle(6, "note-version", "edited");
     expect(messages.at(-1).type).toBe("error");
     toggle(4);
     expect(messages.at(-1).type).toBe("error");
+    toggle(5);
+    expect(messages.at(-1).type).toBe("error");
     expect(find("[data-pin-kind=position]")?.dataset.pinId).toBe("sim");
-    toggle(6,"note-version","claim-version");
+    toggle(6, "note-version", "claim-version");
+    expect(messages.at(-1).type).toBe("error");
+    expect(find("[data-pin-kind=position]")?.dataset.pinId).toBe("sim");
+    toggle(5, "note-version", "claim-version");
     expect(find("[data-pin-kind=position]")).toBeNull();
     await flushPersonal();
     expect(saves("pins").at(-1).items).toEqual([]);
-  } finally {globalThis.BroadcastChannel=original;}
+  } finally {
+    globalThis.BroadcastChannel = original;
+  }
 });
-test("Q15 offscreen undo preserves hidden and missing positions",async()=>{
-  const {graphHistory}=await import("../../src/graph-history.js");
-  const {snapshotSheet}=await import("../../src/personal.js");
-  const state={placed:new Set(["o"]),hidden:new Set(["t"]),missing:new Map(),folded:new Set(),
-    selected:"o",mark:null,expanded:new Set(),companions:new Set()};
-  const index={byId:new Map(docs.map(d=>[d.id,d]))};
-  const before={positions:[["o",{x:12,y:10}]], labels:[],camera:{x:0,y:0,z:1},fitted:false};
-  const after={...before, positions:[["o",{x:54,y:42}]]};
-  const home={view:snapshotSheet(state,after,{placed:["gone"],board:{positions:[
-    ["t",{x:822,y:-10}],["gone",{x:-822,y:10}]]}},index)};
-  let page=home;
-  const actions=new Map(),noDrag={dragging:()=>false};
-  const history=graphHistory({commands:{register:d=>actions.set(d.id,d)},
-    graph:{...noDrag,snapshot:()=>after},list:noDrag,current:()=>({state,index,page}),render(){}});
+test("Q15 offscreen undo preserves hidden and missing positions", async () => {
+  const { graphHistory } = await import("../../src/graph-history.js");
+  const { snapshotSheet } = await import("../../src/personal.js");
+  const state = {
+    placed: new Set(["o"]),
+    hidden: new Set(["t"]),
+    missing: new Map(),
+    folded: new Set(),
+    selected: "o",
+    mark: null,
+    expanded: new Set(),
+    companions: new Set(),
+  };
+  const index = { byId: new Map(docs.map((d) => [d.id, d])) };
+  const before = {
+    positions: [["o", { x: 12, y: 10 }]],
+    labels: [],
+    camera: { x: 0, y: 0, z: 1 },
+    fitted: false,
+  };
+  const after = { ...before, positions: [["o", { x: 54, y: 42 }]] };
+  const home = {
+    view: snapshotSheet(
+      state,
+      after,
+      {
+        placed: ["gone"],
+        board: {
+          positions: [
+            ["t", { x: 822, y: -10 }],
+            ["gone", { x: -822, y: 10 }],
+          ],
+        },
+      },
+      index,
+    ),
+  };
+  let page = home;
+  const actions = new Map(),
+    noDrag = { dragging: () => false };
+  const history = graphHistory({
+    commands: { register: (d) => actions.set(d.id, d) },
+    graph: { ...noDrag, snapshot: () => after },
+    list: noDrag,
+    current: () => ({ state, index, page }),
+    render() {},
+  });
   history.record(history.snapshot(before));
-  page={center:"o"};
-  for (const [id,pos] of [["undo",before],["redo",after]]) {
-    actions.get("graph."+id).run();
+  page = { center: "o" };
+  for (const [id, pos] of [
+    ["undo", before],
+    ["redo", after],
+  ]) {
+    actions.get("graph." + id).run();
     const positions = new Map(home.view.board.positions);
     expect(positions.get("o")).toEqual(pos.positions[0][1]);
-    expect(positions.get("t")).toEqual({x:822,y:-10});
-    expect(positions.get("gone")).toEqual({x:-822,y:10});
+    expect(positions.get("t")).toEqual({ x: 822, y: -10 });
+    expect(positions.get("gone")).toEqual({ x: -822, y: 10 });
     expect(home.view.placed).toContain("gone");
   }
 });

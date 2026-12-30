@@ -44,6 +44,14 @@ test("Q14 reader separates the title from a text position and never toggles duri
   ipc.mockImplementation(async (cmd) => (cmd === "read_article" ? data : null));
   await import("../../src/article.js");
   await vi.waitFor(() => expect(find(".markdown strong")).toBeTruthy());
+  expect(sent.at(-1)).toMatchObject({ type: "ready", label: "reader-q14", revision: 1 });
+  expect(find("#article-star").disabled).toBe(true);
+  const state = (revision, keys = [], readOnly = false) =>
+    channel.onmessage({ data: { type: "state", revision, keys, readOnly } });
+  state(0);
+  find("#article-star").click();
+  expect(sent.some((m) => m.type === "toggle")).toBe(false);
+  state(1);
   find("#article-star").click();
   expect(sent.at(-1).item).toMatchObject({ id: "r", kind: "relation" });
   const text = find(".markdown strong").firstChild;
@@ -80,7 +88,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
     origin: "r",
     point: { line: 12, column: 3 },
   });
-  channel.onmessage({ data: { type: "state", keys: [JSON.stringify(["position", "r", 8, 7])] } });
+  state(1, [JSON.stringify(["position", "r", 8, 7])]);
   expect(find(".saved-position")).toBeTruthy();
   const reveal = vi.fn();
   find(".favorite-caret").scrollIntoView = reveal;
@@ -88,4 +96,14 @@ test("Q14 reader separates the title from a text position and never toggles duri
   channel.onmessage({ data: { type: "locate", item: restored } });
   await vi.waitFor(() => expect(reveal.mock.calls.length).toBeGreaterThan(1));
   expect(sent.at(-1)).toMatchObject({ type: "located", point: restored.point, lost: false });
+  state(1, [], true);
+  expect(find("#position-star").disabled).toBe(true);
+  expect(find("#position-state").textContent).toContain("읽기 전용");
+  const last = sent.length;
+  send();
+  expect(sent).toHaveLength(last);
+  state(1);
+  expect(find("#position-star").disabled).toBe(false);
+  find("#position-star").click();
+  expect(sent.at(-1)).toMatchObject({ type: "toggle", item: restored, revision: 1 });
 });

@@ -10,7 +10,6 @@ single(
   async (app, row, attempt) => {
     async function shot(page, file) {
       if (attempt !== 1 && !file.endsWith("-failure")) return;
-      if (file.endsWith("-failure")) file += "-" + attempt;
       const cdp = await page.context().newCDPSession(page);
       try {
         const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
@@ -45,32 +44,44 @@ single(
     await p.locator("[data-pin-folder]").first().waitFor();
     const r = await openReader(app);
     listen(r.page);
-    // Observe the actual click and any intervening zoom or rejected request.
-    // Only fixture state and event types are retained, never document text.
-    await r.page.evaluate(() => {
-      const events = window.pinEvents = [];
-      for (const type of ["pointerdown", "pointerup", "click"])
-        document.addEventListener(type, ev => {
-          events.push([type, ev.target.closest("button")?.id || ev.target.tagName,
-            innerWidth, document.querySelector("#position-star").disabled]);
-        }, true);
-      const status = document.querySelector("#position-state");
-      new MutationObserver(() => {
-        if (status.textContent.includes("다시 시도")) events.push(["retry"]);
-      }).observe(status, { childList: true });
+    row.readerZoom = await r.page.evaluate(async () => {
+      const zoom = await import(new URL("app-zoom.js", location.href).href);
+      await Promise.all([zoom.waitForZoom(), document.fonts.ready]);
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      return zoom.currentZoom();
+    });
+    assert.equal(row.readerZoom, 200);
+    const star = r.page.locator("#position-star");
+    await star.evaluate((button) => {
+      button.dataset.clicks = "0";
+      button.addEventListener("click", (event) => {
+        if (event.isTrusted) button.dataset.clicks = String(Number(button.dataset.clicks) + 1);
+      });
     });
     const paragraph = r.page.locator(".markdown p").first();
-    await paragraph.click();
     try {
-      await r.page.locator("#position-star").click();
+      await paragraph.click();
+      await r.page.locator("#position-star:enabled").waitFor();
+      row.chosen = await r.page.locator("#position-state").textContent();
+      assert.match(row.chosen, /^\d+행 \d+열/);
+      await star.click();
+      row.clicks = Number(await star.getAttribute("data-clicks"));
+      assert.equal(row.clicks, 1);
       await p.locator('[data-pin-kind="position"]').waitFor();
+      await r.page.locator("#position-star[aria-pressed=true]").waitFor();
+      assert.ok(
+        (await p.locator('[data-pin-kind="position"]').textContent()).includes(
+          row.chosen.split(" · ")[0],
+        ),
+      );
     } catch (error) {
       row.diagnostic = {
         errors,
         ids: await ids(),
         reader: await r.page.locator("#position-state").textContent(),
-        events: await r.page.evaluate(() => window.pinEvents),
-        pressed: await r.page.locator("#position-star").getAttribute("aria-pressed"),
+        pressed: await star.getAttribute("aria-pressed"),
+        enabled: await star.isEnabled(),
+        clicks: await star.getAttribute("data-clicks"),
         main: await p.locator("#favorite-status").textContent(),
       };
       await shot(r.page, "cursor-failure");
@@ -109,12 +120,14 @@ single(
     row.moved = await ids();
     assert.deepEqual(row.moved, ["t", "c"]);
     await shot(p, "favorites");
-    row.rowsFit = await p.locator(".favorite-row").evaluateAll((rows) =>
-      rows.length === 2 && rows.every((row) => {
-        const bounds = row.getBoundingClientRect();
-        const name = row.querySelector(".entry-name").getBoundingClientRect();
-        return name.top >= bounds.top - 1 && name.bottom <= bounds.bottom + 1;
-      }),
+    row.rowsFit = await p.locator(".favorite-row").evaluateAll(
+      (rows) =>
+        rows.length === 2 &&
+        rows.every((row) => {
+          const bounds = row.getBoundingClientRect();
+          const name = row.querySelector(".entry-name").getBoundingClientRect();
+          return name.top >= bounds.top - 1 && name.bottom <= bounds.bottom + 1;
+        }),
     );
     assert.equal(row.rowsFit, true);
     await item.dragTo(p.locator("#rg-board"));

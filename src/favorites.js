@@ -86,8 +86,14 @@ export function installFavorites({
     }
     panel.render();
   }
-  function sync() {
-    channel?.postMessage({ type: "state", keys: model.items.filter((p) => !p.lost).map(pinKey) });
+  function sync(label) {
+    channel?.postMessage({
+      type: "state",
+      label,
+      revision: current().catalog.revision,
+      readOnly,
+      keys: model.items.filter((p) => !p.lost).map(pinKey),
+    });
   }
   function publish(next) {
     model = next;
@@ -228,8 +234,9 @@ export function installFavorites({
   function receive({ data }) {
     if (!data || !project) return;
     if (data.type === "ready") {
-      sync();
-      if (pending.has(data.label)) channel.postMessage(pending.get(data.label));
+      sync(data.label);
+      if (data.revision === current().catalog.revision && pending.has(data.label))
+        channel.postMessage(pending.get(data.label));
       return;
     }
     if (data.type === "located" || data.type === "relocated") {
@@ -267,8 +274,8 @@ export function installFavorites({
     if (data.type !== "toggle" && data.type !== "repair") return;
     const { item } = data,
       doc = byId().get(item?.id);
-    // The two windows poll independently. A folder revision can change even
-    // when the displayed document and its embedded note are both unchanged.
+    // Require Q14's synchronized revision and the document versions captured
+    // when the reader rendered the page. An embedded note has its own source.
     const { revision, documentVersions } = current().catalog;
     const originId = item?.kind === "position" ? item.origin : item?.id;
     const sameText = Number.isSafeInteger(data.revision) && data.revision > 0 &&
@@ -276,8 +283,8 @@ export function installFavorites({
       typeof data.originVersion === "string" && !!data.originVersion &&
       data.sourceVersion === documentVersions?.[item?.id] &&
       data.originVersion === documentVersions?.[originId];
-    const checkText = data.revision !== revision || data.sourceVersion != null || data.originVersion != null;
-    if (!doc || (checkText && !sameText)) {
+    const checkText = documentVersions != null || data.sourceVersion != null || data.originVersion != null;
+    if (!doc || data.revision !== revision || (checkText && !sameText)) {
       channel.postMessage({
         type: "error",
         label: data.label,
@@ -292,8 +299,14 @@ export function installFavorites({
         !origin ||
         (origin.id !== doc.id && !origin.notes?.includes(doc.id)) ||
         !validPoint(item.point)
-      )
+      ) {
+        channel.postMessage({
+          type: "error",
+          label: data.label,
+          message: "원본 위치를 확인할 수 없습니다.",
+        });
         return;
+      }
       target = { ...target, kind: "position", origin: origin.id, point: item.point };
     }
     if (data.type === "repair") {

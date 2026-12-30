@@ -13,25 +13,46 @@ const make = (id, kind = "note") => ({
 });
 const detail = (id, kind) => ({
   project: "abc",
-  revision: 3, contentVersion: "r1",
+  revision: 3,
+  contentVersion: "r1",
   appZoom: 200,
   keybindings: [],
   doc: make(id, kind),
   nodes: [make("t", "node")],
   related: [],
   extras:
-    id === "c" ? [{ id: "sim", title: "강화", file: "sim.md", contentVersion: "sim-version", runs: [{line:8,column:1,text:"공통 설명"}], html: "<p>공통 설명</p>" }] : [],
+    id === "c"
+      ? [
+          {
+            id: "sim",
+            title: "강화",
+            file: "sim.md",
+            contentVersion: "sim-version",
+            runs: [{ line: 8, column: 1, text: "공통 설명" }],
+            html: "<p>공통 설명</p>",
+          },
+        ]
+      : [],
   runs: [],
   html: '<p>설명 <a data-doc-link="other" href="#document">링크</a></p>',
   report: { issues: [], checks: {}, state: "none" },
 });
 test("Q15 readers follow document links in place and preserve position and the forward path on failure", async () => {
   let fail = false;
-  const sent=[];
-  vi.stubGlobal("BroadcastChannel",class {
-    postMessage(m){sent.push(m)}
-    close(){}
-  });
+  const sent = [];
+  let pins;
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class {
+      constructor(name) {
+        if (name.startsWith("rulegraph.favorites.")) pins = this;
+      }
+      postMessage(m) {
+        sent.push(m);
+      }
+      close() {}
+    },
+  );
   vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [Q15]");
   const zoom = Promise.withResolvers();
   ipc.mockImplementation(async (cmd, args) => {
@@ -40,7 +61,7 @@ test("Q15 readers follow document links in place and preserve position and the f
     if (cmd === "read_article") return args.revision ? null : detail("c", "relation");
     if (cmd === "navigate_article") {
       if (fail) throw Error("연결 끊김");
-      return args.id === "c" ? {...detail("c", "relation"),revision:4} : detail(args.id);
+      return args.id === "c" ? { ...detail("c", "relation"), revision: 4 } : detail(args.id);
     }
     return null;
   });
@@ -53,14 +74,24 @@ test("Q15 readers follow document links in place and preserve position and the f
   const back = () => find("#article-back").click();
   const forward = () => find("#article-forward").click();
   expect(find("#article-back")?.disabled).toBe(true);
+  const sync = (revision) =>
+    pins.onmessage({ data: { type: "state", revision, keys: [], readOnly: false } });
+  sync(2);
+  expect(find("#article-star").disabled).toBe(true);
+  sync(3);
+  expect(find("#article-star").disabled).toBe(false);
   find("#article-star").click();
-  expect(sent.at(-1)).toMatchObject({type:"toggle",sourceVersion:"r1",originVersion:"r1"});
+  expect(sent.at(-1)).toMatchObject({ type: "toggle", sourceVersion: "r1", originVersion: "r1" });
   const extra = find(".extra .markdown p");
-  document.getSelection().collapse(extra.firstChild,1);
+  document.getSelection().collapse(extra.firstChild, 1);
   extra.click();
   find("#position-star").click();
-  expect(sent.at(-1)).toMatchObject({type:"toggle", sourceVersion:"sim-version", originVersion:"r1",
-    item:{id:"sim",origin:"c",kind:"position"}});
+  expect(sent.at(-1)).toMatchObject({
+    type: "toggle",
+    sourceVersion: "sim-version",
+    originVersion: "r1",
+    item: { id: "sim", origin: "c", kind: "position" },
+  });
   document.getSelection().removeAllRanges();
   find(".reading").scrollTop = 76;
   find(".facts").scrollTop = 12;
@@ -69,6 +100,9 @@ test("Q15 readers follow document links in place and preserve position and the f
   document.getSelection().addRange(range);
   find("[data-doc-link=sim]").click();
   await shown("sim");
+  expect(find("#article-star").disabled).toBe(true);
+  sync(3);
+  expect(find("#article-star").disabled).toBe(false);
   expect(find(".reading").scrollTop).toBe(0);
   find("[data-doc-link=other]").click();
   await shown("other");
@@ -78,6 +112,10 @@ test("Q15 readers follow document links in place and preserve position and the f
   await shown("c");
   expect(find(".reading").scrollTop).toBe(76);
   expect(find(".facts").scrollTop).toBe(12);
+  sync(3);
+  expect(find("#article-star").disabled).toBe(true);
+  sync(4);
+  expect(find("#article-star").disabled).toBe(false);
   expect(document.getSelection().toString()).toBe("설명 ");
   fail = true;
   find("[data-doc-link=sim]").click();
@@ -98,11 +136,13 @@ test("Q15 readers follow document links in place and preserve position and the f
   button.focus();
   ipc.mockResolvedValueOnce("reader-child");
   button.click();
-  await vi.waitFor(()=>expect(ipc).toHaveBeenCalledWith("open_article",{id:"sim",project:"abc"}));
-  await new Promise(resolve=>setTimeout(resolve,0));
+  await vi.waitFor(() =>
+    expect(ipc).toHaveBeenCalledWith("open_article", { id: "sim", project: "abc" }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const replacement = button.cloneNode(true);
   button.replaceWith(replacement);
   find("#article-back").focus();
-  window.dispatchEvent(new CustomEvent("rulegraph-return",{detail:"reader-child"}));
+  window.dispatchEvent(new CustomEvent("rulegraph-return", { detail: "reader-child" }));
   expect(document.activeElement).toBe(replacement);
 });
