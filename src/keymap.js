@@ -1,13 +1,13 @@
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
-  // Later bindings win. Preserve any existing personal assignment of F.
+  // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
   { command: "graph.fit", key: "F", fallback: true },
+  { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && !inputFocused" },
+  { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && !inputFocused" },
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },
-  { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && !inputFocused" },
-  { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && !inputFocused" },
   {
     command: "node.hide",
     key: "Delete",

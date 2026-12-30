@@ -82,6 +82,28 @@ test("F05 plain F fits the sheet without intercepting typing and respects remapp
   expect(press(board, "f")).toBe(false);
 });
 
+test("F07 help shows only the active fit and history shortcuts after collisions", async () => {
+  await load("history-collisions", [
+    { command: "app.zoomIn", key: "Ctrl+Z" },
+    { command: "app.zoomOut", key: "Ctrl+Y" },
+    { command: "app.zoomReset", key: "F" },
+  ]);
+  expect(press(board, "z", { ctrlKey: true })).toBe(true);
+  await vi.waitFor(() => expect(zoom().at(-1)).toEqual(["set_app_zoom", { percent: 110 }]));
+  expect(press(board, "f")).toBe(true);
+  await vi.waitFor(() => expect(zoom().at(-1)).toEqual(["set_app_zoom", { percent: 100 }]));
+  const dialog = find("#help-sheet");
+  dialog.showModal = () => { dialog.open = true; };
+  try {
+    find("#help").click();
+    expect(find("#help-fit-key").textContent).toBe("미지정");
+    expect(find("#help-undo-key").textContent).toBe("미지정");
+    expect(find("#help-redo-key").textContent).toBe("Ctrl+Shift+Z");
+  } finally {
+    delete dialog.showModal;
+  }
+});
+
 test("F05 board Delete respects IME modifiers consumption repeat and selection", async () => {
   await load("guards");
   for (const opts of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true },

@@ -75,8 +75,10 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 2)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 4)).toEqual([
     { command: "graph.fit", key: "F" },
+    { command: "graph.undo", key: "Ctrl+Z", when: "rulesView && !inputFocused" },
+    { command: "graph.redo", key: "Ctrl+Shift+Z", aliases: ["Ctrl+Y"], when: "rulesView && !inputFocused" },
     { command: "app.zoomIn", key: "Ctrl+Plus" },
   ]);
 });
@@ -137,6 +139,20 @@ test("F05 adding a default fit shortcut preserves existing custom shortcut prior
     desired.set("graph.zoomReset", { key: "F9", global: false });
     const changes = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
     expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, changes))).toBe(want);
+  }
+});
+
+test("F07 existing zoom shortcuts beat the new history keys after a settings edit", () => {
+  for (const key of ["Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z"]) {
+    const prior = [{ command: "app.zoomIn", key }];
+    const effective = resolveKeymap(DEFAULT_KEYBINDINGS, prior);
+    const winner = (items) => items.filter((b) =>
+      [b.key, ...(b.aliases || [])].includes(key)).at(-1).command;
+    expect(winner(effective)).toBe("app.zoomIn");
+    const desired = new Map(effective.map((b) => [b.command, { key: b.key, global: !!b.global }]));
+    desired.set("graph.zoomReset", { key: "F9", global: false });
+    const saved = computeOverrides(desired, DEFAULT_KEYBINDINGS, prior, new Set(desired.keys()));
+    expect(winner(resolveKeymap(DEFAULT_KEYBINDINGS, saved))).toBe("app.zoomIn");
   }
 });
 

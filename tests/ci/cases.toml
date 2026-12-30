@@ -253,6 +253,7 @@ cases = [
   { key = "DROP", test = "F07 drop uses the release point in a panned zoomed sheet and reuses an existing card", input = "앱 배율 200%에서 노드 뷰 이동·확대 후 검색 결과와 기존·숨긴 노드 배치", expected = "드래그 중 하단 문구 없이 유령과 드롭 영역 표시, 놓은 지점으로 한 번 배치, 이웃 1단계, 시점·숨긴 이웃 보존" },
   { key = "CANVAS", test = "F07 the node canvas stays plain when empty zoomed and fitted", input = "빈 노드 뷰에 증기터빈을 열고 확대 후 F로 맞춤", expected = "모든 단계에서 점 격자 없이 선택 노드와 연결선 유지" },
   { key = "SNAPDOTS", test = "F07 the plain canvas shows its dot grid only during a live Ctrl snap", input = "단색 캔버스에서 이동 도중 Ctrl 누름·해제, 놓기와 Esc", expected = "스냅 중에만 점 격자가 나타나며 해제·확정·취소 후 단색으로 복귀, 좌표 (16,32) 확인" },
+  { key = "F07_POLL_FOCUS", test = "F07 polling preserves issue keyboard navigation until the report changes", input = "검증 목록 첫 항목에 초점을 두고 같은 보고서 다시 수신 후 다음 항목을 거쳐 새 보고서로 갱신", expected = "동일 보고서는 첫 항목과 키보드 탐색 유지, 변경 보고서는 새 문구 반영" },
   { key = "RESCAN", test = "F07 a late unchanged scan keeps the current drag but a removed source cancels it", input = "목록 드래그 도중 먼저 시작한 갱신이 같은 문서로 완료되고 다음 드래그의 원본은 사라짐", expected = "첫 드래그는 유령과 포인터 캡처를 유지한 채 한 번 배치, 둘째는 추가 저장 없이 취소" },
   { key = "SCROLL", test = "F07 an unchanged scan preserves the scroll target before pointer down", input = "분류 접기와 드래그 사이에 같은 문서와 보고서를 재수신하고, 상위 폴더명·경고를 변경한 뒤 드롭 후 보고서 변경", expected = "상위 폴더명·경고는 갱신하고 스크롤 대상과 분류 포커스 보존, 드롭 좌표와 새 문제 표시 반영" },
   { key = "CANCEL", test = "F07 cancel blur lost capture outside drops and project changes leave no edits", input = "Esc·취소·캡처 해제·창 이탈·외부·폴더 변경 후 늦은 포인터 해제", expected = "표시와 캡처 해제, 클릭·저장 없음" },
@@ -1091,6 +1092,7 @@ cases = [
   { key = "DELTA", test = "F05 keeps custom conditions and unknown entries through edits and reset", input = "충돌·직접 편집 when·미등록 키 및 해제, 변경과 초기화", expected = "양방향 충돌 표시, 편집 때 when 유지, 초기화 때 미등록 항목 보존" },
   { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵과 F를 확대로 바꾼 개인 설정", expected = "기본 F 화면 맞춤, 개인 확대 키 우선, 배율·숨김과 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
   { key = "FIT_ORDER", test = "F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", input = "화면 맞춤 Delete와 J, 확대 F 등 기존 충돌을 불러오고 다른 키를 편집 후 재적용", expected = "새 기본값으로 인해 개인 설정의 기존 승자가 바뀌지 않음" },
+  { key = "F07_HISTORY_PRIORITY", test = "F07 existing zoom shortcuts beat the new history keys after a settings edit", input = "확대에 Ctrl+Z, Ctrl+Y 또는 Ctrl+Shift+Z 지정 후 다른 키 수정과 저장", expected = "저장 전후 모두 기존 확대 우선" },
 ]
 
 [[behavior]]
@@ -1131,6 +1133,7 @@ cases = [
   { key = "DISPOSE", test = "F05 modal and IME zoom never reach IPC and pagehide detaches the store", input = "대화상자·조합·소비된 확대와 종료 후 키·저장소 이벤트", expected = "배율 IPC 0회" },
   { key = "TYPING", test = "F05 typing wins over custom zoom letters without losing standard zoom chords", input = "검색란에 사용자 배율 키 J·Backspace 및 Ctrl+Minus, 노드 뷰에서 J", expected = "편집 키 유지, 기본 축소로 90%, 노드 뷰에서 100%" },
   { key = "FIT", test = "F05 plain F fits the sheet without intercepting typing and respects remapping", input = "확대 후 F, 검색창과 조합 입력·보조키, J 재지정과 해제", expected = "기본 F만 화면에 맞추고 선택과 앱 배율 유지, 문자 입력·개인 설정 우선, 도움말에 현재 키 반영" },
+  { key = "F07_ACTIVE_KEYS", test = "F07 help shows only the active fit and history shortcuts after collisions", input = "앱 배율에 Ctrl+Z, Ctrl+Y, F를 지정하고 Ctrl+Z 입력과 도움말 확인", expected = "앱 확대 실행, 화면 맞춤과 취소는 미지정, 다시 실행에는 Ctrl+Shift+Z만 표시" },
   { key = "TOGGLE", test = "F05 toolbar command shares one toggle with the keyboard and skips repeats", input = "검증 결과 버튼 클릭 뒤 F8과 반복, Esc", expected = "토글 3회, 메뉴에서 닫은 뒤 버튼으로 복귀, 문서 열기 0회" },
 ]
 

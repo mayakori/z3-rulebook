@@ -327,6 +327,27 @@ test("F07 an unchanged scan preserves the scroll target before pointer down", as
   expect(position("t")).toEqual([100, -33]);
 });
 
+test("F07 polling preserves issue keyboard navigation until the report changes", async () => {
+  const poll = async (revision, message) => {
+    const report = { ...folder.report, issues: [{ targets: ["c", "r"], related: [], message }] };
+    const data = { ...structuredClone(folder), report, revision };
+    ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? data : null);
+    window.dispatchEvent(new Event("focus"));
+    await control({ command: "state", args: {}, project: folder.project });
+  };
+  await poll(2, "기존 보고서");
+  press(find("#issues"), "ArrowDown");
+  const entry = find("#entries .rg-issue");
+  expect(entry.dataset.open).toBe("c");
+  expect(document.activeElement === entry).toBe(true);
+  await poll(3, "기존 보고서");
+  expect(document.activeElement === entry).toBe(true);
+  expect(press(entry, "ArrowDown")).toBe(true);
+  expect(document.activeElement.dataset.open).toBe("r");
+  await poll(4, "새 보고서");
+  expect(find("#entries").textContent).toContain("새 보고서");
+});
+
 test("F07 a late unchanged scan keeps the current drag but a removed source cancels it", async () => {
   const scan = Promise.withResolvers();
   ipc.mockImplementation(async (cmd, args) =>

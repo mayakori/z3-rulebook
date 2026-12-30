@@ -521,8 +521,10 @@ function apply(data, background = false) {
   $("#work").hidden = false;
   if (reset) layoutPanes();
   if (!sameView) draw(false, reset, reset ? sheet?.board : graph.snapshot());
-  if (!panel.hidden) reportContent();
-  else $("#entries").replaceChildren();
+  if (!sameView) {
+    if (!panel.hidden) reportContent();
+    else $("#entries").replaceChildren();
+  }
   if (warnings.open) warningContent();
   if (menuChanged) notice("대상이 변경되어 선택 메뉴를 닫았습니다.");
   else normalNotice();
@@ -603,8 +605,9 @@ $("#start").onclick = $("#choose").onclick = () => load("choose");
 $("#retry-save").onclick = shortcutSettings.retry;
 $("#help").onclick = () => {
   dropdown.close();
-  const fit = shortcuts.keymap().effective.find((binding) => binding.command === "graph.fit");
-  $("#help-fit-key").textContent = fit?.key || "미지정";
+  for (const row of $("#help-sheet").querySelectorAll("[data-help-command]")) {
+    row.textContent = shortcuts.localKeys(row.dataset.helpCommand).join(" / ") || "미지정";
+  }
   $("#help-sheet").showModal();
 };
 
