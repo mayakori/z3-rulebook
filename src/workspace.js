@@ -161,6 +161,8 @@ function finishGestures() {
 const { commands } = shortcuts;
 const menu = graphMenu(graph.focusBoard);
 const history = graphHistory({ commands, graph, list, current: () => ({ state, index, page:sheets.page() }), render: draw, remember,
+  // Discard the projected camera and cards before applying a committed step.
+  beforeApply: () => palette.close(),
   controls: true, extraDrag: () => favorites.dragging() });
 const favorites = installFavorites({
   current: () => ({ state,index,writer,problems,listProblems,catalog }),

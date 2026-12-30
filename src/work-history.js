@@ -6,7 +6,7 @@ const labels = ["실행 취소", "다시 실행"];
 
 // One instance per WebView. The owning window moves a step only after the
 // controller (including any asynchronous writer) confirms that it applied.
-export function workHistory({ commands, allowed, controls = false }) {
+export function workHistory({ commands, allowed, beforeApply, controls = false }) {
   const past = [], future = [];
   let pending = false, wheel;
   const notice = controls && document.createElement("div");
@@ -110,6 +110,7 @@ export function workHistory({ commands, allowed, controls = false }) {
         refresh();
       };
       try {
+        beforeApply?.();
         const result = step.apply(!!index);
         if (result?.then) {
           pending = true;

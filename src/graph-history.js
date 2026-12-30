@@ -15,9 +15,9 @@ function changedKeys(a, b) {
 }
 
 export function graphHistory({ commands, graph, list, current, render, remember = () => {},
-  extraDrag = () => false, controls = false }) {
+  extraDrag = () => false, beforeApply, controls = false }) {
   const history = workHistory({
-    commands, controls,
+    commands, controls, beforeApply,
     allowed: ctx => ctx.rulesView && !graph.dragging() && !list.dragging() && !extraDrag(),
   });
 
