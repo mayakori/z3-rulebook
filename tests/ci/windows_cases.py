@@ -214,8 +214,10 @@ def compatibility(row):
 def caption_verdict(row):
     views = ["main", "reader", "settings"]
     required = {(v, p) for v in views for p in (50, 100, 200)}
-    if not {"remaining", "controls", "measurements"} <= row.keys():
+    if not {"remaining", "controls", "measurements", "readerToolCounts"} <= row.keys():
         return "BLOCKED"
+    if row["readerToolCounts"] != [3, 4]:
+        return "FAIL"
     if type(row["remaining"]) is not int:
         return "BLOCKED"
     if row["remaining"] != 0 or row["controls"] != views:
