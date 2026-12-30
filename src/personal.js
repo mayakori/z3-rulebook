@@ -53,13 +53,21 @@ export function personalWriter({ project, personal }, update) {
   let canvasRevision = personal.canvasRevision ?? null;
   let unconfirmedCanvas = null;
   let notice = personal.notice || "", running = null;
+  // Persist the referenced records before publishing their workspace links.
+  // Keep unrelated settings and favorites writable on a canvas failure.
+  function nextItem() {
+    if (queued.has("canvases") && !failures.has("canvases"))
+      return ["canvases",queued.get("canvases")];
+    return [...queued].find(([key])=>!failures.has(key) &&
+      !(key==="workspace" && failures.has("canvases")));
+  }
   function status() {
     const error = failures.values().next().value;
     update(error ? "저장 안 됨 · 종료 시 변경분이 사라집니다. " + error : notice, !!error);
   }
   async function drain() {
     while (true) {
-      const item = [...queued].find(([key]) => !failures.has(key));
+      const item = nextItem();
       if (!item) break;
       const [key, value] = item;
       queued.delete(key);
@@ -96,12 +104,14 @@ export function personalWriter({ project, personal }, update) {
     status();
   }
   function start() {
-    if (!running && queued.size > failures.size) running = drain();
+    if (!running && nextItem()) running = drain();
     else if (!running) status();
     return running;
   }
   status();
   return {
+    failed: key => failures.has(key),
+    hasCanvas: id => !!saved.get("canvases")?.items?.some(item=>item.id===id),
     edit(key, value) {
       queued.set(key, value);
       if (!(key === "canvases" && unconfirmedCanvas) && failures.has(key) &&

@@ -641,6 +641,7 @@ impl Store {
             self.blocked = false;
             self.load_pins();
         }
+        let mut advance_canvas = false;
         let (key, value) = match change {
             Change::Canvases(mut v) => {
                 let fields = v.as_object_mut().ok_or(WRITE_ERROR)?;
@@ -652,14 +653,19 @@ impl Store {
                 };
                 // A project token outlives multiple updates of the same list.
                 // A lost acknowledgement may retry the exact current contents.
-                if expected != self.canvas_revision() && v != self.value(Canvases) {
+                let revision = self.canvas_revision();
+                let already_saved = v == self.value(Canvases);
+                if expected != revision && !already_saved {
                     return Err("캔버스 목록이 변경되었습니다. 현재 작업을 유지합니다.".into());
                 }
                 // Reconcile a lost acknowledgement without applying the
                 // earlier snapshot again in front of a newer queued edit.
                 if check_only {
-                    return Ok(json!({"canvasRevision":self.canvas_revision()}));
+                    return Ok(json!({"canvasRevision":revision, "notice":self.notice()}));
                 }
+                // Identical retries still check the actual file in commit(),
+                // but must not invalidate the last acknowledged revision.
+                advance_canvas = !already_saved;
                 (Canvases, v)
             }
             Change::Pins(v) => return self.save_pins(v),
@@ -756,7 +762,9 @@ impl Store {
         self.files.extend(changes);
         let mut response = json!({"notice":self.notice()});
         if key == Canvases {
-            self.canvas_generation += 1;
+            if advance_canvas {
+                self.canvas_generation += 1;
+            }
             response["canvasRevision"] = self.canvas_revision();
         }
         Ok(response)

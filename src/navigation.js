@@ -183,6 +183,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       added.push(record);
     }
     if (!added.length) return;
+    target.closingCopies = [...(target.closingCopies || []), ...added];
     explorer.setCurrent(added[0]);
     changed();
     setExplorer(true);
@@ -200,13 +201,18 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     if (focus) bar.querySelector("[aria-selected=true]")?.focus({preventScroll:true});
   }
   let pendingClose;
+  function saveFailed() {
+    const writer=get().writer;
+    return writer?.failed("canvases") || writer?.failed("workspace");
+  }
   async function finishClose(target,focus) {
     if (target.closing) return;
     target.closing=true;
     const writer=get().writer;
     const ok=!writer || await writer.flush();
     target.closing=false;
-    if (!ok || !tabs.includes(target) || writer!==get().writer) return;
+    if ((!ok && saveFailed()) || !tabs.includes(target) || writer!==get().writer) return;
+    target.closingCopies = null;
     capture();
     if (!unsaved(target).length) removeTab(target,focus);
   }
@@ -215,9 +221,10 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     explorer.edit?.blur();
     capture();
     const pending=unsaved(target);
-    if (!pending.length) return void finishClose(target,focus);
+    if (!pending.length && !saveFailed()) return void finishClose(target,focus);
     pendingClose={target,focus};
-    $("#unsaved-title").textContent=pending.length>1 || pending[0]!==target.current
+    $("#unsaved-title").textContent=!pending.length ? "저장을 다시 시도할까요?" :
+      pending.length>1 || pending[0]!==target.current
       ? "이 탭에 남은 미저장 시트를 각각 저장할까요?" : target.canvas
       ? "‘"+target.canvas.name+"’의 변경 사항을 저장할까요?" : "새 캔버스를 저장할까요?";
     confirm.querySelector('[data-answer="save"]').disabled=explorer.readOnly;
@@ -230,12 +237,18 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     pendingClose=null;
     confirm.close();
     if (answer==="cancel" || !tabs.includes(target)) return;
-    if (answer==="discard") return removeTab(target,focus);
+    if (answer==="discard") {
+      const copies=target.closingCopies?.filter(item=>explorer.find(item.id)===item &&
+        !get().writer?.hasCanvas(item.id));
+      if (copies?.length) explorer.remove(copies);
+      return removeTab(target,focus);
+    }
     // Wait until the caption-aware dialog releases the workspace before
     // focusing the inline editor. A failed write must keep the source tab.
     queueMicrotask(() => {
       if (blocked() || !tabs.includes(target)) return;
       savePending(target);
+      if (saveFailed()) void get().writer.retry();
       void finishClose(target,false);
     });
   };
