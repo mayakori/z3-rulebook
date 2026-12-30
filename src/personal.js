@@ -51,6 +51,7 @@ export function personalWriter({ project, personal }, update) {
   const queued = new Map(), failures = new Map();
   const saved = new Map(Object.entries(personal));
   let canvasRevision = personal.canvasRevision ?? null;
+  let unconfirmedCanvas = null;
   let notice = personal.notice || "", running = null;
   function status() {
     const error = failures.values().next().value;
@@ -63,18 +64,30 @@ export function personalWriter({ project, personal }, update) {
       const [key, value] = item;
       queued.delete(key);
       try {
+        if (key === "canvases" && unconfirmedCanvas && unconfirmedCanvas !== value) {
+          const checkpoint = await invoke("save_personal", {
+            project,
+            change: {canvases: {...unconfirmedCanvas, ifMatch: canvasRevision, checkOnly: true}},
+          });
+          canvasRevision = checkpoint?.canvasRevision ?? canvasRevision;
+        }
         // Coalesced edits must build on the last completed write, not on the
         // revision that was current when the user started typing.
         const payload = key === "canvases" ? { ...value, ifMatch: canvasRevision } : value;
+        if (key === "canvases") unconfirmedCanvas = value;
         const result = await invoke("save_personal", { project, change: { [key]: payload } });
-        if (key === "canvases" && result?.canvasRevision) canvasRevision = result.canvasRevision;
+        if (key === "canvases") {
+          unconfirmedCanvas = null;
+          canvasRevision = result?.canvasRevision ?? canvasRevision;
+        }
         saved.set(key, value);
         if (result?.notice != null) notice = result.notice;
       } catch (err) {
         if (!queued.has(key)) queued.set(key, value);
         failures.set(key, String(err));
       }
-      if (queued.has(key) && JSON.stringify(queued.get(key)) === JSON.stringify(saved.get(key))) {
+      if (!(key === "canvases" && unconfirmedCanvas) && queued.has(key) &&
+          JSON.stringify(queued.get(key)) === JSON.stringify(saved.get(key))) {
         queued.delete(key);
         failures.delete(key);
       }
@@ -91,7 +104,8 @@ export function personalWriter({ project, personal }, update) {
   return {
     edit(key, value) {
       queued.set(key, value);
-      if (failures.has(key) && JSON.stringify(saved.get(key)) === JSON.stringify(value)) {
+      if (!(key === "canvases" && unconfirmedCanvas) && failures.has(key) &&
+          JSON.stringify(saved.get(key)) === JSON.stringify(value)) {
         failures.delete(key);
         queued.delete(key);
       }

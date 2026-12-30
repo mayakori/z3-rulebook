@@ -378,6 +378,9 @@ pub(crate) fn identity(root: &Path) -> io::Result<String> {
 
 pub struct Store {
     pins: pins::PinStore,
+    // Project-scoped sequence. Recreating the same bytes does not make
+    // older requests valid again.
+    canvas_generation: u64,
     root: PathBuf,
     identity: String,
     owner: String,
@@ -415,6 +418,7 @@ impl Store {
         }
         let mut s = Self {
             pins: pins::PinStore::new(id),
+            canvas_generation: 0,
             root: root.into(),
             identity: key,
             owner,
@@ -592,7 +596,9 @@ impl Store {
         format!("{RECOVERY} · {names} {notice}")
     }
     fn canvas_revision(&self) -> Value {
-        json!(self.files.get(&Canvases).map(|text| digest(text)))
+        json!(self.files.get(&Canvases).map(|text| {
+            format!("{}-{}", self.canvas_generation, digest(text))
+        }))
     }
     pub fn view(&self) -> Value {
         let mut value = json!({
@@ -637,13 +643,22 @@ impl Store {
         }
         let (key, value) = match change {
             Change::Canvases(mut v) => {
-                let expected = v.as_object_mut()
-                    .and_then(|fields| fields.remove("ifMatch"))
-                    .unwrap_or(Value::Null);
+                let fields = v.as_object_mut().ok_or(WRITE_ERROR)?;
+                let expected = fields.remove("ifMatch").unwrap_or(Value::Null);
+                let check_only = match fields.remove("checkOnly") {
+                    Some(Value::Bool(yes)) => yes,
+                    None => false,
+                    _ => return Err(WRITE_ERROR.into()),
+                };
                 // A project token outlives multiple updates of the same list.
                 // A lost acknowledgement may retry the exact current contents.
                 if expected != self.canvas_revision() && v != self.value(Canvases) {
                     return Err("캔버스 목록이 변경되었습니다. 현재 작업을 유지합니다.".into());
+                }
+                // Reconcile a lost acknowledgement without applying the
+                // earlier snapshot again in front of a newer queued edit.
+                if check_only {
+                    return Ok(json!({"canvasRevision":self.canvas_revision()}));
                 }
                 (Canvases, v)
             }
@@ -741,6 +756,7 @@ impl Store {
         self.files.extend(changes);
         let mut response = json!({"notice":self.notice()});
         if key == Canvases {
+            self.canvas_generation += 1;
             response["canvasRevision"] = self.canvas_revision();
         }
         Ok(response)

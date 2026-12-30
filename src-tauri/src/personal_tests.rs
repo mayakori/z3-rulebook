@@ -203,6 +203,15 @@ fn f18_create_replay_cannot_revive_a_deleted_canvas() {
     let add = json!({"version":1,"ifMatch":start["canvasRevision"],"folders":[],
         "items":[{"id":"a","parent":"","name":"A","view":sheet(5)}]});
     let saved=save(&app,&view,json!({"canvases":add})).unwrap();
+    let mut check=add.clone();
+    check["checkOnly"]=json!(true);
+    let ack=save(&app,&view,json!({"canvases":check})).unwrap();
+    assert_eq!(ack["canvasRevision"],saved["canvasRevision"]);
+    check["items"][0]["name"]=json!("not written");
+    assert!(save(&app,&view,json!({"canvases":check})).is_err());
+    check["ifMatch"]=saved["canvasRevision"].clone();
+    let probe=save(&app,&view,json!({"canvases":check})).unwrap();
+    assert_eq!(probe["canvasRevision"],saved["canvasRevision"]);
     empty["ifMatch"]=saved["canvasRevision"].clone();
     let deleted=save(&app,&view,json!({"canvases":empty})).unwrap();
     assert_ne!(deleted["canvasRevision"],start["canvasRevision"]);

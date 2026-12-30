@@ -122,10 +122,13 @@ test("F18 retries a queued rename after losing the previous save acknowledgement
     return {canvasRevision:revision};
   });
   click("[data-list=t]");
-  save("새 이름");
+  await flushPersonal();
+  click("#save");
   await vi.waitFor(()=>expect(rejectFirst).toBeTypeOf("function"));
-  expect(written.items[0].name).toBe("새 캔버스");
+  const provisional=written.items[0].name;
+  nameEntry("새 이름");
   rejectFirst(Error("lost response"));
+  expect(provisional).toBe("새 캔버스");
   expect(await flushPersonal()).toBe(false);
   click("#retry-save");
   expect(await flushPersonal()).toBe(true);
