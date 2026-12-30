@@ -255,9 +255,10 @@ def caption_verdict(row):
             or len(item["buttons"]) != 3
         ):
             return "FAIL"
+        button_width = max(24 * scale, min(44 * scale, item["bar"][2] * 0.11))
         for i, box in enumerate(item["buttons"]):
-            x = item["bar"][2] - scale * 44 * (3 - i)
-            target = (x, 0, scale * 44, scale * 41)
+            x = item["bar"][2] - button_width * (3 - i)
+            target = (x, 0, button_width, scale * 41)
             if len(box) != 4 or not all(abs(a - b) <= 1 for a, b in zip(box, target)):
                 return "FAIL"
     return "BLOCKED" if required else "PASS"

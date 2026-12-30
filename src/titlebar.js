@@ -36,10 +36,18 @@ function trackLayout(bar, toolbar) {
     observer.observe(el);
   const changes = new MutationObserver(measure);
   changes.observe(toolbar, {subtree:true, childList:true, attributes:true, attributeFilter:["hidden"]});
+  // A monitor change can alter the pixel ratio without resizing any CSS box.
+  let resolution;
+  function watchResolution() {
+    resolution = window.matchMedia?.("(resolution: " + window.devicePixelRatio + "dppx)");
+    resolution?.addEventListener("change", watchResolution, {once:true});
+    measure();
+  }
   window.addEventListener("resize", measure);
   window.addEventListener("app-zoom", measure);
-  measure();
+  watchResolution();
   return () => {
+    resolution?.removeEventListener("change", watchResolution);
     observer.disconnect();
     changes.disconnect();
     window.removeEventListener("resize", measure);

@@ -481,7 +481,7 @@ decisions = ["B00-007","B00-009","Q28-002","Q28-046"]
 given = "비활성 Win32 데스크톱의 실제 메인·상세·설정 HWND와 WebView2"
 keep = "전역 입력 없이 소유 창만 측정하며 운영체제 스냅 메뉴 육안 확인과 구분한다."
 cases = [
-  { key="CAPTION", test="F15.CAPTION", input="앱 200·100·50%, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="한 줄 높이 41, 버튼 44×41, 앱 아이콘 16, 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 검증 결과는 설명 패널 상단. 구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
+  { key="CAPTION", test="F15.CAPTION", input="앱 200·100·50%, 좁은 상세 창, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="한 줄 높이 41, 버튼 기본 44×41(좁은 폭 24~44), 앱 아이콘 16, 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 검증 결과는 설명 패널 상단. 구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
 ]
 
 [[behavior]]
@@ -675,7 +675,7 @@ cases = [
   { key = "LIMIT", test = "app zoom clamps both ends, resets and recovers from a rejected change", input = "배율 상·하한, 초기화, 거절 뒤 재시도", expected = "범위 유지, 거절 이전 값에서 복구" },
   { key = "KEYS", test = "app zoom handles main and keypad keys without changing the graph zoom", input = "주 키보드와 숫자 패드로 배율 조절", expected = "110→120→130→120→110→100, 그래프 1.1 유지" },
   { key = "IME", test = "bare keys, IME input and other shortcuts never change app zoom", input = "Ctrl 없음, Alt·Meta, IME 및 다른 키 입력", expected = "배율 명령 0회" },
-  { key = "TOOLS", test = "the preview also uses the shared toolbar dropdown and plain wheel", input = "드롭다운과 휠 조작", expected = "공통 메뉴 동작과 일반 휠 확대" },
+  { key = "TOOLS", test = "the preview keeps the verification dropdown inside the open inspector", input = "좁은 창의 명제 서랍 안에서 검증 결과 열기, Esc, 항목 선택과 휠 조작", expected = "서랍 유지와 초점 복귀, 공통 메뉴 동작과 일반 휠 확대" },
 ]
 
 [[behavior]]
@@ -1030,7 +1030,7 @@ decisions = ["B00-002","B00-009","Q20-002","Q28-002"]
 given = "증기터빈으로 연결되는 출력 상한 상세 창의 사용자 키맵"
 keep = "메인 윈도우 명령은 상세 창에서 비활성"
 cases = [
-  { key = "LINK", test = "F05 reader uses its own context and the same command for link and key", input = "숨김·확대·포커스 전후 링크 열기와 키 반복", expected = "상세 창 전용 조건으로 배율 110%, 버튼과 키로 노드 t를 각각 1회 열기" },
+  { key = "LINK", test = "F05 reader uses its own context and the same command for link and key", input = "숨김·확대·포커스 전후 링크 열기와 키 반복, 링크 열기 실패", expected = "상세 창 전용 조건으로 배율 110%, 버튼과 키로 노드 t를 각각 1회 열고 링크 오류 전문을 제공" },
 ]
 
 [[behavior]]

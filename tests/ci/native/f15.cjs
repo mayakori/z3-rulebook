@@ -44,17 +44,19 @@ function native(h, percent, tools) {
     return result.readInt32LE();
   };
   const px = n => Math.round(n * scale * percent / 100);
-  const xs = [px(18), ...[110,66,22].map(n => width - px(n))];
+  const logicalWidth = width / (scale * percent / 100);
+  const button = Math.max(24, Math.min(44, logicalWidth * 0.11));
+  const xs = [px(18), ...[2.5,1.5,0.5].map(n => width - px(button*n))];
   const hits = xs.map(x => hit(x, px(20)));
   assert.deepEqual(hits,[2,8,9,20]); // HTCAPTION, HTMINBUTTON, HTMAXBUTTON, HTCLOSE
   assert.deepEqual(xs.map(x => hit(x, px(41)-1)), hits);
   assert.deepEqual(xs.map(x => hit(x, px(41))), [1,1,1,1]);
   for (const x of tools) assert.equal(hit(Math.round(x), px(20)), 1);
-  assert.equal(hit(width - px(88), px(20)), 9);
-  assert.equal(hit(width - px(44) - 1, px(20)), 9);
+  assert.equal(hit(width - px(2*button), px(20)), 9);
+  assert.equal(hit(width - px(button) - 1, px(20)), 9);
   assert.equal(hit(width / 2 | 0, 0), 12); // HTTOP
   assert.equal(hit(x - left + 1, 100), 10); // HTLEFT
-  return { scale, width, hits };
+  return { scale, width, hits, button };
 }
 
 async function measure(app, view, percent) {
@@ -90,7 +92,7 @@ async function measure(app, view, percent) {
       }),
     };
   });
-  const {width, hits} = native(h,percent,data.tools);
+  const {width, hits, button} = native(h,percent,data.tools);
   note("caption", name, percent, data);
   const ratio = scale * percent/100;
   const near = (a,b) => assert.ok(Math.abs(a - b) <= 1, name + " " + a + " vs " + b);
@@ -106,31 +108,52 @@ async function measure(app, view, percent) {
   near(data.glyph[1]+data.glyph[3]/2,20.5*ratio);
   if (name==="main") {
     assert.equal(data.tools.length,2);
-    const pane = await page.locator("#rg-inspect").boundingBox();
+    const pane = await page.locator("#rg-inspect").evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return {x:box.x + el.clientLeft, y:box.y + el.clientTop};
+    });
     const issues = await page.locator("#issues").boundingBox();
     near((issues.y-pane.y)*ratio,0);
     near((issues.x-pane.x)*ratio,0);
     await page.locator("#issues").click();
+    await page.locator("#review").evaluate(el => Promise.all(el.getAnimations().map(a=>a.finished)));
     const menu = await page.locator("#review").boundingBox();
+    note("verification bounds", pane,issues,menu);
     assert.ok(menu?.height > 0 && menu.y >= 40 && menu.y+menu.height <=
       await page.evaluate(() => innerHeight+1));
     await page.keyboard.press("Escape");
     await page.locator("#review").waitFor({state:"hidden"});
   }
+  if (name==="reader") assert.ok(await page.locator("#article-state").isVisible());
   for (const i of [2,3]) {
     near(data.icon[i],16*ratio);
     near(data.glyph[i],15*ratio);
   }
   data.buttons.forEach(([x,y,w,h], i) => {
-    near(x, width - (3-i)*44*ratio);
+    near(x, width - (3-i)*button*ratio);
     near(y,0);
-    near(w,44*ratio);
+    near(w,button*ratio);
     near(h,41*ratio);
   });
   assert.ok(data.loaded && data.hit);
   assert.deepEqual(data.labels, ["최소화","최대화","닫기"]);
   assert.equal(data.title, children(app.pid).find(w=>fmt(w.h)===fmt(h)).title);
   return {name, percent, scale, hits, ...data};
+}
+
+async function narrowReader(app,view) {
+  const {page,h} = view;
+  global.checkDesktop("narrow reader",h,app.pid);
+  const [x,y,r,b] = bounds(h);
+  const resize = w => move(h,null,x,y,w,b-y,0x14);
+  try {
+    assert.ok(resize(Math.round(dpi(h)/96*500)));
+    await page.waitForFunction(()=>innerWidth <= 260);
+    const data = await measure(app,view,200);
+    assert.ok(data.buttons[0][2] < data.dpr*44);
+  } finally {
+    assert.ok(resize(r-x));
+  }
 }
 
 async function controls(app,{page, h, name}) {
@@ -231,6 +254,7 @@ single("F15.CAPTION",async (app,row) => {
         }
       }
     }
+    if (percent===200) await narrowReader(app,views[1]);
     await main.locator("[data-camera=in]").evaluate(el=>el.click());
   }
   await main.keyboard.press("Control+0");

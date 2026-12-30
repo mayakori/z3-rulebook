@@ -90,7 +90,6 @@ const issueToggle = $("[data-act=violation]"),
   issueList = $("#rg-issues");
 const { close: closeIssues, open: openIssues } = issueDropdown(issueToggle, issueList, () => {
   stopPeek();
-  hideDrawer();
 });
 const historyControls = Object.fromEntries(
   ["undo", "redo", "back", "forward"].map((k) => [
