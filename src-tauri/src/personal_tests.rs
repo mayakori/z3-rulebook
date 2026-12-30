@@ -111,6 +111,10 @@ fn f08_body_save_is_bound_to_the_reader_and_exact_source_version() {
     assert!(save("reader-a", "a", &undone.content_version, "재실행").is_err());
     assert!(app.travel_body("reader-a",&view.project,&edited.ticket,true).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), external);
+    app.release_edit("reader-b",&edited.ticket).unwrap();
+    assert_eq!(app.edits.lock().unwrap()["reader-a"].len(),1);
+    app.release_edit("reader-a",&edited.ticket).unwrap();
+    assert!(app.edits.lock().unwrap()["reader-a"].is_empty());
 }
 
 #[test]

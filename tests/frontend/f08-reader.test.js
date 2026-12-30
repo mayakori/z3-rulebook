@@ -56,4 +56,10 @@ test("F08 the reader alternates body edits and pin changes, retaining failed und
   key("y");
   await vi.waitFor(()=>expect(find(".markdown").textContent).toContain("수정"));
   expect(find("#work-notice").textContent).toMatch(/^다시 실행\s*본문 수정$/);
+  conflict=true;
+  key("z");
+  await vi.waitFor(()=>expect(find("#work-notice button")).toBeTruthy());
+  find("#work-notice button").click();
+  await vi.waitFor(()=>expect(ipc.mock.calls).toContainEqual(["release_article_edit",{ticket:"document"}]));
+  expect(find("#work-undo").disabled).toBe(true);
 });

@@ -99,6 +99,14 @@ pub struct Applied {
 }
 
 impl Workspace {
+    pub(super) fn release_edit(&self, label: &str, ticket: &str) -> Result<(), String> {
+        let ticket = Uuid::parse_str(ticket).map_err(|_| CHANGED)?;
+        if let Some(edits) = self.edits.lock().map_err(|_| LOCK_ERROR)?.get_mut(label) {
+            edits.retain(|edit| edit.ticket != ticket);
+        }
+        Ok(())
+    }
+
     pub(super) fn set_editing(&self, label: &str, editing: bool) -> Result<(), String> {
         if editing {
             let current = self.current.lock().map_err(|_| LOCK_ERROR)?;
@@ -282,6 +290,13 @@ impl Workspace {
             detail,
         })
     }
+}
+
+#[tauri::command]
+pub fn release_article_edit(window: WebviewWindow, ticket: String) -> Result<(), String> {
+    window
+        .state::<Workspace>()
+        .release_edit(window.label(), &ticket)
 }
 
 #[tauri::command]

@@ -112,7 +112,7 @@ decisions = ["F08-001","F08-002","F08-004","F08-005"]
 given = "메인에서 연 세부 문서"
 keep = "다른 창 이력 보호와 실패 시 취소 가능 상태 유지"
 cases = [
-  {key="EDIT",test="F08 the reader alternates body edits and pin changes, retaining failed undo",input="본문 저장·별 변경 뒤 외부 수정과 취소 재시도",expected="완료 순서와 원문 확인"},
+  {key="EDIT",test="F08 the reader alternates body edits and pin changes, retaining failed undo",input="본문 저장·별 변경 뒤 외부 수정과 취소 재시도",expected="완료 순서와 원문 확인, 직접 제외하면 해당 편집 기록만 반환"},
 ]
 
 [[behavior]]
@@ -125,7 +125,7 @@ decisions = ["F08-001","F08-002"]
 given = "본문을 연 두 창과 BOM·CRLF가 있는 원본"
 keep = "바인딩·원본 비교·메타데이터 보존"
 cases = [
-  {key="WRITE",test="workspace::personal_tests::f08_body_save_is_bound_to_the_reader_and_exact_source_version",input="저장 후 취소, 타 창 및 외부 수정, 중복 ID",expected="정확한 버전만 교체하고 나머지 원문 유지"},
+  {key="WRITE",test="workspace::personal_tests::f08_body_save_is_bound_to_the_reader_and_exact_source_version",input="저장 후 취소, 타 창 및 외부 수정, 중복 ID",expected="정확한 버전만 교체하고 나머지 원문 유지, 편집한 창에서만 기록 해제"},
   {key="BYTES",test="workspace::personal_tests::f08_replay_after_navigation_restores_the_exact_bytes_and_original_window",input="빈 본문과 혼합 개행, 문서 이동 뒤 취소와 편집 중 전환",expected="원본 바이트 복원, 방문과 편집 중인 문서 보호"},
 ]
 

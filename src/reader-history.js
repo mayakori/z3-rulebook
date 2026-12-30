@@ -69,6 +69,12 @@ export function installReaderHistory({ current, display, navigating }) {
       history.record({
         command:"본문 수정",
         apply:redo=>write("travel_article_body",{ticket,redo}),
+        // Release skipped/evicted tickets before the next save checks the cap.
+        release() {
+          registration=registration.then(()=>invoke("release_article_edit",{ticket})).catch(()=>{
+            $("#article-state").textContent="편집 이력 정리 실패";
+          });
+        },
       });
       $("#body .reading").focus({preventScroll:true});
     } catch (error) {

@@ -271,6 +271,7 @@ fn main() {
             workspace::navigation::return_to_origin,
             workspace::body::save_article_body,
             workspace::body::travel_article_body,
+            workspace::body::release_article_edit,
             workspace::body::set_article_editing,
             workspace::read_article
         ])

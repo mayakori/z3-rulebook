@@ -23,6 +23,7 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
             workspace::open_article,
             workspace::body::save_article_body,
             workspace::body::travel_article_body,
+            workspace::body::release_article_edit,
             workspace::body::set_article_editing,
             workspace::read_article
         ])
