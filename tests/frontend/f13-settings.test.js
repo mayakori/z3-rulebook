@@ -80,6 +80,33 @@ test("F13 opens appearance and shortcut tabs before folder selection and filters
   expect(ipc).not.toHaveBeenCalled();
 });
 
+test("F13 Ctrl comma opens settings and respects capture, replacement and removal", () => {
+  const chord = () => press(",", { ctrlKey:true, code:"Comma" });
+  const release = () => press(",", { ctrlKey:true, code:"Comma" }, "keyup");
+  find("#settings").focus();
+  expect(press(",", {ctrlKey:true, isComposing:true})).toBe(false);
+  expect(press("<", {ctrlKey:true, shiftKey:true, code:"Comma"})).toBe(false);
+  expect(chord()).toBe(true);
+  release();
+  expect(sheet().open).toBe(true);
+  find("#shortcut-tab").click();
+  expect(slot("settings.open").textContent).toBe("Ctrl + ,");
+  mode("key");
+  expect(chord()).toBe(true);
+  expect(ids()).toEqual(["settings.open"]);
+  expect(key(",").getAttribute("aria-pressed")).toBe("true");
+  release();
+  cancel();
+  shortcuts.applyKeybindings([{command:"settings.open", key:"F4"}]);
+  expect(chord()).toBe(false);
+  expect(press("F4")).toBe(true);
+  expect(sheet().open).toBe(true);
+  cancel();
+  shortcuts.applyKeybindings([{command:"-settings.open"}]);
+  expect(chord()).toBe(false);
+  expect(sheet().open).toBe(false);
+});
+
 test("F13 map retains the selected main key and filters exact modifier sets", () => {
   shortcuts.applyKeybindings([
     { command: "graph.fit", key: "Ctrl+Alt+J" },
@@ -114,11 +141,11 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  expect(ids()).toEqual(["app.zoomIn", "app.zoomOut", "app.zoomReset"]);
+  expect(ids()).toEqual(["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open"]);
   press("Alt", { ctrlKey: true, altKey: true });
   expect(ids()).toEqual([]);
   press("Alt", { ctrlKey: true, altKey: true }, "keyup");
-  expect(ids()).toHaveLength(3);
+  expect(ids()).toHaveLength(4);
   press("Control", { ctrlKey: true }, "keyup");
   expect(ids()).toContain("node.hide");
   expect(mod("ctrl").getAttribute("aria-pressed")).toBe("false");

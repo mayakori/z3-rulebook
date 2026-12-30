@@ -4,6 +4,7 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },
+  { command: "settings.open", key: "Ctrl+," },
   {
     command: "node.hide",
     key: "Delete",

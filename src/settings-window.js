@@ -13,7 +13,14 @@ function connect() {
 
 export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   const channel = connect();
-  const request = action => window.__TAURI__.core.invoke("settings_window", { action });
+  async function request(action) {
+    const args = { action };
+    if (action === "open") {
+      await waitForZoom();
+      args.appZoom = currentZoom();
+    }
+    return window.__TAURI__.core.invoke("settings_window", args);
+  }
   let project = null, open = false, locked = false, feedback, sequence = 0;
   let opening, folder, folderZoom, connected = false, pendingLock;
   let appearance = appearanceOf(), writer, timer, appearanceStatus, version = 0, dirty = false;
@@ -104,6 +111,8 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     }
     if (data.project !== project || (locked && !pendingLock)) return;
     if (data.type === "reader-ready") return publish();
+    if (data.type === "reader-open-settings" && project && !locked)
+      return shortcuts.commands.run("settings.open");
     if (data.type === "tab") {
       tab = data.tab === "shortcut" ? "shortcut" : "appearance";
       try { sessionStorage.setItem(tabKey, tab); } catch {}

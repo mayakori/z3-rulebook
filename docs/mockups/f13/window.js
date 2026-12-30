@@ -445,6 +445,7 @@
     $("#vacant").hidden = true;
     if (fresh) {
       created++;
+      frame.style.setProperty("--opening-scale", appearance.zoom / 100);
       sheet.open = true;
       editor.resetSearch();
       $(".scroll").scrollTop = $("#shortcut-panel").scrollTop = 0;

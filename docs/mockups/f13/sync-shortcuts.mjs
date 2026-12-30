@@ -56,6 +56,7 @@ const common = read("common.js");
 // The existing dispatcher, conflict groups, map and filters already support
 // aliases. Preserve an explicitly edited list (even []) in the in-memory writer.
 const keymap = adapt(script("keymap.js"), [
+  ['  { command: "app.zoomReset", key: "Ctrl+0" },', '  { command: "app.zoomReset", key: "Ctrl+0" },\n  { command: "settings.open", key: "Ctrl+," },'],
   ["const binding = { command, key };", "const binding = { command, key };\n  if (Array.isArray(value.aliases)) binding.aliases = combinations.aliases(key, value.aliases);"],
   ["if (prior?.aliases &&", "if (!patch.aliases && prior?.aliases &&"],
   ["const customized = normKey(key)", "const customized = !combinations.sameAliases(binding?.aliases, def?.aliases) || normKey(key)"],

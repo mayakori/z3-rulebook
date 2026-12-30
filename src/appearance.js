@@ -33,6 +33,12 @@ export function readerAppearance(shortcuts) {
   if (!session) return () => false;
   const channel = new BroadcastChannel("rulegraph.settings." + session);
   let project, live = false;
+  // Readers share the active keymap. Only the main view may open a window.
+  shortcuts.commands.register({
+    id: "settings.open", title: "설정 열기",
+    enabled: () => !!project,
+    run: () => channel.postMessage({ type:"reader-open-settings", project }),
+  });
   channel.onmessage = ({data}) => {
     if (data.type !== "live" || data.project !== project) return;
     live = true;

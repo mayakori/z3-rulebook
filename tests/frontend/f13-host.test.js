@@ -28,6 +28,19 @@ const choose = async () => {
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
 };
 
+test("F13 settings open uses live zoom and accepts only current reader requests", async () => {
+  ipc.mockImplementation((cmd, args) => {
+    if (cmd === "choose_folder") return catalog("here");
+    if (cmd === "settings_window") return args.action === "open";
+  });
+  await choose();
+  await send("reader-open-settings", "expired");
+  expect(ipc).not.toHaveBeenCalledWith("settings_window", expect.objectContaining({action:"open"}));
+  await send("reader-open-settings", "here");
+  expect(ipc).toHaveBeenCalledWith("settings_window", {action:"open",appZoom:200});
+  expect(shortcutSettings.isOpen()).toBe(true);
+});
+
 test("F13 personal sync replaces both writers even with unchanged keybindings", async () => {
   const project = "sync";
   let fail = true;

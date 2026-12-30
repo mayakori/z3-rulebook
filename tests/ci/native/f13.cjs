@@ -55,7 +55,20 @@ single("F13.SETTINGS", async (app, row) => {
   await main.locator("#welcome").waitFor();
   row.corner = [await settingsBesideHelp(main)];
   await capture(main, "welcome");
-  const start = await openSettings(app);
+  const start = await openSettings(app, main);
+  await start.page.waitForFunction(() => document.documentElement.style.getPropertyValue("--caption-scale") === "0.5");
+  row.opening = await start.page.evaluate(async () => {
+    await document.fonts.ready;
+    const body = document.querySelector(".appearance-scroll");
+    return {width:innerWidth, height:innerHeight, work:[screen.availWidth,screen.availHeight],
+      overflow:body.scrollWidth - body.clientWidth, vertical:body.scrollHeight - body.clientHeight};
+  });
+  assert.ok(row.opening.overflow <= 1 && row.opening.width > row.opening.height);
+  if (row.opening.work[0] >= 1950 && row.opening.work[1] >= 1375) {
+    assert.ok(Math.abs(row.opening.width - 896) <= 1 && Math.abs(row.opening.height - 632) <= 1);
+    assert.ok(row.opening.vertical <= 1, JSON.stringify(row.opening));
+  }
+  await capture(start.page, "opening");
   await Promise.all([start.page.waitForEvent("close"), start.page.locator(".titlebar [data-action=close]").click()]);
   await main.waitForFunction(() => document.activeElement.id === "settings");
   await example(app, "키 설정");
@@ -65,7 +78,9 @@ single("F13.SETTINGS", async (app, row) => {
   const reader = await openReader(app);
   const open = main.locator("#settings");
   assert.equal(await open.count(), 1, "settings button in the main window");
+  const fromReader = await openSettings(app, reader.page);
   let { page } = await openSettings(app);
+  assert.equal(fromReader.page, page, "reader shortcut and main button reuse settings");
   let sheet = page.locator("#settings-sheet");
   const slot = (id) => sheet.locator('[data-command="' + id + '"]').locator("[data-bind], [data-add-key]").first();
   const state = () => sheet.evaluate((el) => ({
@@ -102,6 +117,7 @@ single("F13.SETTINGS", async (app, row) => {
   await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1") === "200");
   await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--caption-scale") === "0.5");
   await sheet.locator("#shortcut-tab").click();
+  assert.equal(await slot("settings.open").innerText(), "Ctrl + ,");
   row.desktop = await state();
   assert.equal(row.desktop.tab, "단축키");
   assert.ok(row.desktop.keys > 50 && row.desktop.overflow <= 1);
@@ -143,6 +159,7 @@ single("F13.SETTINGS", async (app, row) => {
   assert.deepEqual(bindings(), [{ command: "graph.zoomIn", key: "F8", global: false }]);
   await main.keyboard.press("Control+0");
   await page.waitForFunction(()=>document.documentElement.style.getPropertyValue("--caption-scale")==="1");
+  assert.ok(Math.abs(await page.evaluate(() => innerWidth) - 2 * row.opening.width) <= 2);
   row.mapWidths.push(await wideMap(page, 100));
   assert.deepEqual(row.mapWidths, [1080, 1080]);
   const cdp = await page.context().newCDPSession(page);

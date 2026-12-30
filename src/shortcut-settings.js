@@ -305,7 +305,8 @@ export function installShortcutSettings(closeMenu, reportError) {
     ui?.stopInput();
     save.flush();
     if (sheet.open) return;
-    const available = origin?.isConnected && !origin.disabled && !origin.closest("[hidden], [inert]");
+    const available = origin?.isConnected && origin !== document.body && !origin.disabled &&
+      !origin.closest("[hidden], [inert]");
     (available ? origin : launcher).focus({ preventScroll: true });
   };
   const host = window.__RULEGRAPH_CAPTION__ && settingsHost({

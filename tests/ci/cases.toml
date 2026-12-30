@@ -506,6 +506,19 @@ cases = [
 ]
 
 [[behavior]]
+id = "F13_SIZE"
+scope = "F13"
+runner = "rust"
+source = "src-tauri/src/ipc_tests.rs"
+dependencies = ["src-tauri/src/workspace.rs", "src/settings-window.js"]
+decisions = ["F13-001","F13-033"]
+given = "메인 윈도우의 앱 배율과 논리 픽셀 단위 모니터 작업 영역"
+keep = "기존 창의 배치와 노드 뷰 배율 유지"
+cases = [
+  { key="INITIAL", test="ipc_tests::f13_settings_opening_size_respects_zoom_and_work_area", input="50·100·150·200%와 작은 모니터", expected="제목 표시줄은 고정하고 화면 여백 및 최소 크기 유지" },
+]
+
+[[behavior]]
 id = "F15_IPC"
 scope = "F15"
 runner = "rust"
@@ -1080,13 +1093,14 @@ id = "F13_SETTINGS"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-settings.test.js"
-dependencies = ["src/workspace.html","src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/settings-window.js"]
-decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009", "F13-030"]
+dependencies = ["src/keymap.js","src/workspace.html","src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/settings-window.js"]
+decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009", "F13-030", "F13-032"]
 given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연계와 전역 가능 명령은 대역으로 검증한다."
 keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
 cases = [
   { key = "TAB", test = "F13 opens appearance and shortcut tabs before folder selection and filters live commands", input = "시작 화면의 도움말 옆 설정 아이콘으로 열기, 한국어 이름·ID·없는 명령 검색 후 닫기", expected = "설정 버튼 한 개, 외형·단축키 탭 두 개, 등록 명령만 표시하고 설정 버튼으로 초점 복귀" },
   { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
+  { key = "OPEN", test = "F13 Ctrl comma opens settings and respects capture, replacement and removal", input = "Ctrl+쉼표로 열기, 검색, F4 재지정과 해제", expected = "조합 중에는 열지 않고 지정된 키만 실행하며 검색 중에는 캡처" },
   { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "정확한 조합과 강조만 갱신하고 명령 실행 없음" },
   { key = "CAPTURE", test = "F13 captures one full chord cancels with Escape and runs only after closing", input = "앱 확대 키 취소·한글 조합·F8 편집 후 닫고 재열기", expected = "Esc는 입력만 취소, 닫은 뒤 F8에 110% 한 번, 행 복원 가능" },
   { key = "CONFLICT", test = "F13 shows both conflicting commands and supports clearing and restoring a binding", input = "Ctrl+0을 다른 명령에도 지정, 한쪽 해제 후 복원", expected = "충돌 1건·두 명령·키보드 배지 2, 해제와 기본 복원 반영" },
@@ -1118,11 +1132,11 @@ scope = "F13"
 runner = "windows"
 source = "tests/ci/native/f13.cjs"
 dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs","src/app-zoom.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src-tauri/src/window_snap.rs","src-tauri/src/window_snap/native.rs","src/article.js"]
-decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046","F13-001","F13-010","F13-013","F13-014","F13-028","F13-029", "F13-030", "F13-031"]
+decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046","F13-001","F13-010","F13-013","F13-014","F13-028","F13-029", "F13-030", "F13-031", "F13-032", "F13-033"]
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
 cases = [
-  { key = "SETTINGS", test = "F13.SETTINGS", input = "폴더 열기 전후, 200%에서 두 탭 열기·세 창 외형 변경·스냅 거리 복원·여러 조합의 저장, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 넓은 창 100·200%와 480px 창, 닫고 다시 로드해 실행, 전체 초기화와 F9 지정 직후 종료", expected = "좌하단 도움말 옆 설정, 키보드 맵 최대 1080 논리 픽셀, 기본 12px와 18px 재열기, 메인·상세·설정 창 테마 일치, 단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
+  { key = "SETTINGS", test = "F13.SETTINGS", input = "폴더 열기 전후, 메인·상세에서 Ctrl+쉼표로 열기, 200%에서 두 탭 열기·세 창 외형 변경·스냅 거리 복원·여러 조합의 저장, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 넓은 창 100·200%와 480px 창, 닫고 다시 로드해 실행, 전체 초기화와 F9 지정 직후 종료", expected = "좌하단 도움말 옆 설정, 첫 창 크기와 기존 창 유지, 키보드 맵 최대 1080 논리 픽셀, 기본 12px와 18px 재열기, 메인·상세·설정 창 테마 일치, 단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
 ]
 
 [[behavior]]
@@ -1299,11 +1313,12 @@ id = "F13_HOST"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-host.test.js"
-dependencies = ["src/workspace.js","src/settings-window.js","src/appearance.js","src/settings-ui.js","src/shortcut-settings.js","src/personal.js","src/app-zoom.js","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/window_snap.rs"]
-decisions = ["F13-001", "F13-028", "F13-029"]
+dependencies = ["src/keymap.js","src/workspace.js","src/settings-window.js","src/appearance.js","src/settings-ui.js","src/shortcut-settings.js","src/personal.js","src/app-zoom.js","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/window_snap.rs"]
+decisions = ["F13-001", "F13-028", "F13-029", "F13-032", "F13-033"]
 given = "개발판 메인 창, 개인 저장·설정 창 통신 대역, 앱 배율 200%"
 keep = "문서 갱신은 설정 편집을 중단하지 않고 이전 폴더의 변경은 무시한다."
 cases = [
+  { key="OPEN", test="F13 settings open uses live zoom and accepts only current reader requests", input="지난 폴더와 현재 폴더의 상세 창이 설정 열기를 요청", expected="현재 폴더에서만 메인이 적용 중인 배율로 열기" },
   { key="SYNC", test="F13 personal sync replaces both writers even with unchanged keybindings", input="같은 폴더에서 단축키는 그대로 두고 외형만 교체한 뒤 저장 실패와 재시도", expected="새 외형과 두 저장 결과 모두 현재 메인에 반영" },
   { key="SNAP", test="F13 snap application errors survive file saves and retry without rewriting", input="스냅 기본값 로드 후 22px 적용 실패, 파일 저장 성공", expected="적용 오류를 표시하고 스냅만 재시도" },
   { key="DEV_ZOOM", test="F13 development zoom keeps applied values and blocks exit and folder changes until saved", input="190% 적용 뒤 개발판 저장 실패, 폴더 변경과 종료 후 재시도", expected="배율은 유지하고 저장 전 이탈 차단, 재적용 없이 메인에서 저장" },

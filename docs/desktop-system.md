@@ -82,6 +82,7 @@ AI CLI → 대상·버전 확인 ┬→ 공통 명령 → 동일한 화면 동�
 | `Ctrl+W`, `Ctrl+Shift+PageUp`, `Ctrl+Shift+PageDown` | `tab.close`, `tab.moveLeft`, `tab.moveRight` | `rulesView && !inputFocused`. 탭을 닫거나 한 칸 옮긴다. 이동은 양 끝에서 멈춘다. |
 | `Ctrl` + `+` / `Ctrl` + `-` | `app.zoomIn` / `app.zoomOut` | 메인 윈도우와 상세 창의 앱 전체 배율을 한 단계씩 조절한다. |
 | `Ctrl+0` | `app.zoomReset` | 앱 배율만 100%로 복원한다. |
+| `Ctrl+,` | `settings.open` | 메인·상세 창에서 같은 세션의 [설정 창](F13-settings.md#창과-입력)을 열거나 이미 열린 창으로 돌아간다. |
 | `Ctrl+Alt+백틱` (&#96;) | `window.toggleMinimize` | [세션별로 판단](#세션별-창-최소화와-복원)한다. 활성 상태면 최소화하고, 뒤에 있거나 최소화·숨김 상태면 앞으로 가져온다. |
 | 미지정 | `window.toggleHide` | 트레이 아이콘이 준비된 세션에서 숨김과 복원을 전환한다. |
 

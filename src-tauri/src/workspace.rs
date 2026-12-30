@@ -1043,10 +1043,26 @@ pub fn workspace_close(window: WebviewWindow, proceed: bool) -> Result<(), Strin
     Ok(())
 }
 
+// In logical pixels the caption stays 32 high. At 896 wide the font family
+// and size share a row. Leave room around the window on smaller desktops.
+pub(crate) fn settings_size(percent: u16, work: Option<(f64, f64)>) -> (f64, f64) {
+    let zoom = f64::from(percent) / 100.;
+    let (mut width, mut height) = (896. * zoom, 32. + 616. * zoom);
+    if let Some((w, h)) = work {
+        height = height.min((h * 0.92).floor()).max(320.);
+        width = width.min(w * 0.92).min(height * 1.6).floor().max(420.);
+    }
+    (width, height)
+}
+
 // A singleton per application, independent of the number of readers. Only
 // the main view owns folder selection, persistence and the editor lifetime.
 #[tauri::command]
-pub async fn settings_window(window: WebviewWindow, action: String) -> Result<bool, String> {
+pub async fn settings_window(
+    window: WebviewWindow,
+    action: String,
+    app_zoom: Option<u16>,
+) -> Result<bool, String> {
     main_only(&window)?;
     let app = window.app_handle();
     static OPENING: Mutex<()> = Mutex::new(());
@@ -1065,6 +1081,16 @@ pub async fn settings_window(window: WebviewWindow, action: String) -> Result<bo
     let win = match existing {
         Some(w) => w,
         None => {
+            let zoom = app_zoom.unwrap_or(100);
+            if !(50..=200).contains(&zoom) || zoom % 10 != 0 {
+                return Err("INVALID_REQUEST".into());
+            }
+            let monitor = window.current_monitor().ok().flatten();
+            let work = monitor.as_ref().map(|screen| {
+                let size = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+                (size.width, size.height)
+            });
+            let (width, height) = settings_size(zoom, work);
             let state = app.state::<Workspace>();
             let title = state.current.lock().map_err(|_| LOCK_ERROR)?.as_ref()
                 .map(|folder| format!("설정 — {}", folder.catalog.folder))
@@ -1077,7 +1103,7 @@ pub async fn settings_window(window: WebviewWindow, action: String) -> Result<bo
                     }
                 })
                 .zoom_hotkeys_enabled(false)
-                .inner_size(880., 808.)
+                .inner_size(width, height)
                 .min_inner_size(420., 320.)
                 .center()
                 .prevent_overflow()
