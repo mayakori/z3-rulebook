@@ -152,7 +152,8 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
       '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' +
       ' aria-description="목록에서 끌어 순서와 분류를 바꾸거나 노드 뷰에 놓으세요."' +
       (doc.conflict ? " disabled" : "") + ">" + art(doc) +
-      '<span class="entry-name"><span class="entry-title" title="' + e(doc.name) + '">' + e(doc.name) + "</span>" +
+      '<span class="entry-name"><span class="entry-title" title="' + e(doc.name + " · " + category(doc)) +
+      '">' + e(doc.name) + "</span>" +
       (sameName ? "<small>" + e(doc.file) + "</small>" : "") + "</span>" +
       (key === category(doc) ? "" : '<span class="rg-kind" title="' + e(category(doc)) + '">' + e(category(doc)) + "</span>") +
       warning + "</button>" + (doc.conflict ? "" : star?.(doc) || "") + "</div>"

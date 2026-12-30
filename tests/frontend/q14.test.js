@@ -168,6 +168,7 @@ test("Q14 narrow list labels keep full names and separate file paths in both tab
   checkLabel(button("a"));
   expect(button("a").title).toBe(source[0].file);
   expect(button("a").querySelector(".entry-title").title).toContain(name);
+  expect(button("a").querySelector(".entry-title").title).toContain(category);
   expect(find("[data-group]").title).toBe(category);
   fav();
   checkLabel(pin("a"));

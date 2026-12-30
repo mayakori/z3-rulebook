@@ -227,6 +227,7 @@
   filter: brightness(1.09);
 }
 #rg-workbench.workspace .rg-library {
+  container: library / inline-size;
   min-height: 0;
   overflow: hidden;
 }
@@ -247,6 +248,9 @@
 }
 #rg-workbench #find::placeholder {
   color: var(--soft);
+}
+#rg-workbench #find:placeholder-shown {
+  text-overflow: ellipsis;
 }
 #rg-workbench.workspace #rg-lib {
   flex: 1;
@@ -332,6 +336,16 @@
 #rg-workbench.workspace .rg-lib-item .rg-kind {
   max-width: 40%;
 }
+/* The pane can be narrow even when the rest of the window is wide. */
+@container library (max-width: 170px) {
+  #rg-workbench.workspace .rg-library #rg-lib .rg-lib-item {
+    padding-inline: 4px 1px;
+    gap: 3px;
+  }
+  #rg-workbench.workspace .rg-lib-item .rg-kind {
+    display: none;
+  }
+}
 #rg-workbench.workspace .rg-ghost {
   max-width: calc(100% - 12px);
   overflow: hidden;
@@ -346,6 +360,9 @@
 }
 #rg-workbench .entry-name {
   min-width: 0;
+}
+#rg-workbench #rg-lib .rg-lib-item:enabled .entry-name {
+  min-width: 2em;
 }
 #rg-workbench .entry-name small {
   display: block;

@@ -207,6 +207,16 @@ single(
     ]) {
       if (tab === "elements") await p.locator("#elements-tab").click();
       const narrow = await measureLabel(selector, "Home");
+      if (tab === "elements") {
+        await p.locator("[data-list=o]").hover();
+        const star = p.locator("[data-star=o]");
+        await star.click();
+        assert.equal(await star.getAttribute("aria-pressed"), "true");
+        assert.equal(await p.locator("#favorite-count").textContent(), "3");
+        await star.click();
+        assert.equal(await star.getAttribute("aria-pressed"), "false");
+        assert.equal(await p.locator("#favorite-count").textContent(), "2");
+      }
       await shot(p, tab + "-narrow");
       const wide = await measureLabel(selector, "End");
       row[tab + "Label"] = { narrow, wide };
