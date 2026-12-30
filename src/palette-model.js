@@ -25,7 +25,7 @@ function match(text, field, needle) {
   }
   function continuous(q, partial) {
     for (let i=folded.indexOf(q); i>=0; i=folded.indexOf(q,i+q.length)) {
-      add(partial ? 5 : !title ? 3 : folded===q ? 0 : i===0 ? 1 : 2,
+      add(partial ? (title ? 4 : 5) : !title ? 3 : folded===q ? 0 : i===0 ? 1 : 2,
         Array.from({length:q.length},(_,k)=>i+k));
     }
   }

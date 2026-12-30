@@ -32,7 +32,15 @@ single("F09B.PALETTE",async(app,row)=>{
   await capture(page,"commands");
   await q.fill("공급망");
   row.matches=await page.locator("[data-result]").evaluateAll(a=>a.map(x=>x.dataset.result));
+  // The on-disk example also says "공급하는" in the oil definition.
+  assert.deepEqual(row.matches,["d","m","def-f"]);
   row.first=await visible();
+  row.readable=parseInt(await page.locator(".rg-ratio").innerText())>=90;
+  const popup=await page.locator("#palette-popup").boundingBox();
+  for (const card of await page.locator("[data-el]").all()) {
+    const r=await card.boundingBox();
+    assert.ok(r.y>=popup.y+popup.height && r.y+r.height<=rect.y+rect.height);
+  }
   assert.deepEqual(await selected(),[]);
   await capture(page,"supply");
   await q.press("ArrowDown");
@@ -42,7 +50,7 @@ single("F09B.PALETTE",async(app,row)=>{
   await q.press("Tab");
   row.modes=[await mode()];
   assert.deepEqual(await visible(),[]);
-  assert.equal(await page.locator("[data-result]").count(),2);
+  assert.deepEqual(await page.locator("[data-result]").evaluateAll(a=>a.map(x=>x.dataset.result)),["d","m","def-f"]);
   await q.press("Tab");
   row.modes.push(await mode());
   assert.equal(await q.inputValue(),"");

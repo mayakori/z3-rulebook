@@ -265,7 +265,8 @@ def caption_verdict(row):
 def validate(name, row):
     if name == "WIN.F09B.PALETTE":
         expected = {
-            "matches": ["d", "m"], "first": ["f", "o"], "second": ["s", "t"],
+            "matches": ["d", "m", "def-f"], "first": ["f", "o"], "second": ["s", "t"],
+            "readable": True,
             "modes": ["find", "codex", "command"], "cancel": [], "aligned": True,
             "restored": True, "committed": ["f", "o"], "undone": [], "remaining": 0,
         }

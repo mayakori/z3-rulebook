@@ -60,6 +60,24 @@ test("F09B previews just one relation without writing and undoes the committed p
   expect((await snapshot()).placed).toEqual([]);
 });
 
+test("F09B fits two new cards above the zoom tools on a short stacked canvas",async()=>{
+  await open();
+  const board=find("#rg-board"), popup=find("#palette-popup");
+  const w=vi.spyOn(board,"clientWidth","get").mockReturnValue(480);
+  const h=vi.spyOn(board,"clientHeight","get").mockReturnValue(146);
+  const box=vi.spyOn(popup,"getBoundingClientRect").mockReturnValue({bottom:32});
+  try {
+    press("p",{ctrlKey:true});input("공급망");
+    expect(parseInt(find(".rg-ratio").textContent)).toBeGreaterThanOrEqual(90);
+    const cards=all("[data-el]");
+    expect(cards[0].style.top).toBe(cards[1].style.top);
+    expect(cards[0].style.left).not.toBe(cards[1].style.left);
+    press("Escape");
+  } finally {
+    for (const mock of [w,h,box]) mock.mockRestore();
+  }
+});
+
 test("F09B cycles one input and never records IME or Codex drafts",async()=>{
   await open();
   press("p",{ctrlKey:true});input("공급망");

@@ -49,7 +49,10 @@ export function mountPalette(reader) {
     } else {
       const canvas = scene.getBoundingClientRect();
       start=canvas.left;
-      end=Math.min(canvas.right,right);
+      end=canvas.right;
+      host.style.setProperty("--caption-reserve",Math.max(0,end-right)+"px");
+      host.style.setProperty("--palette-limit",Math.max(32,canvas.height-118)+"px");
+      host.classList.toggle("short-board",canvas.height<250);
       if (end-start<90 && host.hasAttribute("data-open")) start=rect.left+1;
     }
     host.classList.toggle("keys-only",end-start<30);

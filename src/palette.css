@@ -19,7 +19,9 @@
 #rg-workbench #command-palette.keys-only { display: none; }
 #rg-workbench #command-palette[data-mode=find] { --accent: var(--teal); --tint: var(--tealbg); }
 #rg-workbench #command-palette[data-mode=codex] { --accent: var(--lilac); }
+#rg-workbench .titlebar:has(#command-palette) > [data-action] { position:relative; z-index:19; }
 #rg-workbench .palette-line {
+  margin-right:var(--caption-reserve,0px);
   display: flex; align-items: center; gap: 0; height: var(--bar);
   border-inline: var(--hair); border-bottom: var(--hair);
 }
@@ -48,7 +50,12 @@
 #rg-workbench #palette-count, #rg-workbench .palette-none {
   padding:6px 10px; font-size:12px; color:var(--soft); border-bottom:var(--hair);
 }
-#rg-workbench #palette-results { max-height: min(32dvh, 280px); overflow-y:auto; }
+#rg-workbench #palette-results { max-height:min(32dvh,280px); overflow-y:auto; }
+#rg-workbench #command-palette[data-mode=command] #palette-results:has([data-result]) {
+  max-height:min(32dvh,280px,var(--palette-limit,280px));
+}
+#rg-workbench #command-palette.short-board .palette-option { min-height:28px; padding-block:3px; }
+#rg-workbench.workspace:has(#command-palette.short-board) .rg-vertex[data-temporary]::before { bottom:2px; right:4px; }
 #rg-workbench .palette-option {
   cursor:pointer; display:flex; align-items:center; flex-wrap:wrap;
   gap:2px 8px; font-size:13px; padding:4px 9px; min-height:32px;

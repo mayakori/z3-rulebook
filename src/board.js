@@ -824,9 +824,18 @@ export function createBoard({
     const view = {...camera};
     const points = new Map(saved.positions);
     const { w,h } = limits();
-    const space = Math.min(h*.55, inset);
+    const space = Math.min(Math.max(0,h-34-height), inset);
     const visible = readOnly ? ids.filter(id => source.placed.has(id)) : ids;
     const centre = {x:-view.x/view.z, y:(space/2-view.y)/view.z};
+    if (!points.size && visible.length===2) {
+      // The stacked workspace at 200% has little vertical room. Reserve
+      // space for the connecting label before trying the general locator.
+      const horizontal=w/(2*width+158) >= (h-space-34)/(2*height+88);
+      for (const [i,id] of visible.entries()) {
+        const sign=i===0 ? -1 : 1;
+        points.set(id,{x:centre.x+(horizontal?sign*156:0),y:centre.y+(horizontal?0:sign*74)});
+      }
+    }
     for (const id of visible) {
       if (points.has(id)) continue;
       const adjacent = new Set((index.links.get(id)||[]).flatMap(r=>r.nodes));
@@ -847,7 +856,7 @@ export function createBoard({
       const fits = (l-width/2)*z+view.x >= -w/2 && (r+width/2)*z+view.x <= w/2 &&
         (t-height/2)*z+view.y >= space-(h-34)/2 && (b+height/2)*z+view.y <= (h-34)/2;
       if (!fits) {
-        const scale = Math.max(.04, Math.min(1,(w-26)/(r-l+width),(h-space-68)/(b-t+height)));
+        const scale = Math.max(.04, Math.min(1,(w-26)/(r-l+width),(h-space-44)/(b-t+height)));
         camera = {x:-scale*(l+r)/2, y:space/2-scale*(t+b)/2, z:scale};
         cameraView();
       }
