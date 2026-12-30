@@ -210,13 +210,16 @@
   function renderTabs() {
     $("#sheet-tabs").innerHTML = tabs.map(t => {
       const name = escape(t.canvas?.name || "새 캔버스");
-      return `<button role="tab" data-tab="${t.number}" aria-selected="${tab === t}" title="탭 ${t.number} · ${name}">
-        <b>${t.number}</b><span>${name}</span></button>`;
+      return `<div class="canvas-tab" role="presentation">
+        <button role="tab" data-tab="${t.number}" aria-selected="${tab === t}" title="탭 ${t.number} · ${name}">
+          <b>${t.number}</b><span>${name}</span></button>
+        <button data-close-tab="${t.number}" aria-label="탭 ${t.number} · ${name} 닫기"
+          title="탭 닫기" ${tabs.length === 1 ? "disabled" : ""}>${ic("close")}</button>
+      </div>`;
     }).join("");
     const active = $("#sheet-tabs [aria-selected=true]");
     $("#sheet-tabs").scrollLeft += active.getBoundingClientRect().left - $("#sheet-tabs").getBoundingClientRect().left
       - ($("#sheet-tabs").clientWidth - active.offsetWidth) / 2;
-    $("#sheet-close").disabled = tabs.length === 1;
     trail.innerHTML = path().map((p,i) => `
       <button data-depth="${i}" ${p===tab.page?'aria-current="page"':""}>${ic(nodes[p.center]?.glyph || "graph")}${title(p)}</button>`).join(ic("right"));
     trail.scrollLeft = trail.scrollWidth;
@@ -552,10 +555,12 @@
       if (narrow()) explorer(false);
       render();
       cue("새 작업 탭", "왼쪽에서 증기터빈을 눌러 배치한 뒤, 카드를 더블클릭해 하위 시트로 들어가 보세요.");
-    } else if (button.id === "sheet-close" && tabs.length > 1) {
-      const index = tabs.indexOf(tab);
-      tabs.splice(index,1);
-      selectTab(tabs[Math.min(index,tabs.length-1)]);
+    } else if (d.closeTab && tabs.length > 1) {
+      const index = tabs.findIndex(t => t.number === +d.closeTab);
+      if (index < 0) return;
+      const [closed] = tabs.splice(index,1);
+      selectTab(closed === tab ? tabs[Math.min(index,tabs.length-1)] : tab);
+      if (event.detail === 0) $("#sheet-tabs [aria-selected=true]").focus({preventScroll:true});
     } else if (button.id.startsWith("visit-")) {
       const dir = button.id.slice(6);
       travel(tab[dir].at(-1),dir);
