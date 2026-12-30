@@ -56,6 +56,18 @@ async function open(pins = null, source = docs, pinsReadOnly = false) {
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
 }
 const toggle = () => key(board, "d");
+test("Q14 compact tabs retain a single element heading and keep both source controls accessible", () => {
+  expect(find("#library > h2")).toBeNull();
+  expect(find("#elements-tab #count").textContent).toBe("3");
+  expect(find("#library .filter #list-select")).toBeTruthy();
+  expect(find("#library .filter #find")).toBeTruthy();
+  find("#favorites-tab").click();
+  expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
+  expect(find("#favorite-panel > h2")).toBeNull();
+  expect(find("#library-nav #favorite-new")).toBeTruthy();
+  find("#elements-tab").click();
+  expect(find("#elements-tab").getAttribute("aria-selected")).toBe("true");
+});
 const fav = () => find("#favorites-tab").click();
 beforeEach(async () => {
   await open();

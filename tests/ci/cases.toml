@@ -101,6 +101,7 @@ cases = [
   { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
   { key="READONLY", test="Q14 partial recovery never queues a stale snapshot during folder switching", input="고정 파일 손상과 원본 이름 변경", expected="남은 항목 읽기 허용, 저장 요청 0건, 폴더 전환 가능" },
   { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
+  { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목·개수와 검색·선택 버튼, 탭 왕복", expected="겹치는 제목 없이 탭 한 줄과 필터 또는 폴더 생성 버튼 유지" },
 ]
 
 [[behavior]]

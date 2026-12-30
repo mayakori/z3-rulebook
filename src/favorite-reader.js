@@ -1,4 +1,5 @@
 import { $, $$, ic, shortcuts } from "./common.js";
+import { waitForZoom } from "./app-zoom.js";
 import { pinKey, pointAt, relocate, shortcut } from "./favorite-model.js";
 
 // Connect parser-provided literal text runs to the real text nodes. Skipping
@@ -164,7 +165,20 @@ export function installFavoriteReader() {
     range.collapse(true);
     paint();
     layout();
-    if (reveal) caret.scrollIntoView?.({ block: "center", inline: "nearest" });
+    if (reveal) {
+      const target = range;
+      const center = () => caret.scrollIntoView?.({ block: "center", inline: "nearest" });
+      center();
+      // The native reader can finish zooming after its first paint. Wait
+      // for the final text metrics without stealing a later cursor choice.
+      Promise.all([waitForZoom(), document.fonts?.ready]).then(() =>
+        requestAnimationFrame(() => {
+          if (range !== target || !caret.isConnected) return;
+          layout();
+          center();
+        }),
+      );
+    }
   }
   function locate(item) {
     const doc = documents.find((d) => d.info.id === item.id);

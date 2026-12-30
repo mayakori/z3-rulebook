@@ -1,10 +1,16 @@
 /* Q14 uses the existing left pane and the reader's text coordinate system. */
-#rg-workbench #library-tabs {
+#rg-workbench #library-nav {
+  display: flex;
+  align-items: center;
+  border-bottom: var(--hair);
   flex: none;
+}
+#rg-workbench #library-tabs {
+  flex: 1;
+  min-width: 0;
   display: flex;
   min-height: 31px;
   background: var(--surface);
-  border-bottom: var(--hair);
 }
 #rg-workbench #library-tabs button {
   flex: 1 1 auto;
@@ -23,8 +29,22 @@
   background: var(--wash);
   box-shadow: inset 0 -2px var(--main);
 }
-#rg-workbench #favorite-count {
+#rg-workbench #library-tabs b {
   font: 600 11px var(--mono);
+}
+#rg-workbench.workspace .filter {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  gap: 4px;
+}
+#rg-workbench.workspace .filter #find {
+  flex: 1;
+  min-width: 0;
+}
+#rg-workbench.workspace .filter #list-select {
+  flex: none;
+  padding-inline: 4px;
 }
 #rg-workbench .show-favorites > :is(h2, .filter, #list-place, #rg-lib) {
   display: none;
@@ -35,13 +55,20 @@
   flex: 1;
   flex-direction: column;
 }
-#rg-workbench #favorite-panel h2 {
-  flex: none;
-}
 #rg-workbench #favorite-new {
+  flex: none;
   margin-left: auto;
   width: 26px;
   height: 26px;
+}
+#rg-workbench #library:not(.show-favorites) #favorite-new {
+  display: none;
+}
+#rg-workbench .show-favorites #elements-tab #count {
+  display: none;
+}
+#rg-workbench .show-favorites #library-tabs .rg-i {
+  display: none;
 }
 #rg-workbench #favorite-new:hover,
 #rg-workbench [data-manage]:hover {
@@ -58,6 +85,8 @@
   color: var(--soft);
   padding: 4px 7px;
   overflow-wrap: anywhere;
+  max-height: 3.4em;
+  overflow: auto;
 }
 #rg-workbench #favorite-status:empty {
   display: none;
@@ -262,6 +291,37 @@
   }
 }
 @container rg (max-width:900px) {
+  #rg-workbench #favorite-new {
+    width: 21px;
+  }
+  #rg-workbench .show-favorites #library-tabs button {
+    padding-inline: 1px;
+  }
+  #rg-workbench .favorite-row .rg-lib-item {
+    padding: 3px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  #rg-workbench .favorite-row .rg-lib-item > :is(.rg-art, .rg-i) {
+    width: 17px;
+    height: 17px;
+  }
+  #rg-workbench.workspace .rg-library #rg-lib .rg-lib-item {
+    padding-inline: 4px 1px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  #rg-workbench.workspace .rg-library #rg-lib .rg-art {
+    width: 18px;
+    height: 18px;
+  }
+  #rg-workbench.workspace .rg-library #rg-lib .flag .rg-i {
+    width: 12px;
+    height: 12px;
+  }
+  #rg-workbench.workspace .rg-library .pin-star {
+    width: 19px;
+  }
   #rg-workbench #library-tabs .rg-i {
     display: none;
   }

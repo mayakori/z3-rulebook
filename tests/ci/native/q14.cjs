@@ -20,6 +20,10 @@ single(
     }
     const dir = await example(app, "즐겨찾기");
     const p = app.page;
+    const errors = [];
+    const listen = (page) =>
+      page.on("pageerror", (err) => errors.push(err.name + ": " + err.message.slice(0, 120)));
+    listen(p);
     row.appZoom = await p.evaluate(async () =>
       (await import(new URL("app-zoom.js", location.href).href)).currentZoom(),
     );
@@ -39,10 +43,24 @@ single(
     await p.locator("#favorite-title").press("Enter");
     await p.locator("[data-pin-folder]").first().waitFor();
     const r = await openReader(app);
+    listen(r.page);
     const paragraph = r.page.locator(".markdown p").first();
     await paragraph.click();
-    await r.page.locator("#position-star").click();
-    await p.locator('[data-pin-kind="position"]').waitFor();
+    try {
+      await r.page.locator("#position-star").click();
+      await p.locator('[data-pin-kind="position"]').waitFor();
+    } catch (error) {
+      row.diagnostic = {
+        errors,
+        ids: await ids(),
+        reader: await r.page.locator("#position-state").textContent(),
+        pressed: await r.page.locator("#position-star").getAttribute("aria-pressed"),
+        main: await p.locator("#favorite-status").textContent(),
+      };
+      await shot(r.page, "cursor-failure");
+      await shot(p, "pins-failure");
+      throw error;
+    }
     row.position = true;
     await closeReader(app, r);
     await selectFolder(app, fixture("다른폴더-" + app.pid));
@@ -57,12 +75,19 @@ single(
     assert.ok(row.restored && row.folder);
     const again = await openReader(app, '[data-pin-kind="position"]');
     await again.page.locator("#position-star[aria-pressed=true]").waitFor();
+    await again.page.waitForFunction(() => {
+      const rect = document.querySelector(".favorite-caret").getBoundingClientRect();
+      return (
+        rect.top >= 0 && rect.bottom < document.querySelector("#pin-tools").getBoundingClientRect().top
+      );
+    });
     row.caret = await again.page.locator(".favorite-caret").isVisible();
     assert.ok(row.caret);
     await shot(again.page, "cursor");
     await closeReader(app, again);
     const item = p.locator('[data-pin-id="t"]');
     const folder = p.locator("[data-pin-folder]").first();
+    await shot(p, "before-drag");
     await item.dragTo(folder);
     await p.locator('[data-section]:not([data-section=""]) [data-pin-id="t"]').waitFor();
     row.moved = await ids();
@@ -72,6 +97,7 @@ single(
     row.placed = await p.locator("[data-el=t]").count();
     assert.equal(row.placed, 1);
     assert.deepEqual(await ids(), ["t", "c"]);
+    assert.deepEqual(errors, []);
   },
   3,
 );

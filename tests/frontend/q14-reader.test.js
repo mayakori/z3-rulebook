@@ -82,4 +82,8 @@ test("Q14 reader separates the title from a text position and never toggles duri
   });
   channel.onmessage({ data: { type: "state", keys: [JSON.stringify(["position", "r", 8, 7])] } });
   expect(find(".saved-position")).toBeTruthy();
+  const reveal = vi.fn();
+  find(".favorite-caret").scrollIntoView = reveal;
+  channel.onmessage({ data: { type: "locate", item: sent.at(-1).item } });
+  await vi.waitFor(() => expect(reveal.mock.calls.length).toBeGreaterThan(1));
 });
