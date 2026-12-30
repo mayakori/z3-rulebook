@@ -630,6 +630,10 @@ decisions = ["Q03-003","Q03-005","Q03-008","Q03-011","Q03-013","Q09-004","Q09-00
 given = "발전 설비 네 카드와 관계 네 건, 증기터빈을 선택한 시트와 포인터 캡처"
 keep = "원본 ID와 검증 결과, 창 밖에서 마친 조작과 취소한 조작을 구분한다."
 cases = [
+  { key="SNAP", test="F07 pressing and releasing Ctrl snaps a grabbed centre without needing pointer motion", input="카드 중심 밖에서 이동 시작 후 Ctrl 누름·해제·재입력·놓기", expected="포인터 정지 중 16px 그리드 맞춤과 해제가 즉시 적용되며 최종 좌표 한 번 저장·취소·재실행" },
+  { key="SNAPGRID", test="F07 the dotted grid and snapped card share the board origin through pan and zoom", input="이동된 시점과 그래프 배율 200% 및 50%에서 음수 좌표로 드래그", expected="카드 중심과 화면 격자점 일치, 그래프 16px 간격과 시점 유지" },
+  { key="SNAPGROUP", test="F07 group snapping uses the grabbed member and reversibly pushes neighbours", input="두 카드를 함께 끌어 이웃과 부딪친 뒤 Ctrl 전환과 놓기", expected="잡은 카드 기준으로 묶음 상대 거리와 대표 유지, 이웃까지 한 단계로 취소" },
+  { key="SNAPLIMIT", test="F07 snapping respects sheet limits and cancelling never leaves a snap or a placement", input="경계에서 Ctrl 반복, Esc·포인터 취소·창 이탈과 늦은 해제, 새 4px 이동", expected="한 축만 제한, 자유 이동 위치 누적 오차 없음, 취소한 좌표 저장 없음, 5px 미만 스냅 없음" },
   { key="SAMEVIEW", test="F07 a same-content poll after Escape preserves the measured card and list focus", input="드래그 취소 뒤 동일 문서로 자동 갱신한 다음 이름 변경", expected="변경이 없으면 실제 카드와 목록 포커스 유지, 이름 변경 시 카드와 목록 모두 갱신" },
   { key="SPACEMANUAL", test="F07 a crowded automatic label cannot move a nearby card or a manual label", input="좁은 두 카드 사이 자동 명제와 같은 줄의 수동 명제를 열고 갱신", expected="카드 x=200과 수동 라벨 x=400 그대로, 자동 라벨만 우회" },
   { key="ROOMRESIZE", test="F07 changing label width on resize never moves the cards", input="자동 라벨 폭을 70→90→70px로 변경", expected="카드 중심 간격 240px 유지, 라벨 우회와 중앙 복원, 저장 없음" },
@@ -693,7 +697,7 @@ decisions = ["Q28-013","Q09-002","Q10-024"]
 given = "격리된 실앱의 두 노드 선택·이동·숨김과 종료 관측값"
 keep = "실앱을 열지 않고 측정 기록만 대조한다."
 cases = [
-  { key="OBSERVED", test="test_canvas_multiselect_requires_every_observation", input="앱 배율·라벨 밀기와 복원 등 항목별 누락, 각 카드의 이동 오차 1px와 2px, 잘못된 ID와 잔존", expected="누락 보류, 1px 허용, 불일치와 잔존 실패" },
+  { key="OBSERVED", test="test_canvas_multiselect_requires_every_observation", input="앱 배율·라벨 밀기·격자 맞춤·해제·실행 취소 등 항목별 누락, 각 카드의 이동 오차 1px와 2px, 잘못된 ID와 잔존", expected="누락 보류, 1px 허용, 불일치와 잔존 실패" },
 ]
 
 [[behavior]]
@@ -706,7 +710,7 @@ decisions = ["Q09-001","Q09-004","Q10-024","Q10-030","Q11-009"]
 given = "비활성 데스크톱의 독립 발전 설비 사본과 메인 WebView"
 keep = "조작은 지정된 WebView에만 보내며 사용자 화면과 입력을 유지한다."
 cases = [
-  { key="MULTI", test="F07.MULTI", input="앱 200%에서 Shift 클릭, 묶음 이동, Ctrl 해제, 명제에서 Shift를 떼고 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z, 라벨 간 밀기와 노드 위로 라벨 이동, 목록 복수 선택·정렬·드롭·배치", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 라벨끼리만 밀고 카드 좌표 유지, 한 단계 복귀, 목록 두 행 순서 유지, 두 카드만 배치, 종료 후 잔존 0", repeats=3 },
+  { key="MULTI", test="F07.MULTI", input="앱 200%에서 Shift 클릭, 묶음 이동, Ctrl 해제, 명제에서 Shift를 떼고 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z, 라벨 간 밀기와 노드 위로 라벨 이동, 목록 복수 선택·정렬·드롭·배치 및 노드 이동 도중 Ctrl 전환", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 라벨끼리만 밀고 카드 좌표 유지, 한 단계 복귀, 목록 두 행 순서 유지, 두 카드만 배치, 격자 (16,32) 맞춤·해제와 취소, 종료 후 잔존 0", repeats=3 },
 ]
 
 [[behavior]]

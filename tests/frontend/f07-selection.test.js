@@ -704,14 +704,122 @@ test("F07 rows and labels share ordered ranges and retain only relevant claims o
   expect(marked("mark")).toEqual(["d"]);
 });
 
+const releaseCtrl = () => window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control" }));
+const centre = id => [parseFloat(card(id).style.left), parseFloat(card(id).style.top)];
+
+test("F07 pressing and releasing Ctrl snaps a grabbed centre without needing pointer motion", async () => {
+  const call = await start();
+  down(card("t"), -163, 9); // 17px right and 9px down from the card centre.
+  move(-149, 20);
+  expect(centre("t")).toEqual([-166,11]);
+  key("Control", ctrl);
+  expect(centre("t")).toEqual([-160,16]);
+  expect(find(".rg-marquee")).toBeNull();
+  expect((await call()).board.positions).toEqual(positions);
+  releaseCtrl();
+  expect(centre("t")).toEqual([-166,11]);
+  key("Control", ctrl);
+  move(-144, 23, ctrl);
+  expect(centre("t")).toEqual([-160,16]);
+  move(-132, 30, ctrl);
+  expect(centre("t")).toEqual([-144,16]);
+  up(-132, 30, ctrl);
+  releaseCtrl();
+  expect(centre("t")).toEqual([-144,16]);
+  await workspace.flushPersonal();
+  expect(saves()).toHaveLength(1);
+  expect(new Map(saves()[0].board.positions).get("t")).toEqual({x:-144,y:16});
+  key("z",ctrl);
+  expect((await call()).board.positions).toEqual(positions);
+  key("y",ctrl);
+  expect(centre("t")).toEqual([-144,16]);
+});
+
+test("F07 the dotted grid and snapped card share the board origin through pan and zoom", async () => {
+  const camera = { x:37, y:-11, z:2 };
+  const call = await start({...view,placed:["t"],board:{...view.board, camera,
+    positions:[["t",{x:-43,y:21}]]}});
+  down(card("t"), -49,31);
+  move(-26,22,ctrl);
+  expect(centre("t")).toEqual([-32,16]);
+  up(-26,22,ctrl);
+  const pitch = parseFloat(board.style.backgroundSize);
+  expect(pitch).toBe(32);
+  const corner = board.style.backgroundPosition.split(" ").map(parseFloat);
+  const screen = [360+camera.x-32*camera.z,233+camera.y+16*camera.z];
+  for (const i of [0,1]) expect(Number.isInteger((screen[i]-corner[i])/pitch-0.5)).toBe(true);
+  expect((await call()).board.camera).toEqual(camera);
+  await call("graph.zoomSet", {percent:50});
+  down(card("t"),-7,5);
+  up(3,12,ctrl);
+  expect(centre("t")).toEqual([-16,32]);
+  expect(parseFloat(board.style.backgroundSize)).toBe(8);
+});
+
+test("F07 group snapping uses the grabbed member and reversibly pushes neighbours", async () => {
+  const call = await start();
+  click(card("u"), shift);
+  down(card("t"), -180,0);
+  move(52,11);
+  expect(centre("o")).toEqual([212,0]);
+  key("Control",ctrl);
+  expect(centre("t")).toEqual([48,16]);
+  expect(centre("u")).toEqual([48,166]);
+  expect(centre("o")).toEqual([208,0]);
+  expect(centre("s")).toEqual([208,150]);
+  releaseCtrl();
+  expect(centre("t")).toEqual([52,11]);
+  expect(centre("o")).toEqual([212,0]);
+  up(52,11,ctrl);
+  expect(active()).toEqual(["t","u"]);
+  expect((await call()).representative).toBe("u");
+  expect(centre("o")).toEqual([208,0]);
+  key("z",ctrl);
+  expect((await call()).board.positions).toEqual(positions);
+});
+
+test("F07 snapping respects sheet limits and cancelling never leaves a snap or a placement", async () => {
+  const call = await start({...view,placed:["t"],board:{...view.board,
+    positions:[["t",{x:0,y:0}]],bounds:{left:-120,top:-100,right:104,bottom:100}}});
+  for (const reason of ["escape","cancel","blur"]) {
+    down(card("t"),0,0);
+    move(26,11);
+    for (let i=0; i<3; i++) {
+      key("Control",ctrl);
+      expect(centre("t")).toEqual([27,16]);
+      releaseCtrl();
+      expect(centre("t")).toEqual([26,11]);
+    }
+    key("Control",ctrl);
+    if (reason === "escape") key("Escape");
+    if (reason === "cancel") point("cancel",26,11);
+    if (reason === "blur") window.dispatchEvent(new Event("blur"));
+    up(26,11,ctrl);
+    releaseCtrl();
+    expect(centre("t")).toEqual([0,0]);
+    expect(board.classList.contains("rg-snapping")).toBe(false);
+    expect((await call()).dragging).toBe(false);
+  }
+  expect(saves()).toHaveLength(0);
+  down(card("t"),0,0);
+  move(4,0,ctrl);
+  key("Control",ctrl);
+  expect(centre("t")).toEqual([0,0]);
+  releaseCtrl();
+  up(13,11);
+  expect(centre("t")).toEqual([13,11]);
+});
+
 test("F07 plain drag moves a group once and undo also restores displaced neighbours", async () => {
   // Keep the original card-only 160px clearance check with labels manually
   // out of the way. GROUPROOM covers the same drag with intervening labels.
   const call = await start(withLabels([["c",{x:0,y:-100}],["d",{x:0,y:250}]]));
   click(card("u"), shift);
   down(card("t"), -180, 0);
-  move(52, 0, ctrl);
+  move(52, 0);
   expect(card("o").style.left).toBe("212px");
+  move(52, 0, ctrl);
+  expect(card("o").style.left).toBe("208px");
   key("Escape");
   up(52, 0);
   expect((await call()).board.positions).toEqual(positions);
