@@ -27,8 +27,18 @@ single("F18.CANVASES", async (app,row) => {
   await entry("발전기").click({modifiers:["Control"]});
   row.selected = await at("#tree [data-canvas][aria-pressed=true]").count();
   assert.equal(row.selected,2);
+  await p.evaluate(()=>{
+    const menu=document.querySelector("#canvas-menu"), tree=document.querySelector("#tree");
+    window.canvasMenuEvents=[];
+    const record=(ev)=>window.canvasMenuEvents.push([ev.type,menu.hidden,tree.scrollTop,!!ev.target?.closest?.("[data-entry]")]);
+    for(const ev of ["contextmenu","scroll","blur","pointerdown"]) window.addEventListener(ev,record,true);
+  });
   await entry("출력 비교").click({button:"right"});
-  await at('[data-tree-action="move"]').click();
+  try {
+    await at('[data-tree-action="move"]').click();
+  } finally {
+    row.menuEvents=await p.evaluate(()=>window.canvasMenuEvents.slice(-16));
+  }
   await at("#canvas-destination").selectOption(await folder.getAttribute("data-branch"));
   await at("#canvas-move-confirm").click();
   await p.waitForFunction(()=>document.querySelector("#tree [data-branch] .rg-qty")?.textContent==="2");

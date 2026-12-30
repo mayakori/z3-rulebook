@@ -60,7 +60,11 @@ class CanvasExplorer extends HTMLElement {
       this.context(ev.target, ev.clientX, ev.clientY);
     };
     this.tree.onkeydown = ev => this.key(ev);
-    this.tree.onscroll = () => this.dismissMenu();
+    // Bringing a row into view can queue a scroll notification just before
+    // contextmenu. Dismiss only on movement after the menu was positioned.
+    this.tree.onscroll = () => {
+      if (!this.menu.hidden && this.tree.scrollTop !== this.menuScroll) this.dismissMenu();
+    };
     this.menu.onkeydown = ev => this.menuKey(ev);
     this.menu.onclick = ev => {
       const button = ev.target.closest("[data-tree-action]");
@@ -268,6 +272,7 @@ class CanvasExplorer extends HTMLElement {
     if (!this.chosen.has(entry?.id)) this.clear();
     this.menuEntry = entry;
     this.menuTarget = button || this.tree;
+    this.menuScroll = this.tree.scrollTop;
     button?.classList.add("menu-target");
     for (const b of this.menu.querySelectorAll("button")) {
       const mode = b.dataset.treeAction;
