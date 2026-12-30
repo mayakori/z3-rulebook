@@ -57,7 +57,21 @@ body.dashboard{height:100dvh;overflow:auto}
 #rg-workbench #qfields select{width:52%;min-width:0}
 #rg-workbench #qfields label:has(select:disabled){opacity:.5}
 #rg-workbench #qpins{border-bottom:var(--hair)}
-#rg-workbench #qpins>h2{padding:0}
+#rg-workbench #qpins>h2{padding:0;gap:0}
+#rg-workbench #qpins .qhead{min-width:0;flex:1;padding-right:4px}
+#rg-workbench #qpins .qfolder-action{flex:none;color:var(--soft);width:25px;height:var(--tiny);border-radius:3px}
+#rg-workbench #qpins .qfolder-action:is(:hover,:focus-visible){background:var(--wash);color:var(--main)}
+#rg-workbench #qpins .qgrouphead .rg-folder{min-width:0;padding-right:4px}
+#rg-workbench #qpins .qfolder-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#rg-workbench #qpins .qgrouphead .rg-folder>.rg-i:first-child{flex:none}
+#rg-workbench #qpins .qfolder-action .rg-i{height:16px;width:16px}
+#rg-workbench #qpins [data-q=folderMenu] .rg-i{stroke-width:3;stroke-linecap:round}
+#rg-workbench #qpins [data-pin-section=fav]>.qgrouphead .rg-folder{cursor:pointer}
+#rg-workbench #qpins .rg-group[data-insert=inside]::after{display:none}
+#rg-workbench #qpins .rg-group[data-insert=inside]{box-shadow:inset 0 0 0 1px var(--main)}
+#rg-workbench #qmenu .qfolder-error{max-width:180px;padding:4px;color:var(--hot);word-break:keep-all}
+#rg-workbench #qmenu .qfolder-editor{display:flex;align-items:center;gap:4px}
+#rg-workbench #qmenu .qfolder-editor button{width:auto;background:var(--wash);color:var(--main)}
 #rg-workbench .qhead{padding:0 10px;justify-content:flex-start;width:100%;min-height:var(--compact);gap:6px;font-weight:690}
 #rg-workbench .qhead:hover,#rg-workbench .qpin:hover{color:var(--main);background:var(--wash)}
 #rg-workbench .qhead .rg-tally{margin-left:auto}
@@ -213,6 +227,11 @@ body.dashboard{height:100dvh;overflow:auto}
  #rg-workbench #qlibraryTabs button{padding-inline:2px;font-size:11px;gap:2px}
 }
 @container rg (max-width:715px){
+ #rg-workbench #qpins>h2{flex-wrap:wrap;justify-content:center}
+ #rg-workbench #qpins .qhead{min-width:28px}
+ #rg-workbench #qpins .qgrouphead .qfolder-action{display:none}
+ #rg-workbench #qpins .qgrouphead .rg-folder{padding:0 2px;gap:1px;font-size:10px}
+ #rg-workbench #qpins .qgrouphead .rg-qty{display:none}
  #rg-workbench #qlibraryTabs{flex-direction:column}
  #rg-workbench #qlibraryTabs .rg-i{display:inline-block}
  #rg-workbench #qlibraryTabs .qtabtext,#rg-workbench #qobjectList .qname,#rg-workbench #qobjectList .qpin{display:none}
@@ -270,9 +289,11 @@ body.dashboard{height:100dvh;overflow:auto}
       <button data-q="previousQ" aria-label="이전 질문"><i data-rg-icon="left"></i></button>
       <select id="qpick" aria-label="미결 질문 전체"></select>
       <button data-q="nextQ" aria-label="다음 질문"><i data-rg-icon="right"></i></button>
+      <button data-q="folders">폴더 예시</button>
     </div>
     <div id="qfreebar">
     <label>장면 <select id="qscene" aria-label="검토 장면">
+      <option value="folders">즐겨찾기 폴더</option>
       <option value="mixed">5-1A · 노드와 명제 함께</option>
       <option value="batch">5-2A · 일부 고정</option>
       <option value="base">4A · 새 항목 맨 아래</option>
@@ -3534,7 +3555,7 @@ function favoriteSource(button) {
   const row = button.closest('.qpr,.rg-group[data-unit]');
   if (!row) return null;
   const key = row.dataset.unit, item = unitMap[key];
-  const target = button.dataset.q === 'open' ? button.dataset.k : item?.ids[0];
+  const target = button.dataset.q === 'open' ? button.dataset.k : item?.k;
   if (!target) return null;
   const id = baseKey(target);
   return {row, key, target, id, item, header:button.dataset.q==='fold', broken: q.broken[target]};
@@ -3544,6 +3565,29 @@ function favoriteSlot(source, ev) {
   const area = $('.rg-library'), rect = area.getBoundingClientRect();
   if (ev.clientY < rect.top + 45) area.scrollTop -= 10;
   if (ev.clientY > rect.bottom - 18) area.scrollTop += 10;
+  if(ev.clientY<$('#qlibraryTabs').getBoundingClientRect().bottom)return null;
+  const sections=Array.from(qpanel.querySelectorAll('[data-pin-section]'));
+  if(sections.length){
+    if(ev.clientY<sections[0].getBoundingClientRect().top)return null;
+    let index=sections.findIndex(el=>ev.clientY<el.getBoundingClientRect().bottom);
+    if(index<0)index=sections.length-1;
+    const target=sections[index],dest=target.dataset.pinSection;
+    if(source.item.slot==='pinFolders'){
+      const from=sets.pinFolders.indexOf(source.key),to=Math.min(index,q.pinFolders.length-1);
+      return {to,marker:sections[to],side:to===from?'':to<from?'before':'after'}
+    }
+    const origin=source.row.closest('[data-pin-section]')?.dataset.pinSection;
+    if(origin&&dest!==origin){
+      const keys=entries(dest),children=Array.from(target.querySelectorAll('.qpr'));
+      if(q.fold[dest]||!children.length||ev.clientY<target.firstElementChild.getBoundingClientRect().bottom)
+        return {dest,to:keys.length,marker:target,side:'inside'};
+      const next=children.find(el=>{
+        const r=el.getBoundingClientRect();return ev.clientY<r.top+r.height/2
+      });
+      const to=next?keys.indexOf(next.querySelector('[data-q=open]').dataset.k):keys.length;
+      return {dest,to,marker:next||children.at(-1),side:next?'before':'after'}
+    }
+  }
   const group = sets[source.item.slot], from = group.indexOf(source.key);
   const rows = group.map(key=>qpanel.querySelector('[data-unit="'+key+'"]'));
   let to = 0;
@@ -3561,13 +3605,18 @@ function listDragSlot(d, ev){
 }
 function dropHint(source){
   if(!source)return '';
-  if(source.header)return '문서 제목은 목록 안에서만 옮길 수 있습니다.';
+  if(source.header)return '제목은 목록 안에서만 옮길 수 있습니다.';
   if(source.broken)return source.broken+' · 배치할 수 없습니다.';
   if(!isPos(source.target))return '';
   return ['명제만 배치','명제 배치 후 '+lineOf(source.target)+'행 열기','문단 배치 안 함'][opts.drop]+' · 시험';
 }
 function beginListDrag(d){
   $("#qpinResult").hidden=true;
+  if(d.favorite?.header){
+    ghost.textContent=d.favorite.item.description;
+    ghost.hidden=false;d.favorite.row.classList.add('is-drag-source');
+    return
+  }
   const r=rule(d.id);
   ghost.innerHTML = (r?ic('page'):art(d.id))+'<div>'+e(r?r.name:name(d.id))+'</div>';
   ghost.hidden = false;
@@ -3696,6 +3745,7 @@ window.addEventListener("keydown", modifyDrag);
 window.addEventListener("keyup", modifyDrag);
 root.addEventListener("pointerdown", (ev) => {
   if (ev.button !== 0 || !ev.isPrimary) return;
+  suppress = false;
   const entry = ev.target.closest('#qpins [data-q=open],#qpins .qgrouphead [data-q=fold]');
   const favorite=entry?favoriteSource(entry):null;
   if(entry&&!favorite)return;
@@ -3715,7 +3765,6 @@ root.addEventListener("pointerdown", (ev) => {
         : "node"
     : "pan";
   const id = favorite?.id || el?.dataset.id;
-  suppress = false;
   moved = {
     kind,
     id,
@@ -3762,7 +3811,7 @@ root.addEventListener("pointermove", (ev) => {
       cap(ev.clientX - b.left + (slot ? half + 12 : 0), half, b.width - half) +
       "px";
     ghost.style.top = cap(ev.clientY - b.top, 28, b.height - 28) + "px";
-    if (d.kind === "folder") return;
+    if (d.kind === "folder"||d.favorite?.header) return;
     const onBoard = inside(ev);
     $(".rg-dropzone").hidden = !onBoard;
     const rect = board.getBoundingClientRect();
@@ -3835,7 +3884,7 @@ window.addEventListener("pointerup", (ev) => {
   if (d.drag && d.kind === "library" && !inside(ev)) {
     const slot = listDragSlot(d,ev);
     cancelDrag();
-    if(slot&&d.favorite)moveUnit(d.favorite.key,slot.to);
+    if(slot&&d.favorite)moveUnit(d.favorite.key,slot.to,slot.dest);
     else if(slot)reorderLibrary(d.id,slot.key,slot.to);
     return;
   }
@@ -3857,6 +3906,8 @@ window.addEventListener("pointercancel", cancelDrag);
 window.addEventListener("blur", cancelDrag);
 /* Q14 — isolated, in-memory interactions for the design review. */
 Object.assign(paths,{
+ folderPlus:'M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM9 13h6m-3-3v6',
+ more:'M5 12h.1M12 12h.1M19 12h.1',
  star:'M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z',
 
 
@@ -3874,6 +3925,7 @@ const qControls=[
 const opts=Object.fromEntries(qControls.map(([k,,,i])=>[k,i||0]));
 $('#qfields').innerHTML=qControls.map(([k,t,choices,i])=>'<label>'+t+'<select data-opt="'+k+'">'+choices.map((c,j)=>'<option value="'+j+'" '+((i||0)===j?'selected':'')+'>'+c+'</option>').join('')+'</select></label>').join('');
 const intro={
+ folders:'행을 다른 폴더로 끌거나 캔버스에 놓으세요. 제목을 끌면 폴더 순서가 바뀝니다. 목업은 한 단계 폴더로 시연합니다.',
  mixed:'확정 · Ctrl+D로 증기와 증기 공급 조건을 함께 고정합니다. 다시 누르면 둘 다 해제됩니다.',
  batch:'확정 · 증기터빈만 고정된 상태입니다. Ctrl+D를 두 번 눌러 1 → 3 → 0개로 바뀌는지 확인하세요.',
  base:'확정 · 요소 탭에서 출력 강화의 빈 별을 누르면 즐겨찾기 맨 아래에 추가됩니다.',
@@ -3920,15 +3972,19 @@ function orderOf(ids){
  if(opts.lost===1)arr.sort((a,b)=>Number(!!q.broken[a])-Number(!!q.broken[b]));
  return arr
 }
+function pinSection(k){return q.pinParent[k]||'fav'}
+function pinSections(){return [...q.pinFolders.map(folder=>folder.id),'fav']}
+function sectionName(id){return q.pinFolders.find(folder=>folder.id===id)?.name||'미분류'}
 function entries(slot='fav'){
  if(slot==='favMissing')return q.pins.filter(k=>q.broken[k]);
- return orderOf(q.pins.filter(k=>opts.lost!==2||!q.broken[k]))
+ return orderOf(q.pins.filter(k=>pinSection(k)===slot&&(opts.lost!==2||!q.broken[k])))
 }
 function orderText(){
- const list=entries(),unavailable=opts.lost===2?entries('favMissing'):[];
- const seq=list.map(k=>qname(k)+(q.broken[k]?' ('+q.broken[k]+')':'')).join(' → ');
+ const unavailable=opts.lost===2?entries('favMissing'):[];
+ const summary=id=>entries(id).map(k=>qname(k)+(q.broken[k]?' ('+q.broken[k]+')':'')).join(' → ');
+ const seq=q.pinFolders.length?pinSections().map(id=>'['+sectionName(id)+'] '+(summary(id)||'비어 있음')).join('　'):summary('fav');
  const extra=unavailable.length?' [유실·삭제 '+unavailable.map(k=>qname(k)+' ('+q.broken[k]+')').join(', ')+']':'';
- return q.pins.length?'즐겨찾기 '+q.pins.length+' · '+seq+extra:'즐겨찾기 없음'
+ return q.pins.length||q.pinFolders.length?'즐겨찾기 '+q.pins.length+' · '+seq+extra:'즐겨찾기 없음'
 }
 function qinfo(msg){
  $('#qpinResult').hidden=true;
@@ -3955,11 +4011,25 @@ function qbar(){
 function makeUnit(slot,k,ids,description,content,group=false,can=true){
  const key=slot+'_'+k;
  if(can){unitMap[key]={slot,k,ids,description};(sets[slot]??=[]).push(key)}
- const state=group?'rg-group':'rg-lib-row qpr'+(q.broken[k]?' lost':'')+(q.current===k?' is-active':'');
- return '<div class="'+state+'" '+(can?'data-unit="'+key+'"':'')+'>'+content+'</div>'
+ const state=group?'rg-group':'rg-lib-row qpr'+(q.broken[k]?' lost':'')+(pinSelected(k)?' is-active':'');
+ const section=slot==='pinFolders'?' data-pin-section="'+k+'"':'';
+ return '<div class="'+state+'" '+(can?'data-unit="'+key+'"':'')+section+'>'+content+'</div>'
 }
-function headerQ(k,label,n){
- return '<div class="qgrouphead">'+qbtn('fold',k,ic('right')+e(label)+'<span class="rg-qty">'+n+'</span>','rg-folder',label+' '+n+'개','aria-expanded="'+!q.fold[k]+'"')+'</div>'
+function headerQ(k,label,n,editable=false){
+ const title=ic('right')+'<span class="qfolder-name">'+e(label)+'</span><span class="rg-qty">'+n+'</span>';
+ const menu=editable?qbtn('folderMenu',k,ic('more'),'qfolder-action',label+' 폴더 관리','aria-haspopup="true"'):'';
+ return '<div class="qgrouphead">'+qbtn('fold',k,title,'rg-folder',label+' '+n+'개','aria-expanded="'+!q.fold[k]+'"')+menu+'</div>'
+}
+function favoriteSections(){
+ return pinSections().map(id=>{
+  const personal=id!=='fav',title=sectionName(id),keys=entries(id);
+  const body=q.fold[id]?'':(keys.length?showList(id):'<span class="rg-folder-empty">비어 있음</span>');
+  const content=headerQ(id,title,keys.length,personal)+body;
+  return makeUnit('pinFolders',id,keys,title,content,true,personal)
+ }).join('')
+}
+function pinSelected(k){
+ return isPos(k)?q.current===k:selectionKeys().includes(k)
 }
 function pinrow(k,slot,nested=false){
  const node=isNode(k),doc=baseKey(k),t=rule(doc);
@@ -3974,7 +4044,7 @@ function pinrow(k,slot,nested=false){
  if(q.broken[k])b=(isPos(k)?pData(k)[0]+' · ':withPath(k)?qpath(k)+' · ':'')+q.broken[k];
  const html=(node?art(k):'<span class="qitem-icon">'+ic(isPos(k)?'plan':'page')+'</span>')+'<span class="rg-railword qname">'+e(a)+(b?'<span class="qsub">'+e(b)+'</span>':'')+'</span>';
  const hint=q.broken[k]||(isPos(k)?'클릭하여 열기 · '+dropHint({target:k}):'클릭하여 열기 · 목록에서 끌어 순서 변경 · 캔버스로 끌어 배치');
- const link=qbtn('open',k,html,'rg-lib-item',qname(k)+' · '+hint,'aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"');
+ const link=qbtn('open',k,html,'rg-lib-item',qname(k)+' · '+hint,'aria-pressed="'+pinSelected(k)+'" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"');
  return makeUnit(slot,k,[k],qname(k),link+qpin(k,'remove'))
 }
 function showList(slot){
@@ -4072,10 +4142,12 @@ function drawPins(){
  if(tab==='objects')$('#qobjectList').innerHTML=objectRows();else $('#qobjectList').replaceChildren();
  let html='';
  if(tab==='favorites'){
-   const slot='fav',collapsed=!!q.fold.fav;
-   html='<h2>'+qbtn('fold',slot,ic('star')+'<span class="rg-railword">즐겨찾기</span><span class="rg-tally">'+count+'</span>'+ic(collapsed?'right':'down'),'qhead','즐겨찾기 '+count+'개','aria-expanded="'+!collapsed+'"')+'</h2>';
+   const slot='fav',collapsed=!!q.fold.allPins;
+   html='<h2>'+qbtn('fold','allPins',ic('star')+'<span class="rg-railword">즐겨찾기</span><span class="rg-tally">'+count+'</span>'+ic(collapsed?'right':'down'),'qhead','즐겨찾기 '+count+'개','aria-expanded="'+!collapsed+'"')+
+     qbtn('newFolder','',ic('folderPlus'),'qfolder-action','새 즐겨찾기 폴더')+'</h2>';
    if(!collapsed){
-    if(!count)html+='<div class="qempty"><strong>즐겨찾기가 없습니다.</strong><br>목록 항목에 마우스를 올려 빈 별을 누르거나, 노드 또는 명제를 선택하고 Ctrl+D를 누르세요.</div>';
+    if(q.pinFolders.length)html+=favoriteSections();
+    else if(!count)html+='<div class="qempty"><strong>즐겨찾기가 없습니다.</strong><br>목록 항목에 마우스를 올려 빈 별을 누르거나, 노드 또는 명제를 선택하고 Ctrl+D를 누르세요.</div>';
    else if(entries(slot).length)html+='<div class="rg-group">'+showList(slot)+'</div>';
     const lost='favMissing';
     if(opts.lost===2&&entries(lost).length)html+=headerQ(lost,'유실·삭제',entries(lost).length)+(q.fold[lost]?'':'<div class="rg-group">'+showList(lost)+'</div>')
@@ -4109,23 +4181,31 @@ function repaintPins(){
  $$('#rg-lib .qpin,#rg-inspect .qpin,#paper .qpin,#qtopmark .qpin').forEach(b=>{b.outerHTML=qpin(b.dataset.k)});
  if(qdialog.open&&documentId)$('#qtopmark').innerHTML=qpin(documentId)
 }
+function pinSnapshot(){
+ const {pins,alias,prior,broken,pinFolders,pinParent,fold}=q;
+ return copy({pins,alias,prior,broken,pinFolders,pinParent,fold})
+}
 function rememberPin(){
  q.touched=true;
  lastOrder=orderText();
- pushStep(past,{pins:copy(q.pins),reverse:q.reverse,aliases:copy(q.alias),prior:copy(q.prior),broken:copy(q.broken)});
+ pushStep(past,pinSnapshot());
  future=[];updateHistory()
 }
 function travelPin(act){
  const prev=act==='undo',from=prev?past:future,to=prev?future:past;
  if(!['undo','redo'].includes(act)||!from.at(-1)?.pins)return false;
  lastOrder=orderText();
- pushStep(to,{pins:copy(q.pins),reverse:q.reverse,aliases:copy(q.alias),prior:copy(q.prior),broken:copy(q.broken)});
- const p=from.pop();Object.assign(q,{pins:p.pins,reverse:p.reverse,alias:p.aliases,prior:p.prior,broken:p.broken});
+ pushStep(to,pinSnapshot());
+ Object.assign(q,from.pop());
  updateHistory();repaintPins();if(qdialog.open)drawDoc();
  qinfo(prev?'실행 취소 · 이전 순서 복원':'다시 실행 · 변경한 순서 복원');return true
 }
 function removePins(ids){
- for(const k of ids){const i=q.pins.indexOf(k);q.prior[k]={i,left:q.pins[i-1],right:q.pins[i+1]}}
+ for(const k of ids){
+  const i=q.pins.indexOf(k);
+  q.prior[k]={i,left:q.pins[i-1],right:q.pins[i+1],folder:q.pinParent[k]};
+  delete q.pinParent[k]
+ }
  q.pins=q.pins.filter(k=>!ids.includes(k))
 }
 function modifyPins(keys,adding,exact=false){
@@ -4136,17 +4216,20 @@ function modifyPins(keys,adding,exact=false){
    const head=raw[0];
    let at=q.pins.length;
    if(opts.near&&raw.length===1&&isPos(head)){
-     const same=k=>baseKey(k)===baseKey(head);
+     const same=k=>pinSection(k)==='fav'&&baseKey(k)===baseKey(head);
      const last=q.pins.findLastIndex(same);
      const later=q.pins.findIndex(k=>same(k)&&lineOf(k)>lineOf(head));
      if(last>=0)at=opts.near===2&&later>=0?later:last+1;
    }
    listOrder(raw).forEach((k,i)=>{
      const pos=q.prior[k];let to=at+i;
-     if(opts.again&&raw.length===1&&pos)to=q.pins.includes(pos.left)?q.pins.indexOf(pos.left)+1:q.pins.includes(pos.right)?q.pins.indexOf(pos.right):Math.min(pos.i,q.pins.length);
+     if(opts.again&&raw.length===1&&pos&&(!pos.folder||pinSections().includes(pos.folder))){
+       to=q.pins.includes(pos.left)?q.pins.indexOf(pos.left)+1:q.pins.includes(pos.right)?q.pins.indexOf(pos.right):Math.min(pos.i,q.pins.length);
+       if(pos.folder)q.pinParent[k]=pos.folder
+     }
      q.pins.splice(to,0,k);delete q.prior[k];
-     q.fold.fav=false;
-     q.fold['doc-fav-'+baseKey(k)]=false;
+     q.fold.allPins=false;q.fold[pinSection(k)]=false;
+     q.fold['doc-'+pinSection(k)+'-'+baseKey(k)]=false;
    });
    q.fold.favMissing=false
  }else{
@@ -4157,11 +4240,38 @@ function modifyPins(keys,adding,exact=false){
  qinfo((unique.length===1?qname(raw[0]):raw.length+'개')+(adding?' 고정':' 해제')+(unchanged?' · '+unchanged+'개 '+(adding?'이미 고정됨':'제외'):''));
  if(adding&&q.tab==='favorites')qpanel.querySelector('[data-q="open"][data-k="'+raw[0]+'"]')?.scrollIntoView({block:'nearest'});
 }
-function moveUnit(key,to){
+function focusPin(id,folder=false){
+ const b=qpanel.querySelector('[data-q='+(folder?'fold':'open')+'][data-k="'+id+'"]');
+ b?.focus({preventScroll:true});b?.scrollIntoView({block:'nearest'})
+}
+function sendToFolder(item,dest,to){
+ if(!pinSections().includes(dest)||!item.ids.length)return;
+ const targets=entries(dest),remaining=q.pins.filter(k=>!item.ids.includes(k));
+ const at=to<targets.length?remaining.indexOf(targets[to]):targets.length?remaining.indexOf(targets.at(-1))+1:remaining.length;
+ rememberPin();
+ remaining.splice(at,0,...item.ids);q.pins=remaining;
+ for(const k of item.ids){
+   if(dest==='fav')delete q.pinParent[k];else q.pinParent[k]=dest;
+   q.fold['doc-'+dest+'-'+baseKey(k)]=false;
+ }
+ q.fold[dest]=false;
+ repaintPins();focusPin(item.ids[0]);
+ qinfo(item.description+' → '+sectionName(dest)+' · 즐겨찾기 '+q.pins.length+'개 유지')
+}
+function moveUnit(key,to,dest){
  const item=unitMap[key];if(!item)return;
  const slot=item.slot,group=sets[slot],from=group.indexOf(key);
+ if(dest&&dest!==slot)return sendToFolder(item,dest,to);
+ if((to<0||to>=group.length)&&q.pinFolders.length&&pinSections().includes(slot)){
+   const sections=pinSections(),next=sections[sections.indexOf(slot)+(to<0?-1:1)];
+   if(next)sendToFolder(item,next,to<0?entries(next).length:0);
+   return
+ }
  if(from===to||to<0||to>=group.length)return;
- {
+ if(slot==='pinFolders'){
+   rememberPin();
+   q.pinFolders.splice(to,0,q.pinFolders.splice(from,1)[0])
+ }else{
    if(opts.lost===1&&!!q.broken[item.k]!==!!q.broken[unitMap[group[to]].k])return qinfo('유실·삭제 항목은 맨 아래에 표시됩니다.');
    const arranged=group.slice();arranged.splice(from,1);arranged.splice(to,0,key);
    const flat=arranged.flatMap(id=>unitMap[id].ids);
@@ -4169,7 +4279,7 @@ function moveUnit(key,to){
    let i=0;q.pins=q.pins.map(k=>flat.includes(k)?flat[i++]:k)
  }
  repaintPins();qinfo(item.description+' · '+(to+1)+'번째로 이동');
- qpanel.querySelector('[data-unit="'+key+'"] :is([data-q=open],[data-q=fold])')?.focus({preventScroll:true})
+ focusPin(item.k,item.slot==='pinFolders'||item.k.startsWith('doc-'))
 }
 
 function markRows(){
@@ -4240,6 +4350,13 @@ function pickNode(id,ev={}){
 function openPin(k,ev={}){
  if(q.broken[k]==='삭제됨')return qinfo('삭제된 대상입니다. 이름이 같은 다른 노드로 이동하지 않습니다.');
  if(q.broken[k])return openNativeDocument(baseKey(k),'',k);
+ if(!isPos(k)){
+  if(ev.ctrlKey||ev.metaKey||ev.shiftKey){
+   pickObject(k,ev,true);focusPin(k);return
+  }
+  q.pinAnchor=k;
+  if(!isNode(k)&&ev.altKey)return openNativeDocument(k)
+ }
  q.current=k;q.multi=false;
  if(isNode(k)){pickNode(k,{fromFavorite:true,altKey:ev.altKey});return}
  const id=baseKey(k);
@@ -4252,12 +4369,15 @@ function openPin(k,ev={}){
 }
 function preset(which){
  const pins={
+  folders:['t','o','c','c@30','u'],
   base:['t','o'],mixed:[],order:['t'],
   twins:['t','x'],parts:['t','c@30','c@48'],batch:['t'],
   move:['t','o','c','b'],lost:['t','c@30','x','c@48']
  }[which];
  const picked={mixed:['s','m'],batch:['u','o','t'],order:['u','s','t','b','c']}[which]||['t'];
  return {pins,tab:which==='base'?'nodes':'favorites',marked:picked.filter(k=>!isNode(k)),sel:picked.filter(isNode),
+  pinFolders:which==='folders'?[{id:'pf1',name:'발전 설비'},{id:'pf2',name:'출력 검토'}]:[],
+  pinParent:which==='folders'?{t:'pf1',o:'pf1',c:'pf2','c@30':'pf2'}:{},nextFolder:3,
   multi:false,reverse:false,fold:{},prior:{},alias:{},current:picked.at(-1),
   broken:which==='lost'?{'c@30':'위치 유실',x:'삭제됨'}:{}}
 }
@@ -4300,22 +4420,55 @@ function showQMenu(el,markup,pt){
 function rearrangeMenu(b,key){
  const u=unitMap[key];if(!u)return;
  const i=sets[u.slot].indexOf(key);
- let html=qbtn('upUnit',key,ic('moveup')+'위로 이동','','',i===0?'disabled':'')+
-  qbtn('downUnit',key,ic('movedown')+'아래로 이동','','',i===sets[u.slot].length-1?'disabled':'');
+ const sections=pinSections(),section=sections.indexOf(u.slot);
+ let html=qbtn('upUnit',key,ic('moveup')+'위로 이동','','',i===0&&section<=0?'disabled':'')+
+  qbtn('downUnit',key,ic('movedown')+'아래로 이동','','',i===sets[u.slot].length-1&&(section<0||section===sections.length-1)?'disabled':'');
+ if(u.slot==='pinFolders'){
+  html+=qbtn('renameFolder',u.k,ic('pencil')+'이름 변경')+qbtn('dissolve',u.k,ic('layers')+'폴더 풀기 · 항목 유지');
+  showQMenu(b,html);return
+ }
  if(isPos(u.k)&&opts.label===3)html+=qbtn('alias',u.k,ic('pencil')+'별칭 변경');
  if(u.ids.length===1)html+=qbtn('remove',u.ids[0],ic('close')+'고정 해제');
  showQMenu(b,html)
 }
-function pickObject(k,ev={}){
- const visible=$$('#qobjectList [data-q=object]').map(b=>b.dataset.k);
- const start=visible.indexOf(q.objectAnchor),end=visible.indexOf(k);
+function editPinFolder(button,id=''){
+ const label=id?'폴더 이름 변경':'새 즐겨찾기 폴더';
+ showQMenu(button,'<div class="qfolder-editor"><input aria-label="'+label+'" placeholder="폴더 이름" maxlength="36" value="'+e(id?sectionName(id):'')+'">'+
+  qbtn('saveFolder',id,id?'적용':'만들기')+'</div><div class="qfolder-error" role="status" hidden></div>');
+ qmenu.querySelector('input').select()
+}
+function savePinFolder(id){
+ const input=qmenu.querySelector('input'),name=input.value.trim(),error=qmenu.querySelector('.qfolder-error');
+ if(!name||name==='미분류'||q.pinFolders.some(f=>f.name===name&&f.id!==id)){
+  error.textContent=name?'이미 쓰는 이름입니다.':'폴더 이름을 입력하세요.';error.hidden=false;input.focus();return
+ }
+ closeQMenu();
+ if(id&&name===sectionName(id)){focusPin(id,true);return}
+ rememberPin();
+ if(id)q.pinFolders.find(f=>f.id===id).name=name;
+ else {id='pf'+q.nextFolder++;q.pinFolders.push({id,name})}
+ q.fold.allPins=false;repaintPins();focusPin(id,true);qinfo(name+' · 즐겨찾기 폴더')
+}
+function dissolvePinFolder(id){
+ const items=q.pins.filter(k=>pinSection(k)===id);
+ rememberPin();
+ q.pinFolders=q.pinFolders.filter(f=>f.id!==id);
+ q.pins=[...q.pins.filter(k=>pinSection(k)!==id),...items];
+ for(const k of items)delete q.pinParent[k];
+ delete q.fold[id];q.fold.fav=false;
+ repaintPins();qinfo('폴더 풀기 · '+items.length+'개 고정 유지')
+}
+function pickObject(k,ev={},fromPins=false){
+ const anchor=fromPins?'pinAnchor':'objectAnchor';
+ const visible=$$(fromPins?'#qpins [data-q=open]':'#qobjectList [data-q=object]').map(b=>b.dataset.k)
+  .filter(id=>!isPos(id)&&!q.broken[id]);
+ const start=visible.indexOf(q[anchor]),end=visible.indexOf(k);
  let keys=[k];
- if(ev.shiftKey&&start>=0&&end>=0)keys=visible.slice(Math.min(start,end),Math.max(start,end)+1);
- else if(ev.ctrlKey||ev.metaKey){
+ if(ev.ctrlKey||ev.metaKey){
   const current=selectionKeys();
   keys=current.includes(k)?current.filter(v=>v!==k):[...current,k]
- }
- if(!ev.shiftKey)q.objectAnchor=k;
+ }else if(ev.shiftKey&&start>=0&&end>=0)keys=visible.slice(Math.min(start,end),Math.max(start,end)+1);
+ if(!ev.shiftKey||start<0)q[anchor]=k;
  q.sel=keys.filter(isNode);q.marked=keys.filter(v=>!isNode(v));
  selected=q.marked.at(-1)||'';
  sel=q.sel.at(-1)||(selected?subjects(rule(selected))[0]:'');
@@ -4376,6 +4529,10 @@ root.addEventListener('click',ev=>{
  if(!a)return;
  ev.stopImmediatePropagation();
  if(handleTrialButton(a,k)){retainReview();return}
+ if(a==='newFolder'){editPinFolder(b);return}
+ if(a==='folderMenu'){rearrangeMenu(b,b.closest('[data-unit]').dataset.unit);return}
+ if(a==='renameFolder'){editPinFolder(menuTarget,k);return}
+ if(a==='saveFolder'){savePinFolder(k);return}
 
  if(a==='alias'){
   const origin=menuTarget;showQMenu(origin,'<input aria-label="즐겨찾기 별칭" maxlength="36" value="'+e(q.alias[k]||pData(k)[0])+'">'+qbtn('aliasOK',k,'적용'));return
@@ -4404,14 +4561,17 @@ root.addEventListener('click',ev=>{
   modifyPins(menuIDs,a==='menuAdd');
   (qmenu.restore?.()||orig)?.focus({preventScroll:true});break;
  case 'menuDoc':openNativeDocument(k);break;
- case 'fold':q.fold[k]=!q.fold[k];drawPins();if(trial&&!playing)qinfo('고정 '+q.pins.length+'개 중 '+qpanel.querySelectorAll('.qpr').length+'개 표시');break;
+ case 'fold':q.fold[k]=!q.fold[k];drawPins();focusPin(k,true);if(trial&&!playing)qinfo('고정 '+q.pins.length+'개 중 '+qpanel.querySelectorAll('.qpr').length+'개 표시');break;
+ case 'dissolve':dissolvePinFolder(k);break;
  case 'upUnit':case 'downUnit':moveUnit(k,sets[unitMap[k].slot].indexOf(k)+(a==='upUnit'?-1:1));break;
  case 'close':qdialog.close();break;
  case 'docback':media='';drawDoc();break;
  case 'undo':stepHistory('undo');break;
  case 'replace':
   if(!repairKey||hasPin(k)||!q.pins.includes(repairKey))break;
-  rememberPin();q.pins[q.pins.indexOf(repairKey)]=k;repairKey='';activeLine=k;q.current=k;
+  rememberPin();q.pins[q.pins.indexOf(repairKey)]=k;
+  if(q.pinParent[repairKey]){q.pinParent[k]=q.pinParent[repairKey];delete q.pinParent[repairKey]}
+  repairKey='';activeLine=k;q.current=k;
   repaintPins();drawDoc();qinfo('위치 다시 지정 · '+qname(k));break;
  }
 },true);
@@ -4436,6 +4596,9 @@ window.addEventListener('keydown',ev=>{
  }
  if(ev.key==='Enter'&&ev.target.closest?.('#qmenu input')){consume();qmenu.querySelector('button')?.click();return}
  if(ev.target.closest?.('select,input,textarea'))return;
+ if(!ev.ctrlKey&&!ev.altKey&&!ev.metaKey&&!ev.shiftKey&&['ArrowLeft','ArrowRight'].includes(ev.key)&&ev.target.matches?.('#qpins [data-q=fold]')){
+  consume();if((ev.key==='ArrowLeft')!==!!q.fold[ev.target.dataset.k])ev.target.click();return
+ }
  const unit=ev.target.closest?.('#qpins [data-unit]');
  if(ev.altKey&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!moved&&['ArrowUp','ArrowDown'].includes(ev.key)&&ev.target.closest?.('#qpins')){
    consume();
@@ -4621,6 +4784,7 @@ function nextTrial(direction){
 }
 function handleTrialButton(a,k){
  switch(a){
+  case 'folders':leaveTrial();if(scene!=='folders')arrangeScene('folders');showTab('favorites');return true;
   case 'free':leaveTrial();return true;
   case 'guided':if(!trial)prepareTrial(recentQuestion);return true;
   case 'nextQ':nextTrial(1);return true;
@@ -4641,7 +4805,7 @@ for(const el of [$('.rg-library'),qpanel,$('#rg-lib')])railObserver.observe(el);
 const route=location.hash.slice(1),restoredReview=history.state?.q14;
 const agreedRoutes={'q5-1':'mixed','q5-2':'batch',q4:'base',q5:'order',q6:'move'};
 const sceneName=route==='detail'?'parts':Object.hasOwn(intro,route)?route:agreedRoutes[route]||'base';
-const reviewVersion=7;
+const reviewVersion=8;
 if(restoredReview?.version===reviewVersion&&Object.hasOwn(intro,restoredReview.scene)){
  scenarioCache=restoredReview.scenes;
  if(restoredReview.light)$('[data-q=theme]').click();
