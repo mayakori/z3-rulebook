@@ -21,7 +21,16 @@ single("F13.SETTINGS", async (app, row) => {
     keys: el.querySelectorAll("[data-key]").length,
     tab: el.querySelector('[role=tab][aria-selected=true]')?.textContent.trim(),
   }));
-  const shot = (name) => page.screenshot({ path: path.join(global.runFolder, name + ".png") });
+  const shot = async name => {
+    // Capture the entire WebView surface, including the compensated titlebar at 200%.
+    const session = await page.context().newCDPSession(page);
+    try {
+      const image = await session.send("Page.captureScreenshot", {format:"png"});
+      fs.writeFileSync(path.join(global.runFolder, name + ".png"), Buffer.from(image.data, "base64"));
+    } finally {
+      await session.detach();
+    }
+  };
   await sheet.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   assert.equal((await state()).tab, "외형");
@@ -38,6 +47,17 @@ single("F13.SETTINGS", async (app, row) => {
   }
   await closeReader(app,reader);
   await shot("appearance");
+  await sheet.locator("#zoom").fill("150");
+  await page.waitForTimeout(520);
+  assert.equal(await main.evaluate(() => localStorage.getItem("rulegraph.preview.appZoom.v1")), "200");
+  await sheet.locator("#zoom").blur();
+  await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1") === "150");
+  await page.waitForFunction(() =>
+    Math.abs(Number(document.documentElement.style.getPropertyValue("--caption-scale")) - 2/3) < 0.00001);
+  await sheet.locator("#zoom").fill("200");
+  await sheet.locator("#zoom").blur();
+  await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1") === "200");
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--caption-scale") === "0.5");
   await sheet.locator("#shortcut-tab").click();
   row.desktop = await state();
   assert.equal(row.desktop.tab, "단축키");
@@ -122,7 +142,12 @@ single("F13.SETTINGS", async (app, row) => {
   }
   await saved();
   assert.deepEqual(bindings(), []);
-  await Promise.all([page.waitForEvent("close"), page.keyboard.press("Escape")]);
+  // Escape closes this WebView on keydown. Observe destruction and release
+  // the key on the isolated main view that received focus.
+  await Promise.all([page.waitForEvent("close"), page.keyboard.down("Escape")]);
+  assert.ok(page.isClosed());
+  await main.waitForFunction(() => document.activeElement.id === "settings");
+  await main.keyboard.up("Escape");
   await main.keyboard.press("F8");
   row.afterReset = await main.locator(".rg-ratio").innerText();
   assert.equal(row.afterReset, "115%");

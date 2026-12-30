@@ -15,7 +15,7 @@
   const tell = (text) => { $("#event").textContent = text; };
   const pressed = (button, value) => button.setAttribute("aria-pressed", String(value));
   let appearance = { ...defaults }, graphZoom = 1.15, folder = true, failOnce = false;
-  let tab = tabs[0], reopen = "last", lastControl, origin, created = 0;
+  let tab = tabs[0], lastControl, origin, created = 0;
   let dragging = false, canceledDrag = false, appearanceTimer, pendingKeys;
   let appearanceNotice = "";
   const failed = new Set();
@@ -477,7 +477,7 @@
       sheet.open = true;
       editor.resetSearch();
       $(".scroll").scrollTop = $("#shortcut-panel").scrollTop = 0;
-      selectTab(reopen === "first" ? tabs[0] : tab);
+      selectTab(tab);
       tell("새 설정 창 · " + tab.textContent.trim());
     } else {
       const safe = lastControl?.isConnected && !lastControl.disabled &&
@@ -580,11 +580,6 @@
     openSettings();
     tell("단축키에서 닫음 → " + tab.textContent.trim() + " 탭에 포커스");
   }
-  for (const b of $$("[data-reopen]")) b.onclick = () => {
-    reopen = b.dataset.reopen;
-    for (const other of $$("[data-reopen]")) pressed(other, b === other);
-    replay();
-  };
   $("#replay").onclick = replay;
   switchFolder(true);
   graph(graphZoom);
