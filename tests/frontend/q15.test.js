@@ -85,6 +85,22 @@ test("Q15 recent visits share tabs without mutating favorites or the graph", asy
   press(find("#favorites-tab"), "Home");
   expect(find("#elements-tab").getAttribute("aria-selected")).toBe("true");
 });
+test("Q15 a warning-only refresh keeps focus on the same recent entry", async () => {
+  const project = await open({ visits: { version: 1, paused: false, items: [visit("c", 500)] } });
+  find("#recent-tab").click();
+  const row = find("[data-visit-id=c]");
+  row.focus();
+  ipc.mockImplementation(async (name) => name === "refresh_folder" ? {
+    project, folder: "발전", docs, revision: 2, watching: true, warnings: ["원본 확인"],
+    report: { issues: [], checks: {}, state: "none", message: "없음" },
+    personal: { appZoom: 200 },
+  } : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(() => expect(find("#warnings").hidden).toBe(false));
+  expect(find("[data-visit-id=c]") === row).toBe(true);
+  expect(document.activeElement === row).toBe(true);
+  expect(saves("visits")).toEqual([]);
+});
 test("Q15 recent tab starts with visits and manages the list without a second header", async () => {
   await open({visits:{version:1,paused:false,items:[visit("c",Date.now())]}});
   const tab = find("#recent-tab");

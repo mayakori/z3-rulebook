@@ -92,6 +92,7 @@ struct Reader {
 pub struct View {
     project: String,
     revision: u64,
+    folder_parent: Option<String>,
     #[serde(flatten)]
     catalog: Catalog,
     watching: bool,
@@ -239,6 +240,11 @@ impl Folder {
         View {
             project: self.id.clone(),
             revision: self.revision,
+            folder_parent: self
+                .root
+                .parent()
+                .and_then(Path::file_name)
+                .map(|name| name.to_string_lossy().into_owned()),
             catalog: self.catalog.clone(),
             watching: self.watcher.is_some(),
             keybindings: personal["keybindings"].clone(),

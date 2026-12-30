@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { find, mount } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
-const { flushPersonal } = await import("../../src/workspace.js");
+const { control, flushPersonal } = await import("../../src/workspace.js");
 const lib = find("#rg-lib"), board = find("#rg-board");
 const all = (selector, el = document) => [...el.querySelectorAll(selector)];
 const item = (id) => all("[data-list]").find((b) => b.dataset.list === id);
@@ -95,6 +97,66 @@ beforeEach(async () => {
 afterEach(async () => {
   window.dispatchEvent(new Event("blur"));
   await flushPersonal();
+});
+
+test("F07 the node canvas stays plain when empty zoomed and fitted", () => {
+  const style = document.createElement("style");
+  style.textContent = ["styles.css", "workspace.css"].map((file) =>
+    readFileSync(resolve(import.meta.dirname, "../../src", file), "utf8")).join("\n");
+  document.head.append(style);
+  try {
+    const background = () => getComputedStyle(board).backgroundImage;
+    expect(getComputedStyle(find("#welcome")).backgroundImage).toContain("radial-gradient");
+    expect(background()).toBe("none");
+    click(item("t"));
+    const fitted = find(".rg-ratio").textContent;
+    find("[data-camera=in]").click();
+    expect(find(".rg-ratio").textContent).toBe("115%");
+    expect(background()).toBe("none");
+    expect(press(board, "f")).toBe(true);
+    expect(find(".rg-ratio").textContent).toBe(fitted);
+    expect(background()).toBe("none");
+    expect(find("[data-el=t].rg-active")).toBeTruthy();
+    expect(find("[data-wire=c] path")).toBeTruthy();
+  } finally {
+    style.remove();
+  }
+});
+
+test("F07 the plain canvas shows its dot grid only during a live Ctrl snap", () => {
+  const style = document.createElement("style");
+  style.textContent = ["styles.css", "workspace.css"].map((file) =>
+    readFileSync(resolve(import.meta.dirname, "../../src", file), "utf8")).join("\n");
+  document.head.append(style);
+  const background = () => getComputedStyle(board).backgroundImage;
+  const down = () => point("pointerdown", 560, 273, find("[data-el=t]"));
+  for (const op of ["setPointerCapture", "releasePointerCapture", "hasPointerCapture"])
+    board[op] = lib[op];
+  try {
+    click(item("t"), { altKey: true });
+    down();
+    point("pointermove", 580, 301, board);
+    expect(background()).toBe("none");
+    press(board, "Control", { ctrlKey: true });
+    expect(background()).toContain("radial-gradient");
+    expect(position("t")).toEqual([16, 32]);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control" }));
+    expect(background()).toBe("none");
+    expect(position("t")).toEqual([20, 28]);
+    point("pointerup", 580, 301, board, { ctrlKey: true });
+    expect(background()).toBe("none");
+    expect(position("t")).toEqual([16, 32]);
+    down();
+    point("pointermove", 590, 320, board, { ctrlKey: true });
+    expect(background()).toContain("radial-gradient");
+    press(board, "Escape");
+    expect(background()).toBe("none");
+    expect(position("t")).toEqual([16, 32]);
+  } finally {
+    style.remove();
+    for (const op of ["setPointerCapture", "releasePointerCapture", "hasPointerCapture"])
+      delete board[op];
+  }
 });
 
 test("F07 diagonal threshold shows a ghost and insertion line without a trailing click", async () => {
@@ -235,6 +297,90 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   end(900, 513);
   expect(position("s")).toEqual([130, 130]);
   expect(cards()).toEqual(["o", "s", "t", "u"]);
+});
+
+test("F07 an unchanged scan preserves the scroll target before pointer down", async () => {
+  const turbine = item("t");
+  const heading = group("효과");
+  heading.click();
+  const poll = async (data) => {
+    ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? data : null);
+    window.dispatchEvent(new Event("focus"));
+    await control({ command: "state", args: {}, project: folder.project });
+  };
+  await poll({ ...structuredClone(folder), revision: 2 });
+  expect(turbine.isConnected).toBe(true);
+  await poll({ ...structuredClone(folder), revision: 3, folderParent: "examples", warnings: ["확인"] });
+  expect(find("#folder-path").textContent).toBe("examples\\발전 설비");
+  expect(find("#warnings").hidden).toBe(false);
+  expect(turbine.isConnected).toBe(true);
+  expect(document.activeElement).toBe(heading);
+  expect(heading.ariaExpanded).toBe("false");
+  start(turbine);
+  move(660, 240);
+  end(660, 240);
+  expect(position("t")).toEqual([100, -33]);
+  await poll({ ...structuredClone(folder), revision: 4, report: {
+    ...folder.report, issues: [{ targets: ["c"], related: [], message: "수정 필요" }],
+  } });
+  expect(item("t").querySelector(".flag")).toBeTruthy();
+  expect(position("t")).toEqual([100, -33]);
+});
+
+test("F07 polling preserves issue keyboard navigation until the report changes", async () => {
+  const poll = async (revision, message) => {
+    const report = { ...folder.report, issues: [{ targets: ["c", "r"], related: [], message }] };
+    const data = { ...structuredClone(folder), report, revision };
+    ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? data : null);
+    window.dispatchEvent(new Event("focus"));
+    await control({ command: "state", args: {}, project: folder.project });
+  };
+  await poll(2, "기존 보고서");
+  press(find("#issues"), "ArrowDown");
+  const entry = find("#entries .rg-issue");
+  expect(entry.dataset.open).toBe("c");
+  expect(document.activeElement === entry).toBe(true);
+  await poll(3, "기존 보고서");
+  expect(document.activeElement === entry).toBe(true);
+  expect(press(entry, "ArrowDown")).toBe(true);
+  expect(document.activeElement.dataset.open).toBe("r");
+  await poll(4, "새 보고서");
+  expect(find("#entries").textContent).toContain("새 보고서");
+});
+
+test("F07 a late unchanged scan keeps the current drag but a removed source cancels it", async () => {
+  const scan = Promise.withResolvers();
+  ipc.mockImplementation(async (cmd, args) =>
+    cmd === "refresh_folder" && args.revision === 1 ? scan.promise : null);
+  window.dispatchEvent(new Event("focus"));
+  start(item("t"));
+  move(660, 240);
+  expect(captured.has(7)).toBe(true);
+  scan.resolve({ ...structuredClone(folder), revision: 2, report: { ...folder.report, message: "갱신 완료" } });
+  const snapshot = () => control({ command: "state", args: {}, project: folder.project });
+  expect((await snapshot()).dragging).toBe(true);
+  expect(find(".rg-ghost").hidden).toBe(false);
+  expect(captured.has(7)).toBe(true);
+  end(660, 240);
+  expect(position("t")).toEqual([100, -33]);
+  await flushPersonal();
+  expect(saves()).toHaveLength(1);
+  window.dispatchEvent(new Event("focus"));
+  await snapshot();
+  expect(find("#summary").textContent).toBe("갱신 완료");
+  expect(position("t")).toEqual([100, -33]);
+
+  start(item("u"));
+  move(500, 300);
+  ipc.mockImplementation(async (cmd) => cmd === "refresh_folder"
+    ? { ...folder, docs: docs.filter((d) => d.id !== "u"), revision: 3 } : null);
+  window.dispatchEvent(new Event("focus"));
+  expect((await snapshot()).dragging).toBe(false);
+  expect(captured.size).toBe(0);
+  expect(item("u")).toBeUndefined();
+  end(500, 300);
+  expect(cards()).toEqual(["o", "s", "t"]);
+  expect(saves()).toHaveLength(1);
 });
 
 test("F07 cancel blur lost capture outside drops and project changes leave no edits", async () => {

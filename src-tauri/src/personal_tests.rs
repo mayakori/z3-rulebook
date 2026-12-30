@@ -970,6 +970,19 @@ fn a_hardlinked_ignore_file_cannot_edit_the_source() {
 }
 
 #[test]
+fn workspace_view_exposes_only_the_immediate_parent_alongside_the_folder_name() {
+    let tmp = TempDir::new().unwrap();
+    let app = Workspace::default();
+    for parent in ["examples", "다른 예시"] {
+        let path = folder(tmp.path(), &format!("비공개/{parent}/발전 설비 예시"));
+        let view = serde_json::to_value(app.select(path).unwrap()).unwrap();
+        assert_eq!(view["folder"], "발전 설비 예시");
+        assert_eq!(view["folderParent"], parent);
+        assert!(!view.to_string().contains("비공개"));
+    }
+}
+
+#[test]
 fn change_picker_starts_at_the_last_successfully_opened_folder() {
     let tmp = TempDir::new().unwrap();
     let a = folder(tmp.path(), "발전 설비 A");

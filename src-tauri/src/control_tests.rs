@@ -606,6 +606,20 @@ fn invalid_followup_does_not_open_the_requested_folder_first() {
 }
 
 #[test]
+fn data_authoring_starts_with_the_same_guide_for_agents_and_cli() {
+    for start in [include_str!("../../AGENTS.md"), include_str!("../../README.md")] {
+        let first = start.split("\n## ").next().unwrap();
+        assert!(first.contains("docs/ai-data-guide.md"), "missing first data guide");
+    }
+    assert_eq!(crate::ai_data_guide(), include_str!("../../docs/ai-data-guide.md"));
+    let guide = &api::index()["dataGuide"];
+    assert_eq!(guide["command"], "gamerules help data --json");
+    assert!(guide["readFirst"].as_str().unwrap().contains("먼저"));
+    assert_eq!(guide["requiresSession"], false);
+    assert!(api::help("data").is_none(), "the guide is not a wire command");
+}
+
+#[test]
 fn offline_help_examples_match_the_wire_parser() {
     let all = api::index();
     for cmd in all["commands"].as_array().unwrap() {

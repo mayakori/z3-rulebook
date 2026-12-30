@@ -41,6 +41,69 @@ afterEach(() => {
   filter.value = "";
 });
 
+test("F05 plain F fits the sheet without intercepting typing and respects remapping", async () => {
+  const helpKey = () => {
+    const dialog = find("#help-sheet");
+    dialog.showModal = () => { dialog.open = true; }; // jsdom lacks native dialogs
+    try {
+      find("#help").click();
+      return find("#help-fit-key")?.textContent;
+    } finally {
+      dialog.open = false;
+      delete dialog.showModal;
+    }
+  };
+  await load("fit-default");
+  expect(helpKey()).toBe("F");
+  const transform = () => find("#rg-world").style.transform;
+  const fitted = transform();
+  find("[data-camera=in]").click();
+  const enlarged = transform();
+  expect(enlarged).not.toBe(fitted);
+  filter.focus();
+  expect(press(filter, "f")).toBe(false);
+  board.focus();
+  for (const opts of [{ ctrlKey: true }, { shiftKey: true }, { altKey: true }, { isComposing: true }])
+    expect(press(board, "f", opts)).toBe(false);
+  expect(transform()).toBe(enlarged);
+  expect(press(board, "f")).toBe(true);
+  expect(transform()).toBe(fitted);
+  expect(find(".rg-active").dataset.el).toBe("t");
+  expect(zoom()).toEqual([]);
+  await load("fit-remapped", [{ command: "graph.fit", key: "J" }]);
+  expect(helpKey()).toBe("J");
+  find("[data-camera=in]").click();
+  expect(press(board, "f")).toBe(false);
+  expect(transform()).toBe(enlarged);
+  expect(press(board, "j")).toBe(true);
+  expect(transform()).toBe(fitted);
+  await load("fit-disabled", [{ command: "-graph.fit" }]);
+  expect(helpKey()).toBe("미지정");
+  expect(press(board, "f")).toBe(false);
+});
+
+test("F07 help shows only the active fit and history shortcuts after collisions", async () => {
+  await load("history-collisions", [
+    { command: "app.zoomIn", key: "Ctrl+Z" },
+    { command: "app.zoomOut", key: "Ctrl+Y" },
+    { command: "app.zoomReset", key: "F" },
+  ]);
+  expect(press(board, "z", { ctrlKey: true })).toBe(true);
+  await vi.waitFor(() => expect(zoom().at(-1)).toEqual(["set_app_zoom", { percent: 110 }]));
+  expect(press(board, "f")).toBe(true);
+  await vi.waitFor(() => expect(zoom().at(-1)).toEqual(["set_app_zoom", { percent: 100 }]));
+  const dialog = find("#help-sheet");
+  dialog.showModal = () => { dialog.open = true; };
+  try {
+    find("#help").click();
+    expect(find("#help-fit-key").textContent).toBe("미지정");
+    expect(find("#help-undo-key").textContent).toBe("미지정");
+    expect(find("#help-redo-key").textContent).toBe("Ctrl+Shift+Z");
+  } finally {
+    delete dialog.showModal;
+  }
+});
+
 test("F05 board Delete respects IME modifiers consumption repeat and selection", async () => {
   await load("guards");
   for (const opts of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true },

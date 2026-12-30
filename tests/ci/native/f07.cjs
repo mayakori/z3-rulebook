@@ -120,9 +120,6 @@ single("F07.MULTI", async (app, row, attempt) => {
   const original = await layout();
   const start = await centre(source), end = await centre(other);
   await pressLabel("b", start, false);
-  // Approach along the open gap, keeping this label-only check clear of
-  // the card at the inside corner. Test direct card contact separately.
-  await p.mouse.move(end[0], start[1], { steps: 8 });
   await p.mouse.move(...end, { steps: 12 });
   await p.mouse.up();
   const displaced = await centre(other);
@@ -149,11 +146,12 @@ single("F07.MULTI", async (app, row, attempt) => {
   await p.mouse.up();
   const nodeAfter = await centre(t);
   const labelAfter = await centre(other);
-  row.nodePush = nodeAfter[0] > nodeBefore[0] + 5 &&
+  row.cardsStationary = nodeAfter.every((n,i) => n === nodeBefore[i]) &&
     labelAfter.every((n,i) => Math.abs(n - nodeBefore[i]) <= 1);
-  assert.ok(row.nodePush, JSON.stringify({nodeBefore,nodeAfter,labelAfter}));
+  assert.ok(row.cardsStationary, JSON.stringify({nodeBefore,nodeAfter,labelAfter}));
   assert.deepEqual(await active(), ["o","t"]);
-  await shot("label-node.png");
+  assert.deepEqual((await layout()).cards, original.cards);
+  await shot("label-over-card.png");
   await p.keyboard.press("Control+z");
   assert.deepEqual(await layout(), original);
 
@@ -194,4 +192,52 @@ single("F07.MULTI", async (app, row, attempt) => {
   assert.deepEqual(await active(), ["o","t"]);
   assert.equal(await p.locator("[data-el]").count(), 2);
   await shot("list-placed.png");
+  // Check a stationary pointer as Ctrl changes. Both the visual dot lattice
+  // and the two card centres use the same transform at the fitted scale.
+  const coords = () => p.evaluate(() => {
+    const position = id => {
+      const el = document.querySelector("[data-el=" + id + "]");
+      return [parseFloat(el.style.left), parseFloat(el.style.top)];
+    };
+    return { o:position("o"), t:position("t") };
+  });
+  const initial = await coords();
+  const zoom = await p.evaluate(() => new DOMMatrix(document.querySelector("#rg-world").style.transform).a);
+  const [gx, gy] = await centre(o);
+  await p.mouse.move(gx, gy);
+  await p.mouse.down();
+  await p.mouse.move(gx + Math.round((20-initial.o[0])*zoom), gy + Math.round((28-initial.o[1])*zoom));
+  const free = await coords();
+  assert.notDeepEqual(free.o, [16,32]);
+  await p.keyboard.down("Control");
+  const snapped = await coords();
+  row.snap = snapped.o;
+  assert.deepEqual(row.snap, [16,32]);
+  assert.deepEqual(snapped.t.map((v,i)=>v-snapped.o[i]),initial.t.map((v,i)=>v-initial.o[i]));
+  row.gridAligned = await p.locator(o).evaluate(el => {
+    const board = document.querySelector("#rg-board");
+    const style = getComputedStyle(board);
+    const pitch = parseFloat(style.backgroundSize);
+    const r = board.getBoundingClientRect(), card = el.getBoundingClientRect();
+    const onDot = (v, offset) => {
+      const n = (v - parseFloat(offset)) / pitch - 0.5;
+      return Math.abs(n - Math.round(n)) * pitch < 0.5;
+    };
+    return board.classList.contains("rg-snapping") && style.backgroundImage.includes("radial-gradient") &&
+      onDot(card.x + card.width / 2 - r.x, style.backgroundPositionX) &&
+      onDot(card.y + card.height / 2 - r.y, style.backgroundPositionY);
+  });
+  assert.ok(row.gridAligned);
+  await shot("grid-snap.png");
+  await p.keyboard.up("Control");
+  assert.equal(await p.locator("#rg-board").evaluate(el => getComputedStyle(el).backgroundImage), "none");
+  row.snapReleased = JSON.stringify(await coords()) === JSON.stringify(free);
+  assert.ok(row.snapReleased);
+  await p.keyboard.down("Control");
+  await p.mouse.up();
+  await p.keyboard.up("Control");
+  assert.deepEqual(await coords(), snapped);
+  await p.keyboard.press("Control+z");
+  row.snapUndo = JSON.stringify(await coords()) === JSON.stringify(initial);
+  assert.ok(row.snapUndo);
 }, 3);

@@ -1,5 +1,9 @@
 # GameRules_Project
 
+**게임 데이터 작성 요청을 받으면 [AI용 데이터 작성 안내](docs/ai-data-guide.md)를 가장 먼저 읽는다.** Rulegraph 또는 Z3 Rulebook에서 쓸 데이터를 만들거나, 기획서·표를 변환하거나, 노드·명제·설명을 수정하는 작업에 적용한다. 예시를 복사하거나 파일을 만들기 전에 이 안내와 대상 폴더의 기존 ID를 확인한다. CLI로만 접근할 수 있으면 `gamerules help data --json`의 `markdown`을 읽는다.
+
+## Project development
+
 - Read `harness.toml` and the task contract, if supplied. Confirm the scope and acceptance criteria. Preserve unrelated changes.
 - Run project harness commands through `uv run --locked harness` from the project root. Run `uv run --locked harness verify` after edits. Report failed checks and any unverified criteria. Never weaken a check to finish a task.
 - The Z3 demos intentionally include failures. Preserve exit codes 0 for pass, 1 for a counterexample or conflict, and 2 for an unknown solver result. Check the evidence as well as the exit code.

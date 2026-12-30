@@ -416,14 +416,14 @@ test("F07 a poll between right press and release preserves the new menu for the 
   expect(find("[data-graph-action=hide]")).toBeNull();
 });
 
-test("F07 a label pushes cards and other labels as one reversible displacement", async () => {
+test("F07 dragging a label never displaces a card even across undo and reload", async () => {
   const call = await start();
   click(row("b"));
   const before = (await call()).board;
   down(label("c"),0,0);
   move(64,0);
   expect(labelPoint("c")).toEqual({x:64,y:0});
-  expect(card("o").style.left).toBe("218px");
+  expect(card("o").style.left).toBe("180px");
   expect(card("t").style.left).toBe("-180px");
   expect((await call()).board).toEqual(before);
   key("Escape");
@@ -431,64 +431,66 @@ test("F07 a label pushes cards and other labels as one reversible displacement",
   expect((await call()).board).toEqual(before);
   down(label("c"),0,0);
   up(64,0);
-  expect(card("o").style.left).toBe("218px");
+  expect(card("o").style.left).toBe("180px");
   expect(active()).toEqual(["t"]);
   expect(marked("mark")).toEqual(["b"]);
   key("z",ctrl);
   expect((await call()).board.positions).toEqual(positions);
   expect(labelPoint("c")).toEqual({x:0,y:0});
   key("y",ctrl);
-  expect(card("o").style.left).toBe("218px");
+  expect(card("o").style.left).toBe("180px");
   await workspace.flushPersonal();
   await start(saved().at(-1));
-  expect(card("o").style.left).toBe("218px");
+  expect(card("o").style.left).toBe("180px");
   expect(labelPoint("c")).toEqual({x:64,y:0});
 });
 
-test("F07 closing the gap between connected cards pushes the other endpoint instead of dropping the label", async () => {
+test("F07 closing the gap between connected cards detours the label instead of moving the opposite card", async () => {
   const call = await start();
   down(card("t"),-180,0);
   move(-80,0);
-  expect(card("o").style.left).toBe("228px");
-  expect(labelPoint("c")).toEqual({x:74,y:0});
+  expect(card("o").style.left).toBe("180px");
+  expect(labelPoint("c")).toEqual({x:50,y:80});
   move(-180,0);
   expect(card("o").style.left).toBe("180px");
   expect(labelPoint("c")).toEqual({x:0,y:0});
   up(-80,0);
-  expect(card("o").style.left).toBe("228px");
+  expect(card("o").style.left).toBe("180px");
   expect(active()).toEqual(["t"]);
   key("z",ctrl);
   expect((await call()).board.positions).toEqual(positions);
   down(card("u"),-180,150);
   up(-180,71);
-  expect(card("t").style.top).toBe("-22px");
-  expect(labelPoint("b")).toEqual({x:-180,y:24.5});
+  expect(card("t").style.top).toBe("0px");
+  expect(labelPoint("b")).toEqual({x:-26,y:35.5});
 });
 
-test("F07 a narrow horizontal gap opens on placement with the centre kept in place", async () => {
+test("F07 narrow saved gaps detour labels without changing restored card positions", async () => {
   const close = { ...view, placed:["t","o"], board:{ ...view.board,
     positions:[["t",{x:0,y:0}],["o",{x:200,y:0}]] } };
   await start(close);
   expect(card("t").style.left).toBe("0px");
-  expect(card("o").style.left).toBe("308px");
-  expect(labelPoint("c")).toEqual({x:154,y:0});
+  expect(card("o").style.left).toBe("200px");
+  expect(labelPoint("c")).toEqual({x:100,y:80});
   expect(saved()).toHaveLength(0);
 });
 
-test("F07 a moving group preserves the space needed by both intervening labels", async () => {
+test("F07 a moving group keeps card clearance independent of intervening labels", async () => {
   const call = await start();
   click(card("u"), shift);
   down(card("t"), -180,0);
   up(52,0);
-  expect((await call()).board.positions.map(([,p]) => p.x)).toEqual([52,360,52,360]);
-  expect(labelPoint("c")).toEqual({x:206,y:0});
-  expect(labelPoint("d")).toEqual({x:206,y:150});
+  expect((await call()).board.positions.map(([,p]) => p.x)).toEqual([52,212,52,212]);
+  for (const [id, y] of [["c",0], ["d",150]]) {
+    expect(labelPoint(id).x).toBe(132);
+    expect(Math.abs(labelPoint(id).y - y)).toBeGreaterThanOrEqual(46.5);
+  }
   expect(active()).toEqual(["t","u"]);
   key("z",ctrl);
   expect((await call()).board.positions).toEqual(positions);
 });
 
-test("F07 a wider automatic label opens space on resize and gives it back on shrink", async () => {
+test("F07 changing label width on resize never moves the cards", async () => {
   let width = 70;
   const size = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
     return this.dataset.mark ? width : 0;
@@ -499,8 +501,8 @@ test("F07 a wider automatic label opens space on resize and gives it back on shr
     expect(labelPoint("c")).toEqual({x:120,y:0});
     width = 90;
     resizeBoard();
-    expect(card("o").style.left).toBe("256px");
-    expect(labelPoint("c")).toEqual({x:128,y:0});
+    expect(card("o").style.left).toBe("240px");
+    expect(labelPoint("c")).toEqual({x:120,y:80});
     width = 70;
     resizeBoard();
     expect(card("o").style.left).toBe("240px");
@@ -511,15 +513,45 @@ test("F07 a wider automatic label opens space on resize and gives it back on shr
   }
 });
 
-test("F07 opening space pushes the next manual label clear of the displaced card", async () => {
+test("F07 a crowded automatic label cannot move a nearby card or a manual label", async () => {
   const call = await start({...view,placed:["t","o","u"],board:{...view.board,
     positions:[["t",{x:0,y:0}],["o",{x:200,y:0}],["u",{x:0,y:200}]],
     labels:[["b",{x:400,y:0}]]}});
-  expect(card("o").style.left).toBe("308px");
-  expect(labelPoint("b")).toEqual({x:462,y:0});
+  expect(card("o").style.left).toBe("200px");
+  expect(labelPoint("b")).toEqual({x:400,y:0});
+  expect(labelPoint("c")).toEqual({x:100,y:80});
   await call.refresh(docs);
-  expect(labelPoint("b")).toEqual({x:462,y:0});
+  expect(card("o").style.left).toBe("200px");
+  expect(labelPoint("b")).toEqual({x:400,y:0});
   expect(saved()).toHaveLength(0);
+});
+
+test("F07 adjoining narrow links never move cards or drift on redraw", async () => {
+  const line = [["t",{x:0,y:0}],["o",{x:200,y:0}],["u",{x:400,y:0}]];
+  const sheet = { ...view, placed:["t","o","u"], board:{...view.board,positions:line} };
+  const links = [claims[0], {...claims[1],nodes:["o","u"]}];
+  const call = await start(sheet,[...nodes,...links]);
+  for (const order of [links, [...links].reverse(), links.map(edge =>
+    ({...edge,nodes:[...edge.nodes].reverse()}))]) {
+    await call.refresh([...nodes,...order]);
+    expect((await call()).board.positions).toEqual(line);
+    expect(labelPoint("c")).toEqual({x:100,y:80});
+    expect(labelPoint("b")).toEqual({x:300,y:80});
+  }
+  expect(saved()).toHaveLength(0);
+});
+
+test("F07 a detoured label allows parallel group travel even on a tight sheet", async () => {
+  const call = await start({...view, placed:["t","o"], board:{...view.board,
+    positions:[["t",{x:0,y:0}],["o",{x:245,y:-45}]],
+    bounds:{left:-77,right:322,top:-100,bottom:100}}});
+  const hub = labelPoint("c");
+  expect(hub.y).not.toBe(-22.5);
+  click(card("o"),shift);
+  down(card("t"),0,0);
+  up(0,10);
+  expect((await call()).board.positions).toEqual([["t",{x:0,y:10}],["o",{x:245,y:-35}]]);
+  expect(labelPoint("c")).toEqual({x:hub.x,y:hub.y+10});
 });
 
 test("F07 a same-content poll after Escape preserves the measured card and list focus", async () => {
@@ -672,14 +704,125 @@ test("F07 rows and labels share ordered ranges and retain only relevant claims o
   expect(marked("mark")).toEqual(["d"]);
 });
 
+const releaseCtrl = () => window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control" }));
+const centre = id => [parseFloat(card(id).style.left), parseFloat(card(id).style.top)];
+
+test("F07 pressing and releasing Ctrl snaps a grabbed centre without needing pointer motion", async () => {
+  const call = await start();
+  down(card("t"), -163, 9); // 17px right and 9px down from the card centre.
+  move(-149, 20);
+  expect(centre("t")).toEqual([-166,11]);
+  key("Control", ctrl);
+  expect(centre("t")).toEqual([-160,16]);
+  expect(find(".rg-marquee")).toBeNull();
+  expect((await call()).board.positions).toEqual(positions);
+  key("Control", {code:"ControlRight", ctrlKey:true});
+  window.dispatchEvent(new KeyboardEvent("keyup", {key:"Control",code:"ControlLeft",ctrlKey:true}));
+  expect(centre("t")).toEqual([-160,16]);
+  releaseCtrl();
+  expect(centre("t")).toEqual([-166,11]);
+  key("Control", ctrl);
+  move(-144, 23, ctrl);
+  expect(centre("t")).toEqual([-160,16]);
+  move(-132, 30, ctrl);
+  expect(centre("t")).toEqual([-144,16]);
+  up(-132, 30, ctrl);
+  releaseCtrl();
+  expect(centre("t")).toEqual([-144,16]);
+  await workspace.flushPersonal();
+  expect(saved()).toHaveLength(1);
+  expect(new Map(saved()[0].board.positions).get("t")).toEqual({x:-144,y:16});
+  key("z",ctrl);
+  expect((await call()).board.positions).toEqual(positions);
+  key("y",ctrl);
+  expect(centre("t")).toEqual([-144,16]);
+});
+
+test("F07 the dotted grid and snapped card share the board origin through pan and zoom", async () => {
+  const camera = { x:37, y:-11, z:2 };
+  const call = await start({...view,placed:["t"],board:{...view.board, camera,
+    positions:[["t",{x:-43,y:21}]]}});
+  down(card("t"), -49,31);
+  move(-26,22,ctrl);
+  expect(centre("t")).toEqual([-32,16]);
+  up(-26,22,ctrl);
+  const pitch = parseFloat(board.style.backgroundSize);
+  expect(pitch).toBe(32);
+  const corner = board.style.backgroundPosition.split(" ").map(parseFloat);
+  const screen = [360+camera.x-32*camera.z,233+camera.y+16*camera.z];
+  for (const i of [0,1]) expect(Number.isInteger((screen[i]-corner[i])/pitch-0.5)).toBe(true);
+  expect((await call()).board.camera).toEqual(camera);
+  await call("graph.zoomSet", {percent:50});
+  down(card("t"),-7,5);
+  up(3,12,ctrl);
+  expect(centre("t")).toEqual([-16,32]);
+  expect(parseFloat(board.style.backgroundSize)).toBe(8);
+});
+
+test("F07 group snapping uses the grabbed member and reversibly pushes neighbours", async () => {
+  const call = await start();
+  click(card("u"), shift);
+  down(card("t"), -180,0);
+  move(52,11);
+  expect(centre("o")).toEqual([212,0]);
+  key("Control",ctrl);
+  expect(centre("t")).toEqual([48,16]);
+  expect(centre("u")).toEqual([48,166]);
+  expect(centre("o")).toEqual([208,0]);
+  expect(centre("s")).toEqual([208,150]);
+  releaseCtrl();
+  expect(centre("t")).toEqual([52,11]);
+  expect(centre("o")).toEqual([212,0]);
+  up(52,11,ctrl);
+  expect(active()).toEqual(["t","u"]);
+  expect((await call()).representative).toBe("u");
+  expect(centre("o")).toEqual([208,0]);
+  key("z",ctrl);
+  expect((await call()).board.positions).toEqual(positions);
+});
+
+test("F07 snapping respects sheet limits and cancelling never leaves a snap or a placement", async () => {
+  const call = await start({...view,placed:["t"],board:{...view.board,
+    positions:[["t",{x:0,y:0}]],bounds:{left:-120,top:-100,right:104,bottom:100}}});
+  for (const reason of ["escape","cancel","blur"]) {
+    down(card("t"),0,0);
+    move(26,11);
+    for (let i=0; i<3; i++) {
+      key("Control",ctrl);
+      expect(centre("t")).toEqual([27,16]);
+      releaseCtrl();
+      expect(centre("t")).toEqual([26,11]);
+    }
+    key("Control",ctrl);
+    if (reason === "escape") key("Escape");
+    if (reason === "cancel") point("cancel",26,11);
+    if (reason === "blur") window.dispatchEvent(new Event("blur"));
+    up(26,11,ctrl);
+    releaseCtrl();
+    expect(centre("t")).toEqual([0,0]);
+    expect(board.classList.contains("rg-snapping")).toBe(false);
+    expect((await call()).dragging).toBe(false);
+  }
+  expect(saved()).toHaveLength(0);
+  down(card("t"),0,0);
+  move(4,0,ctrl);
+  key("Control",ctrl);
+  expect(centre("t")).toEqual([0,0]);
+  releaseCtrl();
+  up(13,11);
+  expect(centre("t")).toEqual([13,11]);
+});
+
 test("F07 plain drag moves a group once and undo also restores displaced neighbours", async () => {
   // Keep the original card-only 160px clearance check with labels manually
   // out of the way. GROUPROOM covers the same drag with intervening labels.
   const call = await start(withLabels([["c",{x:0,y:-100}],["d",{x:0,y:250}]]));
   click(card("u"), shift);
   down(card("t"), -180, 0);
-  move(52, 0, ctrl);
+  move(52, 0);
   expect(card("o").style.left).toBe("212px");
+  move(52, 0, ctrl);
+  expect(card("o").style.left).toBe("208px");
   key("Escape");
   up(52, 0);
   expect((await call()).board.positions).toEqual(positions);
