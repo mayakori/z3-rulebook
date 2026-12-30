@@ -162,59 +162,94 @@
     follow = run;
   }
   function dismiss(restore = true) {
-    $("#editor").hidden = $("#detail").hidden = true;
+    $("#detail").hidden = true;
     panel = null;
     if (restore && anchor?.isConnected) anchor.focus({preventScroll:true});
     anchor = null;
   }
-  function edit(kind, focus = true) {
-    panel = kind;
-    const folder = kind === "folder";
-    anchor = document.activeElement;
-    const input = $("#name");
-    $("#editor-title").textContent = folder ? "새 캔버스 폴더" : "캔버스 저장";
-    $("#name-label").textContent = folder ? "폴더 이름" : "캔버스 이름";
-    $("#choose-folder").hidden = folder;
-    $("#canvas-folder").replaceChildren(...folders.map((f,i) => new Option(f.name, i, false, f === selectedFolder)));
-    input.value = folder || selectedFolder.items.some(r => r.name === compareName) ? "" : compareName;
-    input.placeholder = folder ? "예시  효율 검토" : "예시  출력 비교";
-    const pages = included();
-    $("#inclusion").textContent = folder ? "현재 데이터 폴더에서 개인 캔버스를 정리합니다."
-      : `시험 1${choices[1]} · ${choices[1]==="A" ? "현재 시트만" : "기본 시트부터 현재까지"} · 시트 ${pages.length}장\n${pages.map(title).join(" › ")}\n원본과 검증 결과는 포함하지 않습니다.`;
-    $("#confirm").textContent = folder ? "만들기" : "저장";
-    $("#validation").textContent = "";
-    $("#editor").hidden = false;
-    if (focus) input.select();
+  const editing = installExplorerEditing(stop, treeAction);
+  let rootFolder;
+  const folderAt = index => +index === -1 ? rootFolder : folders[+index];
+  const children = folder => folders.filter(f => f.parent === folder);
+  const contents = folder => [...children(folder), ...folder.items];
+  function availableName(folder, base) {
+    const names = new Set(contents(folder).map(item => item.name));
+    let name = base;
+    for (let i = 2; names.has(name); i++) name = base+" ("+i+")";
+    return name;
   }
-  $("#save-form").onsubmit = event => {
-    event.preventDefault();
-    const name = $("#name").value.trim();
-    const folder = folders[Number($("#canvas-folder").value)];
-    const list = panel === "folder" ? folders : folder.items;
-    if (!name || list.some(entry => entry.name === name)) {
-      $("#validation").textContent = name ? "시연에서는 새 이름을 입력해 주세요." : "이름을 입력해 주세요.";
-      $("#name").focus();
-      return;
-    }
-    if (panel === "folder") {
-      selectedFolder = {name, open:true, items:[]};
-      folders.push(selectedFolder);
-      selectedCanvas = null;
-      cue("폴더 만들기", `‘${name}’에 캔버스를 저장할 수 있습니다. 즐겨찾기와 게임 데이터는 그대로입니다.`);
-    } else {
-      saveCanvas(folder, name);
-      stage(4);
-      findCue();
-    }
-    dismiss(false);
+  function reveal(folder) {
+    for (let branch = folder; branch; branch = branch.parent) branch.open = true;
     explorer(true);
-    render();
-    $("#tree .is-active button, #tree [aria-current=true]")?.focus({preventScroll:true});
-  };
+  }
+  function savedPath(folder, record) {
+    const parts = [record.name];
+    for (let f = folder; f !== rootFolder; f = f.parent) parts.unshift(f.name);
+    return parts.join(" › ");
+  }
   function findCue() {
     const folder = selectedFolder, record = selectedCanvas;
-    cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${folder.name} › ${record.name}’를 누르면 저장한 배치가 새 탭에 열립니다.`,
+    cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${savedPath(folder,record)}’를 누르면 저장한 배치가 새 탭에 열립니다.`,
       "새 탭에서 열기", () => openSaved(folder, record));
+  }
+  function renameEntry(parent, entry) {
+    const index = folders.indexOf(parent);
+    const button = entry.saved
+      ? $(`#tree [data-folder="${index}"][data-open="${parent.items.indexOf(entry)}"]`)
+      : $(`#tree [data-branch="${folders.indexOf(entry)}"]`);
+    editing.rename(button, entry, contents(parent), error => {
+      // Keep the row under the pointer stable when blur confirms the name.
+      for (const t of tabs.filter(t => t.canvas === entry)) {
+        const label = $(`[data-tab="${t.number}"]`);
+        label.title = entry.name;
+        label.querySelector("span").textContent = entry.name;
+        label.nextElementSibling.setAttribute("aria-label",entry.name+" 탭 닫기");
+      }
+      $("#status").textContent = error ? error+" 원래 이름을 유지합니다." : "";
+      if (entry.saved) {
+        stage(4);
+        findCue();
+      } else {
+        cue("캔버스 폴더", `‘${entry.name}’에서 우클릭하면 새 캔버스와 하위 폴더를 만들 수 있습니다.`);
+      }
+    });
+  }
+  function saveCurrent(suggestion = tab.canvas?.name || "새 캔버스") {
+    const folder = selectedFolder;
+    const record = saveCanvas(folder,availableName(folder,suggestion));
+    stage(3);
+    reveal(folder);
+    renderTabs();
+    cue("캔버스 저장", `시트 ${record.saved.length}장을 추가했습니다. 탐색기에서 이름을 입력하고 Enter를 누르세요.`);
+    renameEntry(folder,record);
+  }
+  function treeAction(action, row) {
+    const data = row?.dataset;
+    const folder = data?.branch !== undefined ? folderAt(data.branch)
+      : data?.folder !== undefined ? folderAt(data.folder) : rootFolder;
+    if (action === "folder") {
+      const entry = {name:availableName(folder,"새 폴더"), items:[], parent:folder, open:true};
+      folders.push(entry);
+      selectedFolder = entry;
+      selectedCanvas = null;
+      reveal(entry);
+      cue("새 폴더","탐색기에서 폴더 이름을 입력하세요.");
+      renameEntry(folder,entry);
+    } else if (action === "new") {
+      addTab();
+      selectedFolder = folder;
+      picks = null;
+      render();
+      saveCurrent();
+      cue("새 캔버스","빈 캔버스를 새 탭에 열었습니다. 탐색기에서 이름을 입력하세요.");
+    } else if (action === "rename") {
+      const record = data.open !== undefined ? folder.items[+data.open] : null;
+      selectedCanvas = record;
+      selectedFolder = folder;
+      renderTree();
+      cue("이름 바꾸기","Enter로 이름을 적용하거나 Esc로 기존 이름을 유지하세요.");
+      renameEntry(record ? folder : folder.parent, record || folder);
+    }
   }
   function showPanel(heading, body) {
     anchor = document.activeElement;
@@ -262,15 +297,20 @@
     </section>`;
   }
   function renderTree() {
-    $("#tree").innerHTML = folders.map((folder,i) => {
+    function rowsIn(folder) {
+      const i = folders.indexOf(folder);
+      const groups = children(folder).map(child => section(
+        child.name,contents(child).length,child.open,
+        `data-branch="${folders.indexOf(child)}" aria-current="${child===selectedFolder && !selectedCanvas}"`,
+        rowsIn(child),ic("folderOpen"))).join("");
       const rows = folder.items.map((item,j) => `
         <div class="rg-lib-row ${item===selectedCanvas ? "is-active" : ""}">
           <button class="rg-lib-item" data-folder="${i}" data-open="${j}" title="${escape(item.name)} · 시트 ${item.saved.length}개 · 새 탭에서 열기">
             ${ic("graph")}<span>${escape(item.name)}</span><b class="rg-tally">${item.saved.length}장</b></button>
         </div>`).join("");
-      return section(folder.name, folder.items.length, folder.open,
-        `data-branch="${i}" aria-current="${folder===selectedFolder}"`, rows, ic("folderOpen"));
-    }).join("");
+      return groups + rows;
+    }
+    $("#tree").innerHTML = rowsIn(rootFolder);
     const current = $("#tree .is-active") || $("#tree [aria-current=true]");
     const tree = $("#tree");
     if (current?.offsetHeight) {
@@ -453,6 +493,7 @@
     }
   }
   function start() {
+    editing.reset();
     dismiss(false);
     review(false);
     filter.value = "";
@@ -465,7 +506,8 @@
     library = "elements";
     recent = [];
     folded = new Set();
-    folders = [folderName,"공급 조건"].map(name => ({name, items:[], open:true}));
+    rootFolder = {items:[], open:true};
+    folders = [folderName,"공급 조건"].map(name => ({name, items:[], parent:rootFolder, open:true}));
     addTab();
     place(tab.page,"o",true);
     place(tab.page,"f",true);
@@ -494,10 +536,11 @@
         "예시 배치 보기", () => scene(2));
     } else if (number === 2) {
       cue("배치", "기본 시트에 두 설비를 놓고 증기터빈을 더블클릭했습니다. 하위 시트에는 증기터빈과 직접 이웃만 보입니다.",
-        "캔버스 저장", () => {stage(3); edit("canvas");});
+        "캔버스 저장", () => saveCurrent(compareName));
     } else if (number === 3) {
-      cue("저장 범위 시험", "‘출력 비교’라는 이름으로 밸런스 폴더에 저장합니다. 원본과 검증 결과는 데이터 폴더에서 읽습니다.");
-      edit("canvas",false);
+      render();
+      saveCurrent(compareName);
+      return;
     } else {
       const record = saveCanvas(folders[0],compareName);
       if (number === 4) {
@@ -608,29 +651,28 @@
     else if (d.choice) compare(d.choice);
     else if ("dismiss" in d) {
       dismiss();
-      cue("작업 탭", `${pathText()} · 저장한 캔버스 ${folders.reduce((n,f) => n+f.items.length,0)}개`);
+      cue("작업 탭", `${pathText()} · 저장한 캔버스 ${folders.reduce((n,f) => n+f.items.length,rootFolder.items.length)}개`);
     } else if (panel) {
       if (!button.closest(".floating")) dismiss();
     } else if (button.id === "follow") follow?.();
     else if (button.id === "issues") review($("#review").hidden);
     else if (button.id === "choose") showPanel("데이터 폴더", "<p>이 목업은 발전 설비 예시로 동작합니다. 실제 폴더나 원본 파일은 변경하지 않습니다.</p>");
     else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
-      <p>${ic("save")} 캔버스 저장으로 이름과 폴더를 정합니다.</p>
+      <p>${ic("save")} 저장을 누르면 탐색기에서 이름을 바로 바꿀 수 있습니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 새 폴더를 만듭니다.</p>
       <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>`);
     else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
-    else if (button.id === "save") {
-      stage(3);
-      edit("canvas");
-      cue("저장 범위 시험", "이름과 폴더를 정하면 캔버스 탐색기에 한 건이 생깁니다.");
-    } else if (button.id === "add-folder") edit("folder");
+    else if (button.id === "save") saveCurrent();
+    else if (button.id === "add-folder") treeAction("folder");
     else if (button.id === "explore" || button.id === "hide-explorer") {
       explorer($("#explorer").hidden);
     } else if (d.branch !== undefined) {
-      selectedFolder = folders[+d.branch];
+      selectedFolder = folderAt(d.branch);
+      selectedCanvas = null;
       selectedFolder.open = !selectedFolder.open;
       renderTree();
+      $(`#tree [data-branch="${d.branch}"]`).focus({preventScroll:true});
     } else if (d.open !== undefined) {
-      const folder = folders[+d.folder];
+      const folder = folderAt(d.folder);
       openSaved(folder, folder.items[+d.open]);
     } else if (d.tab) selectTab(tabs.find(t => t.number === +d.tab));
     else if (button.id === "sheet-new") {

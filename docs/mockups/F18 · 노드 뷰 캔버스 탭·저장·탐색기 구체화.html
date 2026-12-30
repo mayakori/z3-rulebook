@@ -82,7 +82,7 @@
             <div id="sheet-tabs" role="tablist" aria-label="작업 탭"></div>
             <button id="sheet-new" title="새 캔버스 탭" aria-label="새 캔버스 탭"><i data-rg-icon="plus"></i></button>
             <div class="canvas-tools" role="group" aria-label="캔버스">
-              <button id="save" class="rg-tool" aria-label="캔버스 저장" title="캔버스 저장" aria-controls="editor" aria-haspopup="dialog"><i data-rg-icon="save"></i></button>
+              <button id="save" class="rg-tool" aria-label="캔버스 저장" title="캔버스 저장" aria-controls="tree"><i data-rg-icon="save"></i></button>
               <button id="explore" class="rg-tool" aria-label="캔버스 탐색기" title="캔버스 탐색기" aria-controls="explorer" aria-expanded="false"><i data-rg-icon="canvases"></i></button>
             </div>
           </nav>
@@ -113,23 +113,11 @@
               <button id="add-folder" title="새 캔버스 폴더" aria-label="새 캔버스 폴더"><i data-rg-icon="folderPlus"></i></button>
               <button id="hide-explorer" title="명제 패널로 돌아가기" aria-label="탐색기 닫기"><i data-rg-icon="close"></i></button>
             </h2>
-            <div id="tree"></div>
+            <div id="tree" tabindex="0" aria-label="저장한 캔버스와 폴더" aria-haspopup="menu"></div>
+            <p id="tree-error" role="alert"></p>
           </section>
         </aside>
 
-        <section class="floating" id="editor" aria-labelledby="editor-title" role="dialog" hidden>
-          <h2 id="editor-title"></h2>
-          <form id="save-form">
-            <label><span id="name-label"></span><input id="name" required autocomplete="off"></label>
-            <label id="choose-folder">캔버스 폴더<select id="canvas-folder"></select></label>
-            <p id="inclusion"></p>
-            <p role="alert" id="validation"></p>
-            <div class="end">
-              <button type="button" data-dismiss>취소</button>
-              <button type="submit" id="confirm"></button>
-            </div>
-          </form>
-        </section>
         <section class="floating" id="detail" role="dialog" aria-labelledby="document-title" hidden>
           <h2 id="document-title"></h2>
           <div id="paper"></div>
@@ -143,6 +131,11 @@
       </footer>
     </div>
 
+    <div class="rg-graph-menu" id="canvas-menu" role="menu" aria-label="캔버스 탐색기 메뉴" hidden>
+      <button role="menuitem" data-tree-action="new" tabindex="-1"><i data-rg-icon="graph"></i>새 캔버스</button>
+      <button role="menuitem" data-tree-action="folder" tabindex="-1"><i data-rg-icon="folderPlus"></i>새 폴더</button>
+      <button role="menuitem" data-tree-action="rename" tabindex="-1"><i data-rg-icon="pencil"></i>이름 바꾸기<kbd>F2</kbd></button>
+    </div>
     <section id="questions" aria-label="미결 방향 비교">
       <div class="question">
         <h2>1. 증기터빈 시트를 저장하면 상위 시트도 열릴까요?</h2>
@@ -163,6 +156,7 @@
   </main>
   <script src="F18/example.js"></script>
   <script src="F18/panes.js"></script>
+  <script src="F18/explorer.js"></script>
   <script src="F18/canvas.js"></script>
 </body>
 </html>
