@@ -1,0 +1,217 @@
+/* Keep review controls outside the preview's window and share its color tokens. */
+.dashboard #rg-workbench {
+  min-height: 100dvh;
+  height: 100dvh;
+  grid-template-rows: auto minmax(432px, 1fr) auto;
+  background: var(--surface);
+  --border: 1px solid var(--stroke);
+}
+.dashboard #rg-workbench > .rg-window {
+  grid-area: 2/1;
+  min-height: 0;
+  align-self: stretch;
+  --minimum: 0px;
+}
+#rg-workbench :is(.rg-main,.rg-library,.rg-scene,.rg-board,.rg-side,#library) { min-height: 0 }
+#rg-workbench :is(button,input,select):focus-visible { outline: 2px solid var(--main); outline-offset: -2px }
+#guide, #questions { font-size: 13px; background: var(--surface); line-height: 1.45 }
+#rg-workbench :is(#guide,#questions) button {
+  min-height: 28px;
+  font-size: 12.5px;
+  border-radius: 4px;
+  color: var(--soft);
+  padding: 4px 9px;
+}
+#rg-workbench :is(#guide,#questions) button:hover { background: var(--subtle); color: var(--ink) }
+.topline,.utility,.route,#steps,.cue,#questions,.question [role=group] { display: flex; align-items: center }
+.topline { min-height: 40px; padding: 6px 14px 2px; gap: 10px }
+#rg-workbench .topline h1 { font-size: 15px; font-weight: 710; line-height: 1.45; word-break: keep-all }
+.trial { color: var(--amber); font-size: 12px; font-weight: 650; white-space: nowrap }
+.aside,#rg-workbench #questions p { font-size: 12px; color: var(--soft) }
+.utility { margin-left: auto; gap: 2px }
+.route { padding: 4px 14px 8px; gap: 12px }
+#rg-workbench #guide #play,#rg-workbench .floating #confirm {
+  color: white;
+  background: var(--brand);
+  font-weight: 610;
+}
+#rg-workbench #guide #play { min-width: 92px }
+#rg-workbench #guide #play:hover,#rg-workbench .floating #confirm:hover { filter: brightness(1.08) }
+#steps { flex-wrap: wrap; gap: 4px }
+#steps b { font: 600 12px/1 Consolas,monospace }
+#rg-workbench #steps > svg { color: var(--faint); width: 13px; height: 13px }
+#rg-workbench #steps button[aria-current=step],#rg-workbench #questions button[aria-pressed=true] {
+  background: var(--wash);
+  color: var(--main);
+  font-weight: 670;
+}
+.cue {
+  padding: 4px 15px;
+  gap: 10px;
+  min-height: 36px;
+  color: var(--ink);
+  background: color-mix(in srgb,var(--main) 7%,var(--paper));
+  border-top: var(--border);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+#focus-label { color: var(--main); white-space: nowrap }
+#rg-workbench #guide #follow { margin-left: auto; min-height: 25px; color: var(--main); border: 1px solid var(--main) }
+#questions { padding: 10px 16px 12px; gap: 20px; justify-content: space-between }
+#questions .question { flex: 1 1 0 }
+#rg-workbench .question h2 { margin-bottom: 6px; font-weight: 640; word-break: keep-all }
+.question [role=group] { gap: 6px }
+#rg-workbench #questions button { border: 1px solid var(--line); background: var(--paper); color: var(--ink) }
+#rg-workbench #questions button[aria-pressed=true] { border-color: var(--main) }
+#questions small { font: 550 11px var(--font) }
+#rg-workbench #questions p { max-width: 154px; word-break: keep-all }
+#rg-workbench .rg-window .rg-read { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--soft) }
+#rg-workbench .rg-tools #explore[aria-expanded=true] { color: var(--main); background: var(--wash) }
+#rg-workbench .rg-tools #save { color: var(--main); font-weight: 650 }
+#rg-workbench .rg-tools #save .rg-i,#rg-workbench .rg-tools #explore .rg-i { display: block }
+#rg-workbench #library { flex: 1; display: flex; flex-direction: column }
+#rg-workbench :is(#rg-lib,.rg-side,#tree) { overflow: auto }
+#rg-workbench .rg-library :is(.rg-lib-item,.rg-folder) { cursor: pointer }
+#rg-workbench #explorer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  max-height: 45%;
+  min-height: min(38%, 202px);
+  border-top: var(--hair);
+}
+#rg-workbench #explorer h2 { padding: 0 4px 0 8px; gap: 4px; font-size: 12.5px }
+#rg-workbench #explorer h2 button { width: 21px; height: 24px; color: var(--soft) }
+#rg-workbench #explorer h2 button:hover { color: var(--main); background: var(--wash) }
+#rg-workbench #explorer #add-folder { margin-left: auto }
+#rg-workbench #tree .rg-folder { padding-inline: 6px; justify-content: flex-start }
+#rg-workbench #tree .rg-folder .rg-i:nth-child(2) { width: 14px }
+#rg-workbench #tree .rg-lib-item { padding: 0 7px 0 23px; gap: 6px; justify-content: flex-start; font-size: 12.5px }
+#tree .rg-lib-item span,#tree .rg-folder span,.canvas-tabs button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#rg-workbench #tree .rg-tally { margin-left: auto; font-size: 10.5px; flex-shrink: 0 }
+#rg-workbench .canvas-tabs {
+  height: 32px;
+  display: flex;
+  align-items: stretch;
+  background: var(--paper);
+  border-bottom: var(--hair);
+  min-width: 0;
+}
+#rg-workbench .canvas-tabs #sheet-tabs { flex: 0 1 auto; align-items: stretch; max-width: none; gap: 0 }
+#rg-workbench .canvas-tabs button {
+  min-width: 30px;
+  font-size: 12px;
+  flex: none;
+  color: var(--soft);
+}
+#rg-workbench .canvas-tabs #sheet-tabs button { padding: 0 10px; max-width: 155px; border-right: var(--hair) }
+#rg-workbench .canvas-tabs button:hover { background: var(--subtle); color: var(--ink) }
+#rg-workbench #sheet-tabs [aria-selected=true] {
+  color: var(--main);
+  background: var(--wash);
+  box-shadow: inset 0 -2px var(--main);
+}
+#sheet-tabs b { font: 500 11px var(--mono) }
+#sheet-close { margin-left: auto }
+#rg-workbench #unhide { color: var(--main); font-size: 11.5px }
+#rg-workbench .rg-world { touch-action: none }
+#rg-workbench .rg-vertex { width: max-content }
+#rg-workbench .rg-node { cursor: grab; min-width: 120px }
+#rg-workbench .rg-mark[aria-pressed=true] { box-shadow: 0 0 0 1px var(--main) }
+#rg-workbench .rg-rule-readout { color: var(--hot) }
+#rg-workbench .rg-identity .rg-definition { cursor: default }
+#rg-workbench .quiet { font-size: 12px; color: var(--soft); padding: 12px; word-break: keep-all }
+#rg-workbench .draft-note { font-size: 11.5px; color: var(--soft); padding-right: 10px }
+#rg-workbench .floating {
+  position: absolute;
+  z-index: 14;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(354px,95%);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  box-shadow: 0 4px 18px var(--shadow);
+  font-size: 13px;
+  word-break: keep-all;
+}
+#rg-workbench .floating h2 { padding: 8px 12px; font-size: 14px; font-weight: 670; border-bottom: var(--hair) }
+#rg-workbench .floating form,#rg-workbench #paper { display: grid; gap: 10px; padding: 12px }
+#rg-workbench .floating label { display: grid; gap: 4px; font-weight: 570 }
+#rg-workbench .floating :is(input,select) {
+  width: 100%;
+  padding: 5px 7px;
+  font-weight: 450;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  appearance: auto;
+}
+#rg-workbench .floating #inclusion { color: var(--soft); font-size: 12px; white-space: pre-line }
+#rg-workbench .floating #validation { color: var(--hot) }
+#validation:empty { display: none }
+.end { display: flex; justify-content: flex-end; gap: 6px }
+#rg-workbench .end button { padding: 6px 12px; font-size: 12.5px; border: var(--hair); border-radius: 3px }
+#rg-workbench .end button:hover { background: var(--subtle) }
+#rg-workbench #detail .end { padding: 0 12px 12px }
+#rg-workbench #paper strong { color: var(--hot) }
+@container board (width <= 435px) {
+  #rg-workbench .rg-node { min-width: 100px }
+}
+@container rg (width < 961px) {
+  #questions { gap: 10px }
+  .aside { display: none }
+  #rg-workbench #questions p,#explore span,#rg-workbench #explorer h2 > .rg-i { display: none }
+  #rg-workbench #explorer h2 { font-size: 12px; gap: 2px }
+}
+@container rg (width <= 715px) {
+  .aside,#rg-workbench #steps > .rg-i,#rg-workbench #explorer h2 > .rg-i { display: none }
+  .route,#steps,.cue,.topline { gap: 4px }
+  #rg-workbench #guide #steps button { padding-inline: 5px }
+  #rg-workbench #explorer {
+    position: absolute;
+    left: 0;
+    top: 64px;
+    z-index: 8;
+    width: min(206px, 78%);
+    min-height: 0;
+    max-height: calc(50% - 32px);
+    border: var(--hair);
+    box-shadow: 0 3px 9px var(--shadow);
+  }
+  #rg-workbench #library-tabs { flex-direction: column }
+  #rg-workbench #library-tabs button { height: 28px }
+  #rg-workbench .rg-project .demo-flag,#rg-workbench #save .rg-i { display: none }
+  #rg-workbench #tree .rg-qty { display: inline }
+  #rg-workbench #questions { flex-wrap: wrap }
+  #questions .question { min-width: 240px }
+  #rg-workbench #questions button { padding-inline: 6px; font-size: 12px }
+  #rg-workbench #guide .cue { padding-inline: 9px; font-size: 12px }
+  #rg-workbench .topline h1 { font-size: 13px }
+}
+@container rg (width <= 605px) {
+  #rg-workbench .rg-window .rg-read,#rg-workbench #theme,#rg-workbench #guide #reset .rg-i { display: none }
+  #rg-workbench .rg-tools #explore .rg-i { display: block }
+  .cue { flex-wrap: wrap }
+  #outcome { flex: 1 1 175px }
+  #rg-workbench #guide #play { min-width: 0; flex: none; padding-inline: 6px }
+  #rg-workbench #guide #play .rg-i { display: none }
+  #rg-workbench .route,#rg-workbench .topline { padding-inline: 8px }
+  #rg-workbench #steps { gap: 0 }
+  #rg-workbench .draft-note { font-size: 11px }
+  #rg-workbench #guide #reset { padding-inline: 3px }
+  #rg-workbench #explorer h2 { justify-content: flex-start }
+}
+@container rg (width <= 370px) {
+  #rg-workbench .topline { flex-wrap: wrap }
+  #rg-workbench #guide #steps button { font-size: 11.5px }
+  #rg-workbench #explorer { width: 168px }
+}
