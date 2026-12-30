@@ -28,17 +28,7 @@ html.rg-framed body { height: 100dvh; overflow: hidden; }
   cursor: default;
 }
 #rg-workbench .titlebar.active { color: var(--ink); }
-#rg-workbench .titlebar > img { flex: none; width: 16px; height: 16px; margin-right: 8px; }
-#rg-workbench .caption-name {
-  min-width: 0;
-  max-width: 30%;
-  padding-right: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 12px "Segoe UI", "Malgun Gothic", sans-serif;
-  letter-spacing: normal;
-}
+#rg-workbench .titlebar:has(.rg-header) { padding-left: 0; }
 #rg-workbench .titlebar > header {
   position: static;
   display: flex;
@@ -54,7 +44,6 @@ html.rg-framed body { height: 100dvh; overflow: hidden; }
   color: var(--ink);
 }
 #rg-workbench .titlebar > header .rg-worktop { flex: 1; height: 100%; }
-#rg-workbench .titlebar #folder { border-left: var(--hair); }
 #rg-workbench .titlebar > [data-action] {
   display: grid;
   place-items: center;
@@ -88,28 +77,25 @@ html.rg-framed body { height: 100dvh; overflow: hidden; }
   height: 1px;
   background: var(--stroke);
 }
-/* One visible document title. Keep the existing h1 for assistive technology. */
-#rg-workbench .titlebar #document-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+#rg-workbench .titlebar :is(#document-title, #settings-title) {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
-  clip-path: inset(50%);
-}
-#rg-workbench .titlebar:has(#document-title) .caption-name {
-  flex: 1;
-  max-width: none;
+  text-overflow: ellipsis;
   font: 620 14px/1.4 var(--font);
+}
+#rg-workbench .titlebar #document-title .rg-i {
+  vertical-align: -3px;
+  margin-right: 7px;
 }
 #rg-workbench .titlebar > .detail-head,
 #rg-workbench .titlebar > .strip:has(#article-state) {
-  flex: 0 1 auto;
-  justify-content: flex-end;
-  max-width: 38%;
+  justify-content: space-between;
   padding-left: 0;
 }
-#rg-workbench .titlebar > .detail-head { max-width: none; }
-#rg-workbench .titlebar > .detail-head .detail-actions { position: static; height: 100%; }
+#rg-workbench .titlebar #article-state { max-width: 38%; }
+#rg-workbench .titlebar > .detail-head .detail-actions { position: static; flex: none; height: 100%; }
 #rg-workbench .titlebar #compare-options {
   right: clamp(0px, 100% - 215px, 132px);
   width: min(100%, 215px);
@@ -120,28 +106,27 @@ html.rg-framed body { height: 100dvh; overflow: hidden; }
   grid-template-rows: var(--bar) minmax(0, 1fr) auto;
 }
 .rg-framed #rg-workbench .detail-window #paper { overflow: auto; }
-#rg-workbench.settings-window .titlebar .caption-name { max-width: 50%; }
 #rg-workbench.settings-window #settings-sheet .titlebar > .strip {
   position: static;
   flex: 1;
-  min-width: max-content;
-  padding: 0;
+  min-width: 0;
+  padding: 0 8px 0 0;
+  gap: 12px;
   background: var(--paper);
 }
+#rg-workbench.settings-window .titlebar [role=tablist] { flex: none; }
 @container rg (max-width: 580px) {
-  #rg-workbench .titlebar > .strip:has(#article-state) { max-width: 27%; padding: 0 6px 0 0; }
+  #rg-workbench .titlebar #article-state { max-width: 27%; }
+  #rg-workbench .titlebar > .strip:has(#article-state) { padding: 0 6px 0 0; }
   #rg-workbench .titlebar .rg-project { display: none; }
-  #rg-workbench .titlebar .caption-name { padding-right: 7px; }
 }
 @container rg (max-width: 520px) {
-  .dashboard #rg-workbench .titlebar .caption-name { max-width: 0; padding: 0; }
   .dashboard #rg-workbench .titlebar .rg-header .rg-hist .rg-tool { width: 24px; flex-basis: 24px; }
   .dashboard #rg-workbench .titlebar .rg-tools [data-act=clear] { font-size: 0; gap: 0; padding: 0 5px; }
   .dashboard #rg-workbench .titlebar .rg-tools [data-act=clear] .rg-i { display: block; }
 }
 @container rg (max-width: 420px) {
   #rg-workbench .titlebar > [data-action] { width: clamp(24px, 11cqi, 44px); }
-  #rg-workbench .titlebar #choose span { display: none; }
   #rg-workbench .titlebar .detail-actions > button { font-size: 0; gap: 0; padding-inline: 6px; }
   #rg-workbench .titlebar .detail-actions #compare .rg-i:last-child { display: none; }
   #rg-workbench.settings-window #settings-sheet [role=tab] { padding-inline: 4px; }

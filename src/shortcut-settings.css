@@ -363,7 +363,6 @@
   box-shadow: none;
 }
 #rg-workbench.settings-window #settings-sheet .strip { z-index: 2; }
-#rg-workbench.settings-window #settings-title { display: none; }
 @container rg (max-width: 470px) {
   .settings-window .ks-toolbar { flex-wrap: wrap; }
   .settings-window .ks-field { flex-basis: 45%; }

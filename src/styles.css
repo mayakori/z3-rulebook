@@ -893,7 +893,6 @@ body {
   top: 100%;
   z-index: 10;
   width: min(100%, max(308px, var(--right)));
-  border-top: 2px solid var(--hotline);
   border-left: var(--hair);
   border-bottom: 1px solid var(--line);
   background: var(--paper);
@@ -920,6 +919,9 @@ body {
   font-size: 13px;
   justify-content: flex-start;
   border-left: 0;
+}
+#rg-workbench .rg-verification .rg-viol.bad {
+  box-shadow: inset 2px 0 var(--hotline);
 }
 #rg-workbench .rg-verification .rg-viol .rg-i:last-child {
   display: inline-block;

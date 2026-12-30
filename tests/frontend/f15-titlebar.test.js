@@ -34,10 +34,12 @@ test("F15 the outer frame uses the quiet divider in both activation states", () 
   }
 });
 
-test("F15 caption follows the native task and routes only local controls", async () => {
+test("F15 keeps the task in the OS title and routes only local controls", async () => {
   const bar = find(".titlebar");
   expect(bar).toBeTruthy();
-  expect(bar.querySelector("span").textContent).toBe(title);
+  expect(document.title).toBe(title);
+  expect(bar.textContent).not.toContain(title);
+  expect(bar.querySelector("img, .caption-name")).toBeNull();
   expect(bar.querySelector("제목")).toBeNull();
   const buttons = [...bar.querySelectorAll("button[data-action]")];
   expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["최소화", "최대화", "닫기"]);
@@ -46,7 +48,7 @@ test("F15 caption follows the native task and routes only local controls", async
     ["minimize", "toggle", "close"].map(action => ["caption_action", { action }]),
   );
   ipc.mockClear();
-  bar.querySelector("span").dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail:2 }));
+  bar.querySelector(".rg-worktop").dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail:2 }));
   expect(ipc).toHaveBeenCalledWith("caption_action", {action:"toggle"});
 });
 

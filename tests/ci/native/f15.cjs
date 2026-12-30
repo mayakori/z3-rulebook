@@ -2,7 +2,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
-const { single, example, openReader } = require("./windows.cjs");
+const { single, openReader } = require("./windows.cjs");
 const { base, wait, fmt, children, post, note, fixture, selectFolder } = require("./native.cjs");
 const openSettings = require("./settings.cjs");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
@@ -71,7 +71,9 @@ async function measure(app, view, percent) {
       const b = node.getBoundingClientRect();
       return [b.x,b.y,b.width,b.height].map(n => n * devicePixelRatio);
     };
-    const buttons = [...el.querySelectorAll("[data-action]")], icon = el.querySelector("img");
+    const buttons = [...el.querySelectorAll("[data-action]")];
+    const heading = el.querySelector("#folder, #document-title, #settings-title");
+    if (!(heading?.offsetWidth > 1 && heading.offsetHeight > 1)) throw Error("missing heading");
     const toolbar = el.querySelector("header");
     const content = document.querySelector("#work, .paper, #shortcut-panel");
     const tools = [...toolbar.querySelectorAll("button")].filter(b=>b.offsetWidth).map(b => {
@@ -82,9 +84,11 @@ async function measure(app, view, percent) {
       return x+w/2;
     });
     return {
-      bar: box(el), icon: box(icon), title: el.querySelector("span").textContent,
+      bar: box(el), title: document.title, heading: heading.textContent.trim(),
+      logo: !!el.querySelector("img, .rg-logo"),
+      instanceVisible: el.innerText.includes(window.__RULEGRAPH_DEV_TITLE__) ||
+        el.innerText.includes(window.__RULEGRAPH_DEV_SUFFIX__),
       contentTop: box(content)[1], toolbar:box(toolbar), tools,
-      titleX: box(el.querySelector("span"))[0], loaded: icon.naturalWidth > 0,
       buttons:buttons.map(box), glyph:box(buttons[1].querySelector("svg")),
       labels:buttons.map(b => b.getAttribute("aria-label")), dpr:devicePixelRatio,
       hit: buttons.every(b => {
@@ -103,12 +107,33 @@ async function measure(app, view, percent) {
   near(data.contentTop,41*ratio);
   near(data.toolbar[1],0);
   near(data.toolbar[3],41*ratio);
-  near(data.titleX,34*ratio);
-  near(data.icon[0],10*ratio);
-  near(data.icon[1]+data.icon[3]/2,20.5*ratio);
+  assert.ok(data.heading && !data.logo && !data.instanceVisible);
+  assert.ok(!await page.locator(".titlebar").evaluate((el,tag)=>el.innerText.includes(tag),app.tag));
   near(data.glyph[1]+data.glyph[3]/2,20.5*ratio);
   if (name==="main") {
     assert.equal(data.tools.length,2);
+    assert.equal(data.heading,"발전 설비 예시");
+    const group = await page.locator(".project-slot").evaluate(el => {
+      const name = el.querySelector("#folder"), button = el.querySelector("#choose");
+      const rect = button.getBoundingClientRect(), title = name.getBoundingClientRect();
+      const icon = button.querySelector("svg").getBoundingClientRect();
+      return {
+        right:el.getBoundingClientRect().right, button:rect.right,
+        nameRight:title.right, buttonLeft:rect.left, icon:icon.width,
+        label:button.getAttribute("aria-label"), clip:getComputedStyle(button.querySelector("span")).clipPath,
+        divider:getComputedStyle(button).borderLeftWidth,
+        clipped:name.scrollWidth > name.clientWidth + 1,
+        libraryRight:document.getElementById("library").getBoundingClientRect().right,
+      };
+    });
+    note("project slot",group);
+    near((group.right-group.button)*ratio,Math.max(1,Math.floor(ratio)));
+    near((group.right-group.libraryRight)*ratio,0);
+    assert.equal(group.clipped,false);
+    assert.ok(group.nameRight <= group.buttonLeft && group.icon > 0);
+    assert.equal(group.label,"폴더 변경");
+    assert.notEqual(group.clip,"none");
+    assert.equal(group.divider,"0px");
     const pane = await page.locator("#rg-inspect").evaluate(el => {
       const box = el.getBoundingClientRect();
       return {x:box.x + el.clientLeft, y:box.y + el.clientTop};
@@ -118,6 +143,19 @@ async function measure(app, view, percent) {
     near((issues.x-pane.x)*ratio,0);
     await page.locator("#issues").click();
     await page.locator("#review").evaluate(el => Promise.all(el.getAnimations().map(a=>a.finished)));
+    const accent = await page.evaluate(() => {
+      const css = selector => getComputedStyle(document.querySelector(selector));
+      return {button:css("#issues").boxShadow, summary:css(".issue-brief").boxShadow,
+        top:css("#review").borderTopWidth, first:css(".issue-brief").borderTopWidth};
+    });
+    note("violation accent",accent);
+    for (const shadow of [accent.button,accent.summary]) {
+      assert.match(shadow,/ 2px 0px 0px 0px inset$/);
+      assert.ok(!shadow.includes("inset,"));
+    }
+    assert.equal(accent.top,"0px");
+    assert.equal(accent.first,"0px");
+    if (percent !== 50) await capture(page, "verification-"+percent);
     const menu = await page.locator("#review").boundingBox();
     note("verification bounds", pane,issues,menu);
     assert.ok(menu?.height > 0 && menu.y >= 40 && menu.y+menu.height <=
@@ -127,7 +165,6 @@ async function measure(app, view, percent) {
   }
   if (name==="reader") assert.ok(await page.locator("#article-state").isVisible());
   for (const i of [2,3]) {
-    near(data.icon[i],16*ratio);
     near(data.glyph[i],15*ratio);
   }
   data.buttons.forEach(([x,y,w,h], i) => {
@@ -136,7 +173,7 @@ async function measure(app, view, percent) {
     near(w,button*ratio);
     near(h,41*ratio);
   });
-  assert.ok(data.loaded && data.hit);
+  assert.ok(data.hit);
   assert.deepEqual(data.labels, ["최소화","최대화","닫기"]);
   assert.equal(data.title, children(app.pid).find(w=>fmt(w.h)===fmt(h)).title);
   return {name, percent, scale, hits, ...data};
@@ -173,7 +210,7 @@ async function controls(app,{page, h, name}) {
   // Deliver a double-click directly to this HWND, without touching global input.
   assert.ok(post(h, 0xa3, 2, 0)); // WM_NCLBUTTONDBLCLK, HTCAPTION
   await state(false);
-  await bar.locator(".caption-name").dblclick();
+  await bar.locator("#folder, #document-title, #settings-title").dblclick();
   await state(true);
   await max.click();
   await state(false);
@@ -192,7 +229,9 @@ async function controls(app,{page, h, name}) {
 
 single("F15.CAPTION",async (app,row) => {
   const main = app.page;
-  await example(app,"제목");
+  await selectFolder(app,fixture("발전 설비 예시"));
+  await main.locator("[data-list=t]").click();
+  await main.locator("[data-el=t].rg-active").waitFor();
   const reader = await openReader(app);
   for (let i=0;i<10;i++) await main.keyboard.press("Control+=");
   await wait("200% startup",()=>main.evaluate(()=>localStorage.getItem("rulegraph.preview.appZoom.v1")==="200"));
@@ -220,13 +259,7 @@ single("F15.CAPTION",async (app,row) => {
         await view.page.evaluate(() => Promise.all(document.getAnimations()
           .filter(animation => animation instanceof CSSTransition)
           .map(animation => animation.finished.catch(() => {}))));
-        const session = await view.page.context().newCDPSession(view.page);
-        try {
-          const shot = await session.send("Page.captureScreenshot", {format:"png"});
-          fs.writeFileSync(path.join(global.runFolder,view.name+".png"), Buffer.from(shot.data,"base64"));
-        } finally {
-          await session.detach();
-        }
+        await capture(view.page, view.name);
         const colors = () => view.page.locator(".titlebar").evaluate(el => {
           const active = el.classList.contains("active");
           const background = getComputedStyle(el).backgroundColor;
@@ -274,10 +307,20 @@ single("F15.CAPTION",async (app,row) => {
   const title = "설정 — " + path.basename(folder);
   await wait("settings relabeled", async () =>
     children(app.pid).some(w=>fmt(w.h)===fmt(settings.win.h) && w.title.startsWith(title)) &&
-    (await settings.page.locator(".titlebar .caption-name").textContent()).startsWith(title));
+    (await settings.page.locator(".titlebar #settings-title").textContent()) === title);
   for (const {page,h} of views.slice(1)) {
     global.checkDesktop("caption close",h,app.pid);
     await Promise.all([page.waitForEvent("close"),page.locator(".titlebar [data-action=close]").click()]);
     await wait("closed HWND",()=>!children(app.pid).some(w=>fmt(w.h)===fmt(h)));
   }
 });
+
+async function capture(page, name) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const shot = await session.send("Page.captureScreenshot", {format:"png"});
+    fs.writeFileSync(path.join(global.runFolder,name+".png"), Buffer.from(shot.data,"base64"));
+  } finally {
+    await session.detach();
+  }
+}

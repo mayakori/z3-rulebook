@@ -108,6 +108,11 @@ test("switching folders keeps the current view until another folder opens", asyn
   await start({ ...data(), project: "first" });
   const change = find("#choose");
   expect(change.textContent.trim()).toBe("폴더 변경");
+  expect(change.parentElement).toBe(find("#folder").parentElement);
+  expect(change.getAttribute("aria-label")).toBe("폴더 변경");
+  expect(change.querySelector("span").classList.contains("rg-sr")).toBe(true);
+  expect(change.querySelector("svg")).not.toBeNull();
+  expect(change.title).toContain("발전 설비");
   expect(find("#folder").hidden).toBe(false);
   expect(find("#folder").textContent).toBe("발전 설비");
   find("[data-list=a]").click();

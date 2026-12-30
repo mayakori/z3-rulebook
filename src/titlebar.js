@@ -32,7 +32,7 @@ function trackLayout(bar, toolbar) {
     });
   }
   const observer = new ResizeObserver(measure);
-  for (const el of [bar, toolbar, ...toolbar.children, ...toolButtons, ...controls, bar.querySelector(".caption-name")])
+  for (const el of [bar, toolbar, ...toolbar.children, ...toolButtons, ...controls])
     observer.observe(el);
   const changes = new MutationObserver(measure);
   changes.observe(toolbar, {subtree:true, childList:true, attributes:true, attributeFilter:["hidden"]});
@@ -66,23 +66,14 @@ export function installTitlebar(icon) {
   const button = (action, name, glyph) =>
     '<button type="button" data-action="' + action + '" aria-label="' + name +
     '" title="' + name + '">' + icon(glyph) + "</button>";
-  bar.innerHTML = '<img src="icon.png" alt="" draggable="false"><span class="caption-name"></span>' +
-    button("minimize", "최소화", "minimal") + button("toggle", "최대화", "maximum") +
+  bar.innerHTML = button("minimize", "최소화", "minimal") + button("toggle", "최대화", "maximum") +
     button("close", "닫기", "close");
-  const title = bar.querySelector("span");
   const toggle = bar.querySelector("[data-action=toggle]");
+  // The native title identifies the instance. The toolbar supplies its own
+  // project, document or settings heading.
   document.title = window.__RULEGRAPH_DEV_TITLE__ || window.__RULEGRAPH_CAPTION__;
-  // The workspace tab describes the selected folder, while the caption
-  // and taskbar keep the original application or development task name.
-  const syncTitle = () => { title.title = title.textContent = document.title; };
-  syncTitle();
-  let observer;
-  if (window.__RULEGRAPH_SETTINGS__) {
-    observer = new MutationObserver(syncTitle);
-    observer.observe(document.querySelector("title"), { childList:true, subtree:true, characterData:true });
-  }
   toolbar.replaceWith(bar);
-  title.after(toolbar);
+  bar.prepend(toolbar);
   html.classList.add("rg-framed");
   const stopLayout = trackLayout(bar, toolbar);
   const invoke = action => window.__TAURI__.core.invoke("caption_action", { action });
@@ -118,7 +109,6 @@ export function installTitlebar(icon) {
   for (const type of events) window.addEventListener(type, syncState);
   syncState();
   window.addEventListener("pagehide", () => {
-    observer?.disconnect();
     stopLayout();
     for (const type of events) window.removeEventListener(type, syncState);
   }, { once:true });

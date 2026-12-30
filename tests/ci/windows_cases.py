@@ -222,7 +222,7 @@ def caption_verdict(row):
         return "FAIL"
     fields = {
         "name", "percent", "scale", "dpr", "hits", "hit", "bar", "buttons",
-        "icon", "glyph", "loaded", "titleX", "contentTop",
+        "logo", "instanceVisible", "heading", "glyph", "contentTop",
     }
     for item in row["measurements"]:
         if not fields <= item.keys():
@@ -238,17 +238,15 @@ def caption_verdict(row):
         if (
             item["hits"] != [2, 8, 9, 20]
             or item["hit"] is not True
-            or item["loaded"] is not True
-            or not abs(item["titleX"] - scale * 34) <= 1
+            or item["logo"] is not False
+            or item["instanceVisible"] is not False
+            or not isinstance(item["heading"], str)
+            or not item["heading"].strip()
             or not abs(item["dpr"] - scale) < 0.01
             or len(item["bar"]) != 4
             or item["bar"][:2] != [0, 0]
-            or len(item["icon"]) != 4
             or len(item["glyph"]) != 4
-            or not abs(item["icon"][0] - scale * 10) <= 1
-            or not all(abs(v - scale * 16) <= 1 for v in item["icon"][2:])
             or not all(abs(v - scale * 15) <= 1 for v in item["glyph"][2:])
-            or not abs(item["icon"][1] + item["icon"][3] / 2 - scale * 20.5) <= 1
             or not abs(item["glyph"][1] + item["glyph"][3] / 2 - scale * 20.5) <= 1
             or not abs(item["bar"][3] - scale * 41) <= 1
             or not abs(item["contentTop"] - scale * 41) <= 1

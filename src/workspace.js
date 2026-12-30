@@ -433,7 +433,9 @@ function apply(data) {
   $("#folder").hidden = false;
   $("#folder").title = data.folder;
   $("#choose span").textContent = "폴더 변경";
-  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + data.folder;
+  $("#choose span").classList.add("rg-sr");
+  $("#choose").setAttribute("aria-label", "폴더 변경");
+  $("#choose").title = "폴더 변경 · 현재 폴더 " + data.folder;
   if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Rulegraph";
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;

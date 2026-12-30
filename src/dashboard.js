@@ -1787,6 +1787,7 @@ function focusRule(id) {
 }
 function buildIssues() {
   const issues = relations.filter((r) => r.status === "위반");
+  issueToggle.classList.toggle("bad", issues.length > 0);
   $("#rg-issue-count").textContent = "전체 위반 " + issues.length + "건";
   const entries = issues
     .map((r) => {
