@@ -591,6 +591,8 @@ decisions = ["Q03-003","Q03-005","Q03-008","Q03-011","Q03-013","Q09-004","Q09-00
 given = "발전 설비 네 카드와 관계 네 건, 증기터빈을 선택한 시트와 포인터 캡처"
 keep = "원본 ID와 검증 결과, 창 밖에서 마친 조작과 취소한 조작을 구분한다."
 cases = [
+  { key="MENUPOLL", test="F07 a poll between right press and release preserves the new menu for the same objects", input="선택 안에서 짧은 우클릭을 누른 동안과 메뉴가 열린 뒤 같은 자료가 도착", expected="선택과 메뉴를 유지하고 Esc로 닫음" },
+  { key="LABELPOLL", test="F07 a same-project refresh cannot drop a captured rectangle or label gesture", input="라벨에서 Shift 영역을 그릴 때 자동 갱신, 라벨 밀기 중 명칭 변경·취소·원본 삭제", expected="같은 ID면 캡처 유지, 마친 후 최신 명칭 표시, 대상이 사라지면 확정 없이 취소" },
   { key="LABELRESIZE", test="F07 a panel resize remeasures labels without changing saved locations", input="패널 폭에 따라 라벨 너비 72→88→72로 변화, 끄는 중 다시 넓히고 취소", expected="실제 폭에 맞춰 간격을 확보하고 원래 크기에서 복귀, 저장 위치와 쓰기 횟수 유지" },
   { key="LABELREPAIR", test="F07 the first confirmed drag preserves repaired manual positions on redraw and redo", input="겹쳐 저장된 출력 상한과 강화 효과를 연 뒤 한 라벨만 이동하고 갱신·되돌리기·다시 실행", expected="처음에는 저장하지 않고 확정 시 보정된 수동 위치를 고정하며 자동 명제는 원래 방식 유지" },
   { key="LABELSIZE", test="F07 label contact uses measured widths and heights and leaves hidden labels alone", input="68×24와 92×34 라벨을 가로·세로로 밀고 가려진 라벨도 저장", expected="중심 간격 가로 86·세로 35, 화면에 없는 명제의 위치 유지" },

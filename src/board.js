@@ -105,7 +105,7 @@ function curve(from, to, label) {
 
 export function createBoard({
   select, highlight, clearSelection, selectArea, openMenu, moved, hoverWires,
-  changed = () => {},
+  changed = () => {}, settled,
 }) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
@@ -499,6 +499,8 @@ export function createBoard({
     current.box?.remove();
     world.classList.remove("rg-panning");
     if (board.hasPointerCapture(current.id)) board.releasePointerCapture(current.id);
+    // Complete the placement or rollback before letting a queued scan render.
+    if (settled) queueMicrotask(settled);
     return current;
   }
   function cancel(ev) {
@@ -657,5 +659,5 @@ export function createBoard({
     positions.set(id, {x,y});
     fitted = false;
   }
-  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, dragging: () => !!drag };
+  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, cancel, dragging: () => !!drag };
 }

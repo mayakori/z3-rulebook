@@ -53,7 +53,7 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
-let writer, sheet, storageNotice = "";
+let writer, sheet, pendingScan, storageNotice = "";
 function notice(message) {
   const text = [storageNotice, message].filter(Boolean).join(" · ");
   $("#status").textContent = $("#status").title = text;
@@ -69,6 +69,9 @@ function normalNotice() {
 }
 const graph = createBoard({
   changed: remember,
+  settled() {
+    if (pendingScan && !graph.dragging()) apply(pendingScan, true);
+  },
   select(id, mode = "replace") {
     selectCard(state, index, id, mode);
     updateSelection();
@@ -456,15 +459,26 @@ function warningContent() {
 function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
-function apply(data) {
+function apply(data, background = false) {
   const reset = catalog?.project !== data.project;
   const next = indexDocs(data.docs);
+  const changedIds = reset || index.byId.size !== next.byId.size ||
+    [...index.byId].some(([id, d]) => next.byId.get(id)?.kind !== d.kind);
+  // A same-sheet poll can finish between pointerdown and the first move.
+  // Keep only its latest result. Losing an ID or a connection still cancels.
+  const preserveGesture = background && !changedIds && (graph.dragging() || menu.visible()) &&
+    [...index.byId].every(([id, d]) => d.kind !== "relation" ||
+      JSON.stringify(next.byId.get(id).nodes) === JSON.stringify(d.nodes));
+  if (preserveGesture && graph.dragging()) {
+    pendingScan = data;
+    return;
+  }
+  pendingScan = null;
   const menuChanged = menu.visible() && !reset &&
     [...selectedItems(state).nodes, ...selectedItems(state).claims]
       .some((id) => index.byId.get(id)?.kind !== next.byId.get(id)?.kind);
-  menu.close(true);
-  if (reset || index.byId.size !== next.byId.size ||
-      [...index.byId].some(([id, d]) => next.byId.get(id)?.kind !== d.kind)) history.clear();
+  if (!preserveGesture) menu.close(true);
+  if (changedIds) history.clear();
   if (reset) {
     state = initial();
     sheet = data.personal?.workspace;
@@ -597,10 +611,12 @@ async function load(action) {
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
-    if (data) apply(data);
+    if (data) apply(data, !choosing);
     else if (choosing) catalog ? normalNotice() : notice();
   } catch (err) {
     if (!choosing && catalog) {
+      pendingScan = null;
+      graph.cancel();
       stale = true;
       dropdown.close();
       $("#entries").replaceChildren();

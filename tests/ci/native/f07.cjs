@@ -1,12 +1,44 @@
 "use strict";
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const fs = require("node:fs");
 const { single, example } = require("./windows.cjs");
 
 // All pointer and key events go to the runner's verified WebView only.
 single("F07.MULTI", async (app, row, attempt) => {
   await example(app, "다중선택");
   const p = app.page;
+  async function shot(file) {
+    if (attempt !== 1) return;
+    const cdp = await p.context().newCDPSession(p);
+    try {
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(global.runFolder, file), Buffer.from(data, "base64"));
+    } finally {
+      await cdp.detach();
+    }
+  }
+  // Wait for the new layout to receive pointer events after a selection
+  // change or undo. Check the actual press as well as the intended point.
+  async function pressLabel(id, at, shift) {
+    const selector = "[data-mark=" + id + "]";
+    await p.locator(selector).hover();
+    await p.mouse.move(...at);
+    await p.waitForFunction(({ selector, at }) => {
+      const el = document.elementFromPoint(...at)?.closest("[data-mark]");
+      return el?.matches(selector) && el.matches(":hover");
+    }, { selector, at });
+    await p.evaluate(() => {
+      window.f07Press = null;
+      document.addEventListener("pointerdown", (ev) => {
+        const owner = document.querySelector("#rg-board");
+        window.f07Press = { id: ev.target.closest("[data-mark]")?.dataset.mark,
+          shift: ev.shiftKey, captured: owner.hasPointerCapture(ev.pointerId) };
+      }, { once: true });
+    });
+    await p.mouse.down();
+    assert.deepEqual(await p.evaluate(() => window.f07Press), { id, shift, captured:true });
+  }
   row.appZoom = await p.evaluate(async () => {
     const zoom = await import(new URL("app-zoom.js", location.href).href);
     await zoom.waitForZoom();
@@ -41,15 +73,23 @@ single("F07.MULTI", async (app, row, attempt) => {
   assert.deepEqual(row.moved, row.selected);
   await p.locator(o).click({ modifiers: ["Control"] });
   assert.deepEqual(await active(), ["t"]);
-  const mark = await centre("[data-mark=c]");
-  await p.keyboard.down("Shift");
-  await p.mouse.move(...mark);
-  await p.mouse.down();
-  await p.keyboard.up("Shift");
+  // At 200% the compact arrangement can put another card between the
+  // centre of the label and the target. Start inside the edge facing it.
   const target = await centre(o);
+  const labelBox = await p.locator("[data-mark=c]").boundingBox();
+  const mark = [
+    Math.round(target[0] < labelBox.x + labelBox.width / 2
+      ? labelBox.x + labelBox.width / 5 : labelBox.x + labelBox.width * 4 / 5),
+    Math.round(labelBox.y + labelBox.height / 2),
+  ];
+  assert.equal(await p.evaluate(([x,y]) => document.elementFromPoint(x,y)
+    ?.closest("[data-mark]")?.dataset.mark, mark), "c");
+  await p.keyboard.down("Shift");
+  await pressLabel("c", mark, true);
+  await p.keyboard.up("Shift");
   await p.mouse.move(target[0]+5, target[1]+5);
   await p.locator(".rg-marquee").waitFor({state:"attached"});
-  if (attempt === 1) await p.screenshot({ path: path.join(global.runFolder, "marquee.png") });
+  await shot("marquee.png");
   await p.mouse.up();
   row.mixed = await active();
   row.claim = await p.locator("[data-mark=c]").getAttribute("aria-pressed");
@@ -57,7 +97,7 @@ single("F07.MULTI", async (app, row, attempt) => {
   assert.equal(row.claim, "true");
   await p.locator(t).click({button:"right"});
   await p.locator("[data-graph-action=related]").waitFor();
-  if (attempt === 1) await p.screenshot({ path: path.join(global.runFolder, "menu.png") });
+  await shot("menu.png");
   await p.keyboard.press("Escape");
   await p.locator("[data-graph-action=related]").waitFor({state:"hidden"});
   await p.locator("#rg-board").focus();
@@ -69,7 +109,7 @@ single("F07.MULTI", async (app, row, attempt) => {
   assert.deepEqual(row.restored, ["o","t"]);
 
   // Move the centre of one label onto the other. Inspect both visible
-  // rectangles and the saved graph coordinates independently of node size.
+  // rectangles and the graph coordinates independently of node size.
   const source = "[data-mark=b]", other = "[data-mark=c]";
   const layout = () => p.evaluate(() => {
     const positions = (selector) => [...document.querySelectorAll(selector)]
@@ -78,8 +118,7 @@ single("F07.MULTI", async (app, row, attempt) => {
   });
   const original = await layout();
   const start = await centre(source), end = await centre(other);
-  await p.mouse.move(...start);
-  await p.mouse.down();
+  await pressLabel("b", start, false);
   await p.mouse.move(...end, { steps: 12 });
   await p.mouse.up();
   const displaced = await centre(other);
@@ -95,7 +134,7 @@ single("F07.MULTI", async (app, row, attempt) => {
   assert.ok(row.labelPush && row.labelGap >= 5.5, JSON.stringify({start,end,displaced,arrived,gap:row.labelGap}));
   assert.deepEqual((await layout()).cards, original.cards);
   assert.deepEqual(await active(), ["o","t"]);
-  if (attempt === 1) await p.screenshot({ path: path.join(global.runFolder, "label-push.png") });
+  await shot("label-push.png");
   await p.keyboard.press("Control+z");
   row.labelUndo = JSON.stringify(await layout()) === JSON.stringify(original);
   assert.equal(row.labelUndo, true);

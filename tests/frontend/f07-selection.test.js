@@ -78,6 +78,11 @@ async function start(work = view, source = docs) {
     ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? { ...data, docs: next, revision: 2 } : null);
     await call("sync");
   };
+  call.poll = async (next) => {
+    ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? { ...data, docs: next, revision: 2 } : null);
+    window.dispatchEvent(new Event("focus"));
+    return call();
+  };
   return call;
 }
 
@@ -362,6 +367,53 @@ test("F07 a panel resize remeasures labels without changing saved locations", as
   } finally {
     spy.mockRestore();
   }
+});
+
+test("F07 a same-project refresh cannot drop a captured rectangle or label gesture", async () => {
+  const call = await start(withLabels(labelLine));
+  down(label("c"), -160,-100,shift);
+  expect((await call.poll(docs)).dragging).toBe(true);
+  expect(captured.has(7)).toBe(true);
+  move(180,10);
+  expect(find(".rg-marquee")).toBeTruthy();
+  up(180,10);
+  expect((await call()).selected).toEqual(["t","o"]);
+  down(label("c"),-160,-100);
+  move(-116,-100);
+  const renamed = docs.map(d => d.id === "b" ? {...d, label:"강화 +30%"} : d);
+  expect((await call.poll(renamed)).dragging).toBe(true);
+  up(-116,-100);
+  await vi.waitFor(() => expect(label("b").textContent).toContain("강화 +30%"));
+  expect(labelPoint("b").x).toBe(32);
+  expect(labelPoint("m").x).toBe(180);
+  down(label("b"),32,-100);
+  move(56,-100);
+  await call.poll(docs);
+  key("Escape");
+  up(56,-100);
+  await vi.waitFor(() => expect(label("b").textContent).toContain("강화 효과"));
+  expect(labelPoint("b").x).toBe(32);
+  down(label("b"),32,-100);
+  move(56,-100);
+  expect((await call.poll(docs.filter(d => d.id !== "b"))).dragging).toBe(false);
+  up(56,-100);
+  expect(label("b")).toBeNull();
+  expect(labelPoint("m").x).toBe(180);
+});
+
+test("F07 a poll between right press and release preserves the new menu for the same objects", async () => {
+  const call = await start();
+  click(card("o"), shift);
+  down(card("t"), -180,0,right);
+  expect((await call.poll(docs)).dragging).toBe(true);
+  up(-180,0,right);
+  await Promise.resolve();
+  expect(find("[data-graph-action=related]")).toBeTruthy();
+  expect(active()).toEqual(["t","o"]);
+  await call.poll(docs);
+  expect(find("[data-graph-action=hide]")).toBeTruthy();
+  key("Escape");
+  expect(find("[data-graph-action=hide]")).toBeNull();
 });
 
 test("F07 canvas clicks freeze modifiers and count nodes only", async () => {
