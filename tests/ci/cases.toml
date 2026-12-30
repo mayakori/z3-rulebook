@@ -831,7 +831,7 @@ id = "F15_VIEW"
 scope = "F15"
 runner = "vitest"
 source = "tests/frontend/f15-titlebar.test.js"
-dependencies = ["src/workspace.css","src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/recent.js","src/workspace.html","src/graph-menu.js"]
+dependencies = ["src/workspace.css","src/canvases.css","src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/recent.js","src/workspace.html","src/graph-menu.js"]
 decisions = ["B00-009","Q20-002","Q28-002"]
 given = "개발판 작업명, 메인 창, 별도 설정 채널과 저장기 대역"
 keep = "다른 창이나 이전 프로젝트가 현재 폴더에 쓰지 않는다."
@@ -840,7 +840,7 @@ cases = [
   { key="MENU", test="F15 titlebar input dismisses the graph menu without swallowing the window action", input="노드 메뉴가 열린 상태에서 캔버스·폴더·제목·창 버튼 누르기", expected="메뉴는 상단바 아래에 표시, 기존 본문 클릭 소비 유지, 창 조작은 첫 입력에 한 번 처리" },
   { key="FOCUS_CHANGE", test="F15 closing settings preserves a new workspace focus", input="설정을 열고 메인 캔버스로 이동한 뒤 설정 창 닫기", expected="캔버스에 초점 유지" },
   { key="FRAME", test="F15 the outer frame uses the quiet divider in both activation states", input="공통 표시줄의 일반·활성 외곽선 규칙", expected="포커스에 따라 강조하지 않고 구분선 색의 1px 외곽선 유지" },
-  { key="MERGED", test="F15 merges the toolbar and keeps tools out of caption actions", input="통합 바의 도구와 빈 공간 조작, 검증 결과 위치", expected="폴더 변경은 창 조작과 분리하고 설정과 도움말은 상단바 밖에, 검증 결과는 설명 패널 최상단에 배치" },
+  { key="MERGED", test="F15 merges the toolbar and keeps tools out of caption actions", input="통합 바의 도구와 빈 공간 조작, 검증 결과 위치와 패널 스크롤 여백", expected="폴더 변경은 창 조작과 분리하고 설정과 도움말은 상단바 밖에, 검증 결과는 설명 패널 최상단에 배치, 목록·설명·탐색기에는 넘칠 때만 스크롤바 공간 확보" },
   { key="ZOOM", test="F15 the shared bar follows committed WebView zoom including failed steps", input="200·50·110·100·200% 적용 후 실패", expected="상단바 전체에 확정된 앱 배율 적용, 실패 시 직전 배율 유지" },
   { key="LIVE", test="F15 unsaved installed sessions answer late zoom subscribers without profile writes", input="설치판 프로필 미확정 세션에서 배율 200% 적용 후 새 창 구독", expected="세션 한정으로 배율을 응답하고 개인 저장 없음" },
   { key="RECENT_F13", test="F15 recent confirmation keeps caption active while blocking workspace input", input="최근 방문 삭제 확인과 Esc 취소", expected="제목 표시줄 유지, 본문 입력 차단 후 해제" },

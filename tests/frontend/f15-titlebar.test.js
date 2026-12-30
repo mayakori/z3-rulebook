@@ -72,11 +72,19 @@ test("F15 merges the toolbar and keeps tools out of caption actions", () => {
   expect(find("#rg-inspect").firstElementChild.contains(find("#issues"))).toBe(true);
   expect(find("#rg-inspect").contains(find("#review"))).toBe(true);
   const styles = document.createElement("style");
-  styles.textContent = readFileSync(resolve(import.meta.dirname, "../../src/workspace.css"), "utf8");
+  styles.textContent = ["workspace.css", "canvases.css"].map(file =>
+    readFileSync(resolve(import.meta.dirname, "../../src", file), "utf8")).join("\n");
   document.head.append(styles);
+  const reader = document.createElement("div");
+  reader.className = "reading";
+  find("#rg-workbench").append(reader);
   try {
-    expect(getComputedStyle(find("#rg-inspect-body")).getPropertyValue("scrollbar-gutter")).toBe("stable");
+    for (const id of ["#rg-lib", "#rg-inspect-body", "#tree"]) {
+      expect(getComputedStyle(find(id)).getPropertyValue("scrollbar-gutter"), id).toBe("auto");
+    }
+    expect(getComputedStyle(reader).getPropertyValue("scrollbar-gutter")).toBe("stable");
   } finally {
+    reader.remove();
     styles.remove();
   }
   const choose = find("#choose");
