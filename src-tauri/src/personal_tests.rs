@@ -80,6 +80,38 @@ fn q15_visits_survive_reopen_without_sharing_or_mutating_pin_files() {
 }
 
 #[test]
+fn f08_body_save_is_bound_to_the_reader_and_exact_source_version() {
+    let f = Fixture::new();
+    let path = f.root.join("a.md");
+    let header = "\u{feff}---\r\n종류: 노드\r\n이름: 터빈\r\nID: a\r\n# 보존\r\n---\r\n";
+    fs::write(&path, format!("{header}전\r\n")).unwrap();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    for label in ["reader-a", "reader-b"] {
+        app.readers.lock().unwrap().insert(label.into(), Reader {
+            project: view.project.clone(), id: "a".into(), kind: Kind::Node, origin: vec!["main".into()]
+        });
+    }
+    let version = &view.document_versions["a"];
+    let save = |label, id, version, body| app.save_body(label, &view.project, id, version, body);
+    assert!(save("main", "a", version, "x").is_err());
+    assert!(save("reader-a", "b", version, "x").is_err());
+    let edited = save("reader-a", "a", version, "**후**\n").unwrap();
+    assert!(edited.html.contains("<strong>후</strong>"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), format!("{header}**후**\r\n"));
+    assert!(save("reader-b", "a", version, "덮어쓰기").is_err());
+    let undone = save("reader-a", "a", &edited.content_version, "전\n").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), format!("{header}전\r\n"));
+    fs::write(f.root.join("duplicate.md"), format!("{header}전\r\n")).unwrap();
+    assert!(save("reader-a", "a", &undone.content_version, "충돌").is_err());
+    fs::remove_file(f.root.join("duplicate.md")).unwrap();
+    let external = format!("{header}외부 변경\r\n");
+    fs::write(&path, &external).unwrap();
+    assert!(save("reader-a", "a", &undone.content_version, "재실행").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), external);
+}
+
+#[test]
 fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
     let f=Fixture::new();
     for id in ["a","b"] {

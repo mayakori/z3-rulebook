@@ -1,0 +1,118 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+const ipc = mount("workspace.html","main");
+const originalChannel = globalThis.BroadcastChannel;
+const { flushPersonal } = await import("../../src/workspace.js");
+const press = (key, el = find("#rg-board")) => el.dispatchEvent(new KeyboardEvent("keydown",
+  { key, ctrlKey:true, bubbles:true, cancelable:true }));
+const node = id => ({id,kind:"node",name:"이름-"+id,category:"설비",file:id+".md",nodes:[],notes:[]});
+const docs = [node("t"), node("o"), node("s")];
+const card = id => find("[data-el="+id+"]");
+const open = async () => {
+  let channel;
+  const sent=[];
+  globalThis.BroadcastChannel = class {
+    constructor(name) { if (name.includes(".favorites.")) channel=this; }
+    postMessage(msg) {sent.push(msg);}
+    close() {}
+  };
+  const data={project:crypto.randomUUID(),folder:"설비",docs,revision:1,watching:true,warnings:[],
+    report:{issues:[],checks:{},state:"none",message:"없음"},personal:{appZoom:200}};
+  ipc.mockImplementation(async name=>name==="choose_folder"?data:null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  const send=(label,type,extra={})=>channel.onmessage({data:{type,label,revision:1,...extra}});
+  const toggle=(label,id)=>{
+    send(label,"toggle",{item:node(id)});
+    return sent.findLast(m=>m.type==="record" && m.label===label)?.token;
+  };
+  return {toggle, send, sent};
+};
+const pins=()=>Array.from(document.querySelectorAll("[data-pin-id]"),b=>b.dataset.pinId);
+afterEach(async ()=>{
+  await flushPersonal();
+  window.dispatchEvent(new Event("blur"));
+  globalThis.BroadcastChannel = originalChannel;
+});
+test("F08 reader pinning leaves main undo and redo independent",async()=>{
+  const {toggle,send}=await open();
+  find("[data-list=t]").click();
+  const token=toggle("reader-one","o");
+  press("z");
+  expect(card("t")).toBeNull();
+  find("#favorites-tab").click();
+  expect(pins()).toEqual(["o"]);
+  expect(token).toBeTruthy();
+  toggle("reader-two","s");
+  send("reader-two","undo",{token});
+  expect(pins()).toEqual(["o","s"]);
+  send("reader-one","undo",{token});
+  expect(pins()).toEqual(["s"]);
+  press("y");
+  expect(card("t")).toBeTruthy();
+  send("reader-one","redo",{token});
+  expect(pins()).toEqual(["o","s"]);
+});
+
+test("F08 pin undo merges different keys and defers later changes of the same key",async()=>{
+  const {toggle,send}=await open();
+  find("[data-star=t]").click();
+  toggle("reader-a","o");
+  find("#favorites-tab").click();
+  press("z"); expect(pins()).toEqual(["o"]);
+  press("y"); expect(pins()).toEqual(["t","o"]);
+  const off=toggle("reader-a","t");
+  const on=toggle("reader-b","t");
+  press("z");
+  expect(pins()).toEqual(["o","t"]);
+  expect(find("#work-notice").textContent).toContain("보류");
+  send("reader-b","undo",{token:on});
+  send("reader-a","undo",{token:off});
+  press("z"); expect(pins()).toEqual(["o"]);
+});
+
+test("F08 feedback uses one plain command and does not capture text input",async()=>{
+  await open();
+  find("[data-list=t]").click();
+  find("#find").focus();
+  expect(press("z",find("#find"))).toBe(true);
+  expect(card("t")).toBeTruthy();
+  find("#rg-board").focus();
+  press("z");
+  const toast=find("#work-notice");
+  expect(toast.textContent).toMatch(/^실행 취소\s*배치$/);
+  expect(toast.querySelector("button")).toBeNull();
+  expect(toast.textContent).not.toContain("이름");
+  press("y");
+  expect(find("#work-notice")).toBe(toast);
+  expect(toast.textContent).toMatch(/^다시 실행\s*배치$/);
+  expect(card("t")).toBeTruthy();
+});
+
+test("F08 closing a tab retires only its layout and leaves global pins",async()=>{
+  await open();
+  find("[data-star=o]").click();
+  find("[data-list=t]").click();
+  find("#sheet-new").click();
+  find("[data-work-tab='0']").click();
+  find("#sheet-close").click();
+  press("z");
+  find("#favorites-tab").click();
+  expect(pins()).toEqual([]);
+  expect(card("t")).toBeNull();
+  press("y");expect(pins()).toEqual(["o"]);
+  expect(find("#work-redo").disabled).toBe(true);
+});
+
+test("F08 neutral wheel gesture preserves the old redo branch",async()=>{
+  const {graphHistory}=await import("../../src/graph-history.js");
+  const actions=new Map(), restore=vi.fn(), page={};
+  const h=graphHistory({commands:{register:c=>actions.set(c.id,c)},current:()=>({page}),
+    graph:{dragging:()=>false,restoreCamera:restore},list:{dragging:()=>false}});
+  const c=z=>({x:0,y:0,z});
+  h.camera(c(1),c(2));actions.get("graph.undo").run();
+  h.camera(c(1),c(1.1),true,100);
+  h.camera(c(1.1),c(1),true,160);
+  expect(actions.get("graph.redo").enabled({rulesView:true,boardFocused:true})).toBe(true);
+  actions.get("graph.redo").run();expect(restore).toHaveBeenLastCalledWith(c(2));
+});

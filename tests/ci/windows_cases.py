@@ -263,6 +263,11 @@ def caption_verdict(row):
 
 
 def validate(name, row):
+    if name == "WIN.F08.UNDO":
+        expected = {"original": True, "separate": True, "errors": 0, "remaining": 0}
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.Q15.NAV":
         expected = {
             "appZoom": 200, "sheets": True, "link": True, "remaining": 0,

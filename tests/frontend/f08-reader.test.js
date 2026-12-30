@@ -1,0 +1,51 @@
+import { expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+const ipc=mount("article.html","reader-f08");
+test("F08 the reader alternates body edits and pin changes, retaining failed undo",async()=>{
+  let bridge;
+  const messages=[];
+  vi.stubGlobal("BroadcastChannel",class {
+    constructor(name) { if(name.includes(".favorites.")) bridge=this; }
+    postMessage(m) { messages.push(m); }
+    close() {}
+  });
+  const detail={project:"F08",revision:1,contentVersion:"v1",body:"기존",doc:{id:"c",kind:"relation",name:"상한",file:"c.md",nodes:[],text:"조건"},
+    html:"<p>기존</p>",related:[],nodes:[],extras:[],report:{state:"none",issues:[],checks:{}}};
+  let conflict=false;
+  ipc.mockImplementation(async(cmd,args)=>{
+    if(cmd==="read_article") return args.revision ? null : detail;
+    if(cmd==="save_article_body"){
+      if(conflict) throw Error("원본 변경");
+      return {...detail,revision:2,contentVersion:"v2",body:args.body,html:"<p>"+args.body+"</p>"};
+    }
+    return null;
+  });
+  await import("../../src/article.js");
+  await vi.waitFor(()=>expect(find(".markdown")).toBeTruthy());
+  const receive=msg=>bridge.onmessage({data:{label:"reader-f08",...msg}});
+  receive({type:"state",keys:[],revision:1});
+  const key=k=>document.body.dispatchEvent(new KeyboardEvent("keydown",{key:k,ctrlKey:true,bubbles:true,cancelable:true}));
+  key("z"); expect(messages.some(m=>m.type==="undo")).toBe(false);
+  find("#body-edit").click();
+  const input=find("#body-source");
+  expect(input.value).toBe("기존");
+  input.value="수정";input.dispatchEvent(new Event("input",{bubbles:true}));
+  find("#body-save").click();
+  await vi.waitFor(()=>expect(find(".markdown").textContent).toContain("수정"));
+  expect(ipc.mock.calls.find(c=>c[0]==="save_article_body")[1]).toMatchObject({project:"F08",id:"c",version:"v1",body:"수정"});
+  receive({type:"state",keys:[],revision:2});
+  receive({type:"record",token:"a",command:"고정 추가"});
+  key("z");expect(messages.at(-1)).toMatchObject({type:"undo",token:"a"});
+  receive({type:"applied",token:"a",redo:false});
+  await vi.waitFor(()=>expect(find("#work-notice").textContent).toContain("고정 추가"));
+  conflict=true;
+  key("z");
+  await vi.waitFor(()=>expect(find("#work-notice").textContent).toContain("보류"));
+  expect(find(".markdown").textContent).toContain("수정");
+  conflict=false;
+  key("z");
+  await vi.waitFor(()=>expect(find(".markdown").textContent).toContain("기존"));
+  key("y");
+  await vi.waitFor(()=>expect(find(".markdown").textContent).toContain("수정"));
+  expect(find("#work-notice").textContent).toMatch(/^다시 실행\s*본문 수정$/);
+});

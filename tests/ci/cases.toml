@@ -1,6 +1,7 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
 schema = 1
 [targets]
+F08 = "Rulegraph F08 / 윈도우별 실행 취소·다시 실행"
 Q15 = "Rulegraph Q15 / 시트·문서 이동과 최근 방문"
 Q14 = "Rulegraph Q14 / 즐겨찾기와 본문 위치"
 F07_CANVAS = "Rulegraph F07 / 캔버스 다중선택"
@@ -80,6 +81,62 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "F08_MAIN"
+scope = "F08"
+runner = "vitest"
+source = "tests/frontend/f08.test.js"
+dependencies = ["src/workspace.js","src/workspace.html","src/graph-history.js","src/work-history.js","src/favorites.js","src/pin-history.js","src/navigation.js","src/work-history.css","src/board.js"]
+decisions = ["F08-001","F08-002","F08-003","F08-004","F08-005","Q15-005","Q15-006","Q15-007","Q15-008"]
+given = "같은 폴더에 메인과 두 문서 창"
+keep = "창별 순서와 관련 없는 고정·방문 보존"
+cases = [
+  {key="OWNER",test="F08 reader pinning leaves main undo and redo independent",input="메인 배치 후 두 창의 고정과 취소",expected="다른 창의 이력과 고정 유지"},
+  {key="PINS",test="F08 pin undo merges different keys and defers later changes of the same key",input="다른 항목 및 동일 항목을 번갈아 고정",expected="목록 순서 복원과 후속 변경 보호"},
+  {key="TEXT",test="F08 feedback uses one plain command and does not capture text input",input="입력 중, 배치 취소와 다시 실행",expected="입력 보호, 대상 없는 명령 한 개"},
+  {key="CLOSE",test="F08 closing a tab retires only its layout and leaves global pins",input="고정 뒤 배치 탭 닫기",expected="고정만 취소하고 다시 실행"},
+  {key="NEUTRAL",test="F08 neutral wheel gesture preserves the old redo branch",input="취소 후 연속 휠로 원상 복귀",expected="기존 다시 실행 유지"},
+]
+
+[[behavior]]
+id = "F08_READER"
+scope = "F08"
+runner = "vitest"
+source = "tests/frontend/f08-reader.test.js"
+dependencies = ["src/article.js","src/article.html","src/reader-history.js","src/reader-navigation.js","src/work-history.js","src/favorite-reader.js","src/work-history.css"]
+decisions = ["F08-001","F08-002","F08-004","F08-005"]
+given = "메인에서 연 세부 문서"
+keep = "다른 창 이력 보호와 실패 시 취소 가능 상태 유지"
+cases = [
+  {key="EDIT",test="F08 the reader alternates body edits and pin changes, retaining failed undo",input="본문 저장·별 변경 뒤 외부 수정과 취소 재시도",expected="완료 순서와 원문 확인"},
+]
+
+[[behavior]]
+id = "F08_BODY"
+scope = "F08"
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/body.rs","src-tauri/src/storage.rs","src-tauri/src/catalog.rs"]
+decisions = ["F08-001","F08-002"]
+given = "본문을 연 두 창과 BOM·CRLF가 있는 원본"
+keep = "바인딩·원본 비교·메타데이터 보존"
+cases = [
+  {key="WRITE",test="workspace::personal_tests::f08_body_save_is_bound_to_the_reader_and_exact_source_version",input="저장 후 취소, 타 창 및 외부 수정, 중복 ID",expected="정확한 버전만 교체하고 나머지 원문 유지"},
+]
+
+[[behavior]]
+id = "WIN.F08"
+scope = "F08"
+runner = "windows"
+source = "tests/ci/native/f08.cjs"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/work-history.js","src/reader-history.js","src/work-history.css","src/workspace.js","src/article.js","src/favorites.js","src/favorite-reader.js","src/pin-history.js","src/graph-history.js","src-tauri/src/workspace/body.rs"]
+decisions = ["F08-001","F08-002","F08-003","F08-004","F08-005"]
+given = "비활성 데스크톱에서 연 발전 설비 사본과 출력 상한 창 두 개"
+keep = "한 창에서만 취소하고 원문 및 작업 이력을 분리"
+cases = [
+  {key="UNDO",test="F08.UNDO",input="메인 배치, 본문 편집과 고정 전환",expected="서로 다른 세 창에서 취소·재실행, 원본 복원과 종료 잔존 0",repeats=1},
+]
 
 [[behavior]]
 id = "Q15_MAIN"
