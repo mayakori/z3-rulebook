@@ -296,7 +296,6 @@
   font-weight:550;
   word-break:keep-all;
   overflow-wrap:anywhere;
-  transition:opacity .45s ease;
 }
 #rg-workbench #toast > .rg-i { color:var(--main); }
 #rg-workbench #toast[data-direction="undo"] { --accent:var(--main); }
@@ -320,7 +319,6 @@
   border-left:var(--hair);
 }
 #rg-workbench #toast button:hover { background:var(--wash); }
-#rg-workbench #toast.fade { opacity:0; }
 #rg-workbench #toast.fade button { pointer-events:none; }
 
 /* Scope the app's dialog backdrop to the simulated windows. */

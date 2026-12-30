@@ -52,8 +52,8 @@
       steps: ['시작', '고정 추가', '두 설비 이동', '석유 발전기 삭제', '실행 취소']
     },
     branch: {
-      number: '합의 · Q15-005~008', question: '화면 이동과 연속 휠은 각각 한 단계입니다. 새 작업이 생길 때만 다시 실행을 비웁니다.',
-      steps: ['시작', '화면 이동', 'Ctrl+휠 3회', '배율 취소', '문서 열람', '다시 확대', '다시 취소', '새 고정'], ready: 2
+      number: '합의 · Q15 · F08-007', question: '화면 이동과 연속 휠은 각각 한 단계입니다. 새 작업이 생길 때만 다시 실행을 비웁니다.',
+      steps: ['시작', '화면 이동', '일반 휠 3회', '배율 취소', '문서 열람', '다시 확대', '다시 취소', '새 고정'], ready: 2
     },
     source: {
       number: '복구 시험 · Q17', question: '두 설비를 옮긴 상태에서 원본만 바꿔 보세요. 같은 이름과 같은 ID를 구분합니다.',
@@ -68,7 +68,7 @@
   const sheet = n => ({ id:n, open:true, points:initial(n), camera:zero(), hidden:[], removed:[],
     pick:n === 1 ? ['o','t'] : ['o'], mark:n === 1 ? 'c' : '' });
   const timeline = () => ({past:[],future:[],note:''});
-  let s, scene = 'overview', option = 0, step = 0, player, toastTimer, fadeTimer, pinTimer, drag;
+  let s, scene = 'overview', option = 0, step = 0, player, toastTimer, fade, pinTimer, drag, appScale=1;
   const config = () => scenes[scene];
   const tab = () => s.tabs[s.active];
   const owner = () => s.detail || s.main;
@@ -116,7 +116,7 @@
   function record(entry) {
     if (!entry.changes && same(entry.before,entry.after)) return;
     endWheel();
-    dismiss();
+    fadeOut();
     const win = owner();
     win.note = '';
     win.past.push(entry);
@@ -288,7 +288,8 @@
   }
   function dismiss() {
     clearTimeout(toastTimer);
-    clearTimeout(fadeTimer);
+    fade?.cancel();
+    fade=null;
     $('#toast').hidden = true;
   }
   function inform(text, command = '', direction = '') {
@@ -311,10 +312,19 @@
     }
     toast.hidden = false;
     toast.classList.remove('fade');
-    toastTimer = setTimeout(() => {
-      toast.classList.add('fade');
-      fadeTimer = setTimeout(() => { toast.hidden = true; }, 480);
-    }, 2650);
+    toastTimer = setTimeout(fadeOut,1900);
+  }
+  function fadeOut() {
+    const toast=$('#toast');
+    if (toast.hidden || fade) return;
+    clearTimeout(toastTimer);
+    toast.classList.add('fade');
+    const animation=toast.animate([{opacity:1},{opacity:0}], {
+      duration:matchMedia('(prefers-reduced-motion: reduce)').matches ? 250 : 750,
+      easing:'ease-in-out',fill:'forwards'
+    });
+    fade=animation;
+    animation.onfinish=()=>{ if(fade===animation) dismiss(); };
   }
   function skip(redo) {
     const entry = from(redo).pop();
@@ -555,7 +565,7 @@
     ][step];
     if (scene === 'branch') return [
       '', '오른쪽 드래그 한 번으로 화면만 옮겼습니다. 방문은 0단계입니다.',
-      'Ctrl+휠 세 번으로 100% → 130%. Ctrl+Z 한 번이면 위치를 보존하고 배율을 100%로 돌립니다.',
+      '일반 휠 세 번으로 그래프를 100%에서 130%로 확대했습니다. Ctrl+휠은 앱 배율만 바꿉니다.',
       '다시 실행에 배율 한 건이 남습니다. 한 번 더 취소하면 화면 이동이 돌아옵니다.',
       '‘출력 상한’을 열고 메인으로 복귀했습니다. 최근 방문은 1건이고 다시 실행은 여전히 가능합니다.',
       '그래프 배율이 130%로 돌아왔습니다. 최근 방문은 그대로입니다.',
@@ -952,6 +962,7 @@
       return seek(config().ready);
     }
     if (act==='reset') return seek(config().ready);
+    if (act==='app-reset') return setAppScale(100);
     if (act==='prev' || act==='next') return seek(step+(act==='next'?1:-1));
     if (data.step !== undefined) return seek(+data.step);
     if (data.option !== undefined || act === 'replay') {
@@ -1009,11 +1020,25 @@
     apply(key==='y' || event.shiftKey?'redo':'undo');
   });
   window.addEventListener('keyup', event => { if (drag && event.key==='Control') previewDrag(false); });
+  function setAppScale(n) {
+    const percent = Math.max(50,Math.min(200,Math.round(n)));
+    appScale = percent/100;
+    $('.desk').style.zoom = appScale;
+    $('[data-act="app-reset"]').textContent = '앱 '+percent+'%';
+    draw();
+  }
+  window.addEventListener('wheel',event=>{
+    if (!event.ctrlKey || !event.deltaY || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.metaKey && !event.altKey && !event.shiftKey && !drag)
+      setAppScale(appScale*100 + (event.deltaY<0 ? 10 : -10));
+  }, {capture:true,passive:false});
   board.addEventListener('wheel', event => {
     event.preventDefault();
     if (!event.deltaY || drag || s.pending || s.detail) return;
     stop();
-    const rect = board.getBoundingClientRect(), ratio=scale();
+    const rect = board.getBoundingClientRect(), ratio=scale()*appScale;
     zoom(event.deltaY < 0 ? 1 : -1, performance.now(),
       (event.clientX-rect.left-rect.width/2)/ratio, (event.clientY-rect.top-rect.height/2)/ratio);
     draw();
@@ -1054,10 +1079,10 @@
       if (!drag.pan && !tab().pick.includes(drag.node)) selectItem(drag.node,false);
     }
     if (drag.pan) {
-      tab().camera={x:drag.camera.x+dx/scale(),y:drag.camera.y+dy/scale(),z:drag.camera.z};
+      tab().camera={x:drag.camera.x+dx/(scale()*appScale),y:drag.camera.y+dy/(scale()*appScale),z:drag.camera.z};
       return draw();
     }
-    drag.motion.advance((dx-drag.dx)/(scale()*drag.camera.z),(dy-drag.dy)/(scale()*drag.camera.z));
+    drag.motion.advance((dx-drag.dx)/(scale()*drag.camera.z*appScale),(dy-drag.dy)/(scale()*drag.camera.z*appScale));
     drag.dx=dx;
     drag.dy=dy;
     previewDrag(event.ctrlKey);
