@@ -100,6 +100,7 @@ cases = [
   {key="ANCESTOR",test="F18 close protects unsaved parent and history pages independently",input="하위 시트만 저장한 탭과 뒤로 간 탭 닫기",expected="빠진 시트를 구분해 저장하고 활성 탭 보존"},
   {key="UNICODE",test="F18 repeated long names and queued saves retain Unicode and the last acknowledged revision",input="경계 이모지가 있는 이름으로 연속 저장",expected="유효한 이름과 직전 성공 버전 전달"},
   {key="ACK",test="F18 retries a queued rename after losing the previous save acknowledgement",input="저장 직후 응답 유실과 후속 이름 변경",expected="최초 반영 여부 확인 후 새 이름만 반영"},
+  {key="REJECT",test="F18 rejected deletion keeps stored workspace links and a failed close still allows discard",input="삭제 기록 실패와 탭 닫기 저장 거부",expected="원래 탭 연결 보존과 닫기 재선택"},
 ]
 
 [[behavior]]

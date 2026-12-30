@@ -136,6 +136,35 @@ test("F18 retries a queued rename after losing the previous save acknowledgement
   expect(written.items).toHaveLength(1);
 });
 
+test("F18 rejected deletion keeps stored workspace links and a failed close still allows discard",async()=>{
+  let reject=false;
+  await open({},change=>{if(reject && change.canvases)throw Error("disk");return {}});
+  click("[data-list=t]");save("keep");
+  await flushPersonal();
+  const original=await latest("workspace");
+  reject=true;
+  menu(row("keep"),"delete");click("#canvas-delete-confirm");
+  expect(await flushPersonal()).toBe(false);
+  expect((await latest("workspace")).navigation?.links).toEqual(original.navigation.links);
+  reject=false;
+  click("#retry-save");
+  expect(await flushPersonal()).toBe(true);
+  expect((await latest("workspace")).navigation?.links).toBeUndefined();
+  click("#sheet-new");
+  click("[data-list=s]");
+  reject=true;
+  aux(tabs()[1]);click("[data-answer=save]");
+  await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(false));
+  await flushPersonal();
+  aux(tabs()[1]);
+  expect(find("#unsaved").open).toBe(true);
+  click("[data-answer=discard]");
+  expect(tabs()).toHaveLength(1);
+  reject=false;
+  click("#retry-save");
+  await flushPersonal();
+});
+
 test("F18 saved sheets restore by ID without copying visits or linked edits",async()=>{
   await open();
   click("[data-list=t]");

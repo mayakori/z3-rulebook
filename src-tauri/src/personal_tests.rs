@@ -216,6 +216,9 @@ fn f18_create_replay_cannot_revive_a_deleted_canvas() {
     let deleted=save(&app,&view,json!({"canvases":empty})).unwrap();
     assert_ne!(deleted["canvasRevision"],start["canvasRevision"]);
     assert!(save(&app,&view,json!({"canvases":add})).is_err());
+    empty.as_object_mut().unwrap().remove("ifMatch");
+    let repeated = save(&app,&view,json!({"canvases":empty})).unwrap();
+    assert_eq!(repeated["canvasRevision"],deleted["canvasRevision"]);
     assert_eq!(personal(&f.open(&app))["canvases"]["items"],json!([]));
 }
 
