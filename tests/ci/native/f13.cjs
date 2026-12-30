@@ -60,7 +60,7 @@ single("F13.SETTINGS", async (app, row) => {
   row.opening = await start.page.evaluate(async () => {
     await document.fonts.ready;
     const body = document.querySelector(".appearance-scroll");
-    return {width:innerWidth, height:innerHeight, work:[screen.availWidth,screen.availHeight],
+    return {width:innerWidth, height:innerHeight, dpr:devicePixelRatio, work:[screen.availWidth,screen.availHeight],
       overflow:body.scrollWidth - body.clientWidth, vertical:body.scrollHeight - body.clientHeight};
   });
   assert.ok(row.opening.overflow <= 1 && row.opening.width > row.opening.height);
@@ -178,8 +178,16 @@ single("F13.SETTINGS", async (app, row) => {
   }
   row.narrow = await narrowView(scale, "narrow");
   await main.keyboard.press("Control+0");
-  await page.waitForFunction(async () => (await import(new URL("app-zoom.js", location.href).href)).currentZoom() === 100);
-  assert.ok(Math.abs(await page.evaluate(() => innerWidth) - 2 * row.opening.width) <= 2);
+  // Acknowledging set_app_zoom precedes WebView2's resize and native hit-map update.
+  // Measure the rendered viewport only after the new device scale reaches both.
+  await page.waitForFunction(async initial => {
+    const zoom = await import(new URL("app-zoom.js", location.href).href);
+    return zoom.currentZoom() === 100 && Math.abs(devicePixelRatio - initial / 2) < 0.01 &&
+      document.querySelector(".titlebar").dataset.hitScale === String(devicePixelRatio);
+  }, row.opening.dpr);
+  row.resetView = await page.evaluate(() => ({width:innerWidth, height:innerHeight, dpr:devicePixelRatio}));
+  assert.ok(Math.abs(row.resetView.width - 2 * row.opening.width) <= 2, JSON.stringify(row.resetView));
+  assert.ok(Math.abs(row.resetView.height - 2 * row.opening.height) <= 2, JSON.stringify(row.resetView));
   row.mapWidths.push(await wideMap(page, 100));
   assert.deepEqual(row.mapWidths, [1080, 1080]);
   row.narrow100 = await narrowView(1, "narrow100");
