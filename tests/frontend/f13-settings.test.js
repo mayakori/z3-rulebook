@@ -8,7 +8,7 @@ const sheet = () => find("#settings-sheet");
 const all = (s) => [...document.querySelectorAll(s)];
 const ids = () => all("#settings-sheet [data-command]:not([hidden])").map((el) => el.dataset.command);
 const row = (id) => find('[data-command="' + id + '"]');
-const slot = (id) => row(id).querySelector("[data-bind]");
+const slot = (id) => row(id).querySelector("[data-bind], [data-add-key]");
 const key = (name) => find('[data-key="' + name + '"]');
 const mod = (name) => find('[data-mod="' + name + '"]');
 const act = (id, action) => row(id).querySelector("[data-" + action + "]").click();
@@ -32,6 +32,7 @@ function open() {
   button.focus();
   button.click();
   expect(sheet().open).toBe(true);
+  find("#shortcut-tab").click();
 }
 beforeEach(() => {
   // jsdom supplies the dialog element, without a native focus trap.
@@ -50,15 +51,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("F13 opens a single settings tab before folder selection and filters live commands", () => {
+test("F13 opens appearance and shortcut tabs before folder selection and filters live commands", () => {
   open();
-  expect(all("#settings-sheet [role=tab]")).toHaveLength(1);
-  expect(find("#settings-sheet [role=tab]").textContent.trim()).toBe("단축키");
-  expect(find("#settings-sheet [role=tab]").getAttribute("aria-selected")).toBe("true");
+  expect(all("#settings-sheet [role=tab]").map(b => b.textContent.trim())).toEqual(["외형", "단축키"]);
+  expect(find("#shortcut-tab").textContent.trim()).toBe("단축키");
+  expect(find("#shortcut-tab").getAttribute("aria-selected")).toBe("true");
   expect(new Set(ids())).toEqual(new Set(shortcuts.commands.list().map((c) => c.id)));
   expect(sheet().textContent).not.toContain("갤러리");
   expect(sheet().textContent).not.toContain("저장됨");
   expect(find("[role=switch]")).toBeNull();
+  expect(document.activeElement).toBe(find("#shortcut-tab"));
+  mode("name");
   expect(document.activeElement).toBe(find("#shortcut-name"));
   search("  ZOOMIN ");
   expect(ids()).toEqual(["app.zoomIn", "graph.zoomIn"]);
@@ -154,7 +157,7 @@ test("F13 captures one full chord cancels with Escape and runs only after closin
   expect(slot("app.zoomIn").textContent).toContain("F8");
   act("app.zoomIn", "restore-key");
   expect(updates()).toEqual([]);
-  expect(row("app.zoomIn").querySelector("[data-restore-key]").disabled).toBe(true);
+  expect(row("app.zoomIn").querySelector("[data-restore-key]")).toBeNull();
 });
 
 test("F13 shows both conflicting commands and supports clearing and restoring a binding", () => {
@@ -172,7 +175,7 @@ test("F13 shows both conflicting commands and supports clearing and restoring a 
   act("app.zoomReset", "clear-key");
   expect(banner.hidden).toBe(true);
   expect(updates()).toContainEqual({ command: "-app.zoomReset" });
-  expect(slot("app.zoomReset").textContent).toContain("키 추가");
+  expect(slot("app.zoomReset").getAttribute("aria-label")).toContain("단축키 추가");
   act("graph.fit", "clear-key");
   act("app.zoomReset", "restore-key");
   expect(updates()).toEqual([]);

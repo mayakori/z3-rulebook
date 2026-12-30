@@ -275,6 +275,10 @@ def validate(name, row):
         if not 0 <= row["exitEditMs"] < 300:
             return "FAIL"
         expected = {
+            "defaultDistance": 12,
+            "restoredDistance": 18,
+            "themes": ["dark", "dark", "dark"],
+            "extraKeys": ["F7"],
             "search": ["app.zoomReset"],
             "conflict": 2,
             "focus": "settings",

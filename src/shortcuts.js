@@ -66,7 +66,7 @@ export function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = (
       ...view,
       inputFocused: editing(target) || editing(active),
       controlFocused: !!target?.closest?.("button, a, input, select, textarea, [role=button], [tabindex]"),
-      dialogOpen: !!view.dialogOpen || [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true]")]
+      dialogOpen: !!view.dialogOpen || [...document.querySelectorAll("dialog[open]:not([data-independent]), [role=dialog][aria-modal=true]")]
         .some((el) => !el.closest("[hidden], [aria-hidden=true]")),
     };
   }

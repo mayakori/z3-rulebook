@@ -6,6 +6,8 @@ const min = 50, max = 200, step = 10;
 // the settings write, including edits initiated in a bound reader.
 let bind, wait;
 let setPercent, readPercent;
+let stageZoom;
+export function setZoomEditor(handler) { stageZoom = handler; }
 export function currentZoom() { return readPercent?.() ?? 100; }
 export async function changeZoom(percent) {
   if (savedPercent(percent) !== percent || !setPercent) throw Error("INVALID_REQUEST");
@@ -64,6 +66,7 @@ export function installAppZoom(root, commands) {
       }
       percent = next;
       document.documentElement.style.setProperty("--caption-scale", String(100 / percent));
+      window.dispatchEvent(new CustomEvent("app-zoom-changed", { detail: percent }));
     }
     if (local && !disposed) {
       show(`앱 배율 ${percent}%`);
@@ -151,7 +154,7 @@ export function installAppZoom(root, commands) {
   ].map(([id, title, delta]) => commands?.register({
     id, title, repeat: true,
     allowInInput: (key) => ["ctrl+plus", "ctrl+minus", "ctrl+0"].includes(key),
-    run: () => change(delta),
+    run: () => stageZoom ? stageZoom(delta) : change(delta),
   }));
   return () => {
     disposed = true;

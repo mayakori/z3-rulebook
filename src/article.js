@@ -10,6 +10,7 @@ import {
 } from "./project.js";
 import { solverReport } from "./verification.js";
 import { bindFolderZoom } from "./app-zoom.js";
+import { readerAppearance } from "./appearance.js";
 import { installControl } from "./control.js";
 
 let project = "",
@@ -148,6 +149,7 @@ function claimFacts({ doc, nodes, report, related }) {
   );
 }
 
+const bindAppearance = readerAppearance(shortcuts);
 let current;
 function display(data) {
   current = data;
@@ -197,7 +199,7 @@ function display(data) {
     "</div>";
   body.querySelector(".reading").scrollTop = oldScroll;
   body.querySelector(".facts").scrollTop = leftScroll;
-  if (project !== data.project || Object.hasOwn(data, "keybindings"))
+  if (!bindAppearance(data) && (project !== data.project || Object.hasOwn(data, "keybindings")))
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;

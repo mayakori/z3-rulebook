@@ -84,6 +84,20 @@ export function parseWhen(expr = "") {
   });
 }
 
+function uniqueAliases(key, extra) {
+  const seen = new Set([normKey(key)]);
+  return extra.filter(spec => {
+    const value = normKey(spec);
+    if (!value || seen.has(value)) return false;
+    seen.add(value);
+    return true;
+  });
+}
+function sameAliases(a = [], b = []) {
+  return a.length === b.length && a.every((spec, i) => normKey(spec) === normKey(b[i]));
+}
+
+
 function entry(value) {
   if (!value || typeof value.command !== "string") return null;
   const { command, key, when, global } = value;
@@ -92,6 +106,7 @@ function entry(value) {
   if (command.startsWith("-")) return { command };
   if (!parseKey(key)) return null;
   const binding = { command, key };
+  if (Array.isArray(value.aliases)) binding.aliases = uniqueAliases(key, value.aliases);
   if (when !== undefined) binding.when = when;
   if (global !== undefined) binding.global = global;
   return binding;
@@ -133,7 +148,7 @@ export function resolveKeymap(defaults, contents) {
     // Map.set replaces an existing value without changing its priority.
     const prior = byId.get(id);
     const next = { ...prior, ...patch };
-    if (prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
+    if (!patch.aliases && prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
     byId.set(id, next);
   }
   return [...byId.values()];
@@ -157,7 +172,7 @@ export function buildRows(commands, effective, defaults = DEFAULT_KEYBINDINGS) {
     const binding = byId.get(id);
     const key = binding?.key ?? null;
     const global = binding?.global ?? false;
-    const customized = normKey(key) !== normKey(def?.key) ||
+    const customized = !sameAliases(binding?.aliases, def?.aliases) || normKey(key) !== normKey(def?.key) ||
       global !== (def?.global ?? false) || binding?.when !== def?.when;
     const conflicts = [key, ...(binding?.aliases || [])]
       .flatMap((k) => groups.get(normKey(k)) || []).filter((other) => other !== id);
@@ -184,7 +199,7 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
   const order = new Set([...initial, ...explicit.keys(), ...desired.keys()]);
   for (const command of order) {
     if (!registeredIds.has(command) || !desired.has(command)) continue;
-    const { key, global } = desired.get(command);
+    const { key, global, aliases = [] } = desired.get(command);
     const def = defaults.find((b) => b.command === command);
     if (key === null) {
       if (def) out.push({ command: "-" + command });
@@ -194,9 +209,11 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
     // Re-adding a removed default moves it to the end at that point in the
     // file. Keep the removal so later edits cannot change the winner.
     if (def && removed.has(command) && explicit.has(command)) out.push({ command: "-" + command });
-    else if (def && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
+    else if (def && sameAliases(aliases, def.aliases) && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
         (when === undefined || when === def.when)) continue;
     const change = { command, key, global };
+    // [] explicitly clears a default alias. Keep single-key files unchanged.
+    if (aliases.length || def?.aliases) change.aliases = aliases;
     if (when !== undefined) change.when = when;
     out.push(change);
   }

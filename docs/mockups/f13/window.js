@@ -7,7 +7,7 @@
   const zoom = $("#zoom"), stepper = $("#zoom-controls .stepper"), zoomControls = $("#zoom-controls");
   const snapDistance = $("#snap-distance");
   let zoomDraft; // undefined = unchanged, null = incomplete or invalid
-  const defaults = { theme: "system", font: "Noto Sans KR", size: 14, zoom: 100, snapDistance: 8 };
+  const defaults = { theme: "system", font: "Noto Sans KR", size: 14, zoom: 100, snapDistance: 12 };
   const snapshot = { appearance: { ...defaults }, keys: [] };
   const families = $$("[data-font]");
   const label = (font) => families.find(b => b.dataset.font === font).textContent;

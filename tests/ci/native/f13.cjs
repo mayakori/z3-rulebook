@@ -2,19 +2,20 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { single, example } = require("./windows.cjs");
+const { single, example, openReader, closeReader } = require("./windows.cjs");
 const openSettings = require("./settings.cjs");
 
 single("F13.SETTINGS", async (app, row) => {
   await example(app, "키 설정");
   const main = app.page;
+  const reader = await openReader(app);
   for (let i=0;i<10;i++) await main.keyboard.press("Control+=");
   await main.waitForFunction(() => localStorage.getItem("rulegraph.preview.appZoom.v1")==="200");
   const open = main.locator("#settings");
   assert.equal(await open.count(), 1, "settings button in the main window");
   let { page } = await openSettings(app);
   let sheet = page.locator("#settings-sheet");
-  const slot = (id) => sheet.locator('[data-command="' + id + '"] [data-bind]');
+  const slot = (id) => sheet.locator('[data-command="' + id + '"]').locator("[data-bind], [data-add-key]").first();
   const state = () => sheet.evaluate((el) => ({
     overflow: el.scrollWidth - el.clientWidth,
     keys: el.querySelectorAll("[data-key]").length,
@@ -23,6 +24,21 @@ single("F13.SETTINGS", async (app, row) => {
   const shot = (name) => page.screenshot({ path: path.join(global.runFolder, name + ".png") });
   await sheet.waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => true));
+  assert.equal((await state()).tab, "외형");
+  row.defaultDistance = Number(await sheet.locator("#snap-distance").inputValue());
+  assert.equal(row.defaultDistance, 12);
+  await sheet.locator("#snap-distance").fill("18");
+  await page.keyboard.press("Enter");
+  await sheet.locator("[data-theme=dark]").click();
+  await page.waitForFunction(() => document.querySelector("#appearance-status").textContent === "저장됨");
+  row.themes = [];
+  for (const view of [page,main,reader.page]) {
+    await view.waitForFunction(() => document.documentElement.style.colorScheme === "dark");
+    row.themes.push(await view.evaluate(() => document.documentElement.style.colorScheme));
+  }
+  await closeReader(app,reader);
+  await shot("appearance");
+  await sheet.locator("#shortcut-tab").click();
   row.desktop = await state();
   assert.equal(row.desktop.tab, "단축키");
   assert.ok(row.desktop.keys > 50 && row.desktop.overflow <= 1);
@@ -34,6 +50,10 @@ single("F13.SETTINGS", async (app, row) => {
   );
   assert.deepEqual(row.search, ["app.zoomReset"]);
   await sheet.locator("[data-mode=name]").click();
+  await slot("graph.zoomIn").click();
+  await sheet.locator("#appearance-tab").click();
+  assert.equal(await sheet.locator('[data-capturing=true]').count(),0);
+  await sheet.locator("#shortcut-tab").click();
   await slot("graph.zoomIn").click();
   await page.keyboard.press("Escape");
   assert.ok(await sheet.isVisible());
@@ -84,6 +104,14 @@ single("F13.SETTINGS", async (app, row) => {
   assert.equal(row.zoom, "115%");
   ({ page } = await openSettings(app));
   sheet = page.locator("#settings-sheet");
+  assert.equal((await state()).tab, "단축키");
+  row.restoredDistance = Number(await sheet.locator("#snap-distance").inputValue());
+  assert.equal(row.restoredDistance, 18);
+  await sheet.locator('[data-command="graph.zoomIn"] [data-add-key]').click();
+  await page.keyboard.press("F7");
+  await saved();
+  assert.deepEqual(bindings(), [{command:"graph.zoomIn", key:"F8", aliases:["F7"], global:false}]);
+  row.extraKeys = bindings()[0].aliases;
   await sheet.locator("[data-reset-keys]").focus();
   await page.keyboard.down("Space");
   try {
@@ -99,7 +127,7 @@ single("F13.SETTINGS", async (app, row) => {
   row.afterReset = await main.locator(".rg-ratio").innerText();
   assert.equal(row.afterReset, "115%");
   ({page} = await openSettings(app));
-  await page.locator('[data-command="graph.zoomIn"] [data-bind]').click();
+  await page.locator('[data-command="graph.zoomIn"] [data-add-key]').click();
   let editTime;
   return {
     async beforeClose() {

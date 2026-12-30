@@ -1,0 +1,15 @@
+{
+  "task_id": "F13",
+  "objective": "Review the F13 independent settings UI, multi-shortcut, appearance, storage, and 12px native window snap changes since a29e17b. F15-P01 provides the window and caption base.",
+  "scope": {"allowed_paths": ["src/", "src-tauri/", "tests/", "docs/"]},
+  "acceptance_criteria": [
+    "Provide appearance and shortcut tabs. Keep the current tab on recall and remember the last one after closing within the session. Cancel transient capture and preserve edited bindings.",
+    "Commit draft settings zoom only on leaving the control. Keep graph zoom and desktop scaling independent. Apply validated appearance changes to the same session's windows and respect F03 storage boundaries.",
+    "Support multiple ordered keyboard combinations, search, collision handling, editing, 900ms reset and save retry without losing legacy or unknown bindings.",
+    "Use 12 physical pixels for default snap and restore. Preserve existing distances, limit requests to the main window, and avoid automatic placement changes.",
+    "Run the headless harness and Windows tests on inactive desktops only. Do not merge main or deploy."
+  ],
+  "required_checks": ["tests", "lint", "rust", "frontend"],
+  "max_retries": 0,
+  "review_required": true
+}

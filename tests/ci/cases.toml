@@ -7,7 +7,7 @@ F01 = "Rulegraph barebone 0.1.0"
 F03 = "Rulegraph F03 / 단일 시트와 개인 설정"
 F04 = "Rulegraph F04 v2 / shared sources and instance restart"
 F05 = "Rulegraph commands and shortcuts 0.1.0"
-F13 = "Rulegraph shortcut settings tab 0.1.0"
+F13 = "Rulegraph 독립 설정 창 v2"
 D02 = "Rulegraph dev 0.1.0 / worktree isolation"
 preview = "Rulegraph preview 0.1.0"
 D03 = "Q28 CI 1"
@@ -178,7 +178,7 @@ id = "F04_NATIVE"
 scope = "F04"
 runner = "windows"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/native/installed.cjs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/workspace.css","src/workspace.html","src/common.js","src/app-zoom.js","src/shortcuts.js","src/keymap.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/board.js","src/personal.js"]
+dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/native/installed.cjs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/workspace.css","src/workspace.html","src/common.js","src/app-zoom.js","src/shortcuts.js","src/keymap.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/board.js","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src-tauri/src/window_snap.rs","src-tauri/src/window_snap/native.rs"]
 decisions = ["B00-003","B00-006","B00-007","Q02-003","Q28-001","Q28-015","Q28-029"]
 given = "전용 비활성 데스크톱·사본·LOCALAPPDATA, 번들 화면의 설치판과 두 개발판"
 keep = "사용자 입력과 저장 경로를 공유하지 않고 실제 창과 프로세스를 소유권으로 식별한다."
@@ -476,7 +476,7 @@ id = "WIN.F15"
 scope = "F15"
 runner = "windows"
 source = "tests/ci/native/f15.cjs"
-dependencies = ["tests/ci/native/settings.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/titlebar.js","src/titlebar.css","src/styles.css","src/workspace.html","src/workspace-page.js","src/workspace.js","src/workspace.css","src/shortcut-settings.js","src/settings-window.js","src/shortcut-settings.css","src/article.js","src-tauri/src/dev.rs","src-tauri/src/main.rs","src-tauri/src/caption.rs","src-tauri/src/workspace.rs"]
+dependencies = ["tests/ci/native/settings.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/titlebar.js","src/titlebar.css","src/styles.css","src/workspace.html","src/workspace-page.js","src/workspace.js","src/workspace.css","src/shortcut-settings.js","src/settings-window.js","src/shortcut-settings.css","src/article.js","src-tauri/src/dev.rs","src-tauri/src/main.rs","src-tauri/src/caption.rs","src-tauri/src/workspace.rs","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src-tauri/src/window_snap.rs","src-tauri/src/window_snap/native.rs"]
 decisions = ["B00-007","B00-009","Q28-002","Q28-046"]
 given = "비활성 Win32 데스크톱의 실제 메인·상세·설정 HWND와 WebView2"
 keep = "전역 입력 없이 소유 창만 측정하며 운영체제 스냅 메뉴 육안 확인과 구분한다."
@@ -489,7 +489,7 @@ id = "F15_VIEW"
 scope = "F15"
 runner = "vitest"
 source = "tests/frontend/f15-titlebar.test.js"
-dependencies = ["src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js"]
+dependencies = ["src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css"]
 decisions = ["B00-009","Q20-002","Q28-002"]
 given = "개발판 작업명, 메인 창, 별도 설정 채널과 저장기 대역"
 keep = "다른 창이나 이전 프로젝트가 현재 폴더에 쓰지 않는다."
@@ -1063,7 +1063,7 @@ id = "F13_PERSONAL"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-personal.test.js"
-dependencies = ["src/workspace.js","src/personal.js","src/board.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcuts.js","src/keymap.js","src/app-zoom.js"]
+dependencies = ["src/workspace.js","src/personal.js","src/board.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcuts.js","src/keymap.js","src/app-zoom.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/settings-window.js"]
 decisions = ["Q20-002","Q20-007","B00-009","Q28-002","Q28-024"]
 given = "F03 개인 설정 저장기와 F05·F13 화면을 함께 연결한 두 프로젝트"
 keep = "프로젝트별 변경분만 전달하고 로드만으로 저장하지 않는다."
@@ -1080,12 +1080,12 @@ id = "F13_SETTINGS"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-settings.test.js"
-dependencies = ["src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js"]
+dependencies = ["src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/settings-window.js"]
 decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009"]
 given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연계와 전역 가능 명령은 대역으로 검증한다."
 keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
 cases = [
-  { key = "TAB", test = "F13 opens a single settings tab before folder selection and filters live commands", input = "시작 화면에서 설정 열기, 한국어 이름·ID·없는 명령 검색 후 닫기", expected = "단축키 탭 한 개, 등록 명령만 표시하고 설정 버튼으로 초점 복귀" },
+  { key = "TAB", test = "F13 opens appearance and shortcut tabs before folder selection and filters live commands", input = "시작 화면에서 설정 열기, 한국어 이름·ID·없는 명령 검색 후 닫기", expected = "외형·단축키 탭 두 개, 등록 명령만 표시하고 설정 버튼으로 초점 복귀" },
   { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
   { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "정확한 조합과 강조만 갱신하고 명령 실행 없음" },
   { key = "CAPTURE", test = "F13 captures one full chord cancels with Escape and runs only after closing", input = "앱 확대 키 취소·한글 조합·F8 편집 후 닫고 재열기", expected = "Esc는 입력만 취소, 닫은 뒤 F8에 110% 한 번, 행 복원 가능" },
@@ -1117,12 +1117,12 @@ id = "WIN.F13"
 scope = "F13"
 runner = "windows"
 source = "tests/ci/native/f13.cjs"
-dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs","src/app-zoom.js"]
-decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046"]
+dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/workspace.html","src/workspace.js","src/workspace.css","src/styles.css","src/shortcut-settings.css","src/shortcut-settings.js","src/shortcut-map.js","src/keymap.js","src/shortcuts.js","src/board.js","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs","src/app-zoom.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src-tauri/src/window_snap.rs","src-tauri/src/window_snap/native.rs","src/article.js"]
+decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046","F13-001","F13-010","F13-013","F13-014","F13-028","F13-029"]
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
 cases = [
-  { key = "SETTINGS", test = "F13.SETTINGS", input = "200%에서 설정 열기, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 480px 창, 닫고 다시 로드해 실행, 전체 초기화와 F9 지정 직후 종료", expected = "단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
+  { key = "SETTINGS", test = "F13.SETTINGS", input = "200%에서 두 탭 열기·세 창 외형 변경·스냅 거리 복원·여러 조합의 저장, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 480px 창, 닫고 다시 로드해 실행, 전체 초기화와 F9 지정 직후 종료", expected = "기본 12px와 18px 재열기, 메인·상세·설정 창 테마 일치, 단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
 ]
 
 [[behavior]]
@@ -1241,4 +1241,53 @@ cases = [
   { key = "BUILD", test = "RC-BUILD", input = "배포용 빌드와 패키지 생성, 최종 파일별 해시 기록", expected = "구성·버전·파일별 식별값 일치, 테스트 주입 기능 제외", repeats = 1 },
   { key = "SMOKE", test = "RC-SMOKE", input = "실제 배포할 파일을 새로 실행", expected = "30초 내 조작 가능, 10초 내 정상 종료, 이전 후보 결과 재사용 금지", repeats = 1 },
   { key = "IDENTITY", test = "RC-IDENTITY", input = "실제 검사한 파일과 최종 후보의 식별값 대조", expected = "하나라도 다르면 실패, 파일 또는 근거 누락 시 보류", repeats = 1 },
+]
+
+[[behavior]]
+id = "F13_SNAP"
+scope = "F13"
+decisions = ["Q22-001", "Q22-007", "Q22-009", "F13-029"]
+runner = "rust"
+source = "src-tauri/src/window_snap.rs"
+dependencies = ["src-tauri/src/window_snap/native.rs", "src-tauri/src/caption.rs", "src-tauri/src/main.rs", "src-tauri/Cargo.toml"]
+given = "서로 맞닿는 모니터 작업 영역과 겹치는 창의 물리 좌표"
+keep = "끌고 있는 창의 사용자 이동·크기 조절에만 보정 적용"
+cases = [
+  { key="RANGE", test="window_snap::tests::distance_is_bounded_and_main_only", input="초기값과 메인·설정·상세 창의 거리 변경 요청", expected="기본 12px, 메인만 1~100px 허용, 실패 시 이전 값 유지" },
+  { key="DRAG", test="window_snap::tests::drag_tracks_pointer_and_releases_each_axis_independently", input="창을 끌며 붙는 거리 12·13px, 떼는 거리 33·34px, Alt 전환", expected="시작 포인터 기준으로 축별 독립 보정, Alt로 해제" },
+  { key="MONITOR", test="window_snap::tests::adjacent_monitors_and_visible_frames_use_physical_pixels", input="음수 원점, 맞닿는 작업 영역과 가려진 테두리, 80px 설정, DPI 전환 때 x=520 제안 뒤 1px 이동", expected="경계 밖 1px 정렬과 80px 초과 시 해제, DPI 전환 직후 x=521 유지" },
+  { key="CANCEL", test="window_snap::tests::cancelled_or_replaced_drag_cannot_be_reinstalled", input="창 측정 중 취소·파기 또는 같은 창에 새 드래그 시작", expected="취소된 세션은 복원하지 않고 최신 드래그만 유지" },
+  { key="VISIBLE", test="window_snap::tests::only_exposed_segments_inside_work_areas_can_arm", input="앞 창에 가려진 구간과 작업 영역 밖 창, 옆 걸침 여유 29·30px", expected="작업 영역 안의 보이는 구간과 30px 미만 거리에서만 붙음" },
+  { key="RESIZE", test="window_snap::tests::resize_only_adjusts_dragged_edges_and_respects_minimum", input="두 모서리를 조절해 최소 크기와 붙는 거리 경계 통과, 최소 폭 400에서 오른쪽 목표 499·506", expected="끄는 변만 변경, 최소 크기를 만족하는 가장 가까운 506 선택, 떼는 거리 미적용" },
+]
+
+[[behavior]]
+id = "F13_APPEARANCE"
+scope = "F13"
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/personal.rs", "src-tauri/src/workspace.rs"]
+decisions = ["F13-001", "F13-028", "F13-029", "Q19-004"]
+given = "개발·설치 임시 프로필의 개인 설정"
+keep = "다른 키와 데이터 폴더의 원본은 보존한다."
+cases = [
+  { key="STORE", test="workspace::personal_tests::f13_appearance_roundtrip_and_validation_preserve_other_settings", input="테마·글꼴·크기·스냅과 앱 배율을 교대로 저장하고 범위 밖 값 전송", expected="기본 12px, 잘못된 값 거부, 개발판 폴더 격리와 설치판 배율 보존" },
+]
+
+[[behavior]]
+id = "F13_WINDOW"
+scope = "F13"
+runner = "vitest"
+source = "tests/frontend/f13-window.test.js"
+dependencies = ["src/workspace.html","src/settings-window.js","src/appearance.js","src/settings-ui.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/keymap.js","src/app-zoom.js","src/combinations.js","src/shortcuts.js","src/window-settings.css"]
+decisions = ["F13-001", "F13-002", "F13-003", "F13-004", "F13-005", "F13-006", "F13-007", "F13-009", "F13-010", "F13-011", "F13-012", "F13-013", "F13-014", "F13-015", "F13-016", "F13-017", "F13-018", "F13-019", "F13-020", "F13-021", "F13-022", "F13-023", "F13-024", "F13-025", "F13-026", "F13-027", "F13-028", "F13-029"]
+given = "독립 설정 창, 개인 저장과 세션 통신 대역"
+keep = "명령 충돌 순서와 기존 단일 키 저장 호환성을 유지한다."
+cases = [
+  { key="TABS", test="F13 switches two tabs and cancels capture without erasing search", input="F13 switches two tabs and cancels capture without erasing search", expected="두 탭, 검색 보존, 입력 취소" },
+  { key="SNAP", test="F13 snap defaults to 12 and edits valid physical distances only", input="F13 snap defaults to 12 and edits valid physical distances only", expected="12px 기본 및 복원, 잘못된 거리 거부" },
+  { key="THEME", test="F13 theme and type preview update together only after release", input="F13 theme and type preview update together only after release", expected="테마와 글꼴 변경, 21px 미리보기 후 20px 적용" },
+  { key="ZOOM", test="F13 zoom commits once on leaving the group and never by timeout", input="F13 zoom commits once on leaving the group and never by timeout", expected="대기해도 배율 불변, 이탈 시 160% 한 번, Esc 취소" },
+  { key="MULTI", test="F13 ordered shortcut alternatives survive reload and individual removal", input="F13 ordered shortcut alternatives survive reload and individual removal", expected="개별 추가·교체·제거·복원과 중복 방지" },
+  { key="CONFLICT", test="F13 keeps existing shortcuts when the second chord collides or is cancelled", input="F13 keeps existing shortcuts when the second chord collides or is cancelled", expected="겹친 조합만 강조하고 취소 후 유지" },
 ]

@@ -12,6 +12,7 @@ mod personal;
 mod report;
 mod sessions;
 mod storage;
+mod window_snap;
 mod workspace;
 #[cfg(all(windows, not(test), feature = "desktop"))]
 use workspace::control::desktop;
@@ -252,6 +253,7 @@ fn main() {
             desktop::control_reply,
             open_detail,
             caption::caption_action,
+            window_snap::set_snap_distance,
             workspace::settings_window,
             workspace::workspace_close,
             set_app_zoom,

@@ -389,7 +389,7 @@ function apply(data) {
       if (!failed) $("#discard-exit").hidden = true;
       normalNotice();
     });
-    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer.edit("appZoom", n));
+    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
     inspectedId = null;
     filter.value = "";
     dropdown.close();

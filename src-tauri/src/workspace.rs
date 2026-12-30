@@ -118,6 +118,7 @@ pub struct Detail {
     related: Vec<Document>,
     report: Report,
     keybindings: Value,
+    appearance: Value,
     #[serde(rename = "appZoom")]
     app_zoom: Value,
 }
@@ -344,6 +345,7 @@ impl Folder {
         Ok(Detail {
             source_blocks: markdown::blocks(&doc.body),
             keybindings: personal["keybindings"].clone(),
+            appearance: personal["appearance"].clone(),
             app_zoom: personal["appZoom"].clone(),
             revision: self.revision,
             project: self.id.clone(),

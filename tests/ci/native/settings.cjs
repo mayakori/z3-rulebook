@@ -16,6 +16,7 @@ module.exports = async function openSettings(s) {
     }
   }, 10000);
   page.setDefaultTimeout(4000);
-  await page.locator("#settings-sheet [data-command]").first().waitFor();
+  await page.locator("#settings-sheet[open]").waitFor();
+  await page.locator("#settings-sheet [data-command]").first().waitFor({state:"attached"});
   return { page, win };
 };

@@ -1,10 +1,15 @@
 // Refresh the offline mock with: node docs/mockups/f13/sync-shortcuts.mjs
 // Local file URLs in Edge cannot import the app's ES modules. Keep their
 // readable source, excluding Tauri, storage, and the old modal window host.
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 function read(name) {
-  return readFileSync(new URL("../../../src/" + name, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  // Freeze the pre-window editor used in the design comparison.
+  return execFileSync("git", ["show", "4e6ba2a:src/" + name], {
+    cwd: fileURLToPath(new URL("../../../", import.meta.url)), encoding: "utf8",
+  }).replaceAll("\r\n", "\n");
 }
 function between(text, start, end) {
   const a = text.indexOf(start);

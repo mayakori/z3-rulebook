@@ -1,5 +1,7 @@
 import { $, shortcuts } from "./common.js";
-import { bindFolderZoom, currentZoom, waitForZoom } from "./app-zoom.js";
+import { bindFolderZoom, changeZoom, currentZoom, waitForZoom } from "./app-zoom.js";
+import { appearanceOf, paintAppearance } from "./appearance.js";
+import { installSettingsUI } from "./settings-ui.js";
 
 // Same-origin WebViews may share a WebView2 profile. Namespace the live
 // channel by application session and every edit by the open folder token.
@@ -14,14 +16,61 @@ export function settingsHost({ edit, retry, restoreFocus }) {
   const request = action => window.__TAURI__.core.invoke("settings_window", { action });
   let project = null, open = false, locked = false, feedback, sequence = 0;
   let opening, folder, folderZoom, connected = false, pendingLock;
+  let appearance = appearanceOf(), writer, timer, appearanceStatus, version = 0, dirty = false;
+  const tabKey = "rulegraph.settings.tab." + window.__RULEGRAPH_SESSION_ID__;
+  let tab = "appearance";
+  try { if (sessionStorage.getItem(tabKey) === "shortcut") tab = "shortcut"; } catch {}
   function send(message) {
     channel.postMessage({ ...message, project });
+  }
+  const publish = () => send({type:"live", appearance, keybindings:shortcuts.keymap().overrides});
+  function show(text, failed = false) {
+    appearanceStatus = {text, failed};
+    if (open) send({type:"appearance-status", appearanceStatus});
+  }
+  function apply(value) {
+    const previous = appearance.snapDistance;
+    appearance = appearanceOf(value);
+    paintAppearance(appearance);
+    publish();
+    if (previous !== appearance.snapDistance) {
+      const owner = project;
+      const distance = appearance.snapDistance;
+      window.__TAURI__.core.invoke("set_snap_distance", {distance}).catch(() => {
+        if (owner === project && distance === appearance.snapDistance)
+          show("창 스냅 거리를 적용하지 못했습니다.");
+      });
+    }
+  }
+  async function flush() {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    const token = version;
+    let ok = false;
+    try {
+      writer.edit("appearance", appearance);
+      ok = await writer.flush();
+    } catch { /* retain the edited state for a retry */ }
+    if (token !== version) return;
+    dirty = !ok;
+    show(ok ? "저장됨" : "저장하지 못했습니다.", !ok);
+  }
+  async function retryAll() {
+    const token = version;
+    await flush();
+    await retry();
+    if (token === version && dirty && await writer.flush() && token === version) {
+      dirty = false;
+      show("저장됨");
+    }
   }
   async function snapshot() {
     await waitForZoom();
     const commands = shortcuts.commands.list().map(({id, title, global}) => ({id, title, global}));
     send({ type:"snapshot", commands, keybindings:shortcuts.keymap().overrides,
-      folder, locked, zoom:folderZoom ? currentZoom() : null, feedback, sequence });
+      appearance, appearanceStatus, writable:!!writer, tab, folder, locked,
+      zoom:currentZoom(), folderZoom, feedback, sequence });
   }
   channel.onmessage = ({data}) => {
     if (data.type === "ready") {
@@ -30,19 +79,41 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     }
     // Messages from one sender are ordered. Consume edits sent just before
     // the editor became inert, then let the owner flush the old project.
-    if (data.type === "locked") {
+    if (data.type === "locked" && data.project === project) {
       pendingLock?.finish(true);
       return;
     }
     if (data.project !== project || (locked && !pendingLock)) return;
+    if (data.type === "reader-ready") return publish();
+    if (data.type === "tab") {
+      tab = data.tab === "shortcut" ? "shortcut" : "appearance";
+      try { sessionStorage.setItem(tabKey, tab); } catch {}
+    }
+    if (data.type === "appearance") {
+      apply(data.appearance);
+      if (!writer) return;
+      version++;
+      dirty = true;
+      show("저장 중…");
+      clearTimeout(timer);
+      timer = setTimeout(flush, 300);
+    }
+    if (data.type === "zoom") {
+      const owner = project;
+      return changeZoom(data.percent).catch(() => {
+        if (project === owner) send({type:"zoom-error",percent:currentZoom()});
+      });
+    }
     if (data.type === "edit" && Array.isArray(data.keybindings)) {
       sequence = data.sequence;
       edit(data.keybindings);
+      publish();
     }
-    if (data.type === "retry") return retry();
+    if (data.type === "retry") return retryAll();
   };
   window.addEventListener("settings-closed", () => {
     connected = open = false;
+    void flush();
     pendingLock?.finish(true);
     restoreFocus();
   });
@@ -54,12 +125,24 @@ export function settingsHost({ edit, retry, restoreFocus }) {
     }
   });
   return {
-    bind(data) {
+    bind(data, nextWriter) {
+      const changed = data.project !== project;
+      if (changed) {
+        void flush();
+        version++;
+        dirty = false;
+        writer = nextWriter;
+        appearanceStatus = {text:"", failed:false};
+      }
       project = data.project;
       folder = data.folder;
       folderZoom = data.personal?.appZoom != null;
+      if (changed || (!dirty && data.personal?.appearance)) apply(data.personal?.appearance);
+      else publish();
       if (open) void snapshot();
     },
+    flush,
+    retry: retryAll,
     lock(value) {
       if (value === locked) return pendingLock?.done;
       locked = value;
@@ -103,6 +186,7 @@ export function settingsClient(installEditor) {
     keybindings => {
       send({type:"edit", keybindings, sequence:++sequence});
     });
+  const ui = installSettingsUI(editor, send);
   $("#shortcut-retry").onclick = () => send({type:"retry"});
   function status(feedback) {
     if (!feedback) return;
@@ -117,21 +201,29 @@ export function settingsClient(installEditor) {
   });
   channel.onmessage = ({data}) => {
     if (data.type === "snapshot") {
+      const fresh = !sheet.open || project !== data.project;
+      if (fresh) ui.stopInput();
       project = data.project;
       sequence = data.sequence;
       document.title = "설정 — " + (data.folder || "Rulegraph") + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
       entries.clear();
       for (const command of data.commands) entries.set(command.id, command);
       shortcuts.applyKeybindings(data.keybindings);
-      if (project) bindFolderZoom(project, data.zoom);
-      if (!sheet.open) editor.open();
-      else editor.refresh();
+      if (project && data.folderZoom) bindFolderZoom(project, data.zoom);
+      ui.show(data, fresh);
+      if (!fresh) editor.refresh();
+      ui.feedback(data.appearanceStatus ?? {text:"",failed:false});
       status(data.feedback);
       sheet.inert = data.locked;
     } else if (data.project === project) {
+      if (data.type === "appearance-status") ui.feedback(data.appearanceStatus);
+      if (data.type === "zoom-error") {
+        ui.zoom(data.percent);
+        ui.feedback({text:"앱 배율을 변경하지 못했습니다.",failed:false});
+      }
       if (data.type === "status" && data.feedback.sequence === sequence) status(data.feedback);
       if (data.type === "lock") {
-        editor.stopInput();
+        ui.stopInput();
         sheet.inert = data.locked;
         if (data.locked) send({type:"locked"});
       }

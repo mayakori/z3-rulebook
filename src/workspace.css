@@ -1,4 +1,11 @@
 /* Shared palette, icons and measurements come from styles.css. */
+#rg-workbench[data-text-size] :is(.markdown, .paper .line, .rg-rule-caption, .rg-node-name, .rg-lib-item, .opening p) {
+  font-size: var(--body-size);
+  line-height: 1.45;
+}
+#rg-workbench :is(.reading, .facts, #rg-lib, #rg-inspect) {
+  scrollbar-gutter: stable;
+}
 #rg-workbench.workspace .rg-window {
   --help-slot: calc(var(--icon) + 2 * var(--step));
   grid-template-columns: minmax(0, 1fr);
