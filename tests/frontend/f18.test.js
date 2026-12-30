@@ -353,6 +353,35 @@ test("F18 discard restores only auto-expanded folders before settling a conflict
   expect(tabs()).toHaveLength(1);
 });
 
+test("F18 a confirmed copy keeps its parent open if a later folder edit fails",async()=>{
+  let hold=false, resolveCopy;
+  await open({},change=>{
+    if (hold && change.canvases) {
+      if (!resolveCopy) return new Promise(resolve=>{resolveCopy=resolve;});
+      throw Error("second write");
+    }
+    return {};
+  });
+  click("#sheet-new");click("[data-list=t]");
+  addFolder("다른 폴더");addFolder("저장 위치");
+  save("현재 배치");click(branch("저장 위치"));
+  click("[data-list=o]");
+  expect(await flushPersonal()).toBe(true);
+  hold=true;
+  aux(tabs()[1]);click("[data-answer=save]");
+  await vi.waitFor(()=>expect(resolveCopy).toBeTypeOf("function"));
+  key(find("#tree-name"),"Enter");
+  click(branch("다른 폴더"));
+  resolveCopy({canvasRevision:"confirmed"});
+  expect(await flushPersonal()).toBe(false);
+  hold=false;
+  aux(tabs()[1]);click("[data-answer=discard]");
+  expect(await flushPersonal()).toBe(true);
+  expect((await latest("canvases")).items).toHaveLength(2);
+  expect(branch("저장 위치").getAttribute("aria-expanded")).toBe("true");
+  expect(branch("다른 폴더").getAttribute("aria-expanded")).toBe("false");
+});
+
 test("F18 shift range excludes folder endpoints and collapsed descendants",async()=>{
   await open();
   addFolder("접힘");

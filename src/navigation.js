@@ -247,13 +247,21 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     confirm.close();
     if (answer==="cancel" || !tabs.includes(target)) return;
     if (answer==="discard") {
-      const copies=target.closingCopies?.filter(item=>explorer.find(item.id)===item &&
-        !get().writer?.hasCanvas(item.id));
+      const writer=get().writer;
+      const copies=[], keptParents=new Set();
+      for (const item of target.closingCopies || []) {
+        if (explorer.find(item.id)!==item) continue;
+        if (writer?.hasCanvas(item.id)) {
+          // A later write can fail after this copy was already accepted.
+          for (const folder of explorer.ancestors(item.parent)) keptParents.add(folder.id);
+        } else copies.push(item);
+      }
       // Restore only automatic openings *before* queuing the rollback. The
       // writer then compares exact lists, including any later user toggles.
       let restored = false;
-      if (get().writer?.failed("canvases") && target.autoExpanded) {
+      if (writer?.failed("canvases") && target.autoExpanded) {
         for (const id of target.autoExpanded) {
+          if (keptParents.has(id)) continue;
           const folder = explorer.find(id);
           if (folder && !folder.collapsed) {
             folder.collapsed = true;
@@ -261,12 +269,12 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
           }
         }
       }
-      if (copies?.length || restored) explorer.remove(copies || []);
+      if (copies.length || restored) explorer.remove(copies);
       removeTab(target,focus);
       // Discard is explicit permission to reconcile the provisional copies.
       // Flush the remaining list before releasing the queued workspace.
       if (target.closingCopies?.length && saveFailed())
-        void get().writer.retryAfterDiscard();
+        void writer.retryAfterDiscard();
       return;
     }
     // Wait until the caption-aware dialog releases the workspace before
