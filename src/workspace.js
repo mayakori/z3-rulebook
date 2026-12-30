@@ -408,6 +408,19 @@ function reportContent() {
 }
 function apply(data, background = false) {
   const reset = catalog?.project !== data.project;
+  // A watcher revision can advance without any change to the rendered
+  // documents. Keep the live pointer/focus targets in that case, including
+  // when a scan finishes just after a drag has been cancelled.
+  if (background && !reset && !stale && data.folder === catalog.folder &&
+      data.watching === catalog.watching &&
+      ["docs", "report", "warnings"].every(key =>
+        JSON.stringify(data[key]) === JSON.stringify(catalog[key]))) {
+    pendingScan = null;
+    shortcutSettings.bindProject(data, writer);
+    catalog = data;
+    nextScan = Date.now() + 5000;
+    return;
+  }
   const next = indexDocs(data.docs);
   next.listOrder = listOrder(next.nodes, reset ? data.personal?.workspace?.library : state.library);
   const changedIds = reset || index.byId.size !== next.byId.size ||

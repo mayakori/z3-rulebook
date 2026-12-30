@@ -522,6 +522,27 @@ test("F07 opening space pushes the next manual label clear of the displaced card
   expect(saved()).toHaveLength(0);
 });
 
+test("F07 a same-content poll after Escape preserves the measured card and list focus", async () => {
+  const call = await start();
+  const old = card("t");
+  const item = find("[data-list=t]");
+  down(old,-180,0);
+  move(-156,12);
+  key("Escape");
+  up(-156,12);
+  item.focus();
+  await call.poll(structuredClone(docs));
+  expect(old.isConnected).toBe(true);
+  expect(card("t")).toBe(old);
+  expect(old.style.left).toBe("-180px");
+  expect(document.activeElement).toBe(item);
+  const renamed = docs.map(d => d.id === "t" ? {...d, name:"새 증기터빈"} : d);
+  await call.poll(renamed);
+  expect(card("t").textContent).toContain("새 증기터빈");
+  expect(find("[data-list=t]").textContent).toContain("새 증기터빈");
+  expect(saved()).toHaveLength(0);
+});
+
 test("F07 canvas clicks freeze modifiers and count nodes only", async () => {
   await start();
   down(card("o"), 180, 0, shift);
