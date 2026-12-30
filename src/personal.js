@@ -52,6 +52,7 @@ export function personalWriter({ project, personal }, update) {
   const saved = new Map(Object.entries(personal));
   let canvasRevision = personal.canvasRevision ?? null;
   let unconfirmedCanvas = null;
+  let discardedList = null, discardNotice = "";
   let notice = personal.notice || "", running = null;
   // Persist the referenced records before publishing their workspace links.
   // Keep unrelated settings and favorites writable on a canvas failure.
@@ -63,7 +64,8 @@ export function personalWriter({ project, personal }, update) {
   }
   function status() {
     const error = failures.values().next().value;
-    update(error ? "저장 안 됨 · 종료 시 변경분이 사라집니다. " + error : notice, !!error);
+    update(error ? "저장 안 됨 · 종료 시 변경분이 사라집니다. " + error :
+      [notice,discardNotice].filter(Boolean).join(" "), !!error);
   }
   async function drain() {
     while (true) {
@@ -86,14 +88,23 @@ export function personalWriter({ project, personal }, update) {
         const result = await invoke("save_personal", { project, change: { [key]: payload } });
         if (key === "canvases") {
           unconfirmedCanvas = null;
+          discardNotice = "";
           canvasRevision = result?.canvasRevision ?? canvasRevision;
         }
         saved.set(key, value);
         if (result?.notice != null) notice = result.notice;
       } catch (err) {
-        if (!queued.has(key)) queued.set(key, value);
-        failures.set(key, String(err));
+        if (key === "canvases" && value === discardedList && !queued.has(key)) {
+          // No local library edit is left. A stale revision must not block the
+          // surviving tabs or be replaced with the other window's revision.
+          unconfirmedCanvas = null;
+          discardNotice = "저장 취소를 확인하지 못했습니다. 폴더를 다시 열어 캔버스 목록을 확인하세요.";
+        } else {
+          if (!queued.has(key)) queued.set(key, value);
+          failures.set(key, String(err));
+        }
       }
+      if (value === discardedList) discardedList = null;
       if (!(key === "canvases" && unconfirmedCanvas) && queued.has(key) &&
           JSON.stringify(queued.get(key)) === JSON.stringify(saved.get(key))) {
         queued.delete(key);
@@ -126,6 +137,14 @@ export function personalWriter({ project, personal }, update) {
       return start();
     },
     retryAfterDiscard() {
+      // Removing the provisional copies may leave just the last acknowledged
+      // list. Still try to undo a write whose acknowledgement was lost, but
+      // never abandon a rename, move, deletion or a later edit in the queue.
+      const pending = queued.get("canvases");
+      const previous = saved.get("canvases") ?? {version:1,folders:[],items:[]};
+      const contents = list => JSON.stringify([list.version,list.items,
+        list.folders.map(({collapsed,...folder})=>folder)]);
+      discardedList = pending && contents(pending) === contents(previous) ? pending : null;
       failures.delete("canvases");
       failures.delete("workspace");
       return start();

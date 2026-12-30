@@ -218,11 +218,14 @@ class CanvasExplorer extends HTMLElement {
   }
   pick(item, ev) {
     const id = item.id;
-    if (ev.shiftKey && this.visibleRows.includes(this.anchor)) {
+    if (ev.shiftKey) {
+      if (!this.visibleRows.includes(this.anchor)) this.anchor = id;
       const a=this.visibleRows.indexOf(this.anchor), b=this.visibleRows.indexOf(id);
       if (!ev.ctrlKey && !ev.metaKey) this.chosen.clear();
       for (const key of this.visibleRows.slice(Math.min(a,b),Math.max(a,b)+1)) {
-        if (!this.isFolder(this.find(key)) || key===id || key===this.anchor) this.chosen.add(key);
+        // Folder operations include the entire subtree, even when collapsed.
+        // Require an explicit folder pick, including at the ends of a range.
+        if (!this.isFolder(this.find(key))) this.chosen.add(key);
       }
     } else {
       if (this.chosen.has(id)) this.chosen.delete(id); else this.chosen.add(id);

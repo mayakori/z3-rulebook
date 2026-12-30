@@ -215,6 +215,73 @@ test("F18 rejected deletion keeps stored workspace links and a failed close stil
   }
 });
 
+test("F18 discard after a persistent canvas conflict releases unrelated workspace writes",async()=>{
+  const workspace=[];
+  let conflict=false;
+  await open({},change=>{
+    if (change.canvases && conflict) throw Error("external change");
+    if (change.workspace) workspace.push(change.workspace);
+    return {};
+  });
+  click("[data-list=t]");save("원본");
+  await flushPersonal();
+  const link=workspace.at(-1).navigation.links[0];
+  click("#sheet-new");click("[data-list=s]");
+  await flushPersonal();
+  conflict=true;
+  aux(tabs()[1]);click("[data-answer=save]");
+  await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(false));
+  expect(await flushPersonal()).toBe(false);
+  aux(tabs()[1]);click("[data-answer=discard]");
+  click("[data-list=o]");
+  expect(await flushPersonal()).toBe(true);
+  expect(workspace.at(-1).selected).toBe("o");
+  expect(workspace.at(-1).navigation.links).toEqual([link]);
+  expect(rows().map(r=>r.textContent.trim())).toEqual(["원본"]);
+  expect(find("#status").textContent).toContain("저장 취소를 확인하지 못했습니다");
+
+  // An independent rename is still an unsaved edit even when the temporary
+  // copy from the failed close has been explicitly discarded.
+  menu(row("원본"),"rename");nameEntry("유지할 이름");
+  expect(await flushPersonal()).toBe(false);
+  click("#sheet-new");click("[data-list=s]");
+  aux(tabs()[1]);click("[data-answer=save]");
+  await vi.waitFor(()=>expect(find("#tree-name")).toBeTruthy());
+  key(find("#tree-name"),"Enter");
+  expect(rows()).toHaveLength(2);
+  expect(await flushPersonal()).toBe(false);
+  aux(tabs()[1]);click("[data-answer=discard]");
+  expect(tabs()).toHaveLength(1);
+  expect(await flushPersonal()).toBe(false);
+  conflict=false;
+  click("#retry-save");
+  expect(await flushPersonal()).toBe(true);
+  await expectSaved(["유지할 이름"]);
+  expect(find("#status").textContent).not.toContain("저장 취소를 확인하지 못했습니다");
+});
+
+test("F18 shift range excludes folder endpoints and collapsed descendants",async()=>{
+  await open();
+  addFolder("접힘");
+  menu(branch("접힘"),"new");nameEntry("숨은 배치");
+  menu(find("#tree"),"new");nameEntry("보이는 배치");
+  click(branch("접힘"));
+  expect(row("숨은 배치")).toBeUndefined();
+  click(row("보이는 배치"),{shiftKey:true});
+  expect(branch("접힘").getAttribute("aria-pressed")).toBe("false");
+  key(row("보이는 배치"),"Escape");
+  click(row("보이는 배치"),{ctrlKey:true});
+  click(branch("접힘"),{shiftKey:true});
+  expect(branch("접힘").getAttribute("aria-pressed")).toBe("false");
+  expect(row("보이는 배치").getAttribute("aria-pressed")).toBe("true");
+  key(branch("접힘"),"Delete");
+  expect(find("#canvas-delete-title").textContent).toContain("보이는 배치");
+  click("#canvas-delete-confirm");
+  await expectSaved(["숨은 배치"]);
+  click(branch("접힘"));
+  expect(row("숨은 배치")).toBeTruthy();
+});
+
 test("F18 saved sheets restore by ID without copying visits or linked edits",async()=>{
   await open();
   click("[data-list=t]");
