@@ -368,11 +368,14 @@ function apply(data) {
   problemNodes = new Set(
     [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
   );
+  $("#folder-parent").textContent = data.folderParent || "";
+  $("#folder-separator").textContent = data.folderParent ? "\\" : "";
   $("#folder").textContent = data.folder;
   $("#folder").hidden = false;
-  $("#folder").title = data.folder;
+  const folderPath = $("#folder-path").textContent;
+  $("#folder-path").title = folderPath;
   $("#choose span").textContent = "폴더 변경";
-  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + data.folder;
+  $("#choose").title = "다른 데이터 폴더 열기 · 현재 폴더 " + folderPath;
   if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Rulegraph";
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
@@ -469,6 +472,8 @@ $("#start").onclick = $("#choose").onclick = () => load("choose");
 $("#retry-save").onclick = shortcutSettings.retry;
 $("#help").onclick = () => {
   dropdown.close();
+  const fit = shortcuts.keymap().effective.find((binding) => binding.command === "graph.fit");
+  $("#help-fit-key").textContent = fit?.key || "미지정";
   $("#help-sheet").showModal();
 };
 commands.register({

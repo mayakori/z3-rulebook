@@ -71,21 +71,34 @@
 #rg-workbench .rg-worktop .rg-tool {
   flex: none;
 }
-#rg-workbench #folder[hidden] + #choose {
+#rg-workbench #folder-path:has(#folder[hidden]) {
+  display: none;
+}
+#rg-workbench #folder-path:has(#folder[hidden]) + #choose {
   border-left: 0;
 }
 #rg-workbench #choose {
   color: var(--main);
   border-right: var(--hair);
 }
-#rg-workbench #folder {
-  flex: 0 1 var(--left);
+#rg-workbench #folder-path {
+  display: flex;
   min-width: 0;
+  overflow: hidden;
+  max-width: min(48cqi, 520px);
   padding: 0 11px;
   font-size: 13px;
   font-weight: 620;
 }
-#rg-workbench :is(#folder, #status, #summary, #article-state) {
+#rg-workbench :is(#folder-parent, #folder-separator) {
+  color: var(--soft);
+  font-weight: 500;
+}
+#rg-workbench #folder-parent {
+  flex: none;
+  max-width: min(20cqi, 210px);
+}
+#rg-workbench :is(#folder, #folder-parent, #status, #summary, #article-state) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -295,10 +308,13 @@
   margin-left: auto;
   display: flex;
 }
-#rg-workbench.workspace #help {
+#rg-workbench.workspace :is(#help, #settings) {
   grid-area: 2 / 1;
   place-self: end start;
   z-index: 5;
+}
+#rg-workbench.workspace #settings {
+  margin-inline-start: var(--help-slot);
 }
 #rg-workbench #help-sheet dl {
   display: grid;
@@ -827,7 +843,7 @@
     --left: 145px;
     --right: 240px;
   }
-  #rg-workbench.workspace .rg-header #folder {
+  #rg-workbench.workspace .rg-header #folder-path {
     padding-inline: 7px;
     font-size: 12px;
   }
@@ -848,8 +864,8 @@
   #rg-workbench.workspace .rg-header {
     grid-template-columns: 0 auto minmax(0, 1fr);
   }
-  #rg-workbench.workspace .rg-header #folder {
-    max-width: 110px;
+  #rg-workbench.workspace .rg-header #folder-path {
+    max-width: 42cqi;
   }
   #rg-workbench.workspace .rg-header .rg-tool {
     padding-inline: 6px;
@@ -899,11 +915,11 @@
   }
 }
 @container rg (max-width: 475px) {
-  #rg-workbench.workspace .rg-header #folder {
-    display: none;
+  #rg-workbench.workspace .rg-header #folder-path {
+    max-width: 50cqi;
   }
-  #rg-workbench.workspace #choose {
-    border-left: 0;
+  #rg-workbench.workspace .rg-header #choose span {
+    display: none;
   }
 }
 @container rg (max-width: 670px) {

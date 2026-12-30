@@ -20,9 +20,48 @@ async function view(s) {
   );
 }
 
+async function workspaceControls(page, dir) {
+  const pathLabel = page.locator("#folder-path");
+  assert.ok(await pathLabel.isVisible());
+  assert.ok(await page.locator("#folder-parent").isVisible());
+  assert.ok(await page.locator("#folder").isVisible());
+  assert.equal(await pathLabel.textContent(), path.join(path.basename(path.dirname(dir)), path.basename(dir)));
+  const help = await page.locator("#help").boundingBox();
+  const settings = await page.locator("#settings").boundingBox();
+  const work = await page.locator("#work").boundingBox();
+  assert.ok(help.x < work.x + help.width && help.y + help.height > work.y + work.height - help.height);
+  assert.ok(settings.x >= help.x + help.width && settings.x < help.x + 2 * help.width);
+  assert.equal(settings.y, help.y);
+  assert.equal(settings.width, help.width);
+  assert.equal(settings.height, help.height);
+  const icon = (id) => page.locator(id + " svg").evaluate((svg) => {
+    const { width, height } = svg.getBoundingClientRect();
+    return [width, height];
+  });
+  const size = await icon("#settings");
+  assert.deepEqual(size, await icon("#help"));
+  assert.ok(size.every((n) => n > 0));
+  await page.locator("#settings").click();
+  await page.locator("#settings-sheet[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#settings-sheet").waitFor({ state: "hidden" });
+  const board = page.locator("#rg-board");
+  const ratio = page.locator(".rg-ratio");
+  assert.equal(await ratio.innerText(), "115%");
+  await board.press("f");
+  const fitted = await ratio.innerText();
+  assert.ok(parseInt(fitted, 10) <= 100);
+  const transform = () => page.locator("#rg-world").evaluate((el) => el.style.transform);
+  const byKey = await transform();
+  await page.locator("[data-camera=fit]").click();
+  assert.equal(await transform(), byKey);
+  await page.screenshot({ path: path.join(global.runFolder, "workspace.png") });
+  return { help, settings, size, fitted };
+}
+
 async function libraryGestures(s, other) {
   const page = s.page;
-  const dir = fixture("F07-" + s.pid);
+  const dir = fixture("발전 설비 예시");
   const source = path.join(dir, "요소", "증기터빈.md");
   const bytes = fs.readFileSync(source);
   await selectFolder(s, dir);
@@ -84,8 +123,9 @@ async function libraryGestures(s, other) {
   assert.deepEqual(sections, ["강화", "자원", "설비"]);
   assert.deepEqual(entries, ["f", "t", "s"]);
   assert.deepEqual(await centre(page.locator("[data-el=t].rg-active")), actual);
+  const controls = await workspaceControls(page, dir);
   assert.deepEqual(fs.readFileSync(source), bytes);
-  return { appZoom, target, actual, sections, entries, sourceUnchanged: true };
+  return { appZoom, target, actual, sections, entries, controls, sourceUnchanged: true };
 }
 
 single("OPEN", async (s, row) => {

@@ -41,6 +41,47 @@ afterEach(() => {
   filter.value = "";
 });
 
+test("F05 plain F fits the sheet without intercepting typing and respects remapping", async () => {
+  const helpKey = () => {
+    const dialog = find("#help-sheet");
+    dialog.showModal = () => { dialog.open = true; }; // jsdom lacks native dialogs
+    try {
+      find("#help").click();
+      return find("#help-fit-key")?.textContent;
+    } finally {
+      dialog.open = false;
+      delete dialog.showModal;
+    }
+  };
+  await load("fit-default");
+  expect(helpKey()).toBe("F");
+  const transform = () => find("#rg-world").style.transform;
+  const fitted = transform();
+  find("[data-camera=in]").click();
+  const enlarged = transform();
+  expect(enlarged).not.toBe(fitted);
+  filter.focus();
+  expect(press(filter, "f")).toBe(false);
+  board.focus();
+  for (const opts of [{ ctrlKey: true }, { shiftKey: true }, { altKey: true }, { isComposing: true }])
+    expect(press(board, "f", opts)).toBe(false);
+  expect(transform()).toBe(enlarged);
+  expect(press(board, "f")).toBe(true);
+  expect(transform()).toBe(fitted);
+  expect(find(".rg-active").dataset.el).toBe("t");
+  expect(zoom()).toEqual([]);
+  await load("fit-remapped", [{ command: "graph.fit", key: "J" }]);
+  expect(helpKey()).toBe("J");
+  find("[data-camera=in]").click();
+  expect(press(board, "f")).toBe(false);
+  expect(transform()).toBe(enlarged);
+  expect(press(board, "j")).toBe(true);
+  expect(transform()).toBe(fitted);
+  await load("fit-disabled", [{ command: "-graph.fit" }]);
+  expect(helpKey()).toBe("미지정");
+  expect(press(board, "f")).toBe(false);
+});
+
 test("F05 board Delete respects IME modifiers consumption repeat and selection", async () => {
   await load("guards");
   for (const opts of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true },
