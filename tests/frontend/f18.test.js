@@ -260,6 +260,55 @@ test("F18 discard after a persistent canvas conflict releases unrelated workspac
   expect(find("#status").textContent).not.toContain("저장 취소를 확인하지 못했습니다");
 });
 
+test("F18 discard checks the latest queue and acknowledged names when delayed writes finish",async()=>{
+  const {personalWriter}=await import("../../src/personal.js");
+  const model=(name,collapsed=false)=>({version:1,items:[],folders:[{id:"f",name,parent:"",collapsed}]});
+  const writer=()=>personalWriter({project:"queued",personal:{canvases:model("원본")}},()=>{});
+  let rejectProbe, restored;
+  ipc.mockImplementation(async (cmd,{change})=>{
+    if (change.canvases?.checkOnly) return new Promise((_,reject)=>{rejectProbe=reject;});
+    if (change.canvases) throw Error("stale");
+    restored=change.workspace;
+    return {};
+  });
+  const first=writer();
+  first.edit("canvases",{...model("원본"),items:[{id:"provisional"}]});
+  expect(await first.flush()).toBe(false);
+  first.edit("canvases",model("원본"));
+  first.retryAfterDiscard();
+  await vi.waitFor(()=>expect(rejectProbe).toBeTypeOf("function"));
+  first.edit("canvases",model("원본",true));
+  first.edit("canvases",model("원본"));
+  first.edit("workspace",{selected:"o"});
+  rejectProbe(Error("stale"));
+  expect.soft(await first.flush()).toBe(true);
+  expect.soft(restored).toEqual({selected:"o"});
+
+  const second=writer();
+  let resolveRename, fail=true;
+  ipc.mockImplementation(async (cmd,{change})=>{
+    if (change.workspace && fail) throw Error("workspace");
+    if (change.canvases?.folders[0].name==="변경" && fail)
+      return new Promise(resolve=>{resolveRename=resolve;});
+    if (change.canvases && fail) throw Error("rename rejected");
+    return {};
+  });
+  second.edit("workspace",{selected:"t"});
+  expect(await second.flush()).toBe(false);
+  second.edit("canvases",model("변경"));
+  await vi.waitFor(()=>expect(resolveRename).toBeTypeOf("function"));
+  second.edit("canvases",model("원본"));
+  second.retryAfterDiscard();
+  resolveRename({canvasRevision:"updated"});
+  await second.flush();
+  expect(second.failed("canvases")).toBe(true);
+  fail=false;
+  await second.retry();
+  expect(await second.flush()).toBe(true);
+  const last=ipc.mock.calls.findLast(([,args])=>args.change?.canvases);
+  expect(last[1].change.canvases.folders[0].name).toBe("원본");
+});
+
 test("F18 shift range excludes folder endpoints and collapsed descendants",async()=>{
   await open();
   addFolder("접힘");

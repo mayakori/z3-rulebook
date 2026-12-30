@@ -52,8 +52,16 @@ export function personalWriter({ project, personal }, update) {
   const saved = new Map(Object.entries(personal));
   let canvasRevision = personal.canvasRevision ?? null;
   let unconfirmedCanvas = null;
-  let discardedList = null, discardNotice = "";
+  let reconcilingDiscard = false, discardNotice = "";
   let notice = personal.notice || "", running = null;
+  // Opening a folder to show a provisional copy is only a display change.
+  function libraryContents(list) {
+    return JSON.stringify([list.version,list.items,list.folders.map(({collapsed,...folder})=>folder)]);
+  }
+  function matchesSaved(list) {
+    const previous = saved.get("canvases") ?? {version:1,folders:[],items:[]};
+    return libraryContents(list) === libraryContents(previous);
+  }
   // Persist the referenced records before publishing their workspace links.
   // Keep unrelated settings and favorites writable on a canvas failure.
   function nextItem() {
@@ -73,6 +81,8 @@ export function personalWriter({ project, personal }, update) {
       if (!item) break;
       const [key, value] = item;
       queued.delete(key);
+      const discarding = key === "canvases" && reconcilingDiscard;
+      if (discarding) reconcilingDiscard = false;
       try {
         if (key === "canvases" && unconfirmedCanvas && unconfirmedCanvas !== value) {
           const checkpoint = await invoke("save_personal", {
@@ -94,9 +104,13 @@ export function personalWriter({ project, personal }, update) {
         saved.set(key, value);
         if (result?.notice != null) notice = result.notice;
       } catch (err) {
-        if (key === "canvases" && value === discardedList && !queued.has(key)) {
+        // A later edit or acknowledgement may have changed either side of
+        // the comparison while this request waited for an IPC response.
+        if (discarding && matchesSaved(value) &&
+            (!queued.has(key) || matchesSaved(queued.get(key)))) {
           // No local library edit is left. A stale revision must not block the
           // surviving tabs or be replaced with the other window's revision.
+          queued.delete(key);
           unconfirmedCanvas = null;
           discardNotice = "저장 취소를 확인하지 못했습니다. 폴더를 다시 열어 캔버스 목록을 확인하세요.";
         } else {
@@ -104,7 +118,6 @@ export function personalWriter({ project, personal }, update) {
           failures.set(key, String(err));
         }
       }
-      if (value === discardedList) discardedList = null;
       if (!(key === "canvases" && unconfirmedCanvas) && queued.has(key) &&
           JSON.stringify(queued.get(key)) === JSON.stringify(saved.get(key))) {
         queued.delete(key);
@@ -137,14 +150,8 @@ export function personalWriter({ project, personal }, update) {
       return start();
     },
     retryAfterDiscard() {
-      // Removing the provisional copies may leave just the last acknowledged
-      // list. Still try to undo a write whose acknowledgement was lost, but
-      // never abandon a rename, move, deletion or a later edit in the queue.
-      const pending = queued.get("canvases");
-      const previous = saved.get("canvases") ?? {version:1,folders:[],items:[]};
-      const contents = list => JSON.stringify([list.version,list.items,
-        list.folders.map(({collapsed,...folder})=>folder)]);
-      discardedList = pending && contents(pending) === contents(previous) ? pending : null;
+      // Retrying a workspace failure must never discard a separate rename.
+      if (failures.has("canvases")) reconcilingDiscard = true;
       failures.delete("canvases");
       failures.delete("workspace");
       return start();
