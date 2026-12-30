@@ -25,7 +25,7 @@ function bounds(h) {
   return [0,4,8,12].map(i => r.readInt32LE(i));
 }
 
-function native(h, percent, tools, dragX) {
+function native(h, percent, tools, dragX, name) {
   const r = Buffer.alloc(16), origin = Buffer.alloc(8);
   assert.ok(client(h, r) && screen(h, origin));
   // Some DWM versions only support setting DWMWA_BORDER_COLOR.
@@ -50,7 +50,7 @@ function native(h, percent, tools, dragX) {
   const hits = xs.map(x => hit(x, px(20)));
   assert.deepEqual(hits,[2,8,9,20]); // HTCAPTION, HTMINBUTTON, HTMAXBUTTON, HTCLOSE
   // The reader places its back button at the old leading drag point.
-  assert.equal(hit(px(18),px(20)), tools.length === 4 ? 1 : 2);
+  assert.equal(hit(px(18),px(20)), name === "reader" ? 1 : 2);
   assert.deepEqual(xs.map(x => hit(x, px(41)-1)), hits);
   assert.deepEqual(xs.map(x => hit(x, px(41))), [1,1,1,1]);
   for (const x of tools) assert.equal(hit(Math.round(x), px(20)), 1);
@@ -101,7 +101,7 @@ async function measure(app, view, percent) {
       }),
     };
   });
-  const {width, hits, button} = native(h,percent,data.tools,data.dragX);
+  const {width, hits, button} = native(h,percent,data.tools,data.dragX,name);
   note("caption", name, percent, data);
   const ratio = scale * percent/100;
   const near = (a,b) => assert.ok(Math.abs(a - b) <= 1, name + " " + a + " vs " + b);
@@ -208,6 +208,7 @@ async function measure(app, view, percent) {
   if (name==="reader") {
     assert.ok(await page.locator("#article-state").isVisible());
     assert.equal(data.tools.length,4); // Back, forward, return to opener and favorite.
+    assert.equal(await page.locator("#document-title").getAttribute("title"),data.heading);
     assert.ok(data.titleWidth >= 38*ratio, "document title needs space to drag");
   }
   for (const i of [2,3]) {

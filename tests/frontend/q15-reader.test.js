@@ -70,7 +70,10 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(find(".reading")).toBeNull();
   zoom.resolve();
   await vi.waitFor(() => expect(find(".reading")).toBeTruthy());
-  const shown = async (id) => vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
+  const shown = async (id) => {
+    await vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
+    expect(find("#document-title").title).toBe(id);
+  };
   const back = () => find("#article-back").click();
   const forward = () => find("#article-forward").click();
   expect(find("#article-back")?.disabled).toBe(true);
