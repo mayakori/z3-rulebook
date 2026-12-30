@@ -51,6 +51,19 @@ async function start(folder) {
   return r;
 }
 async function run(row){
+  const help = (...args) => {
+    const proc = spawnSync(path.join(base,"gamerules.exe"), args, {
+      env, windowsHide:true, encoding:"utf8", timeout:15000,
+    });
+    assert.equal(proc.status, 0);
+    return JSON.parse(proc.stdout);
+  };
+  const index = help("--help");
+  assert.equal(index.dataGuide.command, "gamerules help data --json");
+  const guide = help("help","data","--json");
+  const expected = fs.readFileSync(path.resolve(__dirname,"../../../docs/ai-data-guide.md"), "utf8");
+  assert.ok(guide.markdown.replace(/\r\n/g,"\n") === expected.replace(/\r\n/g,"\n"),
+    "CLI guide must match the source");
   const folder=fixture("F14-"+randomUUID());
   // Exercise a real change from 10 kW to 5 kW even after a CLI demo.
   const baseline=path.resolve(__dirname,"../../fixtures/power-cap");

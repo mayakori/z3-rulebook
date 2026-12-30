@@ -1,6 +1,6 @@
 # AI용 Rulegraph 조작 안내 · F14
 
-게임 기획을 처음 파일로 옮길 때는 [AI용 데이터 작성 안내](ai-data-guide.md)에서 문서 종류와 ID 연결을 먼저 확인한다. 아래에서는 그 데이터를 CLI로 읽고 편집하는 절차를 다룬다.
+게임 데이터를 만들거나 변환·수정할 때는 [AI용 데이터 작성 안내](ai-data-guide.md)를 먼저 읽는다. 앱을 실행하지 않아도 `gamerules help data --json`이 같은 원문을 `markdown`에 반환한다. `gamerules --help`와 `commands.list`의 `dataGuide.command`에서도 조회 방법을 확인할 수 있다. 아래에서는 그 데이터를 CLI로 읽고 편집하는 절차를 다룬다.
 
 **Windows CLI v2 · 사용 안내**　설치판과 개발판은 동일한 실행 ID 형식을 쓴다. 실행 파일이나 명령이 없을 때 실제로 적용했다고 답하지 않는다. [F14 설계](F14.md) · [시연](<mockups/F14 · AI 앱 제어 CLI와 사용 안내.html#edit>) · [기존 v1](ai-cli.md) · [v1 요청 스키마](ai-command.schema.json)
 

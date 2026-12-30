@@ -483,6 +483,42 @@ $("#help").onclick = () => {
   $("#help-fit-key").textContent = fit?.key || "미지정";
   $("#help-sheet").showModal();
 };
+
+const guide = $("#ai-guide");
+const guideSource = $("#ai-guide-source");
+const guideCopy = $("#ai-guide-copy");
+const guideStatus = $("#ai-guide-status");
+guide.ontoggle = async () => {
+  if (!guide.open || guide.getAttribute("aria-busy") === "true") return;
+  guideStatus.textContent = "";
+  if (guideSource.value) return;
+  guide.setAttribute("aria-busy", "true");
+  try {
+    const text = await invoke("ai_data_guide");
+    if (typeof text !== "string" || !text.trim()) throw Error("empty guide");
+    guideSource.value = text;
+    guideCopy.disabled = false;
+  } catch {
+    guideStatus.textContent = "안내서를 불러오지 못했습니다. 접었다가 다시 열어 주세요.";
+  } finally {
+    guide.removeAttribute("aria-busy");
+  }
+};
+guideCopy.onclick = async () => {
+  guideCopy.disabled = true;
+  try {
+    await navigator.clipboard.writeText(guideSource.value);
+    guideStatus.textContent = "안내서를 복사했습니다.";
+  } catch {
+    guideSource.focus();
+    guideSource.select();
+    guideStatus.textContent = "선택된 안내서를 Ctrl+C로 복사하세요.";
+  } finally {
+    guideCopy.disabled = false;
+  }
+};
+$("#help-sheet").addEventListener("close", () => { guide.open = false; });
+
 commands.register({
   id: "verification.toggle",
   title: "검증 결과 열기·닫기",

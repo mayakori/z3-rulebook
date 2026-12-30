@@ -328,6 +328,54 @@
 }
 #rg-workbench #help-sheet dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#rg-workbench #ai-guide {
+  padding: 0 16px;
+  border-bottom: var(--hair);
+  font-size: 13px;
+}
+#rg-workbench #ai-guide summary {
+  padding: 12px 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+#rg-workbench #ai-guide p {
+  margin: 0;
+  color: var(--soft);
+  line-height: 1.6;
+}
+#rg-workbench .guide-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+#rg-workbench #ai-guide-copy {
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: var(--brand);
+  color: white;
+  font-weight: 650;
+}
+#rg-workbench #ai-guide-copy:disabled {
+  opacity: 0.6;
+}
+#rg-workbench #ai-guide-source {
+  display: block;
+  width: 100%;
+  height: clamp(110px, 30dvh, 260px);
+  margin-bottom: 14px;
+  border: var(--hair);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 10px;
+  resize: vertical;
+  font: 12px/1.65 Consolas, monospace;
+  user-select: text;
 }
 #rg-workbench .hint {
   color: var(--soft);

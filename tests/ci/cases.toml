@@ -352,10 +352,11 @@ scope = "F01"
 decisions = ["Q04-018","Q04-019","Q04-023","Q04-024","Q04-027","B00-002"]
 runner = "rust"
 source = "src-tauri/src/folder_tests.rs"
-dependencies = ["src-tauri/src/catalog.rs","src-tauri/src/storage.rs","src-tauri/src/markdown.rs","tests/fixtures/power-cap/original.md"]
+dependencies = ["src-tauri/src/catalog.rs","src-tauri/src/storage.rs","src-tauri/src/markdown.rs","tests/fixtures/power-cap/original.md","docs/ai-data-guide.md","src-tauri/src/api.rs"]
 given = "임시 데이터 폴더 또는 예제 보고서"
 keep = "명시한 등록 외에는 원본을 덮어쓰지 않는다."
 cases = [
+  { key = "AI_DATA", test = "folder_tests::ai_guide_examples_form_one_complete_unverified_folder", input = "AI 안내서의 다섯 코드 블록을 독립 폴더로 읽기", expected = "서로 다른 UUID 5개, 정의와 관계 및 세부문서 연결, 경고 0건과 결과 없음" },
   { key = "REGISTER", test = "folder_tests::preserves_body_bom_endings_comments_and_id_on_reload", input = "ID 없음·빈 문자열·주석만 있는 문서를 다시 읽기", expected = "UUID 한 개를 유지하고 BOM·CRLF·주석·본문 보존" },
   { key = "INVALID", test = "folder_tests::ignores_memos_blocks_invalid_claims_and_never_overwrites_concurrent_edit", input = "메모와 잘못된 명제 읽기, 동시 수정 뒤 저장", expected = "인식 0건, 경고 3건, 외부 수정 보존" },
   { key = "DUPLICATE", test = "folder_tests::conflict_breaks_binding_without_guessing_and_clears_after_repair", input = "같은 ID 복제 후 한 사본과 마지막 사본을 차례로 제거", expected = "둘 다 충돌 → 정상 → 참조 오류, 임의 연결 0건" },
@@ -1034,7 +1035,7 @@ id = "WIN.F05"
 scope = "F05"
 runner = "windows"
 source = "tests/ci/native/f05.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/keymap.js","src/shortcuts.js","src/board.js","src/workspace.js","src/library.js","src/article.js","src/issue-dropdown.js","src/project.js","src/panes.js","src/verification.js","src/workspace.html","src/article.html","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/styles.css","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/common.js","src/app-zoom.js","src/keymap.js","src/shortcuts.js","src/board.js","src/workspace.js","src/library.js","src/article.js","src/issue-dropdown.js","src/project.js","src/panes.js","src/verification.js","src/workspace.html","src/article.html","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/styles.css","src/personal.js","src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/dev.rs","src/workspace.css","src-tauri/src/main.rs","src-tauri/src/api.rs","docs/ai-data-guide.md"]
 decisions = ["B00-007","B00-009","Q20-002","Q28-012","Q28-015","Q28-024"]
 given = "비활성 데스크톱에 복제한 발전 설비와 독립된 메인·상세 WebView2"
 keep = "사용자 데스크톱·전역 입력·클립보드 변경 금지. 조합 상태는 WebView의 합성 이벤트로만 확인한다."
@@ -1128,11 +1129,12 @@ id = "F14_CONTROL"
 scope = "F14"
 runner = "rust"
 source = "src-tauri/src/control_tests.rs"
-dependencies = ["src-tauri/src/api.rs","src-tauri/src/pipe.rs","src-tauri/src/bin/gamerules.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace.rs","src-tauri/src/catalog.rs","src-tauri/src/storage.rs","src-tauri/src/report.rs","src-tauri/src/sessions.rs","src-tauri/src/main.rs"]
+dependencies = ["src-tauri/src/api.rs","src-tauri/src/pipe.rs","src-tauri/src/bin/gamerules.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace.rs","src-tauri/src/catalog.rs","src-tauri/src/storage.rs","src-tauri/src/report.rs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","AGENTS.md","README.md","docs/ai-data-guide.md"]
 decisions = ["B00-010","B00-012","B00-013","F14-001"]
 given = "F14 CLI · 독립 발전 설비 데이터와 실행 ID"
 keep = "사용자 입력 없이 지정한 대상에서만 처리하고 다른 창과 실제 데이터는 보존한다."
 cases = [
+  { key="DATA_GUIDE",test="control_tests::data_authoring_starts_with_the_same_guide_for_agents_and_cli",input="새 AI 세션의 첫 지침과 오프라인 CLI 도움말",expected="첫 문단의 작성 안내 경로와 실행 ID가 필요 없는 데이터 도움말 명령" },
   { key="IMAGE",test="control_tests::linked_images_move_in_the_same_reversible_batch",input="새 문서와 이미지 등록, 단독 이동 뒤 링크와 함께 이동, 복구",expected="깨진 링크 차단, 연결된 이미지 복구" },
   { key="FAILURE",test="control_tests::a_failed_follow_up_remains_visible_on_the_original_plan",input="AI 후속 조작 중 없는 대상 지정",expected="최초 요청 조회에서 종료와 원래 오류 코드 6" },
   { key="WINDOW",test="control_tests::plan_rejects_foreign_window_and_unknown_step_fields_without_side_effects",input="허용되지 않은 창 주소와 실행 지정 인자",expected="대상 교체 6, 잘못된 필드 3, 화면 변경 0" },
@@ -1187,11 +1189,12 @@ id = "F14_UI"
 scope = "F14"
 runner = "vitest"
 source = "tests/frontend/f14.test.js"
-dependencies = ["src/workspace.js","src/library.js","src/article.js","src/board.js","src/control.js"]
+dependencies = ["src/workspace.js","src/library.js","src/article.js","src/board.js","src/control.js","src/workspace.html","src/workspace.css","docs/ai-data-guide.md"]
 decisions = ["B00-010","B00-012","B00-013","F14-001"]
 given = "F14 CLI · 독립 발전 설비 데이터와 실행 ID"
 keep = "사용자 입력 없이 지정한 대상에서만 처리하고 다른 창과 실제 데이터는 보존한다."
 cases = [
+  { key="GUIDE",test="F14 AI guide is available without a folder and copies only its Markdown",input="폴더 없이 도움말에서 작성 안내 열기, 복사 성공과 거절",expected="고정된 원문만 복사하고 거절 시 수동 복사를 위해 전체 선택" },
   { key="POLL",test="F14 refresh after commit waits for background poll without replaying the edit",input="자동 폴링 응답 전에 저장 후 갱신 도착",expected="화면 갱신을 순서대로 처리하고 새 상태 표시" },
   { key="GRAPH",test="F14 list filtering and graph position use public state without changing the selected ID",input="목록 필터, 분류, 노드 위치와 배율 조절",expected="기존 선택 유지와 변경된 좌표 확인" },
   { key="DIALOG",test="F14 settings use the normal command and modal exclusion",input="설정 열기, 노드 조작 시도, 닫기",expected="설정 화면에서 노드 명령 차단 후 닫힘 확인" },
@@ -1205,7 +1208,7 @@ id = "WIN.F14"
 scope = "F14"
 runner = "windows"
 source = "tests/ci/native/f14.cjs"
-dependencies = ["src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/pipe.rs","src-tauri/src/api.rs","src-tauri/src/bin/gamerules.rs","src/workspace.js","src/library.js","src/article.js","src/control.js","tests/ci/windows_cases.py","tests/ci/win_dev.py","docs/examples/verify_z3.py","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src-tauri/src/report.rs","src-tauri/src/report/v2.rs","src-tauri/src/sessions.rs","src-tauri/src/catalog.rs","src-tauri/Cargo.toml","src-tauri/Cargo.lock","src/project.js","src/board.js","src/app-zoom.js","tests/fixtures/power-cap/original.md","tests/fixtures/power-cap/verification.json"]
+dependencies = ["src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/pipe.rs","src-tauri/src/api.rs","src-tauri/src/bin/gamerules.rs","src/workspace.js","src/library.js","src/article.js","src/control.js","tests/ci/windows_cases.py","tests/ci/win_dev.py","docs/examples/verify_z3.py","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src-tauri/src/report.rs","src-tauri/src/report/v2.rs","src-tauri/src/sessions.rs","src-tauri/src/catalog.rs","src-tauri/Cargo.toml","src-tauri/Cargo.lock","src/project.js","src/board.js","src/app-zoom.js","tests/fixtures/power-cap/original.md","tests/fixtures/power-cap/verification.json","docs/ai-data-guide.md"]
 decisions = ["F14-001","B00-010","B00-012","B00-013","B00-007"]
 given = "비활성 데스크톱, 독립 사본과 설치판 두 실행"
 keep = "요청한 창에만 표시하고 공유 자료만 갱신한다."

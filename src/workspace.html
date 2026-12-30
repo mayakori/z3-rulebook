@@ -191,6 +191,15 @@
             <h2 id="help-title">도움말</h2>
             <button aria-label="닫기"><i data-rg-icon="close"></i></button>
           </form>
+          <details id="ai-guide">
+            <summary>AI용 데이터 작성 안내</summary>
+            <p>기획서와 함께 AI에 전달하세요. 문서 형식과 예시만 복사하며 현재 폴더의 내용은 포함하지 않습니다.</p>
+            <div class="guide-actions">
+              <button id="ai-guide-copy" type="button" disabled>안내서 복사</button>
+              <span id="ai-guide-status" role="status"></span>
+            </div>
+            <textarea id="ai-guide-source" aria-label="AI용 데이터 작성 안내 원문" readonly spellcheck="false"></textarea>
+          </details>
           <dl>
             <dt>클릭</dt><dd>노드와 직접 연결된 이웃 열기</dd>
             <dt>Alt + 클릭</dt><dd>해당 노드만 열기</dd>
