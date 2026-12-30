@@ -220,6 +220,14 @@ fn f18_create_replay_cannot_revive_a_deleted_canvas() {
     let repeated = save(&app,&view,json!({"canvases":empty})).unwrap();
     assert_eq!(repeated["canvasRevision"],deleted["canvasRevision"]);
     assert_eq!(personal(&f.open(&app))["canvases"]["items"],json!([]));
+    let file=f.data().join("canvases.json");
+    let pretty=serde_json::to_string_pretty(&empty).unwrap();
+    fs::write(&file,&pretty).unwrap();
+    let formatted=f.open(&app);
+    let token=personal(&formatted)["canvasRevision"].clone();
+    let again=save(&app,&formatted,json!({"canvases":empty})).unwrap();
+    assert_eq!(again["canvasRevision"],token);
+    assert_eq!(fs::read_to_string(file).unwrap(),pretty);
 }
 
 #[test]

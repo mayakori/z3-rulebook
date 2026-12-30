@@ -138,7 +138,13 @@ test("F18 retries a queued rename after losing the previous save acknowledgement
 
 test("F18 rejected deletion keeps stored workspace links and a failed close still allows discard",async()=>{
   let reject=false;
-  await open({},change=>{if(reject && change.canvases)throw Error("disk");return {}});
+  await open({},change=>{
+    if (reject && change.canvases) {
+      reject=false;
+      throw Error("disk");
+    }
+    return {};
+  });
   click("[data-list=t]");save("keep");
   await flushPersonal();
   const original=await latest("workspace");
@@ -160,9 +166,10 @@ test("F18 rejected deletion keeps stored workspace links and a failed close stil
   expect(find("#unsaved").open).toBe(true);
   click("[data-answer=discard]");
   expect(tabs()).toHaveLength(1);
-  reject=false;
-  click("#retry-save");
-  await flushPersonal();
+  click("[data-list=o]");
+  expect(await flushPersonal()).toBe(true);
+  expect((await latest("workspace")).selected).toBe("o");
+  expect((await latest("canvases")).items).toHaveLength(0);
 });
 
 test("F18 saved sheets restore by ID without copying visits or linked edits",async()=>{
