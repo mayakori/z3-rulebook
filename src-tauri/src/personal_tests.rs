@@ -116,6 +116,7 @@ fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
     fs::remove_file(f.root.join("duplicate.md")).unwrap();
     notify();
     let d=browse(&view.project,"a","b").unwrap();
+    assert_eq!(view.document_versions.get("b"),Some(&d.content_version));
     assert!(d.html.contains("data-doc-link=\"b\""));
     assert!(!d.html.contains("https://"));
     assert!(browse(&view.project,"a","b").is_err());

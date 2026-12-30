@@ -58,7 +58,16 @@ export function installFavoriteReader() {
   const speak = (text) => {
     status.textContent = text;
   };
-  const send = (message) => channel?.postMessage({ ...message, label, revision: data.revision });
+  function send(message) {
+    const payload = { ...message, label, revision: data.revision };
+    if (message.item) {
+      const id = message.item.id;
+      const source = id === data.doc.id ? data : data.extras.find(extra => extra.id === id);
+      payload.sourceVersion = source?.contentVersion;
+      payload.originVersion = data.contentVersion;
+    }
+    channel?.postMessage(payload);
+  }
   const selected = () => !document.getSelection()?.isCollapsed;
   function paint() {
     if (!data) return;

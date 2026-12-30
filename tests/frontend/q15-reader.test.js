@@ -20,13 +20,18 @@ const detail = (id, kind) => ({
   nodes: [make("t", "node")],
   related: [],
   extras:
-    id === "c" ? [{ id: "sim", title: "강화", file: "sim.md", runs: [], html: "<p>공통 설명</p>" }] : [],
+    id === "c" ? [{ id: "sim", title: "강화", file: "sim.md", contentVersion: "sim-version", runs: [{line:8,column:1,text:"공통 설명"}], html: "<p>공통 설명</p>" }] : [],
   runs: [],
   html: '<p>설명 <a data-doc-link="other" href="#document">링크</a></p>',
   report: { issues: [], checks: {}, state: "none" },
 });
 test("Q15 readers follow document links in place and preserve position and the forward path on failure", async () => {
   let fail = false;
+  const sent=[];
+  vi.stubGlobal("BroadcastChannel",class {
+    postMessage(m){sent.push(m)}
+    close(){}
+  });
   vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [Q15]");
   const zoom = Promise.withResolvers();
   ipc.mockImplementation(async (cmd, args) => {
@@ -48,6 +53,15 @@ test("Q15 readers follow document links in place and preserve position and the f
   const back = () => find("#article-back").click();
   const forward = () => find("#article-forward").click();
   expect(find("#article-back")?.disabled).toBe(true);
+  find("#article-star").click();
+  expect(sent.at(-1)).toMatchObject({type:"toggle",sourceVersion:"r1",originVersion:"r1"});
+  const extra = find(".extra .markdown p");
+  document.getSelection().collapse(extra.firstChild,1);
+  extra.click();
+  find("#position-star").click();
+  expect(sent.at(-1)).toMatchObject({type:"toggle", sourceVersion:"sim-version", originVersion:"r1",
+    item:{id:"sim",origin:"c",kind:"position"}});
+  document.getSelection().removeAllRanges();
   find(".reading").scrollTop = 76;
   find(".facts").scrollTop = 12;
   const range = document.createRange();

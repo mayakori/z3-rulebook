@@ -85,7 +85,7 @@ id = "Q15_MAIN"
 scope = "Q15"
 runner = "vitest"
 source = "tests/frontend/q15.test.js"
-dependencies = ["src/workspace.js","src/workspace.html","src/visits.css","src/recent.js","src/library-tabs.js","src/favorites.js","src/project.js","src/navigation.js","src/graph-history.js","src/board.js","src/personal.js","src/favorite-list.js","src/keymap.js"]
+dependencies = ["src/workspace.js","src/workspace.html","src/visits.css","src/recent.js","src/library-tabs.js","src/favorites.js","src/project.js","src/navigation.js","src/graph-history.js","src/board.js","src/personal.js","src/favorite-list.js","src/favorite-reader.js","src/keymap.js","src-tauri/src/workspace.rs"]
 decisions = ["Q01-012","Q02-021","Q15-004","Q15-005","Q15-006","Q15-007","Q15-008","Q15-009","Q15-010","Q15-011","Q15-012","Q15-014","Q15-015","Q15-016","Q15-017"]
 given = "즐겨찾기와 최근 방문을 함께 연 폴더"
 keep = "단계 분리, 원본과 고정 순서 보존"
@@ -95,6 +95,7 @@ cases = [
   { key="LIMIT", test="Q15 orders only direct reads, caps at 200 and respects paused and deleted history", input="201건·재방문·저장 중지", expected="한 문서 한 행, 최대 200건" },
   { key="FOCUS", test="Q15 pointer navigation keeps complete tab snapshots and returns to the opener", input="마우스 4·5, 최근 방문 열기, 새 탭과 복귀, 행 삭제", expected="현재 탭 경로와 원래 행 또는 최근 방문 탭 포커스, 유효한 시트만 저장" },
   { key="ERASE", test="Q15 uncertain documents and clearing preserve unconfirmed visits", input="검사 중 읽기 오류, 삭제 확인·취소·다른 창의 신규 방문", expected="삭제 단정 없음, 확인한 항목만 삭제하고 재방문 유지" },
+  { key="VERSION", test="Q15 a reader pins across folder polls only for an unchanged document and origin", input="메인·상세 갱신 순서 교차, 본문·상위 원본 변경, 버전 누락", expected="동일 원문만 고정·해제, 변경되거나 불명확하면 기존 고정 보존" },
   { key="HIDDEN", test="Q15 offscreen undo preserves hidden and missing positions", input="다른 시트에서 이동 취소·재실행", expected="숨김·원본 누락으로 보이지 않는 좌표 보존" },
   { key="UNDO", test="Q15 pan and wheel use 256 undo steps independently of sheet navigation", input="300회 이동·연속 휠", expected="마지막 256단계, 휠 한 번 취소" },
 ]

@@ -267,7 +267,17 @@ export function installFavorites({
     if (data.type !== "toggle" && data.type !== "repair") return;
     const { item } = data,
       doc = byId().get(item?.id);
-    if (!doc || data.revision !== current().catalog.revision) {
+    // The two windows poll independently. A folder revision can change even
+    // when the displayed document and its embedded note are both unchanged.
+    const { revision, documentVersions } = current().catalog;
+    const originId = item?.kind === "position" ? item.origin : item?.id;
+    const sameText = Number.isSafeInteger(data.revision) && data.revision > 0 &&
+      typeof data.sourceVersion === "string" && !!data.sourceVersion &&
+      typeof data.originVersion === "string" && !!data.originVersion &&
+      data.sourceVersion === documentVersions?.[item?.id] &&
+      data.originVersion === documentVersions?.[originId];
+    const checkText = data.revision !== revision || data.sourceVersion != null || data.originVersion != null;
+    if (!doc || (checkText && !sameText)) {
       channel.postMessage({
         type: "error",
         label: data.label,

@@ -97,6 +97,7 @@ pub struct View {
     watching: bool,
     personal: Value,
     pin_sources: std::collections::BTreeMap<String,Vec<markdown::TextRun>>,
+    document_versions: std::collections::BTreeMap<String, String>,
     keybindings: Value,
 }
 
@@ -243,6 +244,8 @@ impl Folder {
             keybindings: personal["keybindings"].clone(),
             personal,
             pin_sources,
+            document_versions: self.catalog.docs.iter().filter(|d| !d.conflict)
+                .map(|d| (d.id.clone(), navigation::content_version(d))).collect(),
         }
     }
 

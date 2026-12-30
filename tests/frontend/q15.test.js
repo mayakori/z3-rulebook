@@ -211,6 +211,41 @@ test("Q15 uncertain documents and clearing preserve unconfirmed visits", async (
     delete modal.close;
   }
 });
+test("Q15 a reader pins across folder polls only for an unchanged document and origin", async()=>{
+  const original=globalThis.BroadcastChannel;
+  let channel;
+  const messages=[];
+  globalThis.BroadcastChannel=class {
+    constructor(name){if(name.startsWith("rulegraph.favorites."))channel=this}
+    postMessage(msg){messages.push(msg)}
+    close(){}
+  };
+  try {
+    const documentVersions={c:"claim-version",sim:"note-version"};
+    const reading=[...docs.slice(0,3), {...docs[3],notes:["sim"]},{...node("sim"),kind:"note"}];
+    await open({}, {revision:5, docs:reading, documentVersions});
+    find("#favorites-tab").click();
+    const item={kind:"position",origin:"c",id:"sim",point:{line:15,column:62,left:"터빈",right:"출력"}};
+    const toggle=(revision,sourceVersion,originVersion)=>channel.onmessage({data:{
+      label:"reader-a",type:"toggle",revision,sourceVersion,originVersion,item
+    }});
+    toggle(4, "note-version","claim-version");
+    expect(find("[data-pin-kind=position]")?.dataset.pinId).toBe("sim");
+    toggle(4,"edited","claim-version");
+    expect(messages.at(-1).type).toBe("error");
+    toggle(5,"note-version","edited");
+    expect(messages.at(-1).type).toBe("error");
+    toggle(6,"note-version","edited");
+    expect(messages.at(-1).type).toBe("error");
+    toggle(4);
+    expect(messages.at(-1).type).toBe("error");
+    expect(find("[data-pin-kind=position]")?.dataset.pinId).toBe("sim");
+    toggle(6,"note-version","claim-version");
+    expect(find("[data-pin-kind=position]")).toBeNull();
+    await flushPersonal();
+    expect(saves("pins").at(-1).items).toEqual([]);
+  } finally {globalThis.BroadcastChannel=original;}
+});
 test("Q15 offscreen undo preserves hidden and missing positions",async()=>{
   const {graphHistory}=await import("../../src/graph-history.js");
   const {snapshotSheet}=await import("../../src/personal.js");
