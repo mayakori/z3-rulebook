@@ -1,6 +1,7 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
 schema = 1
 [targets]
+F16 = "Rulegraph F16 / 세부 문서 윈도우"
 F08 = "Rulegraph F08 / 윈도우별 실행 취소·다시 실행"
 F09B = "Rulegraph F09-B / 공통 입력란과 현재 시트 명령"
 F15 = "Rulegraph F15-P01 / Windows 공통 제목 표시줄"
@@ -82,6 +83,87 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "F16_DATA"
+scope = "F16"
+runner = "rust"
+source = "src-tauri/src/workspace/f16_tests.rs"
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/workspace/reader.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/main.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs","src-tauri/src/personal.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/storage.rs"]
+decisions = ["F16-002","F16-005","F16-006","F16-019","F16-023","F16-025","F16-037","F16-040","F16-041","Q04-027","F08-002"]
+given = "발전 설비를 연 상세 창과 명제·첨부·추가 문서가 들어 있는 폴더"
+keep = "다른 파일과 창의 읽기 권한·편집 결과·기존 설정을 건드리지 않는다."
+cases = [
+  { key="SOURCE", test="workspace::f16_tests::reader_sources_links_and_checked_media", input="문서와 이미지 참조 해석", expected="올바른 대상과 원본 좌표를 제공하며 허용한 이미지만 읽는다." },
+  { key="VERSION", test="workspace::f16_tests::attached_body_exact_version_and_history", input="추가 문서의 본문만 저장하고 취소한 뒤 같은 원본을 다른 창에서 갱신", expected="정확한 버전과 창의 작업만 반영한다." },
+  { key="PREFS", test="workspace::f16_tests::reader_preferences_preserve_workspace_and_settings", input="두 폭과 문서 색 변경 뒤 폴더 재개방", expected="마지막으로 조절한 항목과 나머지 개인 설정을 함께 보존한다." },
+  { key="SCOPE", test="workspace::f16_tests::reader_navigation_size_and_draft_protection", input="창의 배율 변경과 미저장 편집 상태에서 이동·닫기", expected="화면에 맞는 창 크기, 유지한 초안과 출발점의 올바른 복귀를 보장한다." },
+]
+
+[[behavior]]
+id = "F16_WINDOW"
+scope = "F16"
+runner = "vitest"
+source = "tests/frontend/f16-reader.test.js"
+dependencies = ["src/article.html","src/article.js","src/keymap.js","src/common.js","src/reader-history.js","src/reader-navigation.js","src/favorite-reader.js","src/palette.js","src/palette-view.js","src/styles.css","src/workspace.css","src/titlebar.css"]
+decisions = ["F16-001","F16-002","F16-003","F16-004","F16-005","F16-006","F16-007","F16-008","F16-009","F16-010","F16-011","F16-012","F16-013","F16-014","F16-015","F16-016","F16-018","F16-019","F16-020","F16-021","F16-022","F16-030","F16-031","F16-032","F16-033","F16-034","F16-035","F16-036","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","Q14-017","Q15-013","F08-002"]
+given = "한 명제의 상세 창에서 원문과 여러 설명 탭을 오가며 읽고 쓴다."
+keep = "초안과 방문 위치는 문서별로 유지한다. 원문·개인 설정·다른 창은 별개로 취급한다."
+cases = [
+  { key="LINK", test="F16 claim links and menus preserve node identity and the shared warning icon", input="원문의 노드 링크를 두 방식으로 열고 메뉴 확인", expected="동일한 노드 ID와 공통 원형 경고 아이콘을 사용한다." },
+  { key="FIND", test="F16 tab search preserves context and restores history after image layout", input="다른 탭의 구절을 찾아 이동 후 뒤로", expected="문서와 그림의 크기가 정해지면 출발 구절을 복원한다." },
+  { key="DRAFT", test="F16 editing retains drafts during navigation and guards clipboard races", input="편집하며 탭 전환·복사·붙여넣기", expected="현재 문서 선택 영역에만 붙여넣고 초안은 남긴다." },
+  { key="SAVE", test="F16 save protects late edits and pending confirmation before close", input="저장 도중 추가 입력·쓰기 뒤 재조회 지연", expected="늦은 입력은 유지하고 확인 전 닫기를 보류한다." },
+  { key="RECOVER", test="F16 conflicts retain inactive drafts with explicit recovery and discard", input="원본 버전 충돌과 초안 복구", expected="다른 사람의 편집을 덮지 않고 사용자가 초안 보존 여부를 결정한다." },
+  { key="RESIZE", test="F16 widths commit only one preference and leave Ctrl wheel to zoom", input="두 폭의 드래그·휠·취소와 Ctrl+휠", expected="변경한 항목만 선택값으로 적용한다. 앱 배율 조작은 유지한다." },
+  { key="FOCUS", test="F16 reader focus styling keeps text caret and keyboard links visible", input="열람 중 타이핑, 버튼의 키보드 포커스", expected="검은 본문 외곽선 없이 커서와 버튼 포커스는 유지한다." },
+]
+
+[[behavior]]
+id = "F16_TEXT"
+scope = "F16"
+runner = "vitest"
+source = "tests/frontend/reader-markdown.test.js"
+dependencies = ["src/reader-theme.js","src/reader-markdown.css","src/article.js","src/settings-ui.js","src/appearance.js","src/settings-window.js","src/window-settings.css","src/workspace.html"]
+decisions = ["F16-004","F16-005","F16-006","F16-019","F16-020","F16-023","F16-024","F16-025","F16-026","F16-027","F16-028","F16-029","F16-032","F16-037","F16-038"]
+given = "한글 본문의 서식과 링크, 표와 첨부, 가져온 외형을 다룬다."
+keep = "표시와 원본의 좌표를 보존하고 문서 밖의 설정과 리소스 접근을 제한한다."
+cases = [
+  { key="RUNS", test="maps visible Markdown to Unicode source positions and skips hidden syntax", input="한글·기호·숨긴 구절", expected="표시한 글자를 원래 위치로 환산한다." },
+  { key="LINKS", test="resolves unique project links and limits embeds to local content", input="직접 입력한 문서 링크와 삽입", expected="한 문서로 정해진 대상과 안전한 로컬 자료만 연다." },
+  { key="GRID", test="formats drafts and navigates editable table cells", input="문장과 표를 직접 고침", expected="실시간 서식을 유지하고 표의 셀을 이동한다." },
+  { key="IME", test="completes wiki links without committing composing input", input="한글 조합 중 링크 완성", expected="조합을 방해하지 않고 선택한 링크를 삽입한다." },
+  { key="PARSE", test="renders offline Markdown extensions in reading and editing", input="확장 문법 열람·편집", expected="두 모드에서 로컬 렌더링한다." },
+  { key="PREVIEW", test="shares both live theme previews and rejects invalid imports", input="라이트·다크 미리보기와 파일 오류", expected="양쪽 미리보기가 같은 선택을 적용하고 이전 정상 설정을 보존한다." },
+  { key="SCOPE", test="confines Blue Topaz and nested imported rules to the reading surface", input="내장 테마 또는 중첩된 스타일 적용", expected="본문과 편집기에만 스타일을 설치한다." },
+  { key="THEME", test="keeps reader appearance separate and validates local styles", input="앱·문서 테마와 CSS 가져오기", expected="문서 안에서만 외형을 적용하고 잘못된 입력은 거절한다." },
+]
+
+[[behavior]]
+id = "WIN.F16"
+scope = "F16"
+runner = "windows"
+source = "tests/ci/native/f16.cjs"
+dependencies = ["tests/ci/native/windows.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/article.html","src/article.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-facts.js","src/reader-markdown.js","src/reader-markdown.css","src/number-slider.js","src/number-slider.css","src/palette.js","src-tauri/src/workspace.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/reader.rs"]
+decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043"]
+given = "격리한 Windows 데스크톱에서 발전 설비 사본의 ‘출력 상한’을 연다."
+keep = "다른 문서와 검증 보고서를 보존한다. 사용 중인 데스크톱, 테스트에서 열지 않은 창을 건드리지 않는다."
+cases = [
+  { key="READING", test="F16.READING", input="본문에서 키 입력, 노드 두 개를 새 창에서 비교, 모든 탭 검색과 뒤로 가기, 추가 문서 저장 후 폭 조절과 다시 열기", expected="검은 외곽선 없음, 원형 경고 표시, 탐색 복귀와 표의 편집 상태 보존, 올바른 본문만 저장, 두 폭 복원과 테스트 창 전부 종료" },
+]
+
+[[behavior]]
+id = "F16_CHECK"
+scope = "F16"
+runner = "pytest"
+source = "tests/ci/test_reader_flow.py"
+dependencies = ["tests/ci/windows_cases.py"]
+decisions = ["F16-002","F16-032","F16-040","F16-041"]
+given = "상세 창에서 수집한 검사 증거"
+keep = "누락된 동작을 통과로 분류하지 않는다."
+cases = [
+  { key="FLOW", test="test_reader_flow_requires_complete_matching_observations", input="실제 판정 자료의 필드 누락과 불일치", expected="전체 일치 PASS, 누락 BLOCKED, 불일치 FAIL" },
+]
 
 [[behavior]]
 id = "F08_MAIN"
@@ -190,7 +272,7 @@ decisions = ["Q02-004","Q02-005","Q05-009"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
-  { key="SCOPE", test="F09B reader sends Ctrl P to main and searches only the displayed document", input="상세 창 Ctrl+F·Ctrl+P", expected="현재 명제만 검색, 팔레트는 메인" },
+  { key="SCOPE", test="F09B reader sends Ctrl P to main and finds text in every open description", input="상세 창 Ctrl+F·Ctrl+P", expected="열린 설명 탭과 원문에서 일치한 구절을 찾고 명령 팔레트는 메인으로 전달" },
 ]
 
 [[behavior]]
@@ -253,7 +335,7 @@ decisions = ["Q15-009","Q15-013","Q14-017"]
 given = "서로 연결된 문서와 누락된 대상"
 keep = "창별 독립 경로와 읽던 위치"
 cases = [
-  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="초기 배율 적용 지연, Ctrl+D로 문서 전체와 추가 설명을 고정하고 좁은 창에서 명제 끝의 링크를 거쳐 복귀하고 실패 후 재이동, 출발 창 복귀 실패", expected="배율 적용 후 본문 표시, 동기화 전 차단과 원문·출발 문서 버전 전달, 하단 도구를 포함한 문서 끝 위치·선택 복원, 실패 시 앞뒤 경로 유지, 좁은 창은 문서 정보에서 파일명을 표시하고 너비 복구 시 제목 옆으로 복귀" },
+  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="초기 배율 적용 지연, Ctrl+D로 문서 전체와 추가 설명을 고정하고 본문 하단에서 링크를 열고 뒤로 이동한 뒤 실패와 출발 창 복귀 확인", expected="배율 적용 후 본문 표시, 동기화 전 차단과 원문·출발 문서 버전 전달, 하단 도구를 포함한 문서 끝 위치·선택 복원, 실패 시 앞뒤 경로 유지, 폭 변경 중에도 활성 문서 파일명 유지" },
 ]
 
 [[behavior]]
@@ -815,7 +897,7 @@ decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
-  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, 공급망 한 행씩 이동·Tab 순환·상세에서 Ctrl+P 취소·한 건 추가·실행 취소", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 두 공급 관계 교체, 명령·검색·초안 분리, 원래 상세 창 복귀, 석유 쌍만 선택·취소" },
+  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, 공급망 한 행씩 이동·Tab 순환·상세에서 Ctrl+P 취소·한 건 추가·실행 취소", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 두 공급 관계 교체, 상세 창의 세 탭에서 본문 검색, 명령·검색·초안 분리, 원래 상세 창 복귀, 석유 쌍만 선택·취소" },
 ]
 
 [[behavior]]
@@ -828,7 +910,7 @@ decisions = ["B00-007","B00-009","Q28-002","Q28-046","Q14-017"]
 given = "비활성 Win32 데스크톱의 실제 메인·상세·설정 HWND와 WebView2"
 keep = "전역 입력 없이 소유 창만 측정하며 운영체제 스냅 메뉴 육안 확인과 구분한다."
 cases = [
-  { key="CAPTION", test="F15.CAPTION", input="Ctrl+D로 문서 고정 전후 도구 수 3→4 확인, 앱 200·100·50%, 상세 창 외부 폭 500 DIP, 내부 폭 420 DIP 및 강제 축소 384 DIP, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="상세 창 문서 이동·즐겨찾기 4개 버튼과 제목 드래그 영역을 분리하고 세 좁은 창에서 제목 영역 38·20·20px 이상 유지. 280px 이하는 파일명을 문서 정보에 표시. 한 줄 높이 41, 버튼 기본 44×41(좁은 폭 24~44), 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 앱 로고·작업명 없이 상위 폴더에 구분자를 붙이고 프로젝트명 칸 오른쪽에 폴더 아이콘, 위반은 왼쪽 세로선. 좌하단 도움말과 설정은 각 28×28에 아이콘 17, 간격 4. OS 창 제목·구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
+  { key="CAPTION", test="F15.CAPTION", input="Ctrl+D로 문서 고정 전후 도구 수 3→4 확인, 앱 200·100·50%, 상세 창 외부 폭 500 DIP, 내부 폭 420 DIP 및 강제 축소 384 DIP, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="상세 창의 이동·고정 해제·편집 버튼 4개과 제목 드래그 영역을 분리하고 세 좁은 창에서 제목 영역 38·20·20px 이상 유지. 하단에 파일명 표시, 상단 첫 이동 버튼은 왼쪽에 밀착. 한 줄 높이 41, 버튼 기본 44×41(좁은 폭 24~44), 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 앱 로고·작업명 없이 상위 폴더에 구분자를 붙이고 프로젝트명 칸 오른쪽에 폴더 아이콘, 위반은 왼쪽 세로선. 좌하단 도움말과 설정은 각 28×28에 아이콘 17, 간격 4. OS 창 제목·구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
 ]
 
 [[behavior]]
@@ -988,7 +1070,7 @@ dependencies = ["src/article.js"]
 given = "모의 문서와 연관 명제가 있는 상세 창"
 keep = "외부 문자열을 실행하지 않는다."
 cases = [
-  { key = "EVIDENCE", test = "detail presents protected Markdown, AI evidence and related references separately", input = "명제·근거·본문·추가 자료를 연 뒤 관련 문서를 선택", expected = "영역별 텍스트와 open_article 대상 ID 일치" },
+  { key = "EVIDENCE", test = "detail presents protected Markdown, AI evidence and related references separately", input = "명제·근거·본문·추가 자료를 연 뒤 관련 문서를 선택", expected = "탭별 본문과 검증 근거, 링크에 지정된 문서 일치" },
   { key = "NODE", test = "node details keep the original description, explanations and linked claims separate", input = "노드 원문과 연결된 명제를 순서대로 읽기", expected = "정의·설명·원문·연결된 명제를 구별" },
 ]
 
@@ -1655,7 +1737,7 @@ decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046","F13-00
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
 cases = [
-  { key = "SETTINGS", test = "F13.SETTINGS", input = "폴더 열기 전후, 메인·상세에서 Ctrl+쉼표로 열기, 200%에서 두 탭 열기·세 창 외형 변경·스냅 거리 복원·여러 조합의 저장, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 넓은 창 100·200%와 480px 창(두 배율), 닫고 다시 로드해 실행, G 추가 후 Tab·Shift+Tab, 전체 초기화와 F9 지정 직후 종료", expected = "좌하단 도움말 옆 설정, 첫 창 크기와 기존 창 유지, 키보드 맵 최대 1080 논리 픽셀, 기본 12px와 18px 재열기, 메인·상세·설정 창 테마 및 단축키 배율 190→180→190→200 일치, 단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, G 가운데 정렬과 조합·제거 버튼의 포커스 구분, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
+  { key = "SETTINGS", test = "F13.SETTINGS", input = "폴더 열기 전후, 메인·상세·편집기에서 Ctrl+쉼표로 열기, 문서 색과 CSS 적용, 200%에서 두 탭 열기·세 창 외형 변경·스냅 거리 복원·여러 조합의 저장, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 넓은 창 100·200%와 480px 창(두 배율), 닫고 다시 로드해 실행, G 추가 후 Tab·Shift+Tab, 전체 초기화와 F9 지정 직후 종료", expected = "좌하단 도움말 옆 설정, 첫 창 크기와 기존 창 유지, 키보드 맵 최대 1080 논리 픽셀, 문서 본문에만 CSS 적용, 열람과 편집의 20px 글자 크기 유지, 기본 12px와 18px 재열기, 메인·상세·설정 창 테마 및 단축키 배율 190→180→190→200 일치, 단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, G 가운데 정렬과 조합·제거 버튼의 포커스 구분, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
 ]
 
 [[behavior]]

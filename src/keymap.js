@@ -1,6 +1,10 @@
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
+  { command: "reader.edit", key: "Ctrl+E", when: "detailView", fallback:true },
+  { command: "reader.save", key: "Ctrl+S", when: "detailView", fallback:true },
+  { command: "reader.next", key: "Ctrl+Tab", when: "detailView", fallback:true },
+  { command: "reader.previous", key: "Ctrl+Shift+Tab", when: "detailView", fallback:true },
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
@@ -13,7 +17,7 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
   { command: "settings.open", key: "Ctrl+,", fallback: true },
   { command: "graph.fit", key: "F", fallback: true },
-  { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
+  { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen" },
   { command: "navigation.back", key: "Alt+ArrowLeft", aliases: ["BrowserBack"], when: "dataFolderOpen && !inputFocused" },
   { command: "navigation.forward", key: "Alt+ArrowRight", aliases: ["BrowserForward"], when: "dataFolderOpen && !inputFocused" },
   { command: "graph.undo", key: "Ctrl+Z", when: "dataFolderOpen && !inputFocused" },

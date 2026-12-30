@@ -136,7 +136,7 @@ single(
         true,
       );
     });
-    const paragraph = r.page.locator(".markdown p").first();
+    const paragraph = r.page.locator(".markdown-host p [data-row]").first();
     try {
       await paragraph.click();
       await r.page.waitForFunction(() =>
@@ -188,7 +188,7 @@ single(
     await again.page.waitForFunction(() => {
       const rect = document.querySelector(".favorite-caret").getBoundingClientRect();
       return (
-        rect.top >= 0 && rect.bottom < document.querySelector("#pin-tools").getBoundingClientRect().top
+        rect.height > 0 && rect.top >= document.querySelector(".reading").getBoundingClientRect().top && rect.bottom < document.querySelector("#pin-tools").getBoundingClientRect().top
       );
     });
     row.caret = await again.page.locator(".favorite-caret").isVisible();

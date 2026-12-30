@@ -1,140 +1,295 @@
-import { $, shortcuts } from "./common.js";
+import { $, e, ic, shortcuts } from "./common.js";
 import { invoke } from "./project.js";
 import { workHistory } from "./work-history.js";
 
-// The native editor owns draft undo. A successful save is one document
-// operation shared with this reader's pin commands, including after navigation.
-export function installReaderHistory({ current, display, navigating }) {
-  const edit = $("#body-edit");
-  let project, saving = false, form, epoch = 0, registration = Promise.resolve();
-  const history = workHistory({
-    controls:true, commands:shortcuts.commands,
-    allowed:ctx=>ctx.detailView && !!current() && !form && !saving && !navigating(),
+export function articleParts(data){
+  const {doc,project,documents,body,bodyStart,contentVersion,html,runs,sourceBlocks}=data;
+  return [{...doc,project,documents,body,bodyStart,contentVersion,html,runs,sourceBlocks},
+    ...data.extras.map(item=>({...item,kind:"note",name:item.title,project,documents}))];
+}
+
+// Draft identity is independent of the claim hosting a tab. Files and
+// versions always come from a successful native read, never from a label.
+export function installReaderHistory({current,selected,display,redraw,paintTabs,navigating,notify,forget}){
+  const drafts=new Map();
+  const edit=$("#body-edit"),message=$("#body-message"),close=$("#reader-close"),compare=$("#reader-conflict");
+  let project,editing=false,writing=false,epoch=0,registered=false,registration=Promise.resolve(true);
+  let closing,finishing=false,refreshPending=false;
+  const history=workHistory({
+    controls:true,commands:shortcuts.commands,
+    allowed:ctx=>ctx.detailView && !!current() && !writing && !navigating() && !refreshPending,
   });
-  function bind(data) {
-    if (project !== data.project) history.clear();
-    project = data.project;
-    form = null;
-    edit.disabled = typeof data.body !== "string";
-    edit.setAttribute("aria-pressed","false");
-    history.refresh();
-  }
-  const blocked = () => !!form || saving || history.busy();
-  async function write(command, args) {
-    epoch++;
-    saving=true;
-    try {
-      const result=await invoke(command,{project,...args});
-      if (!result?.ticket)
-        throw Error("저장 결과 확인 필요");
-      if (result.detail) display(result.detail);
-      else {
-        form?.remove();
-        form=null;
-        $("#body .markdown").hidden=false;
-        edit.disabled=true;
-        $("#article-state").textContent="저장됨 · 원본 갱신 대기";
-      }
-      return result.ticket;
-    } finally {
-      saving=false;
-    }
-  }
-  function release() {
-    registration=registration.then(()=>invoke("set_article_editing",{editing:false})).catch(()=>{
-      $("#article-state").textContent="편집 종료 실패 · 편집을 다시 열고 취소해 주세요.";
+  const blocked=()=>writing || history.busy() || finishing;
+  const dirty=id=>drafts.has(id);
+  const hasChanges=()=>!!drafts.size;
+  const visible=part=>{
+    const draft=drafts.get(part.id);
+    return draft?{...draft.base,body:draft.text,documents:part.documents}:part;
+  };
+  function protect(){
+    const next=hasChanges();
+    if(next===registered)return registration;
+    registered=next;
+    registration=registration.then(()=>invoke("set_article_editing",{editing:next})).then(()=>true,error=>{
+      registered=!next;
+      notify("편집 상태 등록 실패 · "+error);
+      return false;
     });
+    return registration;
   }
-  function cancel() {
-    if (!form || saving) return;
-    form.remove();
-    form=null;
-    release();
-    $("#body .markdown").hidden=false;
-    edit.setAttribute("aria-pressed","false");
+  function state(d){
+    if(!d)return "";
+    if(d.pending)return "갱신 대기";
+    if(d.missing)return "원본 확인 불가";
+    if(d.latest)return "원본 변경";
+    return "저장 안 됨";
+  }
+  function tools(){
+    const part=selected();
+    if(!part)return;
+    const d=drafts.get(part.id);
+    const label=editing?"열람":"편집";
+    edit.innerHTML=ic(editing?"bookOpen":"pencil");
+    edit.setAttribute("aria-pressed",String(editing));
+    edit.setAttribute("aria-label",label);
+    edit.title=label+" 모드로 전환 · "+(shortcuts.localKeys("reader.edit")[0] || "본문 편집");
+    edit.disabled=typeof visible(part).body!=="string" || !!part.error && !d;
+    $("#body-save").hidden=!d;
+    $("#body-save").disabled=writing || !!(d?.missing || d?.latest) && !d?.pending;
+    $("#body-save").textContent=d?.pending?"다시 읽기":"저장";
+    $("#copy-draft").hidden=!d;
+    $("#body-compare").hidden=!(d?.latest || d?.missing);
+    $("#body-compare").disabled=writing;
+    const cause=d?.error || d?.missing || (d?.latest && d.base.file);
+    message.title=message.textContent=d ? [state(d),cause].filter(Boolean).join(" · ")
+      : refreshPending ? "저장됨 · 원본 갱신 대기" : "";
+    paintTabs();
     history.refresh();
-    $("#body .reading").focus({preventScroll:true});
   }
-  async function save() {
-    if (!form || saving) return;
-    const source=$("#body-source");
-    const before=current().body, after=source.value;
-    if (before===after) return cancel();
-    const id=current().doc.id;
-    form.querySelectorAll("button,textarea").forEach(b=>b.disabled=true);
-    try {
-      if (!await registration) throw Error("폴더와 문서 연결을 확인하세요.");
-      const ticket=await write("save_article_body",{id,version:current().contentVersion,body:after});
-      release();
-      history.record({
-        command:"본문 수정",
-        apply:redo=>write("travel_article_body",{ticket,redo}),
-        // Release skipped/evicted tickets before the next save checks the cap.
-        release() {
-          registration=registration.then(()=>invoke("release_article_edit",{ticket})).catch(()=>{
-            $("#article-state").textContent="편집 이력 정리 실패";
-          });
-        },
-      });
-      $("#body .reading").focus({preventScroll:true});
-    } catch (error) {
-      if (!form) return;
-      form.querySelectorAll("button,textarea").forEach(b=>b.disabled=false);
-      $("#body-message").textContent="저장 안 됨 · "+String(error);
-      source.focus();
+  function input(part,text){
+    let draft=drafts.get(part.id);
+    if(!draft){
+      draft={base:part,host:current().doc.id};
+      drafts.set(part.id,draft);
     }
+    draft.text=text;
+    draft.error=null;
+    // Reverting to the old text while a save is in flight is a new edit.
+    if(text===draft.base.body && !draft.pending && !draft.saving && !draft.latest && !draft.missing)
+      drafts.delete(part.id);
+    protect();
+    tools();
   }
-  function start() {
-    if (editingUnavailable()) return;
-    if (form) {
-      if ($("#body-source").value===current().body) cancel();
-      else $("#body-source").focus();
+  function reconcile(d,part){
+    d.missing=d.latest=null;
+    if(!part?.contentVersion || part.error || part.kind!==d.base.kind){
+      d.missing=d.base.file+" · "+(part?.error || "삭제 또는 ID 충돌");
       return;
     }
-    epoch++;
-    registration=registration.then(()=>invoke("set_article_editing",{editing:true})).then(()=>true,()=>false);
-    const article=$("#body .markdown");
-    form=document.createElement("section");
-    form.id="body-form";
-    form.innerHTML='<textarea id="body-source" spellcheck="false" aria-label="Markdown 본문"></textarea>'+
-      '<div><span id="body-message" role="status">Markdown 본문 · Ctrl+S로 저장</span>'+
-      '<button id="body-cancel">편집 취소</button><button id="body-save">저장</button></div>';
-    article.hidden=true;
-    article.before(form);
-    edit.setAttribute("aria-pressed","true");
-    const source=$("#body-source");
-    source.value=current().body;
-    $("#body-save").onclick=save;
-    $("#body-cancel").onclick=cancel;
-    form.addEventListener("keydown",ev=>{
-      if (shortcuts.widgetBlocked(ev)) return;
-      if (ev.ctrlKey && ev.key.toLowerCase()==="s") {
-        ev.preventDefault();
-        void save();
-      } else if (ev.key==="Escape") {
-        ev.preventDefault();
-        if (source.value===current().body) cancel();
-        else $("#body-cancel").focus();
+    if(d.pending){
+      if(part.body===d.pending.text && part.contentVersion!==d.base.contentVersion){
+        d.base=part;
+        if(d.text===part.body)drafts.delete(part.id);
+      } else if(part.contentVersion===d.base.contentVersion)return;
+      d.pending=null;
+    }
+    if(part.contentVersion!==d.base.contentVersion)d.latest=part;
+    else d.base=part;
+  }
+  function bind(data){
+    if(data.project!==project){
+      history.clear();
+      editing=false;
+      project=data.project;
+    }
+    refreshPending=false;
+    const parts=articleParts(data);
+    for(const [id,d] of drafts){
+      const part=parts.find(x=>x.id===id);
+      if(part || d.host===data.doc.id)reconcile(d,part);
+      else if(data.documents && !data.documents.some(x=>x.id===id && x.kind===d.base.kind && !x.conflict))
+        d.missing=d.base.file+" · 삭제 또는 ID 충돌";
+      if(d.missing && d.host===data.doc.id){
+        if(part)part.recovery=true;
+        else parts.push({...d.base,recovery:true,error:d.missing});
       }
+    }
+    protect();
+    return parts;
+  }
+  function missing(error){
+    for(const d of drafts.values()){
+      if(d.host===current()?.doc.id || d.base.id===selected()?.id)
+        d.missing=d.base.file+" · "+String(error);
+    }
+    if(selected())tools();
+  }
+  function record(ticket,id){
+    history.record({
+      command:"본문 수정",
+      async apply(redo){
+        if(dirty(id))throw Error("미저장 문서 · 먼저 저장하거나 초안을 버리세요.");
+        epoch++;
+        const result=await invoke("travel_article_body",{project,ticket,redo});
+        if(!result?.ticket)throw Error("저장 결과 확인 필요");
+        forget(id);
+        if(result.detail)display(result.detail);
+        else {refreshPending=true;tools();}
+      },
+      release(){
+        registration=registration.then(async ok=>{
+          try{await invoke("release_article_edit",{ticket});}
+          catch{notify("편집 이력 정리 실패");}
+          return ok;
+        });
+      },
     });
-    source.focus();
   }
-  function editingUnavailable() {
-    return saving || navigating() || history.busy() || edit.disabled || !current();
+  async function reread(d){
+    const data=await invoke("read_article",{revision:0});
+    if(!data || data.project!==project)throw Error("원본 확인 불가");
+    const id=d.base.id;
+    if(!articleParts(data).some(p=>p.id===id)){
+      const part=await invoke("article_embed",{project,id});
+      reconcile(d,part);
+    }
+    display(data);
+    return !dirty(id);
   }
-  edit.onclick=start;
-  window.addEventListener("finish-body-edit",()=>{
-    if (saving) return;
-    if (!form) return release();
-    if ($("#body-source").value===current().body) return cancel();
-    $("#body-message").textContent="닫기 전에 저장하거나 편집을 취소하세요.";
-    $("#body-source").focus();
+  async function save(id){
+    const d=drafts.get(id);
+    if(!d || writing || navigating() || history.busy())return false;
+    if(!d.pending && (d.latest || d.missing))return false;
+    epoch++;
+    writing=d.saving=true;
+    d.error=null;
+    tools();
+    try{
+      if(!await protect())throw Error("폴더와 문서 연결을 확인하세요.");
+      if(d.pending)return await reread(d);
+      const text=d.text;
+      const result=await invoke("save_article_body",{project,id,version:d.base.contentVersion,body:text});
+      if(!result?.ticket || result.id && result.id!==id)throw Error("저장 결과 확인 필요");
+      record(result.ticket,id);
+      forget(id);
+      const part=result.detail && articleParts(result.detail).find(p=>p.id===id);
+      const version=result.contentVersion ?? part?.contentVersion;
+      if(version){
+        d.base={...d.base,body:text,contentVersion:version};
+        if(d.text===text)drafts.delete(id);
+      }else d.pending={text};
+      if(result.detail)display(result.detail);
+      else refreshPending=true;
+      return !dirty(id);
+    }catch(error){
+      d.error=String(error);
+      if(!d.pending && /원본|변경|삭제|충돌|다른 창/.test(d.error)){
+        try{await reread(d);}catch(failure){d.missing=d.base.file+" · "+failure;}
+      }
+      return false;
+    }finally{
+      writing=d.saving=false;
+      protect();
+      tools();
+      if(close.open)closeButtons(false);
+    }
+  }
+  async function copy(d){
+    try{await navigator.clipboard.writeText(d.text);notify("초안을 복사했습니다.");}
+    catch{notify("클립보드에 복사할 수 없습니다.");}
+  }
+  function compareDraft(d){
+    if(!d || writing)return;
+    const {latest,base}=d;
+    const versions=compare.querySelectorAll("pre");
+    versions[0].textContent=d.text;
+    versions[1].textContent=latest?.body ?? d.missing ?? base.body;
+    compare.querySelector("p").textContent=base.name+" · "+base.file;
+    const merged=$("#merged-body");
+    merged.value=latest?.body || "";
+    merged.hidden=$("#compare-apply").hidden=compare.querySelector("label").hidden=!latest;
+    const resolve=apply=>{
+      if(drafts.get(base.id)!==d || d.latest?.contentVersion!==latest?.contentVersion){
+        compare.querySelector("p").textContent="원본이 다시 바뀌었습니다. 취소한 뒤 다시 확인하세요.";
+        return;
+      }
+      compare.close();
+      drafts.delete(base.id);
+      forget(base.id);
+      if(apply)input(latest,merged.value);
+      protect();
+      display(current());
+    };
+    $("#compare-apply").onclick=()=>resolve(true);
+    $("#compare-discard").onclick=()=>resolve(false);
+    $("#compare-cancel").onclick=()=>compare.close();
+    compare.showModal();
+  }
+  $("#copy-draft").onclick=()=>copy(drafts.get(selected().id));
+  $("#body-compare").onclick=()=>compareDraft(drafts.get(selected().id));
+  function closeButtons(value){
+    for(const b of close.querySelectorAll("button"))b.disabled=value || finishing;
+  }
+  async function finish(proceed){
+    if(finishing || !closing || writing)return;
+    finishing=true;
+    closeButtons(true);
+    try{
+      if(proceed && (!await protect() || hasChanges()))throw Error("편집 상태 확인 필요");
+      await invoke("finish_article_edit",{action:closing,proceed});
+      closing=null;
+      close.close();
+    }catch(error){close.querySelector("p").textContent=String(error);}
+    finally{finishing=false;closeButtons(false);}
+  }
+  function closeList(){
+    close.querySelector("ul").innerHTML=[...drafts.values()].map(d=>
+      `<li>${e(d.base.name)} · ${e(d.base.file)} · ${state(d)} <button data-copy="${e(d.base.id)}">초안 복사</button></li>`).join("");
+    closeButtons(writing);
+  }
+  close.querySelector("ul").onclick=ev=>{
+    const d=drafts.get(ev.target.dataset.copy);
+    if(d)void copy(d);
+  };
+  window.addEventListener("finish-body-edit",ev=>{
+    if(closing)return;
+    closing=ev.detail || "reader";
+    if(!hasChanges() && !writing)return void finish(true);
+    closeList();
+    close.querySelector("p").textContent="";
+    close.showModal();
   });
-  window.addEventListener("keydown",ev=>{
-    if (ev.defaultPrevented || shortcuts.widgetBlocked(ev) || editingUnavailable() ||
-        !ev.ctrlKey || ev.altKey || ev.shiftKey || ev.metaKey || ev.key.toLowerCase()!=="e") return;
-    ev.preventDefault();
-    start();
-  });
-  return {history,bind,blocked,epoch:()=>epoch};
+  close.oncancel=ev=>{ev.preventDefault();void finish(false);};
+  $("#keep-editing").onclick=()=>finish(false);
+  $("#discard-close").onclick=()=>{
+    if(writing || finishing)return;
+    for(const id of drafts.keys())forget(id);
+    drafts.clear();
+    display(current());
+    void finish(true);
+  };
+  $("#save-close").onclick=async()=>{
+    closeButtons(true);
+    for(const id of [...drafts.keys()]){
+      if(!await save(id)){
+        const d=drafts.get(id);
+        close.querySelector("p").textContent=[state(d),d?.error || d?.missing || "계속 편집에서 문서를 확인하세요."].join(" · ");
+        closeList();
+        return;
+      }
+    }
+    await finish(true);
+  };
+  const commands=[
+    ["reader.edit",edit,"열람·편집 전환",()=>{editing=!editing;redraw();}],
+    ["reader.save",$("#body-save"),"본문 저장",()=>save(selected().id)],
+  ];
+  for(const [id,button,title,run] of commands){
+    shortcuts.commands.register({id,title,run,allowInInput:key=>key.includes("+") && !!document.activeElement?.closest(".cm-content"),
+      enabled:ctx=>!!selected() && !ctx.menuOpen && !ctx.dialogOpen && !blocked() && !navigating() && !button.disabled});
+    button.onclick=()=>shortcuts.commands.run(id);
+  }
+  return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,
+    status:id=>state(drafts.get(id)),editing:()=>editing,epoch:()=>epoch,
+    refreshing:()=>refreshPending};
 }

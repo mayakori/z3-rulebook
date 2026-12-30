@@ -1,6 +1,7 @@
 import { $, shortcuts } from "./common.js";
 import { bindFolderZoom, changeZoom, currentZoom, waitForZoom, retryZoomSave, zoomSaveFailed } from "./app-zoom.js";
 import { appearanceOf, paintAppearance } from "./appearance.js";
+import { documentThemeOf } from "./reader-theme.js";
 import { installSettingsUI } from "./settings-ui.js";
 
 // Same-origin WebViews may share a WebView2 profile. Namespace the live
@@ -23,6 +24,8 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   }
   let project = null, open = false, locked = false, feedback, sequence = 0;
   let opening, closing, folder, folderZoom, connected = false, pendingLock;
+  let documentTheme = documentThemeOf();
+  const pendingAppearance = new Set();
   let appearance = appearanceOf(), writer, timer, appearanceStatus, version = 0, dirty = false;
   const tabKey = "rulegraph.settings.tab." + window.__RULEGRAPH_SESSION_ID__;
   let tab = "appearance";
@@ -30,7 +33,7 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   function send(message) {
     channel.postMessage({ ...message, project });
   }
-  const publish = () => send({type:"live", appearance, keybindings:shortcuts.keymap().overrides});
+  const publish = () => send({type:"live", appearance, documentTheme, keybindings:shortcuts.keymap().overrides});
   let saveStatus = {text:"", failed:false}, snapFailed = false, snapRequest = 0;
   function updateStatus() {
     const error = [
@@ -77,7 +80,9 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     const token = version;
     let ok = false;
     try {
-      writer.edit("appearance", appearance);
+      for (const field of pendingAppearance)
+        writer.edit(field, field === "appearance" ? appearance : documentTheme);
+      pendingAppearance.clear();
       ok = await writer.flush();
     } catch { /* retain the edited state for a retry */ }
     if (token !== version) return;
@@ -98,7 +103,7 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     await waitForZoom();
     const commands = shortcuts.commands.list().map(({id, title, global}) => ({id, title, global}));
     send({ type:"snapshot", commands, keybindings:shortcuts.keymap().overrides,
-      appearance, appearanceStatus, writable:!!writer, tab, folder, locked,
+      appearance, documentTheme, appearanceStatus, writable:!!writer, tab, folder, locked,
       zoom:currentZoom(), folderZoom, feedback, sequence });
   }
   channel.onmessage = ({data}) => {
@@ -120,9 +125,13 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
       tab = data.tab === "shortcut" ? "shortcut" : "appearance";
       try { sessionStorage.setItem(tabKey, tab); } catch {}
     }
-    if (data.type === "appearance") {
-      apply(data.appearance);
+    if (data.type === "appearance" || data.type === "document-theme") {
+      if (data.type === "document-theme") {
+        documentTheme = documentThemeOf(data.documentTheme);
+        publish();
+      } else apply(data.appearance);
       if (!writer) return;
+      pendingAppearance.add(data.type === "appearance" ? "appearance" : "documentTheme");
       version++;
       dirty = true;
       show("저장 중…");
@@ -192,6 +201,7 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
         void flush();
         version++;
         dirty = false;
+        pendingAppearance.clear();
         writer = nextWriter;
         snapFailed = false;
         saveStatus = {text:"", failed:false};
@@ -200,6 +210,8 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
       folder = data.folder;
       folderZoom = data.personal?.appZoom != null;
       if (changed) updateStatus();
+      if (changed || (!dirty && data.personal?.documentTheme))
+        documentTheme = documentThemeOf(data.personal?.documentTheme);
       if (changed || (!dirty && data.personal?.appearance)) apply(data.personal?.appearance, changed);
       else publish();
       if (open) void snapshot();

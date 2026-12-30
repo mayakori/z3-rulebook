@@ -1,9 +1,11 @@
+import { installThemeControls } from "./markdown/theme-controls.js";
 import { $, $$, ic, shortcuts } from "./common.js";
 import { defaults, stack, appearanceOf, paintAppearance } from "./appearance.js";
 import { currentZoom, setZoomEditor } from "./app-zoom.js";
 
 export function installSettingsUI(editor, send) {
   const frame = $("#settings-sheet");
+  const documentTheme = installThemeControls(send, () => change("theme", defaults.theme));
   const sheet = frame;
   const tabs = $$("#settings-sheet [role=tab]"), size = $("#size");
   const zoom = $("#zoom"), stepper = $("#zoom-controls .stepper"), zoomControls = $("#zoom-controls");
@@ -70,6 +72,7 @@ export function installSettingsUI(editor, send) {
     preview(appearance.size);
   }
   function stopInput() {
+    documentTheme.cancelImport();
     editor.stopInput();
     cancelPreview();
     finishZoom();
@@ -319,6 +322,7 @@ export function installSettingsUI(editor, send) {
     stopInput,
     show(data, fresh) {
       appearance = appearanceOf(data.appearance);
+      documentTheme.show(data.documentTheme, fresh);
       percent = data.zoom ?? currentZoom();
       $("#scope").textContent = data.writable ? (data.folder || "") + " · 자동 저장" : "이 창에만 적용";
       if (fresh) {

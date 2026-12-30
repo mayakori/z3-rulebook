@@ -1,0 +1,226 @@
+"use strict";
+
+// Exercise the reader through real pointer and keyboard input inside the
+// runner's private desktop. All file assertions use the scenario copy.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { wait } = require("./native.cjs");
+const { single, example, openReader, closeReader } = require("./windows.cjs");
+
+const activeTab = "#document-tabs [role=tab][aria-selected=true]";
+const noteSelector = id => '#document-tabs [role=tab][data-id="' + id + '"]';
+const current = p => p.locator(activeTab).getAttribute("data-id");
+const selected = (p, id) => p.locator(noteSelector(id) + "[aria-selected=true]").waitFor();
+
+async function screenshot(page, file) {
+  const client = await page.context().newCDPSession(page);
+  try {
+    const pixels = await client.send("Page.captureScreenshot");
+    fs.writeFileSync(path.join(global.runFolder, file + ".png"), Buffer.from(pixels.data, "base64"));
+  } finally {
+    await client.detach();
+  }
+}
+
+async function expectReadingFocus(page, row) {
+  const pane = page.locator(".reading");
+  const text = pane.locator("p [data-row]").first();
+  const before = await text.innerText();
+  const probe = async (key) => {
+    await page.keyboard.press(key);
+    return page.evaluate(() => {
+      const active = document.activeElement;
+      const css = getComputedStyle(active);
+      return {
+        body: active.matches(".reading, .markdown-host"),
+        outline: css.outlineStyle, width: css.outlineWidth,
+      };
+    });
+  };
+  await text.click();
+  const articleRing = await probe("h");
+  await screenshot(page, "reading");
+  await pane.focus();
+  const paneRing = await probe("k");
+  row.typing = [articleRing, paneRing].every(item =>
+    item.body && (item.width === "0px" || item.outline === "none"));
+  assert.ok(row.typing, JSON.stringify({ articleRing, paneRing }));
+  assert.equal(await text.innerText(), before);
+  assert.equal(await pane.locator(".cm-editor").count(), 0);
+  await page.keyboard.press("Escape");
+  const firstTab = page.locator(activeTab);
+  await firstTab.focus();
+  assert.ok(await firstTab.evaluate(el =>
+    document.activeElement === el && getComputedStyle(el).outlineStyle !== "none"));
+}
+
+async function expectStatement(app, page, row) {
+  const statement = page.locator("#statement .original");
+  const labels = await statement.locator("button").allTextContents();
+  assert.deepEqual(labels, ["증기터빈", "석유 발전기"]);
+  assert.match(await statement.innerText(), /대당 최대 5 kW/);
+  const originalMark = await app.page.locator("#issues svg path").first().getAttribute("d");
+  const violation = page.locator("#reader-verdict");
+  row.warning = !!originalMark && await violation.isVisible() &&
+    await violation.locator("svg path").getAttribute("d") === originalMark;
+  assert.ok(row.warning);
+  assert.equal(await statement.locator("svg").count(), 0);
+  row.compared = [];
+  for (const [id, name] of [["o", "석유 발전기"], ["t", "증기터빈"]]) {
+    const link = '#statement button[data-doc-link="' + id + '"]';
+    const viaMenu = id === "o";
+    if (viaMenu) {
+      await page.locator(link).click({button:"right"});
+      assert.deepEqual(await page.locator("#reader-menu button").allTextContents(), ["열기", "새 창에서 열기"]);
+    }
+    const other = await openReader({ ...app, page },
+      viaMenu ? "#reader-menu [data-menu=new]" : link,
+      {id, name, modifiers: viaMenu ? [] : ["Control"]});
+    assert.equal(await current(page), "c");
+    await closeReader(app, other, true);
+    await page.waitForFunction(wanted => document.activeElement?.dataset.docLink === wanted, id);
+    row.compared.push(other.id);
+  }
+  assert.deepEqual(row.compared, ["o", "t"]);
+}
+
+async function expectAllTabs(page, row) {
+  const tabs = page.locator("#document-tabs [role=tab]");
+  row.order = await tabs.evaluateAll(all => all.map(node => node.dataset.id));
+  assert.deepEqual(row.order, ["c", "simulation", "supply"]);
+  const claim = await page.locator(".original").first().innerText();
+  for (const next of ["simulation", "supply", "c"]) {
+    await page.keyboard.press("Control+Tab");
+    await selected(page, next);
+  }
+  await page.keyboard.press("Control+Shift+Tab");
+  await selected(page, "supply");
+  assert.equal(await page.locator(".original").first().innerText(), claim);
+  await page.keyboard.press("Control+Tab");
+  await selected(page, "c");
+  await page.keyboard.press("Control+f");
+  const query = page.locator("#palette-query");
+  await query.fill("공급망");
+  const target = page.locator("#palette-results [data-result=supply]");
+  await target.waitFor();
+  row.query = await page.locator("#palette-results [data-result]").evaluateAll(
+    results => results.map(node => node.dataset.result).sort());
+  assert.deepEqual(row.query, ["c", "supply"]);
+  assert.match(await target.innerText(), /공급망/);
+  assert.equal(await current(page), "c");
+  await screenshot(page, "search");
+  await target.click();
+  await selected(page, "supply");
+  row.found = await current(page);
+  await page.keyboard.press("Escape");
+  await page.locator("#article-back").click();
+  await selected(page, "c");
+  row.roundtrip = await current(page);
+}
+
+async function expectCommit(page, dir, row) {
+  const files = [
+    ["명제", "출력 상한.md"], ["자료", "석유 공급망 설계.md"],
+    [".gamerules", "verification.json"], ["자료", "강화율별 시뮬레이션.md"],
+  ].map(parts => path.join(dir, ...parts));
+  const read = file => fs.readFileSync(file);
+  const originals = files.map(read);
+  const active = files.pop(), initial = originals.pop().toString("utf8");
+  const mark = "## 출력 차이 재확인";
+  await page.locator(noteSelector("simulation")).click();
+  await selected(page, "simulation");
+  const host = page.locator(".reading .markdown-host");
+  await host.locator("table").first().waitFor();
+  const reading = await host.boundingBox();
+  await page.keyboard.press("Control+e");
+  const input = page.locator(".reading .cm-content");
+  await input.focus();
+  const editing = await host.boundingBox();
+  assert.ok(Math.abs(reading.width - editing.width) <= 1 && Math.abs(reading.x - editing.x) <= 1);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText(mark);
+  await page.keyboard.press("Control+Home");
+  await screenshot(page, "live");
+  await page.keyboard.press("Control+Tab");
+  await selected(page, "supply");
+  assert.equal(read(active).toString("utf8"), initial);
+  await page.keyboard.press("Control+Shift+Tab");
+  await selected(page, "simulation");
+  await page.keyboard.press("Control+s");
+  await wait("saved simulation only", () => read(active).toString("utf8").trimEnd().endsWith(mark), 8000);
+  assert.ok(read(active).toString("utf8").startsWith(initial.trimEnd()));
+  row.unchanged = files.every((file, index) => read(file).equals(originals[index]));
+  assert.ok(row.unchanged);
+  row.saved = await current(page);
+  await page.locator("#body-save").waitFor({state: "hidden"});
+  if (await input.count()) await page.keyboard.press("Control+e");
+  await host.locator("h2").filter({hasText: mark.slice(3)}).waitFor();
+}
+
+const sizes = p => p.evaluate(() => ({
+  panel: document.querySelector(".facts").clientWidth,
+  width: document.querySelector("#reader-width").valueAsNumber,
+}));
+
+async function chooseWidths(page) {
+  const divider = page.locator("#reader-divider");
+  const slider = page.locator("#reader-width");
+  const original = await sizes(page);
+  const move = async (dx, abort) => {
+    const {x,y,width,height} = await divider.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(x + width / 2 + dx, y + height / 2, {steps:5});
+      await wait("panel preview", async () => (await sizes(page)).panel === original.panel + dx);
+      if (abort) await page.keyboard.press("Escape");
+    } finally {
+      await page.mouse.up();
+    }
+  };
+  await move(20, true);
+  assert.equal((await sizes(page)).panel, original.panel);
+  await move(32, false);
+  await divider.press("ArrowRight");
+  await wait("panel keyboard step", async () => (await sizes(page)).panel === original.panel + 42);
+  const start = await sizes(page);
+  await slider.hover();
+  await page.mouse.wheel(0, 120);
+  await wait("reader wheel step", async () => (await sizes(page)).width === start.width - 10);
+  return sizes(page);
+}
+
+single("F16.READING", async (app, row) => {
+  const dir = await example(app, "F16-문서");
+  await app.page.keyboard.press("Control+0");
+  await app.page.waitForFunction(() =>
+    document.documentElement.style.getPropertyValue("--app-zoom") === "1");
+  const first = await openReader(app), page = first.page;
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.name));
+  const photo = page.locator(".markdown-host img").first();
+  await photo.waitFor();
+  await photo.evaluate(el => el.decode());
+  const offset = await photo.evaluate(el =>
+    el.getBoundingClientRect().left - document.querySelector(".markdown-host p").getBoundingClientRect().left);
+  assert.ok(Math.abs(offset) < 1);
+  await expectReadingFocus(page, row);
+  await expectStatement(app, page, row);
+  await expectAllTabs(page, row);
+  await expectCommit(page, dir, row);
+  const wanted = await chooseWidths(page);
+  await closeReader(app, first);
+  const second = await openReader(app);
+  await wait("new reader uses both independent preferences", async () => {
+    const actual = await sizes(second.page);
+    return actual.panel === wanted.panel && actual.width === wanted.width;
+  }, 8000);
+  row.restored = true;
+  await second.page.locator(noteSelector("simulation")).click();
+  await second.page.locator(".markdown-host h2").filter({hasText:"출력 차이 재확인"}).waitFor();
+  await closeReader(app, second);
+  assert.deepEqual(errors, []);
+});

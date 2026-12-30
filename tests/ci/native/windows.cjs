@@ -42,11 +42,13 @@ const pages = (s) =>
     .flatMap((ctx) => ctx.pages())
     .filter((p) => p.url() === s.url + "/article.html");
 
-async function openReader(s, selector = "#rg-inspect-body [data-open=c]") {
+async function openReader(s, selector = "#rg-inspect-body [data-open=c]", {
+  name = "출력 상한", id = "c", modifiers = [],
+} = {}) {
   const previous = new Set(readers(s).map((w) => fmt(w.h)));
   const prior = new Set(pages(s));
   const time = Date.now();
-  await s.page.locator(selector).click();
+  await s.page.locator(selector).click({modifiers});
   const [win, page] = await Promise.all([
     wait(
       "new detail HWND",
@@ -55,7 +57,7 @@ async function openReader(s, selector = "#rg-inspect-body [data-open=c]") {
           (w) =>
             w.visible &&
             w.title.includes(s.tag) &&
-            w.title.includes("출력 상한") &&
+            w.title.includes(name) &&
             !previous.has(fmt(w.h)),
         ),
       10000,
@@ -67,14 +69,16 @@ async function openReader(s, selector = "#rg-inspect-body [data-open=c]") {
   global.checkDesktop("reader", win.h, s.pid, { tag: s.tag, hwnd });
   const left = () => Math.max(1, 10000 - (Date.now() - time));
   await page.locator(".facts .source").waitFor({ state: "visible", timeout: left() });
-  await page.locator(".markdown").first().waitFor({ state: "visible", timeout: left() });
-  const data = await page.evaluate(() => ({
+  await page.locator(".reading .markdown-host").first().waitFor({ state: "visible", timeout: left() });
+  const data = await page.evaluate(({name, id}) => ({
     id: document.querySelector(".facts .source").textContent.split("·").at(-1).trim(),
     label: window.__TAURI__.window.getCurrentWindow().label,
     ready:
-      document.querySelector("#document-title").textContent.includes("출력 상한") &&
-      !!document.querySelector('[data-node-open="t"]:enabled'),
-  }));
+      document.querySelector("#document-title").textContent.includes(name) &&
+      document.querySelector('#document-tabs [aria-selected=true]')?.dataset.id === id &&
+      !!document.querySelector(id === "c" ? '.original [data-doc-link=t]:enabled' :
+        '.facts .claim-link [data-doc-link=c]:enabled'),
+  }), {name, id});
   await wait(
     "ready reader HWND and title",
     () => {
@@ -82,7 +86,7 @@ async function openReader(s, selector = "#rg-inspect-body [data-open=c]") {
       return (
         current.length === previous.size + 1 &&
         current.some(
-          (w) => fmt(w.h) === hwnd && w.visible && w.title.includes(s.tag) && w.title.includes("출력 상한"),
+          (w) => fmt(w.h) === hwnd && w.visible && w.title.includes(s.tag) && w.title.includes(name),
         )
       );
     },
@@ -90,17 +94,18 @@ async function openReader(s, selector = "#rg-inspect-body [data-open=c]") {
     20,
   );
   const elapsed = Date.now() - time;
-  assert.equal(data.id, "c");
+  assert.equal(data.id, id);
   assert.match(data.label, /^reader-[a-f\d-]+$/);
   assert.ok(data.ready && elapsed <= 10000, "reader not ready in 10s");
   return { win, page, hwnd, elapsed, ...data };
 }
 
-async function closeReader(s, r) {
+async function closeReader(s, r, caption = false) {
   assert.ok(readers(s).some((w) => fmt(w.h) === r.hwnd));
   global.checkDesktop("reader-close", r.win.h, s.pid, { hwnd: r.hwnd });
   const start = Date.now();
-  assert.ok(post(r.win.h, 0x10, 0, 0), "WM_CLOSE for reader");
+  if (caption) await r.page.locator('.titlebar [data-action="close"]').click();
+  else assert.ok(post(r.win.h, 0x10, 0, 0), "WM_CLOSE for reader");
   await wait(
     "reader teardown",
     () => !readers(s).some((w) => fmt(w.h) === r.hwnd) && r.page.isClosed(),

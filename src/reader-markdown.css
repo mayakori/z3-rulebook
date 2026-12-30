@@ -1,0 +1,31 @@
+@layer reader-safety, reader-theme;
+@import "./markdown/layout.css";
+@import "./markdown/obsidian.css";
+@import "./markdown/rulegraph.css";
+
+/* Confine theme paint to the reader and its light/dark settings previews.
+   Source colors always win, including over imported !important styles. */
+#rg-workbench [data-reader-theme] { contain:paint; }
+@layer reader-safety {
+/* Shared by Reading, Live Preview and the two previews in Settings. */
+#rg-workbench .obsidian-theme {
+  --doc-highlight: color-mix(in srgb,#ffd34b 38%,transparent);
+  --marker-0: color-mix(in srgb,#ff6969 38%,transparent);
+  --marker-1: color-mix(in srgb,#ff9933 38%,transparent);
+  --marker-2: color-mix(in srgb,#ffe454 38%,transparent);
+  --marker-3: color-mix(in srgb,#36c584 38%,transparent);
+  --marker-4: color-mix(in srgb,#5596fd 38%,transparent);
+  --marker-5: color-mix(in srgb,#bd78ff 38%,transparent);
+  --marker-6: light-dark(#b9f1df,#23574f);
+  --marker-7: light-dark(#ffdbbd,#69422f);
+  --marker-8: light-dark(#ffef9c,#5d5025);
+}
+#rg-workbench .obsidian-theme[data-highlight-override] mark.highlight:not([class*="color-"]) { background:var(--doc-highlight-override) !important; }
+#rg-workbench .obsidian-theme mark.highlight.color-0 { background:var(--marker-0) !important; }
+#rg-workbench .obsidian-theme mark.highlight.color-1 { background:var(--marker-1) !important; }
+#rg-workbench .obsidian-theme mark.highlight.color-2 { background:var(--marker-2) !important; }
+#rg-workbench .obsidian-theme mark.highlight.color-3 { background:var(--marker-3) !important; }
+#rg-workbench .obsidian-theme mark.highlight.color-4 { background:var(--marker-4) !important; }
+#rg-workbench .obsidian-theme mark.highlight.color-5 { background:var(--marker-5) !important; }
+
+}

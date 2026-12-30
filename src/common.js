@@ -10,6 +10,7 @@ if (import.meta.hot) import.meta.hot.dispose(stopShortcuts);
 const $ = (s) => root.querySelector(s);
 const $$ = (s) => Array.from(root.querySelectorAll(s));
 const paths = {
+  bookOpen: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
   star: "M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z",
   folderPlus: "M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM9 13h6m-3-3v6",
   settings: "M10 2h4l.6 2.5 2 .9 2.2-1.1 2.8 3.1-1.4 2.1.5 2.1 2.1 1.3-1.1 4-2.5.1-1.4 1.6.2 2.5-3.8 1.3-1.6-1.9h-2.1l-1.6 1.9-3.7-1.7.5-2.5-1.4-1.7-2.4-.3-.7-4 2.3-1.1.6-2.1-1.2-2.2 3-2.7 2.1 1.3 2-.9ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",

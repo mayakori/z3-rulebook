@@ -122,9 +122,15 @@ single("F09B.PALETTE",async(app,row)=>{
   await focus(other);
   const local=other.locator("#palette-query");
   await local.fill("공급망");
-  assert.equal(await other.locator("[data-result]").count(),0);
+  // F16-032: every open description is searchable, even when its tab is hidden.
+  await other.locator("[data-result=supply]").waitFor();
+  const matches = () => other.locator("[data-result]").evaluateAll(rows =>
+    rows.map(row => row.dataset.result).sort());
+  assert.deepEqual(await matches(), ["c", "supply"]);
   await local.fill("130kW");
-  await other.locator("[data-result=c]").waitFor();
+  await other.locator("[data-result=simulation]").waitFor();
+  assert.ok((await matches()).includes("c"));
+  assert.equal(await other.locator("#document-tabs [aria-selected=true]").getAttribute("data-id"), "c");
   await local.press("Escape");
   await other.evaluate(()=>{
     window.addEventListener("rulegraph-palette-return",()=>{document.body.dataset.returned="true";},{once:true});

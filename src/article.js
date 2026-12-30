@@ -1,311 +1,293 @@
-import { $, root, ic, e, shortcuts } from "./common.js";
-import {
-  invoke,
-  articleTarget,
-  registerArticleCommand,
-  art,
-  badge,
-  evidence,
-  problem,
-} from "./project.js";
-import { solverReport } from "./verification.js";
+import { $, $$, root, ic, e, shortcuts } from "./common.js";
+import { invoke, registerArticleCommand } from "./project.js";
 import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
 import { readerAppearance } from "./appearance.js";
 import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
-import { installReaderNavigation, readerScrollHost } from "./reader-navigation.js";
+import { installReaderNavigation } from "./reader-navigation.js";
 import { installReaderHistory } from "./reader-history.js";
 import { installPalette } from "./palette.js";
+import { renderFacts } from "./reader-facts.js";
+import { installReaderWidths } from "./reader-width.js";
+import { installReaderMenu } from "./reader-menu.js";
+import { readerPosition } from "./reader-position.js";
+import { installReaderSearch } from "./reader-search.js";
+import { mountEditor, renderMarkdown, resolveAnchor, sourceOffset } from "./reader-markdown.js";
+import { watchReaderTheme } from "./reader-theme.js";
 
-let project = "",
-  revision = 0,
-  busy = false;
-const body = $("#body"),
-  status = $("#article-state");
-const header = status.parentElement;
-const compact = window.matchMedia?.("(max-width: 280px)");
-function placeStatus() {
-  // Keep one live status node when navigation replaces the document.
-  const target = (compact?.matches && body.querySelector(".facts")) || header;
-  if (status.parentElement !== target) target.append(status);
+const body=$("#body"),status=$("#article-state");
+const bindAppearance=readerAppearance(shortcuts);
+const states=new Map();
+let current,project="",revision=0,parts=[],part,view,stopTheme,widths,busy=false,unavailable=false;
+const selected=()=>part;
+const visible=()=>part && editor.visible(part);
+function notify(message){
+  status.title=status.textContent=message;
+  status.classList.add("notice");
 }
-compact?.addEventListener("change", placeStatus);
-
-const link = (id,name) => '<a href="#document" data-doc-link="'+e(id)+'">'+e(name)+'</a>';
-
-function nodeFacts({ doc, related, report }) {
-  const { definition } = doc.intro || {};
-  const linked = (kind, title) => {
-    const rows = related.filter((r) => r.kind === kind);
-    if (!rows.length) return "";
-    return (
-      "<h2>" +
-      ic("page") +
-      title +
-      '<span class="rg-tally">' +
-      rows.length +
-      "</span></h2>" +
-      rows
-        .map(
-          (r) =>
-            '<div class="claim-link">'+link(r.id,r.name)+'<button class="rg-issue node-claim" title="새 창에서 열기" data-open="' +
-            e(r.id) +
-            '">' +
-            ic("page") +
-            badge(evidence(report, r.id)) +
-            '<span class="rg-comparison">' +
-            e(r.text) +
-            "</span>" +
-            ic("pop") +
-            "</button></div>",
-        )
-        .join("")
-    );
-  };
-  return (
-    "<h2>" +
-    ic("layers") +
-    ' 노드 정보</h2><section class="line">' +
-    '<div class="value">' +
-    art(doc) +
-    "<span>" +
-    e(doc.category || "미분류") +
-    "</span><b>" +
-    e(doc.value) +
-    "</b></div>" +
-    (definition ? '<p class="original">' + e(definition) + "</p>" : "") +
-    "</section>" +
-    linked("definition", "정의 명제") +
-    linked("relation", "관련 명제")
-  );
+function focus(){
+  if(view)view.focus();
+  else $(".reading")?.focus({preventScroll:true});
 }
-
-function claimFacts({ doc, nodes, report, related }) {
-  const ev = evidence(report, doc.id);
-  const links = related
-    .map(
-      (r) =>
-        '<button class="jump" data-open="' +
-        e(r.id) +
-        '">' +
-        ic("pop") +
-        e(r.name) +
-        "</button>",
-    )
-    .join("");
-  const jumpList = links
-    ? '<section class="line"><b>함께 볼 명제</b>' + links + "</section>"
-    : "";
-  const problems = ev.target
-    .map((issue) => '<section class="line">' + problem(issue) + "</section>")
-    .join("");
-  const refs = ev.related
-    .map(
-      (issue) =>
-        '<section class="line"><strong>관련 근거로 연결됨</strong><p>' +
-        e(issue.message) +
-        "</p></section>",
-    )
-    .join("");
-  const values = doc.nodes
-    .map((key) => {
-      const n = nodes.find((x) => x.id === key);
-      return n
-        ? '<div class="value node-link">'+art(n)+link(n.id,n.name)+'<b>'+e(n.value)+'</b><button data-node-open="' +
-            e(n.id) +
-            '" title="노드 정의와 설명 새 창에서 열기" aria-label="'+e(n.name)+' 새 창에서 열기">' +
-            ic("pop") +
-            "</button></div>"
-        : '<p class="warn">참조 누락 · ' + e(key) + "</p>";
-    })
-    .join("");
-  const result = report.z3
-    ? solverReport(
-        report,
-        new Map([doc, ...related].map((d) => [d.id, d])),
-        doc.id,
-      )
-    : problems +
-      '<section class="line"><strong class="' +
-      ev.tone +
-      '">' +
-      ev.label +
-      "</strong><p>" +
-      e(
-        ev.check?.detail ||
-          (ev.check ? "연결된 정리의 증명 확인" : report.message),
-      ) +
-      "</p></section>" +
-      refs +
-      jumpList;
-  const documents=related.map(r=>link(r.id,r.name)).join(" · ");
-  return (
-    "<h2>" +
-    ic("focus") +
-    " 명제 원문</h2>" +
-    '<section class="line"><p class="original">' +
-    e(doc.text) +
-    "</p>" +
-    values + (documents?'<p class="related-links">함께 볼 명제 · '+documents+'</p>':"") +
-    "</section>" +
-    "<h2>" +
-    ic("check") +
-    " 외부 AI 결과</h2>" +
-    result
-  );
-}
-
-const bindAppearance = readerAppearance(shortcuts);
-let current;
-const editor=installReaderHistory({current:()=>current,display,navigating:()=>navigation.pending() || bindFavorites.requesting()});
-const blocked=()=>editor.blocked() || bindFavorites.requesting();
-const navigation=installReaderNavigation({current:()=>current, display, status, blocked});
-const bindFavorites = installFavoriteReader(editor.history,()=>editor.blocked() || navigation.pending());
-const palette=installPalette({
-  reader:true, current:()=>({data:current}),
-  blocked:()=>!revision || blocked() || navigation.pending() || !!$("dialog[open]"),
-  notify:message=>{ status.textContent=status.title=message; },
+const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
+const editor=installReaderHistory({
+  current:()=>current,selected,display,paintTabs,notify,
+  forget(id){states.delete(id);},
+  redraw(){
+    const page=position.capture();
+    palette.close();
+    mount(page);
+    focus();
+  },
+  navigating:()=>navigation.pending() || favorites.requesting(),
 });
-function display(data, position) {
-  if (current?.doc.id!==data.doc.id) palette.close();
+const blocked=()=>editor.blocked() || favorites.requesting() || !!$("dialog[open]");
+const navigation=installReaderNavigation({
+  current:()=>current,parts:()=>parts,selected,capture:position.capture,display,notify,blocked,focus,jump,
+  select(next,page,{search}){
+    if(!search)palette.close();
+    menu.close();
+    part=next;
+    mount(page);
+  },
+});
+const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || navigation.pending() || unavailable,{
+  view:()=>view,dirty:editor.dirty,selectTab:id=>navigation.tab(id,{locate:true}),
+});
+const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify});
+const search=installReaderSearch({parts:()=>parts,selected,visible:editor.visible,tab:navigation.tab,position});
+const palette=installPalette({
+  reader:true,readerSearch:search,current:()=>({data:current}),menu,notify,
+  blocked:()=>!revision || blocked() || navigation.pending(),
+});
+
+function setup(){
+  body.innerHTML=`<aside class="facts" aria-label="문서 정보"></aside>
+    <div id="reader-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="검증 패널 폭"></div>
+    <section class="documents">
+      <div class="tab-bar">
+        <button id="prev-tabs" aria-label="이전 탭 보기" hidden>${ic("left")}</button>
+        <div id="document-tabs" role="tablist" aria-label="세부 문서" aria-keyshortcuts="Control+Tab Control+Shift+Tab"></div>
+        <button id="next-tabs" aria-label="다음 탭 보기" hidden>${ic("right")}</button>
+      </div>
+      <div class="reading" id="reader-pane" tabindex="-1" role="tabpanel">
+        <div class="reader-column"><p class="node-description" hidden></p><article class="markdown-host"></article></div>
+      </div>
+    </section>`;
+  const rail=$("#document-tabs");
+  for(const [id,sign] of [["prev-tabs",-1],["next-tabs",1]])
+    $("#"+id).onclick=()=>{rail.scrollLeft+=sign*rail.clientWidth*.8;fitTabs();};
+  rail.onscroll=()=>fitTabs();
+  rail.onkeydown=ev=>{
+    if(ev.ctrlKey || ev.altKey || ev.metaKey)return;
+    const tabs=parts.filter(p=>!p.error || p.recovery);
+    const i=tabs.indexOf(part);
+    const targets={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1};
+    if(!Object.hasOwn(targets,ev.key))return;
+    ev.preventDefault();
+    navigation.tab(tabs[targets[ev.key]].id);
+    $("#document-tabs [aria-selected=true]")?.focus({preventScroll:true});
+  };
+  $(".reading").addEventListener("reader-theme-change",()=>{
+    view?.requestMeasure();
+    favorites.layout();
+  });
+  widths=installReaderWidths({preserve:position.preserve,notify,fitTabs});
+}
+function fitTabs(reveal=false){
+  const rail=$("#document-tabs"),prev=$("#prev-tabs"),next=$("#next-tabs");
+  const many=rail.scrollWidth>rail.parentElement.clientWidth+1;
+  prev.hidden=next.hidden=!many;
+  const active=rail.querySelector("[aria-selected=true]");
+  if(reveal && many && active){
+    const dx=active.getBoundingClientRect().left-rail.getBoundingClientRect().left;
+    rail.scrollLeft+=Math.min(0,dx)+Math.max(0,dx+active.offsetWidth-rail.clientWidth);
+  }
+  prev.disabled=rail.scrollLeft<=0;
+  next.disabled=rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-1;
+}
+function paintTabs(){
+  if(!part)return;
+  const rail=$("#document-tabs");
+  const prior=rail.scrollLeft;
+  const content=parts.map((p,i)=>{
+    const name=i?p.name:"기본 설명";
+    const selected=p===part;
+    const state=editor.status(p.id);
+    const note=state || p.error;
+    return `<button class="doc-tab" role="tab" data-id="${e(p.id)}" id="reader-tab-${i}"
+      aria-selected="${selected}" aria-controls="reader-pane" tabindex="${selected?0:-1}"
+      aria-label="${e([name,note].filter(Boolean).join(" · "))}" aria-haspopup="menu"
+      title="${e(p.file || p.name)} · Ctrl+클릭으로 새 창에서 열기">
+      <span>${e(name)}</span>${state?'<i class="draft-dot"></i>':""}
+      ${note && note!=="저장 안 됨"?`<small class="warn">${e(note)}</small>`:""}</button>`;
+  }).join("");
+  if(rail.dataset.content!==content){
+    rail.innerHTML=content;
+    rail.dataset.content=content;
+    rail.scrollLeft=prior;
+    $(".reading").setAttribute("aria-labelledby","reader-tab-"+parts.indexOf(part));
+    fitTabs(true);
+  }
+}
+let mountedId;
+function mount(page={}){
+  position.cancel();
+  if(view){
+    if(editor.dirty(mountedId))states.set(mountedId,view.state);
+    view.destroy();
+    view=null;
+  }
+  document.getSelection()?.removeAllRanges();
+  const source=visible();
+  mountedId=part.id;
+  const text=part.kind==="node" && part.intro?.description;
+  $(".node-description").hidden=!text;
+  $(".node-description").textContent=text || "";
+  const host=$(".markdown-host");
+  host.dataset.documentId=part.id;
+  const editing=editor.editing() && typeof source.body==="string";
+  host.tabIndex=editing?-1:0;
+  if(editing){
+    const caret=page.active && sourceOffset(source,page.active.point);
+    const selection=page.version===source.contentVersion ? page.selection : null;
+    view=mountEditor(source,host,{
+      selection:selection || (caret!=null?{anchor:caret}:undefined),state:states.get(part.id),
+      onChange(text){
+        editor.input(part,text);
+        search.clear();
+        favorites.clear();
+      },
+      onViewport:()=>requestAnimationFrame(()=>search.refresh()),
+    });
+  }else if(typeof source.body==="string")renderMarkdown(source,host);
+  else host.innerHTML=source.html || '<p class="muted">작성된 세부 설명이 없습니다.</p>';
+  for(const link of host.querySelectorAll("[data-doc-link]")){
+    link.setAttribute("aria-haspopup","menu");
+    link.title="클릭은 현재 창에서, Ctrl+클릭은 새 창에서 열기";
+    if(current.documents?.some(doc=>doc.kind==="node" && doc.id===link.dataset.docLink))link.dataset.node="true";
+  }
+  editor.tools();
+  favorites(current,source,page.active);
+  widths(current);
+  position.reset(page);
+}
+function jump(anchor){
+  const offset=resolveAnchor(visible(),anchor);
+  if(offset==null)return notify("연결된 구절을 확인할 수 없습니다.");
+  position.reveal(offset);
+}
+function display(data,page){
+  const sameProject=project===data.project;
+  const same=sameProject && current?.doc.id===data.doc.id;
+  if(!sameProject && editor.hasChanges()){
+    unavailable=true;
+    editor.missing("폴더 변경");
+    favorites.invalidate();
+    return notify("폴더 변경 · 기존 창의 초안을 복사하거나 버리세요.");
+  }
+  const restoreFocus=!page && same && !!document.activeElement?.closest(".reading");
+  if(!page && same)page={...position.capture(),id:part.id};
+  if(!same || page?.root)palette.close();
   else palette.suspend();
-  if(position)bindFavorites(null);
-  current = data;
-  bindFolderZoom(data.project, data.appZoom);
-  const { doc, extras } = data;
-  const node = doc.kind === "node";
-  const oldScroll = position ? position.reading || 0 : body.querySelector(".reading")?.scrollTop || 0;
-  const leftScroll = position ? position.facts || 0 : body.querySelector(".facts")?.scrollTop || 0;
-  $("#document-title").innerHTML = ic(node ? "layers" : "page") + e(doc.name);
-  $("#document-title").title = doc.name;
-  document.title = doc.name + " — Rulegraph" + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
-  status.textContent = status.title = doc.file;
-  const description =
-    node && doc.intro?.description
-      ? '<p class="node-description">' + e(doc.intro.description) + "</p>"
-      : "";
-  // Only HTML produced by the restricted Rust Markdown renderer is trusted.
-  body.innerHTML =
-    '<aside class="facts">' +
-    (node ? nodeFacts(data) : doc.kind === "note" ? "<h2>추가 세부 문서</h2>" : claimFacts(data)) +
-    '<section class="line source">' +
-    (node ? "노드" : doc.kind === "note" ? "세부 문서" : "명제") +
-    " ID · " +
-    e(doc.id) +
-    "</section></aside>" +
-    '<div class="reading" tabindex="-1"><h2>' +
-    ic("plan") +
-    (node ? " 노드 설명" : " 세부 설명 · 설계 의도") +
-    "</h2>" +
-    '<article class="markdown">' +
-    description +
-    (data.html ||
-      (description || extras.length
-        ? ""
-        : '<p class="muted">작성된 세부 설명이 없습니다.</p>')) +
-    "</article>" +
-    extras
-      .map(
-        (a) =>
-          '<section class="extra"><h2>' +
-          ic("page") +
-          (a.id && a.file ? link(a.id,a.title)+'<button data-open="'+e(a.id)+'" title="새 창에서 열기" aria-label="'+e(a.title)+' 새 창에서 열기">'+ic("pop")+'</button>' : e(a.title)) +
-          '</h2><article class="markdown">' +
-          a.html +
-          "</article></section>",
-      )
-      .join("") +
-    "</div>";
-  placeStatus();
-  if (!bindAppearance(data) && (project !== data.project || Object.hasOwn(data, "keybindings")))
-    shortcuts.applyKeybindings(data.keybindings);
-  project = data.project;
-  revision = data.revision;
-  editor.bind(data);
+  menu.close();
+  if(!widths)setup();
+  if(!sameProject){
+    stopTheme?.();
+    states.clear();
+    stopTheme=watchReaderTheme($(".reading"),data.documentTheme);
+  }
+  current=data;
+  unavailable=false;
+  bindFolderZoom(data.project,data.appZoom);
+  if(!bindAppearance(data) && (!sameProject || Object.hasOwn(data,"keybindings")))shortcuts.applyKeybindings(data.keybindings);
+  project=data.project;
+  revision=data.revision;
+  const {doc}=data;
+  $("#document-title").textContent=$("#document-title").title=doc.name;
+  document.title=doc.name+" — Rulegraph"+(window.__RULEGRAPH_DEV_SUFFIX__ || "");
+  status.textContent=status.title=doc.file;
+  status.classList.remove("notice");
+  renderFacts(data);
+  parts=editor.bind(data);
+  part=parts.find(x=>x.id===page?.id && (!x.error || x.recovery)) || parts[0];
   navigation.bind(data);
   palette.bind();
+  mount(part.id===page?.id?page:{});
   palette.refresh();
-  // Restore the final scroll range first, including the bottom pin toolbar.
-  bindFavorites(data);
-  body.querySelector(".reading").scrollTop = oldScroll;
-  body.querySelector(".facts").scrollTop = leftScroll;
-  if (position) {
-    body.scrollTop = position.top || 0;
-    // Keep the outer scroll position in addition to the paper's own offset.
-    const host = readerScrollHost();
-    if (host) host.scrollTop = position.windowTop || 0;
-  }
+  if(restoreFocus)focus();
+  if(!page && data.fragment)jump(data.fragment);
 }
-async function reload() {
-  if (busy || navigation.pending() || blocked()) return;
-  const generation=navigation.generation();
-  const epoch=editor.epoch();
-  busy = true;
-  try {
-    const data = await invoke("read_article", { revision });
-    if (data && !current) {
-      // A first click on text or its bookmark must use the reader's final zoom.
-      bindFolderZoom(data.project, data.appZoom);
+body.addEventListener("change",ev=>{
+  const box=ev.target;
+  if(view || !part || !box.matches("input[data-task]") || box.closest(".note-embed"))return;
+  const text=visible().body,at=+box.dataset.task;
+  if(!Number.isInteger(at) || at<=0 || at>=text.length)return;
+  const length=String.fromCodePoint(text.codePointAt(at)).length;
+  if(text[at-1]!=="[" || text[at+length]!=="]")return;
+  const page=position.capture();
+  editor.input(part,text.slice(0,at)+(box.checked?"x":" ")+text.slice(at+length));
+  mount(page);
+  palette.refresh();
+});
+async function reload(){
+  if(busy || navigation.pending() || blocked() || view?.composing)return;
+  const generation=navigation.generation(),epoch=editor.epoch();
+  const changed=()=>generation!==navigation.generation() || epoch!==editor.epoch() || blocked();
+  busy=true;
+  try{
+    const data=await invoke("read_article",{revision:unavailable || editor.refreshing()?0:revision});
+    if(data && !current){
+      bindFolderZoom(data.project,data.appZoom);
       await waitForZoom();
     }
-    if (data && generation===navigation.generation() && epoch===editor.epoch() && !blocked()) display(data);
-  } catch (err) {
-    if(generation!==navigation.generation() || epoch!==editor.epoch() || blocked())return;
+    if(data && !changed() && !view?.composing)display(data);
+  }catch(err){
+    if(changed())return;
     palette.close();
-    $("#command-palette").hidden=true;
-    bindFavorites(null);
-    current = null;
-    $("#body-edit").disabled=true;
-    status.title = status.textContent = "원본 확인 불가";
-    body.textContent = String(err);
-    placeStatus();
-    revision = 0;
-  } finally {
-    busy = false;
-  }
+    unavailable=true;
+    if(current){
+      favorites.invalidate();
+      editor.missing(err);
+      $("#reader-verdict").hidden=true;
+      if(!editor.hasChanges())$("#body-edit").disabled=true;
+      notify("원본 확인 불가 · "+current.doc.file+" · "+String(err));
+    }else body.textContent="원본 확인 불가 · "+String(err);
+  }finally{busy=false;}
 }
-shortcuts.setContext(() => ({
-  detailView: true, rulesView: false, dataFolderOpen: !!project, busy:busy||navigation.pending(), hasSelection: false,
+shortcuts.setContext(()=>({
+  detailView:true,rulesView:false,dataFolderOpen:!!project,busy:busy || navigation.pending(),
+  hasSelection:false,menuOpen:menu.visible(),
 }));
-registerArticleCommand({
-  project: () => project,
-  opener: navigation.opener,
-  onError(message) { status.title = status.textContent = message; },
-});
-root.addEventListener("click", (ev) => {
-  const btn = ev.target.closest("[data-open],[data-node-open]");
-  if (!btn) return;
-  void shortcuts.commands.run("document.open", articleTarget(btn));
-});
-export async function readerControl({ command, args, project: target }) {
-  if (editor.blocked()) throw Error("BUSY");
-  if (!current || target !== project ||
-      current.doc.id !== args.documentId || revision !== args.revision)
+registerArticleCommand({project:()=>project,opener:navigation.opener,onError:notify});
+export async function readerControl({command,args,project:target}){
+  if(editor.blocked() || view || editor.dirty(part?.id))throw Error("BUSY");
+  if(!current || unavailable || target!==project || part.id!==args.documentId || revision!==args.revision)
     throw Error("TARGET_CHANGED");
-  if (command === "selection") {
-    const selection = document.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount !== 1 ||
-        !body.querySelector(".markdown").contains(selection.getRangeAt(0).commonAncestorContainer))
+  if(command==="selection"){
+    const sel=document.getSelection();
+    if(!sel || sel.isCollapsed || sel.rangeCount!==1 || !$(".markdown-host").contains(sel.getRangeAt(0).commonAncestorContainer))
       throw Error("TARGET_CHANGED");
-    return { documentId: current.doc.id, content: selection.toString() };
+    return {documentId:part.id,content:sel.toString()};
   }
-  if (command !== "locate") throw Error("UNSUPPORTED_COMMAND");
-  if (args.line) {
-    const index = current.sourceBlocks.findIndex(([a,b]) => a <= args.bodyLine && args.bodyLine <= b);
-    const blocks = body.querySelector(".markdown").querySelectorAll("p:not(.node-description), h1,h2,h3,h4,h5,h6,tr,pre");
-    const block = blocks[index];
-    if (!block || blocks.length !== current.sourceBlocks.length) throw Error("APPLY_UNCONFIRMED:source block mismatch");
+  if(command!=="locate")throw Error("UNSUPPORTED_COMMAND");
+  if(args.line){
+    const block=$$(".markdown-host [data-row]").find(el=>+el.dataset.row===args.line)
+      || $$(".markdown-host [data-k]").find(el=>el.dataset.k==="row-"+args.line);
+    if(!block)throw Error("APPLY_UNCONFIRMED:source block mismatch");
     block.classList.add("cli-location");
     block.scrollIntoView({block:"center"});
-    body.addEventListener("click", () => block.classList.remove("cli-location"), {once:true});
-    await new Promise(resolve => requestAnimationFrame(resolve));
-    if (!block.isConnected || !block.classList.contains("cli-location")) throw Error("APPLY_UNCONFIRMED:highlight lost");
+    body.addEventListener("click",()=>block.classList.remove("cli-location"),{once:true});
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(!block.isConnected || !block.classList.contains("cli-location"))throw Error("APPLY_UNCONFIRMED:highlight lost");
   }
-  return { documentId: current.doc.id, line: args.line ?? null, highlighted: !!args.line };
+  return {documentId:part.id,line:args.line ?? null,highlighted:!!args.line};
 }
-reload().then(() => installControl(readerControl));
-const interval = setInterval(reload, 1250);
-window.addEventListener("focus", reload);
-window.addEventListener("pagehide", () => clearInterval(interval), {
-  once: true,
-});
+reload().then(()=>installControl(readerControl));
+const interval=setInterval(reload,1250);
+window.addEventListener("focus",reload);
+window.addEventListener("pagehide",()=>{
+  clearInterval(interval);
+  stopTheme?.();
+  view?.destroy();
+},{once:true});

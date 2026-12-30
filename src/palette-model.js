@@ -6,7 +6,7 @@ const syllable = c => /[가-힣]/.test(c)
 export const normalize = text => text.toLowerCase().replace(/\s+/gu, "");
 const collator = new Intl.Collator("ko");
 
-function match(text, field, needle) {
+export function match(text, field, needle) {
   if (!text) return [];
   const title = field === "name";
   const initial = /^[ㄱ-ㅎ]{2,}$/.test(needle);

@@ -265,6 +265,23 @@ def caption_verdict(row):
 
 
 def validate(name, row):
+    if name == "WIN.F16.READING":
+        expected = {
+            "order": ["c", "simulation", "supply"],
+            "query": ["c", "supply"],
+            "found": "supply",
+            "roundtrip": "c",
+            "warning": True,
+            "typing": True,
+            "compared": ["o", "t"],
+            "unchanged": True,
+            "saved": "simulation",
+            "restored": True,
+            "remaining": 0,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F08.UNDO":
         expected = {"original": True, "separate": True, "errors": 0, "remaining": 0}
         if not expected.keys() <= row.keys():

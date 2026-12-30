@@ -1,0 +1,209 @@
+import {readFileSync} from "node:fs";
+import {resolve} from "node:path";
+import {installThemeControls} from "../../src/markdown/theme-controls.js";
+import {afterEach, beforeEach, expect, test, vi} from "vitest";
+import {
+  mountEditor, parseMarkdown, readOffset, readRange, renderMarkdown, resolveAnchor,
+  searchMarkdown, sourceOffset, sourcePoint,
+} from "../../src/reader-markdown.js";
+import {
+  documentThemeOf, importDocumentTheme, obsidianSheet, scopedSelector, safeThemeValue, watchReaderTheme,
+} from "../../src/reader-theme.js";
+
+const documents = [
+  {id:"c", kind:"relation", name:"출력 상한", file:"명제/출력 상한.md"},
+  {id:"n", kind:"note", name:"강화 효과", file:"자료/강화 효과.md"},
+  {id:"d", kind:"note", name:"강화", file:"자료/강화.md", conflict:true},
+];
+const part = (body, extra) => ({...documents[0], documents, body, bodyStart:8, project:"test", ...extra});
+let host, view;
+const key = (key, options) => view.contentDOM.dispatchEvent(new KeyboardEvent("keydown",
+  {key, bubbles:true, cancelable:true, ...options}));
+beforeEach(() => {
+  document.body.innerHTML = '<div id="rg-workbench"><article class="markdown-host"></article></div>';
+  host = document.querySelector("article");
+  window.__TAURI__ = {core:{invoke:vi.fn()}};
+  // Pele falls back to its own metrics in the absence of a canvas.
+  vi.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue(null);
+  vi.stubGlobal("matchMedia", () => ({matches:false, addEventListener(){}, removeEventListener(){}}));
+});
+afterEach(() => {
+  view?.destroy();
+  view = undefined;
+  delete window.__TAURI__;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test("maps visible Markdown to Unicode source positions and skips hidden syntax", () => {
+  const doc = part("## 이유\n\n😀 **출력** ==130 kW== %%감춤%%\n[[강화 효과|별칭]]\n\n> [!warning]- 접힘\n> 검토");
+  const at = doc.body.indexOf("출력");
+  renderMarkdown(doc,host);
+  expect(sourcePoint(doc,at)).toEqual({line:10,column:5});
+  expect(sourceOffset(doc,{line:10,column:5})).toBe(at);
+  const range = readRange(host,at,at+2);
+  expect(range.toString()).toBe("출력");
+  expect(readOffset(range.startContainer,range.startOffset)).toBe(at);
+  expect(resolveAnchor(doc,"이유")).toBe(doc.body.indexOf("이유"));
+  for (const q of ["감춤","**","강화 효과","warning"]) expect(searchMarkdown(doc,q)).toEqual([]);
+  expect(searchMarkdown(doc,"별칭")[0].from).toBe(doc.body.indexOf("별칭"));
+  expect(searchMarkdown(doc,"검토")[0].line).toBe(14);
+  expect(searchMarkdown(doc,"130kW")[0].text).toBe("130 kW");
+  expect(searchMarkdown(doc,"13kW")[0].segments.map(s=>doc.body.slice(s.from,s.to))).toEqual(["13","kW"]);
+  expect(parseMarkdown(doc).runs.find(r=>r.from===at)).toMatchObject({line:10,column:5,text:"출력"});
+});
+
+test("resolves unique project links and limits embeds to local content", async () => {
+  const doc = part("[[강화 효과|30% 강화]] [자료](../자료/강화%20효과.md#이유) [[강화]]\n\n![[강화 효과]]\n\n![[회전축.jpg|180]]\n\n![원격](https://example.invalid/x.png) <img onerror=bad src=x>");
+  const invoke = window.__TAURI__.core.invoke;
+  invoke.mockImplementation(async cmd => cmd === "article_image" ? "data:image/jpeg;base64,YQ==" :
+    {...documents[1],body:"내부 본문\n\n- [ ] 안쪽\n\n![[출력 상한]]",bodyStart:2});
+  renderMarkdown(doc,host);
+  expect(host.querySelector("[data-doc-link=n]").textContent).toBe("30% 강화");
+  expect(host.querySelector("[data-anchor]").dataset.anchor).toBe("이유");
+  expect(host.querySelector("[data-doc-link=d], [onerror], a[href]")).toBeNull();
+  await vi.waitFor(() => expect(host.querySelector(".note-embed")?.textContent).toContain("내부 본문"));
+  expect(host.querySelector(".note-embed input").disabled).toBe(true);
+  expect(host.querySelector("img").src).toBe("data:image/jpeg;base64,YQ==");
+  expect(host.querySelector("img").style.width).toContain("180px");
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(searchMarkdown(doc,"내부 본문")).toEqual([]);
+  const ambiguous = part("[[강화 효과]]",{documents:[...documents,{...documents[1],id:"s",file:"설비/강화 효과.md"}]});
+  renderMarkdown(ambiguous,host);
+  expect(host.querySelector("[data-doc-link]")).toBeNull();
+});
+
+test("formats drafts and navigates editable table cells", () => {
+  const doc = part("## 설계\n\n**기본** ==강화==\n\n| 조건 | 출력 |\n| :-- | --: |\n| 기본 | 100 kW |");
+  const onChange = vi.fn();
+  view = mountEditor(doc,host,{onChange});
+  expect(host.querySelector(".md-heading").textContent).toBe("설계");
+  expect(host.querySelector(".md-row").querySelectorAll(".md-cell")).toHaveLength(2);
+  view.dispatch({selection:{anchor:doc.body.indexOf("기본")}});
+  expect(host.querySelector("strong").textContent).toBe("**기본**");
+  expect(host.querySelector("mark").textContent).toBe("강화");
+  view.dispatch({selection:{anchor:doc.body.lastIndexOf("기본")}});
+  key("Tab");
+  expect(view.state.selection.main.head).toBe(doc.body.indexOf("100"));
+  view.dispatch(view.state.replaceSelection("1"));
+  expect(onChange).toHaveBeenLastCalledWith(doc.body.replace("100","1100"));
+  const state = view.state;
+  view.destroy();
+  view = mountEditor({...doc,body:state.doc.toString()},host,{state});
+  key("z",{ctrlKey:true});
+  expect(view.state.doc.toString()).toBe(doc.body);
+});
+
+test("completes wiki links without committing composing input", async () => {
+  const doc = part("");
+  view = mountEditor(doc,host,{});
+  view.focus();
+  view.dispatch(view.state.replaceSelection("[[강화"));
+  await vi.waitFor(() => expect(host.querySelector('[role="option"]')?.textContent).toContain("강화 효과"));
+  key("Enter",{isComposing:true,keyCode:229});
+  expect(view.state.doc.toString()).toBe("[[강화");
+  key("Enter");
+  expect(view.state.doc.toString()).toBe("[[강화 효과]]");
+});
+
+test("renders offline Markdown extensions in reading and editing", () => {
+  const doc = part("> [!warning]+ 상한\n> ==🔴초과==\n\n- [x] 확인\n\n계산 $2+2$[^n]\n\n~~~python\nx = 4\n~~~\n\n~~~mermaid\nflowchart LR\n A --> B\n~~~\n\n[^n]: 근거");
+  renderMarkdown(doc,host);
+  expect(host.querySelector("details.callout-warning").open).toBe(true);
+  expect(Number(host.querySelector("input[data-task]").dataset.task)).toBe(doc.body.indexOf("[x]")+1);
+  for (const mode of ["read","edit"]) {
+    if (mode==="edit") view = mountEditor(doc,host,{});
+    for (const selector of [".color-0",".ref-number",".equation svg",".diagram svg",".token.number"])
+      expect(host.querySelector(selector),selector).toBeTruthy();
+    expect(host.querySelector("script,svg style,foreignObject,[onclick]")).toBeNull();
+  }
+});
+
+test("keeps reader appearance separate and validates local styles", async () => {
+  const theme = documentThemeOf({theme:"light",palette:"teal",highlight:"3"});
+  expect(theme).toEqual({theme:"rulegraph",palette:"teal",highlight:"3",files:[]});
+  expect(documentThemeOf().palette).toBe("indigo");
+  expect(scopedSelector("body.theme-dark h1, :root, .theme-light")).toBe(":scope.theme-dark h1, :scope, :scope.theme-light");
+  for (const value of ['url(https://example.invalid)', 'image-set("a.png" 1x)', 'u\\72l(file:///x)', 'src("a")'])
+    expect(safeThemeValue(value)).toBe(false);
+  expect(safeThemeValue("hsl(57 40% 38% / .541)")).toBe(true);
+  const stop = watchReaderTheme(host,theme);
+  expect(host.dataset.palette).toBe("teal");
+  expect(document.documentElement.dataset.palette).toBeUndefined();
+  await expect(importDocumentTheme(theme,{name:"theme.css",text:async()=>""})).rejects.toThrow();
+  expect(host.dataset.palette).toBe("teal");
+  stop();
+});
+
+test("shares both live theme previews and rejects invalid imports", async () => {
+  const html=readFileSync(resolve(import.meta.dirname,"../../src/workspace.html"),"utf8");
+  const parsed=new DOMParser().parseFromString(html,"text/html");
+  document.body.replaceChildren(parsed.getElementById("appearance-panel"));
+  const send=vi.fn(), reset=vi.fn();
+  const ui=installThemeControls(send,reset);
+  const el=id=>document.getElementById(id);
+  ui.show(undefined,true);
+  expect(el("reader-theme-panel").hidden).toBe(true);
+  el("reader-theme-open").click();
+  expect(document.activeElement).toBe(el("document-theme"));
+  expect(document.querySelector(".appearance-scroll").hidden).toBe(true);
+  const blue=el("default-highlight");
+  const change=el=>el.dispatchEvent(new Event("change"));
+  blue.value="4";
+  change(blue);
+  expect(document.querySelectorAll(".theme-preview[data-highlight-override]")).toHaveLength(2);
+  document.querySelector("#palette-settings [data-palette=teal]").click();
+  expect(blue.value).toBe("theme");
+  expect(document.querySelectorAll(".theme-preview[data-palette=teal]")).toHaveLength(2);
+  const importCss=async css=>{
+    Object.defineProperty(el("theme-file"),"files",{value:[{name:"theme.css",text:async()=>css}],configurable:true});
+    change(el("theme-file"));
+    await vi.waitFor(()=>expect(el("import-theme").disabled).toBe(false));
+  };
+  await importCss(".theme-light { --h2-color: seagreen }");
+  expect(el("document-theme").value).toBe("file-1");
+  expect(document.querySelectorAll(".theme-preview[data-reader-theme=file-1]")).toHaveLength(2);
+  const last=send.mock.calls.at(-1)[0];
+  expect(last).toMatchObject({type:"document-theme",documentTheme:{theme:"file-1",palette:"teal",highlight:"theme"}});
+  await importCss("");
+  expect(el("theme-message").hidden).toBe(false);
+  expect(el("document-theme").value).toBe("file-1");
+  ui.show(last.documentTheme,true);
+  expect(el("document-theme").value).toBe("file-1");
+  el("restore-document-theme").click();
+  expect(reset).toHaveBeenCalledOnce();
+  expect(el("document-theme").value).toBe("rulegraph");
+  expect(document.adoptedStyleSheets).toHaveLength(0);
+});
+
+test("confines Blue Topaz and nested imported rules to the reading surface", async () => {
+  const custom=obsidianSheet([
+    ":root { --h2-color: #222; }",
+    "body { &.theme-dark { --h2-color: #def; } .markdown-rendered { color: tomato; } }",
+    "@media screen { .theme-light h3 { color: blue; position: fixed; } }",
+    "@font-face {font-family:remote;src:url(https://example.invalid/font.woff2)}",
+    "@keyframes exterior {to {color:red}}",
+    ".markdown-rendered { background-image:url(file:///home/test); --hostile:url(https://example.invalid/x); }",
+  ].join("\n"));
+  const rules=custom.cssRules[0].cssRules;
+  expect(rules).toHaveLength(1);
+  const scoped=rules[0].cssText;
+  expect(scoped).toContain("@scope ([data-reader-theme])");
+  expect(scoped).toContain(":scope.theme-light h3");
+  expect(scoped).toContain("--h2-color");
+  expect(scoped).not.toMatch(/keyframes|font-face|url\(|position:|--hostile/);
+  const {default:topaz}=await import("../../src/markdown/vendor/blue-topaz.min.js");
+  const sheet=obsidianSheet(topaz);
+  const rulesText=sheet.cssRules[0].cssText;
+  expect(rulesText).toContain("--text-highlight-bg-h-light");
+  expect(rulesText).toContain("--text-highlight-bg-a-dark");
+  expect(rulesText).not.toMatch(/@import|@keyframes|@font-face|url\(/i);
+  const selected=await importDocumentTheme(documentThemeOf(),{name:"theme.css",text:async()=>topaz});
+  expect(obsidianSheet(selected.files[0].css)).toBe(sheet);
+  const stop=watchReaderTheme(host,selected);
+  expect(host.dataset.readerTheme).toBe("file-1");
+  expect(document.adoptedStyleSheets).toContain(sheet);
+  window.dispatchEvent(new CustomEvent("reader-appearance",{detail:documentThemeOf()}));
+  expect(document.adoptedStyleSheets).not.toContain(sheet);
+  stop();
+});

@@ -38,11 +38,15 @@ single("F08.UNDO", async (app,row)=>{
   };
   await pinned(b,false);
   await a.page.locator("#body-edit").click();
-  const input=a.page.locator("#body-source");
-  await input.fill((await input.inputValue())+"\n\n**F08 확인**\n");
+  const input = a.page.locator(".cm-content");
+  await input.focus();
+  for (const key of ["Control+End", "Enter", "Enter"]) await a.page.keyboard.press(key);
+  await a.page.keyboard.insertText("**F08 확인**");
   await a.page.locator("#body-save").click();
-  await b.page.locator(".markdown strong").filter({hasText:"F08 확인"}).waitFor();
+  await b.page.locator(".markdown-host strong").filter({hasText:"F08 확인"}).waitFor();
   assert.ok(fs.readFileSync(doc,"utf8").includes("**F08 확인**"));
+  await a.page.keyboard.press("Control+e");
+  await input.waitFor({state:"detached"});
   await pinned(b,false);
   await b.page.keyboard.press("Control+d");
   await pinned(a,true);
@@ -53,7 +57,7 @@ single("F08.UNDO", async (app,row)=>{
   await a.page.keyboard.press("Control+z");
   await note(a.page,"실행 취소 본문 수정");
   assert.equal(fs.readFileSync(doc,"utf8"),original);
-  await b.page.locator(".markdown strong").filter({hasText:"F08 확인"}).waitFor({state:"detached"});
+  await b.page.locator(".markdown-host strong").filter({hasText:"F08 확인"}).waitFor({state:"detached"});
   await pinned(b,true);
   await b.page.keyboard.press("Control+z");
   await note(b.page,"실행 취소 고정 추가");
@@ -63,7 +67,7 @@ single("F08.UNDO", async (app,row)=>{
   await p.locator("[data-el=t]").waitFor();
   await a.page.locator("#work-redo").click();
   await note(a.page,"다시 실행 본문 수정");
-  await b.page.locator(".markdown strong").filter({hasText:"F08 확인"}).waitFor();
+  await b.page.locator(".markdown-host strong").filter({hasText:"F08 확인"}).waitFor();
   await pinned(b,false);
   await b.page.keyboard.press("Control+Shift+z");
   await note(b.page,"다시 실행 고정 추가");

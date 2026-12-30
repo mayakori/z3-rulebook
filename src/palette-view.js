@@ -115,15 +115,17 @@ export function mountPalette(reader) {
         </div>`;
       }
       const [first,...others] = r.hits;
-      const opened = expanded.has(r.id);
+      const opened = expanded.has(r.body ? "body:"+r.id : r.id);
+      const excerpt=(hit,index)=>'<span class="palette-snippet" data-spot="'+index+'">'+
+        (hit.line ? hit.line+"행 · " : "")+snippet(hit)+'</span>';
       const title = first?.field==="name" ? snippet(first) : e(r.doc.name);
       const extra = r.disabled ? "삭제됨" : others.length ?
         `<button type="button" data-more tabindex="-1" aria-expanded="${opened}">${opened?"접기":"외 "+others.length+"곳"}</button>` : "";
       return `<div ${attr} data-result="${e(r.id)}" class="palette-option">
         <span class="palette-group">${mode==="remove" ? "시트에서 제거" : r.kind}</span>
         <span class="palette-name" title="${e(r.doc.file)}">${title}<small>${e(r.context)}</small></span>${extra}
-        ${first && first.field!=="name" ? '<span class="palette-snippet">'+snippet(first)+'</span>' : ""}
-        ${opened ? others.map(hit=>'<span class="palette-snippet">'+snippet(hit)+'</span>').join("") : ""}
+        ${first && first.field!=="name" ? excerpt(first,0) : ""}
+        ${opened ? others.map((hit,index)=>excerpt(hit,index+1)).join("") : ""}
         </div>`;
     }).join("") || '<div class="palette-none">'+(text.trim() ? "결과 없음" : "검색어를 입력하세요")+"</div>";
     list.scrollTop=offset;
@@ -187,7 +189,7 @@ export function highlightResult(row,reader,scroll) {
   const target = (selector,key)=>$$(selector).find(el=>el.dataset[key]===id);
   const destinations=[];
   if (reader) {
-    destinations.push($("#document-title"),$(".facts"));
+    destinations.push($("#document-title"),$(".facts"),$("#statement .original"));
   } else if (doc.kind==="node") {
     const elements=$("#elements-tab")?.getAttribute("aria-selected")==="true";
     destinations.push(target("[data-el]","el") || (elements && target("[data-list]","list")));

@@ -117,7 +117,7 @@ async function liveZoom(a, b) {
     .find(p => p.url().endsWith("/article.html")));
   const win = await wait("installed reader HWND", () => children(a.pid).find(w=>w.title.includes("출력 상한")));
   global.checkDesktop("reader",win.h,a.pid);
-  await reader.locator(".markdown").first().waitFor();
+  await reader.locator(".reading .markdown-host").first().waitFor();
   for (let n=0;n<10;n++) await a.page.keyboard.press("Control+=");
   await check(a.page,200);
   const settings = await openSettings(a);

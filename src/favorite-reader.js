@@ -1,38 +1,9 @@
-import { $, $$, ic, shortcuts } from "./common.js";
+import { $, ic, shortcuts } from "./common.js";
 import { waitForZoom } from "./app-zoom.js";
 import { pinKey, pointAt, relocate, shortcut } from "./favorite-model.js";
+import { parseMarkdown, readOffset, readRange, sourcePoint, sourceOffset } from "./reader-markdown.js";
 
-// Connect parser-provided literal text runs to the real text nodes. Skipping
-// markup here preserves the structure used by selection, copying and F14.
-function mapText(article, runs) {
-  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
-  const parts = [];
-  let node;
-  while ((node = walker.nextNode())) {
-    if (!node.parentElement.closest(".node-description")) parts.push(node);
-  }
-  const mapped = [];
-  let i = 0,
-    start = 0;
-  for (const run of runs || []) {
-    // A rejected image inserts a literal warning into the DOM. Search
-    // forwards without consuming the rest of the article on a mismatch.
-    let j = i,
-      at = -1;
-    while (j < parts.length && (at = parts[j].data.indexOf(run.text, j === i ? start : 0)) < 0) j++;
-    if (j === parts.length) continue;
-    i = j;
-    if (!run.unmapped) mapped.push({ node: parts[i], start: at, run });
-    start = at + run.text.length;
-    if (start === parts[i].length) {
-      i++;
-      start = 0;
-    }
-  }
-  return mapped;
-}
-
-export function installFavoriteReader(history, editing) {
+export function installFavoriteReader(history, editing, {view,dirty,selectTab}) {
   const title = $("#article-star"),
     tools = $("#pin-tools"),
     button = $("#position-star"),
@@ -57,7 +28,8 @@ export function installFavoriteReader(history, editing) {
     repair,
     range,
     reading,
-    documents = [],
+    part,
+    runs=[],
     stars = new Set();
   const markers = document.createElement("div");
   markers.className = "saved-positions";
@@ -70,7 +42,7 @@ export function installFavoriteReader(history, editing) {
       const id = message.item.id;
       const source = id === data.doc.id ? data : data.extras.find(extra => extra.id === id);
       payload.sourceVersion = source?.contentVersion;
-      payload.originVersion = data.contentVersion;
+      payload.originVersion = message.item.point ? data.contentVersion : payload.sourceVersion;
     }
     channel?.postMessage(payload);
   }
@@ -90,6 +62,8 @@ export function installFavoriteReader(history, editing) {
   const selected = () => !document.getSelection()?.isCollapsed;
   function paint() {
     if (!data) return;
+    tools.dataset.ready=String(writable());
+    $("#repair-cancel").hidden=!repair;
     const whole = stars.has(pinKey(data.doc));
     title.hidden = !whole;
     title.disabled = !writable() || !!repair || !whole;
@@ -125,27 +99,15 @@ export function installFavoriteReader(history, editing) {
   function layout() {
     caret.hidden = margin.hidden = true;
     markers.replaceChildren();
-    if (!reading?.isConnected) return;
+    if (!reading?.isConnected || view()) return;
     const box = reading.getBoundingClientRect();
     const rect = range?.startContainer.isConnected && range.getBoundingClientRect?.();
     const occupied = new Set(rect ? [Math.round(rect.top)] : []);
     for (const key of stars) {
       const [kind, id, line, column] = JSON.parse(key);
-      if (kind !== "position" || (active && pinKey(active) === key)) continue;
-      const doc = documents.find((d) => d.info.id === id);
-      const entry = doc?.parts.find(
-        (p) =>
-          p.run.line === line &&
-          p.run.column <= column &&
-          column <= p.run.column + Array.from(p.run.text).length,
-      );
-      if (!entry) continue;
-      const at = Array.from(entry.run.text)
-        .slice(0, column - entry.run.column)
-        .join("").length;
-      const r = document.createRange();
-      r.setStart(entry.node, entry.start + at);
-      r.collapse(true);
+      if (dirty(part.id) || kind !== "position" || part.id!==id || (active && pinKey(active) === key)) continue;
+      const r=rangeAt({line,column});
+      if(!r)continue;
       const mark = document.createElement("i");
       mark.className = "saved-position";
       markers.append(mark);
@@ -171,7 +133,7 @@ export function installFavoriteReader(history, editing) {
       star.setAttribute("aria-label", star.title);
       star.style.top = top + loc.height / 2 + "px";
       star.onclick = () => {
-        choose(doc, entry, at);
+        choose({line,column});
         if (!repair) request(active, true);
       };
       markers.append(star);
@@ -191,115 +153,77 @@ export function installFavoriteReader(history, editing) {
     caret.hidden = false;
     margin.hidden = !!repair || !stars.has(pinKey(active));
   }
-  function choose(doc, entry, offset, reveal = false) {
-    const { node, start, run } = entry;
-    const prefix = run.text.slice(0, offset);
-    active = {
-      ...shortcut(doc.info),
-      kind: "position",
-      origin: data.doc.id,
-      point: pointAt(run, Array.from(prefix).length, doc.runs),
-    };
-    range = document.createRange();
-    range.setStart(node, start + prefix.length);
-    range.collapse(true);
+  function rangeAt(point){
+    const offset=sourceOffset(part,point);
+    return readRange($(".markdown-host"),offset);
+  }
+  function choose(point,reveal=false){
+    if(!point)return false;
+    const run=runs.find(r=>!r.unmapped && r.line===point.line && r.column<=point.column &&
+      point.column<=r.column+Array.from(r.text).length);
+    if(!run)return false;
+    const r=rangeAt(point);
+    if(!r && !view())return false;
+    range=r;
+    active={...shortcut(part),kind:"position",origin:data.doc.id,
+      point:pointAt(run,point.column-run.column,runs)};
     paint();
     layout();
-    if (reveal) {
-      const target = range;
-      const center = () => caret.scrollIntoView?.({ block: "center", inline: "nearest" });
+    if(reveal && r){
+      const center=()=>caret.scrollIntoView?.({block:"center",inline:"nearest"});
       center();
-      // The native reader can finish zooming after its first paint. Wait
-      // for the final text metrics without stealing a later cursor choice.
-      Promise.all([waitForZoom(), document.fonts?.ready]).then(() =>
-        requestAnimationFrame(() => {
-          if (range !== target || !caret.isConnected) return;
-          layout();
-          center();
-        }),
-      );
+      Promise.all([waitForZoom(),document.fonts?.ready]).then(()=>requestAnimationFrame(()=>{
+        if(range===r && caret.isConnected){layout();center();}
+      }));
     }
-  }
-  function locate(item) {
-    const doc = documents.find((d) => d.info.id === item.id);
-    if (!doc) return false;
-    const target = relocate(item.point, doc.runs);
-    if (!target) return false;
-    const entry = doc.parts.find(
-      ({ run }) =>
-        run.line === target.line &&
-        run.column <= target.column &&
-        run.column + Array.from(run.text).length >= target.column,
-    );
-    if (!entry) return false;
-    const offset = Array.from(entry.run.text)
-      .slice(0, target.column - entry.run.column)
-      .join("").length;
-    choose(doc, entry, offset, true);
     return true;
   }
-  function pick(ev) {
-    if (!data || editing() || !ev.target.closest(".markdown") || selected()) return;
-    const selection = document.getSelection();
-    const pos = ev.detail && document.caretPositionFromPoint?.(ev.clientX, ev.clientY);
-    const cursor = !pos && ev.detail && document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
-    const node = pos?.offsetNode || cursor?.startContainer || selection?.anchorNode;
-    const offset = pos?.offset ?? cursor?.startOffset ?? selection?.anchorOffset;
-    for (const doc of documents) {
-      const entry = doc.parts.find(
-        (p) => p.node === node && p.start <= offset && offset <= p.start + p.run.text.length,
-      );
-      if (entry) {
-        choose(doc, entry, offset - entry.start);
-        return;
-      }
-    }
-    active = range = null;
-    paint();
-    layout();
-    speak("원본 위치를 확인할 수 없습니다.");
+  function locate(item,reveal=true){
+    return item.id===part.id && choose(relocate(item.point,runs),reveal);
   }
-  $("#body").addEventListener("click", pick);
-  window.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || !active || repair || selected())
-      return;
-    ev.preventDefault();
-    active = range = null;
+  function clear(){
+    active=range=null;
     paint();
     layout();
-  });
-  $("#body").addEventListener("keydown", (ev) => {
-    if (
-      editing() || !active ||
-      !range ||
-      selected() ||
-      ev.altKey ||
-      ev.ctrlKey ||
-      ev.shiftKey ||
-      ev.metaKey ||
-      !["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)
-    )
-      return;
-    const doc = documents.find((d) => d.info.id === active.id);
-    const entry = doc?.parts.find(
-      (p) =>
-        p.node === range.startContainer &&
-        p.start <= range.startOffset &&
-        range.startOffset <= p.start + p.run.text.length,
-    );
-    if (!entry) return;
+  }
+  function pick(ev){
+    if(!data || editing() || view() || selected() ||
+       !ev.target.closest(".markdown-host") || ev.target.closest("button,summary,input"))return;
+    const sel=document.getSelection();
+    const pos=ev.detail && document.caretPositionFromPoint?.(ev.clientX,ev.clientY);
+    const r=!pos && ev.detail && document.caretRangeFromPoint?.(ev.clientX,ev.clientY);
+    const node=pos?.offsetNode || r?.startContainer || sel?.anchorNode;
+    const offset=pos?.offset ?? r?.startOffset ?? sel?.anchorOffset;
+    $(".markdown-host").focus({preventScroll:true});
+    if(!choose(sourcePoint(part,readOffset(node,offset)))){
+      clear();
+      speak("원본 위치를 확인할 수 없습니다.");
+    }
+  }
+  $("#repair-cancel").onclick=()=>{repair=null;clear();};
+  $("#body").addEventListener("click",pick);
+  window.addEventListener("keydown",ev=>{
+    if(ev.key!=="Escape" || ev.defaultPrevented || ev.isComposing || selected() || $("dialog[open]"))return;
+    if(!active && !repair)return;
     ev.preventDefault();
-    const chars = Array.from(entry.run.text);
-    const i =
-      ev.key === "Home"
-        ? 0
-        : ev.key === "End"
-          ? chars.length
-          : Math.max(0, active.point.column - entry.run.column + (ev.key === "ArrowRight" ? 1 : -1));
-    choose(doc, entry, chars.slice(0, i).join("").length, true);
+    repair=null;
+    clear();
+  });
+  $("#body").addEventListener("keydown",ev=>{
+    if(editing() || view() || !active || selected() || !ev.target.closest(".reading") ||
+       ev.altKey || ev.ctrlKey || ev.shiftKey || ev.metaKey ||
+       !["ArrowLeft","ArrowRight","Home","End"].includes(ev.key))return;
+    const {line,column}=active.point;
+    const run=runs.find(r=>r.line===line && r.column<=column && column<=r.column+Array.from(r.text).length);
+    if(!run)return;
+    const last=run.column+Array.from(run.text).length;
+    const to=ev.key==="Home"?run.column:ev.key==="End"?last:column+(ev.key==="ArrowRight"?1:-1);
+    ev.preventDefault();
+    choose({line,column:Math.max(run.column,Math.min(to,last))},true);
   });
   function request(item, removeOnly = false) {
     if (!data || !item || !writable() || editing()) return;
+    if (item.point && dirty(item.id))return speak("저장한 뒤 이 위치를 고정하세요.");
     if (repair && (item.id !== repair.id || item.kind !== "position")) {
       speak("같은 문서의 새 위치를 지정하세요.");
       return;
@@ -326,8 +250,15 @@ export function installFavoriteReader(history, editing) {
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
-    enabled: (ctx) => ctx.detailView && writable() && !editing() && !repair && !selected(),
-    run: () => request(active || shortcut(data.doc)),
+    allowInInput: key=>!!view()?.hasFocus && key.includes("+"),
+    enabled: (ctx) => ctx.detailView && !ctx.menuOpen && writable() && !editing() && !repair && !selected(),
+    run(){
+      if(view()?.hasFocus){
+        if(dirty(part.id))return speak("저장한 뒤 이 위치를 고정하세요.");
+        if(!choose(sourcePoint(part,view().state.selection.main.head)))return speak("원본 위치를 확인할 수 없습니다.");
+      }
+      request(active || shortcut(data.doc));
+    },
   });
   let pending;
   function replay(token, redo) {
@@ -385,6 +316,7 @@ export function installFavoriteReader(history, editing) {
       speak("위치를 다시 지정했습니다.");
     }
     if (msg.type === "locate") {
+      if(msg.item.id!==part.id && !selectTab(msg.item.id))return;
       if (msg.item.lost || !locate(msg.item)) {
         active = range = null;
         repair = msg.item;
@@ -397,41 +329,40 @@ export function installFavoriteReader(history, editing) {
   }
   const observer = new ResizeObserver(layout);
   window.addEventListener("focus", () => connect());
-  function bind(next) {
+  function bind(next,shown,old) {
     clearTimeout(retry);
-    synced = false;
-    const old = data?.project === next?.project ? active : null;
-    if (!next || data?.project !== next.project) {
+    if(!next || data?.project!==next.project || data.revision!==next.revision || data.doc.id!==next.doc.id)
+      synced=false;
+    if(!next || data?.project!==next.project){
       pending?.finish("문서 연결 종료");
       channel?.close();
-      channel = null;
+      channel=null;
       stars.clear();
-      repair = null;
     }
-    data = next;
-    active = range = null;
+    if(!next || part?.id!==shown?.id)repair=null;
+    data=next;
+    part=shown;
+    active=range=null;
     observer.disconnect();
-    tools.hidden = !next;
-    title.hidden = true;
-    title.disabled = true;
-    if (!next) return;
-    reading = $("#body .reading");
-    const info = [next.doc, ...next.extras.map((a) => ({ id: a.id, name: a.title, file: a.file }))];
-    documents = $$("#body .markdown").map((el, i) => {
-      observer.observe(el);
-      el.tabIndex = 0;
-      const runs = (i ? next.extras[i - 1].runs : next.runs) || [];
-      return { info: info[i], runs, parts: mapText(el, runs) };
-    });
+    tools.hidden=!next;
+    title.hidden=title.disabled=true;
+    if(!next)return;
+    reading=$(".reading");
+    observer.observe($(".markdown-host"));
+    if(typeof part.body==="string"){
+      const mapped=parseMarkdown(part).runs;
+      // Prefer the same run boundaries as the native pin reconciler.
+      runs=!dirty(part.id) && part.runs?.length ? part.runs : mapped;
+    }else runs=[];
     reading.append(caret, margin, markers);
     if (!channel && typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel("rulegraph.favorites." + data.project);
       channel.onmessage = receive;
     }
-    if (!old || !locate(old)) {
+    if (!old || !locate(old,false)) {
       paint();
       layout();
-    } else if (stars.has(pinKey(old))) {
+    } else if (!dirty(part.id) && stars.has(pinKey(old)) && pinKey(old)!==pinKey(active)) {
       send({ type: "relocated", from: pinKey(old), id: old.id, point: active.point });
     }
     connect();
@@ -448,5 +379,10 @@ export function installFavoriteReader(history, editing) {
     { once: true },
   );
   bind.requesting=()=>waiting;
+  bind.active=()=>active;
+  bind.layout=layout;
+  bind.repairing=()=>!!repair;
+  bind.invalidate=()=>{synced=false;paint();};
+  bind.clear=clear;
   return bind;
 }

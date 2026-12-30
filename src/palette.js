@@ -3,7 +3,7 @@ import { invoke } from "./project.js";
 import { findTargets, commandRows, emptySearch, recordSearch } from "./palette-model.js";
 import { mountPalette, clearMatches, highlightResult } from "./palette-view.js";
 
-export function installPalette({reader=false, current, blocked, graph, apply, menu, favorite, notify, checkSource}) {
+export function installPalette({reader=false, readerSearch, current, blocked, graph, apply, menu, favorite, notify, checkSource}) {
   const ui = mountPalette(reader);
   const {host,input,tool,popup,list}=ui;
   const board=$("#rg-board");
@@ -107,6 +107,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     // Keep the identity used for commit validation tied to the live index.
     const targets=findTargets({docs:reader ? [data.doc] : [...index.byId.values()], report:data.report,
       hidden:state?.hidden,placed:state?.placed,mode:action},text);
+    if(readerSearch)return readerSearch.rows(text,targets);
     return action==="command" ? [...commandRows(history,options(),text),...targets] : targets;
   }
   function show() {
@@ -117,8 +118,9 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       ui.select(session.index,true);
     }
   }
-  function preview(scroll=false) {
+  function preview(scroll=false,spot=0) {
     clearMatches();
+    readerSearch?.clear();
     if (!session || mode()==="codex") return;
     const item=active();
     if (!item?.doc || item.disabled) {
@@ -140,7 +142,9 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
         for (const el of board.querySelectorAll(".palette-preview[data-el]")) el.classList.add("palette-remove");
       }
     }
-    if (mode()==="find") highlightResult(item,reader,scroll);
+    if (mode()==="find") {
+      if(!readerSearch?.preview(item,scroll,spot))highlightResult(item,reader,scroll);
+    }
     say(item.doc.name);
   }
   function update(text) {
@@ -166,6 +170,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   }
   function restoreVisual() {
     clearMatches();
+    readerSearch?.clear();
     graph?.clearPreview();
   }
   function close({restore=false,changed=false}={}) {
@@ -180,7 +185,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     input.value="";
     show();
     if (!changed && restore) {
-      focus(old.previous() || board || $(".reading"));
+      focus(old.previous()?.isConnected ? old.previous() : board || $(".cm-content") || $(".reading"));
       if (old.caller && project===current().data?.project) {
         void invoke("palette_window",{project,reader:old.caller}).catch(()=>focus(board));
       }
@@ -302,7 +307,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (mode()==="find") {
       remember(session.text);
       session.collapsed=true;
-      show();preview(true);focus(input);
+      show();preview(true,pick.spot);focus(input);
       return;
     }
     const {index,state}=current();
@@ -332,12 +337,12 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     const previous=active();
     const fresh=matches(session.text);
     const {data,index}=current();
-    const missing = row=>row?.doc && (reader ? data.doc.id!==row.id : !index.byId.has(row.id));
+    const missing = row=>row?.doc && (reader ? !readerSearch && data.doc.id!==row.id : !index.byId.has(row.id));
     for (const [i,row] of old.entries()) {
       if (missing(row)) fresh.splice(Math.min(i,fresh.length),0,{...row,disabled:true});
     }
     session.rows=fresh;
-    const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id :
+    const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id && r.body===previous.body :
       r.command ? r.command===previous.command : r.text===previous.text) : -1;
     const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc));
     session.index=changed && !missing(previous) ? -1 : indexNow;
@@ -441,13 +446,14 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     const row=active();
     if (!row || row.disabled) return;
     if (ev.target.closest("[data-more]")) {
-      if (!session.expanded.delete(row.id)) session.expanded.add(row.id);
+      const key=row.body ? "body:"+row.id : row.id;
+      if (!session.expanded.delete(key)) session.expanded.add(key);
       show();
     } else if (ev.target.closest("[data-forget]")) {
       if (reader) channel?.postMessage({type:"forget",text:row.text});
       else saveHistory({...history,items:history.items.filter(r=>r.text!==row.text)});
       update("");
-    } else confirm();
+    } else confirm({spot:Number(ev.target.closest("[data-spot]")?.dataset.spot) || 0});
   };
   function windowFocus() { host.classList.toggle("inactive",document.hidden || !document.hasFocus()); }
   window.addEventListener("focus",windowFocus);

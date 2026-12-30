@@ -20,6 +20,8 @@ single("REPORT", async (s, row) => {
     await s.page.locator("[data-list=t]").click();
     const r = await openReader(s);
     const facts = r.page.locator(".facts");
+    const proof = facts.locator(".proof-details");
+    if (!await proof.evaluate(el => el.open)) await proof.locator(":scope > summary").click();
     const title = await facts.locator(".query-target .query-row").last().textContent();
     const result = {
       status,
@@ -33,9 +35,9 @@ single("REPORT", async (s, row) => {
     assert.equal(query.target, r.id);
     assert.ok(title.includes(verdict) && title.includes(status.toUpperCase()), title);
     assert.ok((await facts.locator(".z3-heading").textContent()).includes(data.runId));
-    assert.ok((await r.page.locator(".markdown").first().textContent()).includes("D05 규칙 설명"));
+    assert.ok((await r.page.locator(".reading .markdown-host").first().textContent()).includes("D05 규칙 설명"));
     result.htmlInert = await r.page.evaluate(
-      () => window.__rgUnsafe === undefined && !document.querySelector(".markdown script"),
+      () => window.__rgUnsafe === undefined && !document.querySelector(".markdown-host script"),
     );
     assert.ok(result.htmlInert);
     if (status === "sat") {

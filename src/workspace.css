@@ -961,7 +961,7 @@
   grid-template-columns: clamp(240px, 32%, 360px) 1fr;
   min-height: 0;
 }
-#rg-workbench .paper h2 {
+#rg-workbench .paper .facts h2 {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -971,7 +971,7 @@
   background: var(--surface);
   border-bottom: var(--hair);
 }
-#rg-workbench .paper h2 .rg-i {
+#rg-workbench .paper .facts h2 .rg-i {
   color: var(--soft);
 }
 #rg-workbench .paper .facts {

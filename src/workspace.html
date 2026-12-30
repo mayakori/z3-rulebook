@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="work-history.css" />
     <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="shortcut-settings.css" />
+    <link rel="stylesheet" href="reader-markdown.css" />
     <link rel="stylesheet" href="window-settings.css" />
   </head>
   <body>
@@ -214,7 +215,12 @@
             <section id="appearance-panel" role="tabpanel" aria-labelledby="appearance-tab">
               <div class="appearance-scroll">
                 <section>
-                  <h2>앱 테마</h2>
+                  <div class="theme-heading">
+                    <h2>앱 테마</h2>
+                    <button id="reader-theme-open" aria-controls="reader-theme-panel" aria-expanded="false">
+                      세부 문서 테마<i data-rg-icon="right"></i>
+                    </button>
+                  </div>
                   <div class="themes" role="group" aria-label="앱 테마">
                     <button data-theme="light" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>라이트</button>
                     <button data-theme="dark" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>다크</button>
@@ -282,6 +288,39 @@
                   </div>
                   <p id="snap-help" aria-live="polite"></p>
                 </section>
+              </div>
+              <div id="reader-theme-panel" hidden role="group" aria-labelledby="reader-theme-title">
+                <header class="theme-heading">
+                  <button id="reader-theme-back"><i data-rg-icon="left"></i>외형으로</button>
+                  <button id="restore-document-theme" title="앱 테마를 시스템 설정으로, 세부 문서를 인디고 · 민트로 복원">
+                    <i data-rg-icon="undo"></i>기본값 복원
+                  </button>
+                </header>
+                <h2 id="reader-theme-title"><label for="document-theme">세부 문서 테마</label></h2>
+                <div class="theme-select">
+                  <select id="document-theme"></select>
+                  <button id="import-theme">CSS 불러오기…</button>
+                  <input id="theme-file" type="file" accept=".css,text/css" hidden>
+                </div>
+                <p class="theme-hint">Obsidian의 theme.css 한 파일을 고르면 열람과 편집 본문에 함께 적용됩니다.</p>
+                <p id="theme-message" role="status" hidden></p>
+                <div id="palette-settings">
+                  <h2 id="palette-label">제목 · 하이라이트</h2>
+                  <div class="palette-options" role="group" aria-labelledby="palette-label"></div>
+                </div>
+                <div class="theme-select">
+                  <h2><label for="default-highlight">기본 하이라이트</label></h2>
+                  <select id="default-highlight"></select>
+                </div>
+                <div class="theme-samples">
+                  <div class="theme-preview" style="color-scheme:light" aria-label="라이트 미리보기">
+                    <article class="markdown-host markdown-preview-view markdown-rendered">
+                      <h2>출력 상한을 정한 이유</h2>
+                      <p>석유 발전기가 <strong>120 kW</strong>를 낸다면 증기터빈은 <mark class="highlight quantity">125 kW</mark>까지 허용된다.</p>
+                    </article>
+                  </div>
+                  <div class="theme-preview" style="color-scheme:dark" aria-label="다크 미리보기"></div>
+                </div>
               </div>
               <div class="ks-bottom">
                 <span id="scope">발전 설비 · 자동 저장</span>
