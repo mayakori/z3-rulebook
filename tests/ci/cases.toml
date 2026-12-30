@@ -1,6 +1,7 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
 schema = 1
 [targets]
+F18 = "Rulegraph F18 / 캔버스 저장·탐색기"
 Q15 = "Rulegraph Q15 / 시트·문서 이동과 최근 방문"
 Q14 = "Rulegraph Q14 / 즐겨찾기와 본문 위치"
 F07_CANVAS = "Rulegraph F07 / 캔버스 다중선택"
@@ -80,6 +81,37 @@ reason = "확장 메모리 측정 및 비교 가능한 이전 정상 빌드 대�
 environment = "배포 후보 / 최종 파일"
 cleanup = "종료 후 리소스 해제, 배포 판정 근거 별도 보존"
 reason = "최종 후보별 새 실행과 동일성 증거 대기"
+
+[[behavior]]
+id = "F18_MAIN"
+scope = "F18"
+runner = "vitest"
+source = "tests/frontend/f18.test.js"
+dependencies = ["docs/F18.md","src/workspace.js","src/workspace.html","src/navigation.js","src/canvas-explorer.js","src/canvases.css","src/personal.js","src/board.js","src/visits.css","src/common.js"]
+decisions = ["Q01-014","Q02-014","Q02-021","Q02-022","Q15-009"]
+given = "발전 설비 복수 탭과 임시 개인 저장"
+keep = "원본·열린 탭·시트별 방문 기록과 선택의 독립성"
+cases = [
+  {key="OPEN", test="F18 saved sheets restore by ID without copying visits or linked edits",input="하위 시트 저장·재열기·개인 상태 복원",expected="현재 시트만 복원하고 원본 탭과 독립"},
+  {key="CREATE",test="F18 inline rename and context creation preserve folder scope and prevent duplicates",input="우클릭·행 편집·중복 이름",expected="폴더 소속과 이름 유지"},
+  {key="BATCH",test="F18 selection moves a batch and deletion detaches open tabs only after confirmation",input="Ctrl·Shift 다중선택과 이동·삭제",expected="대상만 이동하고 열린 작업은 보존"},
+  {key="CLOSE",test="F18 wheel closes the targeted tab and keeps unsaved work on cancel or failed save",input="다른 탭 휠 클릭과 저장 실패",expected="취소·실패 때 닫지 않고 재시도"},
+  {key="CYCLE",test="F18 folder move rejects cycles and duplicate names as one operation",input="하위 폴더·이름 충돌·재귀 삭제",expected="부분 이동 없이 거부하고 하위 항목만 삭제"},
+]
+
+[[behavior]]
+id = "F18_STORE"
+scope = "F18"
+runner = "rust"
+source = "src-tauri/src/personal_tests.rs"
+dependencies = ["src-tauri/src/personal.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/personal/canvases.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/workspace.rs","src-tauri/src/sessions.rs"]
+decisions = ["Q01-014","Q02-014","Q02-022"]
+given = "개인 저장 임시 프로필과 독립 앱 세션"
+keep = "저장소 경계와 작업 공간의 하위 호환"
+cases = [
+  {key="VALID",test="workspace::personal_tests::f18_canvases_roundtrip_and_reject_cycles_bad_snapshots_and_stale_projects",input="목록·작업 공간 저장 후 변형과 손상",expected="유효 상태만 반영하며 손상 보존"},
+  {key="LOCAL",test="workspace::personal_tests::f18_installed_sessions_keep_only_the_local_canvas_library",input="등록 프로필 없는 설치판에서 캔버스 재열기",expected="캔버스만 PC에 저장하고 원본과 창별 상태는 분리"},
+]
 
 [[behavior]]
 id = "Q15_MAIN"

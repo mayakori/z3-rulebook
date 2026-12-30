@@ -1,0 +1,182 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { mount, find } from "./fixture.js";
+
+const ipc = mount("workspace.html", "main");
+const { flushPersonal } = await import("../../src/workspace.js");
+const all = s => Array.from(document.querySelectorAll(s));
+const docs = ["t","o","s"].map(id => ({id,kind:"node",name:id,file:id+".md",category:"설비",nodes:[],notes:[]}));
+const click = (element, options={}) => (typeof element==="string" ? find(element) : element)
+  .dispatchEvent(new MouseEvent("click", {button:0,bubbles:true,cancelable:true,...options}));
+const key = (element, value, options={}) => element.dispatchEvent(new KeyboardEvent("keydown",
+  {key:value,bubbles:true,cancelable:true,...options}));
+const aux = element => element.dispatchEvent(new MouseEvent("auxclick",{button:1,bubbles:true,cancelable:true}));
+const tabs = () => all("[data-work-tab]");
+const rows = () => all("#tree [data-canvas]");
+const row = name => rows().find(b=>b.textContent.trim()===name);
+const branch = name => all("#tree [data-branch]").find(b=>b.querySelector("span").textContent===name);
+const current = () => find("[data-work-tab][aria-selected=true]");
+const latest = async name => {
+  await flushPersonal();
+  const changes = ipc.mock.calls.filter(([cmd,args])=>cmd==="save_personal" && args.change[name]);
+  return structuredClone(changes.at(-1)?.[1].change[name]);
+};
+const open = async (personal={}, save=()=>({})) => {
+  const view = { project:crypto.randomUUID(),folder:"발전",docs,revision:1,watching:true,warnings:[],
+    report:{issues:[],checks:{},message:"없음",state:"none"},personal:{appZoom:100,...personal} };
+  ipc.mockImplementation(async (cmd,args) => cmd==="choose_folder"?view:cmd==="save_personal"?save(args.change):null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+};
+const nameEntry = name => {
+  const input = find("#tree-name");
+  expect(document.activeElement).toBe(input);
+  input.value = name;
+  key(input,"Enter");
+};
+const save = name => { click("#save"); nameEntry(name); };
+const menu = (element,action) => {
+  element.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,button:2}));
+  click('[data-tree-action="'+action+'"]');
+};
+const explorer = () => { if (find("#explorer").hidden) click("#explore"); };
+const addFolder = name => { explorer(); menu(find("#tree"),"folder"); nameEntry(name); };
+const expectSaved = async names => expect((await latest("canvases")).items.map(r=>r.name)).toEqual(names);
+afterEach(async()=>{
+  for (const dialog of all("dialog[open]")) dialog.close();
+  await flushPersonal();
+  window.dispatchEvent(new Event("blur"));
+});
+
+test("F18 saved sheets restore by ID without copying visits or linked edits",async()=>{
+  await open();
+  click("[data-list=t]");
+  find("[data-el=t] .rg-node").dispatchEvent(new MouseEvent("dblclick",{bubbles:true,button:0}));
+  expect(all("#rg-board [data-sheet-index]")).toHaveLength(2);
+  click("[data-list=o]");
+  click("[data-camera=in]");
+  save("출력 비교");
+  expect(find(".rg-verification").hidden).toBe(true);
+  expect(current().textContent.trim()).toBe("출력 비교");
+  expect(rows()[0].textContent.trim()).toBe("출력 비교");
+  click(row("출력 비교"));
+  expect(tabs()).toHaveLength(2);
+  expect(find("#visit-back").disabled).toBe(true);
+  expect(all("[data-sheet-index]")).toHaveLength(1);
+  expect(find("[data-el=o]")).toBeTruthy();
+  key(find("#rg-board"),"Delete");
+  expect(find("[data-el=o]")).toBeNull();
+  click(tabs()[0]);
+  expect(find("[data-el=o]")).toBeTruthy();
+  const canvases=await latest("canvases"),workspace=await latest("workspace");
+  expect(canvases.items[0].view.library).toBeUndefined();
+  expect(canvases.items[0].view.navigation).toBeUndefined();
+  expect(workspace.navigation.links).toEqual([canvases.items[0].id,canvases.items[0].id]);
+  await open({workspace,canvases});
+  expect(tabs().map(t=>t.textContent.trim())).toEqual(["출력 비교","출력 비교"]);
+  expect(all("[data-sheet-index]")).toHaveLength(2);
+  explorer(); click(row("출력 비교"));
+  expect(find("[data-el=o]")).toBeTruthy();
+  expect(await latest("visits")).toBeUndefined();
+  await open();
+  explorer(); expect(rows()).toHaveLength(0);
+});
+
+test("F18 inline rename and context creation preserve folder scope and prevent duplicates",async()=>{
+  await open();
+  addFolder("밸런스");
+  menu(branch("밸런스"),"new"); nameEntry("첫 배치");
+  expect(tabs()).toHaveLength(2);
+  expect(branch("밸런스").querySelector(".rg-qty").textContent).toBe("1");
+  menu(row("첫 배치"),"rename"); nameEntry("이름 <변경>");
+  expect(current().textContent.trim()).toBe("이름 <변경>");
+  menu(branch("밸런스"),"new"); nameEntry("이름 <변경>");
+  expect(find("#tree-name").getAttribute("aria-invalid")).toBe("true");
+  key(find("#tree-name"),"Escape");
+  expect(rows()).toHaveLength(2);
+  expect(rows().filter(e=>e.textContent.includes("변경"))).toHaveLength(1);
+  expect(find("#tree .rg-tally")).toBeNull();
+});
+
+test("F18 selection moves a batch and deletion detaches open tabs only after confirmation",async()=>{
+  await open();
+  click("[data-list=t]"); save("A");
+  click("#sheet-new"); click("[data-list=o]"); save("B");
+  click("#sheet-new"); save("C");
+  addFolder("정리");
+  const dst=branch("정리").dataset.branch;
+  const total=tabs().length;
+  click(row("A"),{ctrlKey:true});click(row("B"),{shiftKey:true});
+  expect(all("#tree [data-canvas][aria-pressed=true]")).toHaveLength(2);
+  expect(tabs()).toHaveLength(total);
+  menu(row("B"),"move");
+  find("#canvas-destination").value=dst;
+  click("#canvas-move-confirm");
+  const stored=await latest("canvases");
+  expect(stored.items.filter(i=>i.parent===dst).map(i=>i.name)).toEqual(["A","B"]);
+  expect(branch("정리").querySelector(".rg-qty").textContent).toBe("2");
+  menu(row("A"),"delete");
+  expect(find("#canvas-delete").open).toBe(true);
+  click("#canvas-delete-cancel");
+  await expectSaved(["A","B","C"]);
+  menu(row("A"),"delete"); click("#canvas-delete-confirm");
+  await expectSaved(["C"]);
+  expect(tabs()).toHaveLength(total);
+  click(tabs()[0]);
+  expect(find("[data-el=t]")).toBeTruthy();
+  aux(tabs()[0]);
+  expect(find("#unsaved").open).toBe(true);
+  click("[data-answer=cancel]");
+  expect(await latest("pins")).toBeUndefined();
+});
+
+test("F18 wheel closes the targeted tab and keeps unsaved work on cancel or failed save",async()=>{
+  let fail=true;
+  await open({},change=>{if(fail && change.canvases)throw Error("disk");return {}});
+  click("[data-list=t]");
+  click("#sheet-new");click("[data-list=o]");
+  aux(tabs()[0]);
+  expect(find("#unsaved").open).toBe(true);
+  expect(find("#unsaved p")).toBeNull();
+  click("[data-answer=cancel]");
+  expect(tabs()).toHaveLength(2);
+  aux(tabs()[0]);click("[data-answer=save]");
+  await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(false));
+  expect(tabs()).toHaveLength(2);
+  expect(find("[data-el=o]")).toBeTruthy();
+  fail=false;
+  find("#retry-save").click();await flushPersonal();
+  await vi.waitFor(()=>expect(find("#retry-save").hidden).toBe(true));
+  if(find("#unsaved").open) click("[data-answer=cancel]");
+  aux(tabs()[0]);
+  await vi.waitFor(()=>expect(tabs()).toHaveLength(1));
+  const saved=await latest("canvases");
+  expect(saved.items).toHaveLength(1);
+  expect(saved.items[0].view.placed).toEqual(["t"]);
+  aux(tabs()[0]);expect(tabs()).toHaveLength(1);
+});
+
+test("F18 folder move rejects cycles and duplicate names as one operation",async()=>{
+  await open();
+  addFolder("A");
+  menu(branch("A"),"folder");nameEntry("B");
+  const child=branch("B").dataset.branch;
+  menu(branch("A"),"move");
+  expect(Array.from(find("#canvas-destination").options).some(o=>o.value===child&&!o.disabled)).toBe(false);
+  click("#canvas-move-cancel");
+  menu(branch("B"),"new");nameEntry("동일");
+  menu(find("#tree"),"new");nameEntry("동일");
+  menu(find("#tree"),"new");nameEntry("유지");
+  const old=await latest("canvases");
+  const pair=rows().filter(el=>el.dataset.folder==="");
+  expect(pair).toHaveLength(2);
+  for(const b of pair) click(b,{ctrlKey:true});
+  menu(pair[0],"move");
+  find("#canvas-destination").value=child;
+  click("#canvas-move-confirm");
+  expect((await latest("canvases"))).toEqual(old);
+  expect(find("#canvas-move-error").textContent).toBeTruthy();
+  click("#canvas-move-cancel");
+  menu(branch("A"),"delete");click("#canvas-delete-confirm");
+  expect((await latest("canvases")).folders).toHaveLength(0);
+  await expectSaved(["동일","유지"]);
+});

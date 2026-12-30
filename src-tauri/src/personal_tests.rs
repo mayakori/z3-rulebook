@@ -126,6 +126,69 @@ fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
 }
 
 #[test]
+fn f18_canvases_roundtrip_and_reject_cycles_bad_snapshots_and_stale_projects() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    let data = json!({
+        "version":1,"folders":[{"id":"f","parent":"","collapsed":false,"name":"밸런스"}],
+        "items":[{"id":"a","parent":"f","name":"출력 비교","view":sheet(21)}]
+    });
+    save(&app, &view, json!({"canvases":data})).unwrap();
+    let mut state = sheet(5);
+    state["navigation"] = json!({"version":1,"active":0,"links":["a"],"tabs":[[{"center":null,"view":sheet(5)}]]});
+    save(&app, &view, json!({"workspace":state})).unwrap();
+    let next = f.open(&app);
+    assert_eq!(personal(&next)["canvases"],data);
+    assert_eq!(personal(&next)["workspace"],state);
+    assert!(save(&app, &view, json!({"canvases":data})).is_err());
+    state["navigation"]["links"] = json!([]);
+    assert!(save(&app, &next, json!({"workspace":state})).is_err());
+    for (pointer, value) in [
+        ("/folders/0/parent",json!("f")), ("/items/0/id",json!("f")),
+        ("/items/0/parent",json!("missing")), ("/items/0/name",json!(" ")),
+        ("/items/0/view/board/camera/z",json!(0)), ("/items/0/id",json!("../a")),
+    ] {
+        let mut invalid = data.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value;
+        assert!(save(&app, &next, json!({"canvases":invalid})).is_err());
+    }
+    let mut invalid = data.clone();
+    invalid["items"][0]["path"] = json!("test.md");
+    assert!(save(&app, &next, json!({"canvases":invalid})).is_err());
+    let mut duplicate = data.clone();
+    duplicate["items"][0]["parent"] = json!("");
+    duplicate["items"][0]["name"] = json!("밸런스");
+    assert!(save(&app, &next, json!({"canvases":duplicate})).is_err());
+    assert_eq!(personal(&f.open(&app))["canvases"],data);
+    let file = f.data().join(f.id.to_string()).join("canvases.json");
+    fs::write(&file,"broken").unwrap();
+    let damaged = f.open(&app);
+    assert!(personal(&damaged)["canvases"].is_null());
+    assert!(save(&app,&damaged,json!({"canvases":data})).is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(),"broken");
+}
+
+#[test]
+fn f18_installed_sessions_keep_only_the_local_canvas_library() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let startup = crate::sessions::Session::start(&f.pc.join("local-f18"),None).unwrap();
+    let open = || app.select_installed(crate::sessions::FolderRef::capture(&f.root).unwrap(),
+                                       None,Some(&startup.session)).unwrap();
+    let view = open();
+    let data = json!({"version":1,"folders":[],"items":[{"id":"t","parent":"","name":"설비","view":sheet(10)}]});
+    save(&app,&view,json!({"canvases":data})).unwrap();
+    assert!(save(&app,&view,json!({"workspace":sheet(20)})).is_err());
+    let next = open();
+    assert_eq!(personal(&next)["canvases"],data);
+    assert_eq!(personal(&next)["available"],false);
+    assert!(personal(&next)["workspace"].is_null());
+    assert!(!f.root.join(".gamerules/personal").exists());
+    startup.session.finish().unwrap();
+}
+
+#[test]
 fn q15_sheet_path_rejects_invalid_parents_and_keeps_legacy_shape() {
     let f=Fixture::new();
     let app=Workspace::default();

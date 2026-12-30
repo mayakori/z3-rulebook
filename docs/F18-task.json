@@ -1,0 +1,16 @@
+{
+  "task_id": "F18",
+  "objective": "Implement named canvases and the canvas explorer in the data-folder workspace. Keep existing sheet navigation, personal storage protections, source data, and unrelated windows intact. No deployment or main integration.",
+  "scope": {
+    "allowed_paths": ["src/", "src-tauri/src/", "tests/frontend/", "tests/ci/", "docs/F18-task.json", "docs/F18.md", "docs/mockups/F18/", "docs/mockups/F18 · 노드 뷰 캔버스 탭·저장·탐색기 구체화.html", "docs/mockups/index.html"]
+  },
+  "acceptance_criteria": [
+    "Show unnumbered tabs with hover close and middle click, per-tab history and floating breadcrumbs, plus and fixed save/explorer icons. Confirm closing unsaved tabs without losing a background edit.",
+    "Persist a named current-sheet layout by document ID and open independent tabs. Rename inline, create folders or empty canvases from the context menu and cover the inspector including verification.",
+    "Select several saved canvases, move them together, and confirm deletion. Preserve open work and reject conflicts, stale writes, cycles and invalid layouts. Never operate on source files via a canvas name.",
+    "Exercise registered frontend and Rust tests, isolated native evidence, mandatory harness and CI, including F15 window behavior. Record any blocked or unverified criteria."
+  ],
+  "required_checks": ["tests", "lint", "rust", "frontend"],
+  "max_retries": 0,
+  "review_required": true
+}
