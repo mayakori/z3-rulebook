@@ -151,12 +151,13 @@ id = "F09B_MAIN"
 scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b.test.js"
-dependencies = ["src/palette.js","src/palette-model.js","src/palette.css","src/palette-view.js","src/workspace.js","src/board.js","src/graph-movement.js","src/graph-history.js","src/titlebar.js","src/selection.js","src/navigation.js","src/personal.js","src/favorites.js","src/graph-menu.js","src/panes.js"]
-decisions = ["Q02-026","Q07-022","Q07-029","Q07-033","Q07-052","Q08-003","Q07-042","Q14-017"]
+dependencies = ["src/palette.js","src/palette-model.js","src/palette.css","src/palette-view.js","src/workspace.js","src/board.js","src/graph-movement.js","src/graph-history.js","src/work-history.js","src/titlebar.js","src/selection.js","src/navigation.js","src/personal.js","src/favorites.js","src/graph-menu.js","src/panes.js"]
+decisions = ["F08-001","Q15-007","Q02-026","Q07-022","Q07-029","Q07-033","Q07-052","Q08-003","Q07-042","Q14-017"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
   { key="PREVIEW_PIN", test="F09B favorites a temporary card by shortcut without committing the preview", input="임시 카드 메뉴에서 Esc·바깥 클릭·보고서 갱신, Ctrl+D 추가와 우클릭 해제", expected="추가 메뉴 없음, 석유만 고정·해제하고 미리보기·입력 포커스 유지, 시트 배치 없음" },
+  { key="CAMERA_UNDO", test="F08 restores the committed camera before undo and redo from the palette tool", input="배율 변경 후 미리보기에서 Shift+Tab, Ctrl+Z, Esc와 다시 실행", expected="미리보기 전 실제 시점의 한 단계만 복원, 취소·다시 실행 가능 상태와 화면 일치" },
   { key="PAIR", test="F09B previews just one relation without writing and undoes the committed pair", input="한 관계 이동·확정·취소 후 다른 관계를 미리 보고 취소한 작업을 다시 실행", expected="임시 저장 없음, 두 카드 한 단계, 미리보기 취소 후에도 다시 실행 유지" },
   { key="CAPTION", test="F09B drags a closed prompt as a caption and opens only on click", input="닫힌 입력줄·모드 버튼에서 클릭, 5px 드래그, 캡처 취소, 열린 입력란 선택", expected="드래그는 창 이동 한 번, 클릭은 입력, 취소는 복귀, 편집 중에는 텍스트 선택" },
   { key="SHORT", test="F09B fits two new cards above the zoom tools on a short stacked canvas", input="폭 480 높이 146과 결과 목록", expected="양쪽 카드를 가로로 묶고 배율 90% 이상 유지" },
