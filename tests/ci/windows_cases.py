@@ -260,6 +260,25 @@ def caption_verdict(row):
 def validate(name, row):
     if name == "WIN.F15.CAPTION":
         return caption_verdict(row)
+    if name == "WIN.Q15.NAV":
+        expected = {
+            "appZoom": 200, "sheets": True, "link": True, "remaining": 0,
+            "reading": 44, "returned": True, "shared": True, "childReturned": True,
+            "inline": [[True, True], [False, False], [True, True]],
+            "visits": ["t", "c"], "restored": ["t", "c"], "after": ["t"],
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
+    if name == "WIN.Q14.PINS":
+        expected = {
+            "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
+            "position": True, "restored": True, "folder": True, "remaining": 0,
+            "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+        }
+        if not expected.keys() <= row.keys():
+            return "BLOCKED"
+        return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {
             "appZoom": 200,

@@ -54,7 +54,7 @@ afterEach(() => {
 test("F13 opens appearance and shortcut tabs before folder selection and filters live commands", () => {
   expect(find("#welcome").hidden).toBe(false);
   expect(all("#settings")).toHaveLength(1);
-  expect(find(".rg-window > #help.corner-help + #settings.corner-help")).toBe(find("#settings"));
+  expect(find(".rg-window > footer > #help.corner-help + #settings.corner-help")).toBe(find("#settings"));
   expect(find("#settings").getAttribute("aria-label")).toBe("설정");
   expect(find("#settings .rg-i")).toBeTruthy();
   find("#settings").click();
@@ -161,7 +161,7 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo"];
+  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo", "favorites.toggle"];
   expect(ids()).toEqual(ctrlCommands);
   press("Alt", { ctrlKey: true, altKey: true });
   expect(ids()).toEqual([]);

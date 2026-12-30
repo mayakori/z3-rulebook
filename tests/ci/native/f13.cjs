@@ -19,9 +19,10 @@ async function settingsBesideHelp(main) {
   return main.locator("#settings").evaluate(button => {
     const help = document.querySelector("#help").getBoundingClientRect();
     const gear = button.getBoundingClientRect();
-    const content = document.querySelector("#welcome:not([hidden]), #work:not([hidden])").getBoundingClientRect();
+    const footer = document.querySelector(".rg-window > footer").getBoundingClientRect();
     return help.left < 12 && gear.left >= help.right && gear.left - help.right < 12 &&
-      Math.abs(gear.bottom - help.bottom) <= 1 && Math.abs(gear.bottom - content.bottom) < 10 &&
+      Math.abs(gear.bottom - help.bottom) <= 1 && Math.abs(gear.bottom - footer.bottom) < 10 &&
+      Math.abs(footer.bottom - innerHeight) <= 1 && gear.top >= footer.top &&
       gear.width === help.width && gear.height === help.height &&
       button.contains(document.elementFromPoint(gear.left + gear.width / 2, gear.top + gear.height / 2));
   });

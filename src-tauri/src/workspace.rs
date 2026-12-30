@@ -2,6 +2,7 @@
 #[path = "personal_tests.rs"]
 mod personal_tests;
 pub(crate) mod control;
+pub(crate) mod navigation;
 
 use crate::{
     catalog::{Catalog, Document, Kind},
@@ -84,6 +85,7 @@ struct Reader {
     project: String,
     id: String,
     kind: Kind,
+    origin: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -96,11 +98,17 @@ pub struct View {
     catalog: Catalog,
     watching: bool,
     personal: Value,
+    pin_sources: std::collections::BTreeMap<String,Vec<markdown::TextRun>>,
+    document_versions: std::collections::BTreeMap<String, String>,
     keybindings: Value,
 }
 
 #[derive(Serialize)]
 pub struct Article {
+    id: String,
+    #[serde(rename = "contentVersion")]
+    content_version: String,
+    runs: Vec<markdown::TextRun>,
     title: String,
     file: String,
     html: String,
@@ -108,6 +116,9 @@ pub struct Article {
 
 #[derive(Serialize)]
 pub struct Detail {
+    #[serde(rename = "contentVersion")]
+    content_version: String,
+    runs: Vec<markdown::TextRun>,
     #[serde(rename = "sourceBlocks")]
     source_blocks: Vec<(usize, usize)>,
     revision: u64,
@@ -209,7 +220,25 @@ impl Folder {
             )
     }
     fn view(&self) -> View {
-        let personal = self.personal();
+        let mut personal = self.personal();
+        let mut pin_sources = std::collections::BTreeMap::new();
+        if let Some(store)=&self.personal {
+            personal["visits"] = store.visits();
+            personal["visitsReadOnly"] = json!(store.visits_read_only());
+            personal["pins"]=store.pins();
+            personal["pinsReadOnly"]=json!(store.pins_read_only());
+            let wanted: std::collections::HashSet<_> = personal["pins"]["items"]
+                .as_array().into_iter().flatten()
+                .filter(|p| p["kind"] == "position")
+                .filter_map(|p| p["id"].as_str()).collect();
+            let mut budget = 8 * 1024 * 1024;
+            for doc in &self.catalog.docs {
+                if !doc.conflict && wanted.contains(doc.id.as_str()) && doc.body.len() <= budget {
+                    budget -= doc.body.len();
+                    pin_sources.insert(doc.id.clone(),markdown::runs(doc));
+                }
+            }
+        }
         View {
             project: self.id.clone(),
             revision: self.revision,
@@ -222,6 +251,9 @@ impl Folder {
             watching: self.watcher.is_some(),
             keybindings: personal["keybindings"].clone(),
             personal,
+            pin_sources,
+            document_versions: self.catalog.docs.iter().filter(|d| !d.conflict)
+                .map(|d| (d.id.clone(), navigation::content_version(d))).collect(),
         }
     }
 
@@ -296,19 +328,25 @@ impl Folder {
             .find(id)
             .ok_or("문서가 삭제됐거나 ID가 겹칩니다.")?;
         let mut budget = 24 * 1024 * 1024;
-        let html = markdown::render(&self.root, doc, &mut budget);
+        let html = markdown::render_links(&self.root, doc, &mut budget, &self.catalog);
         let extras = doc
             .notes
             .iter()
             .map(|key| {
                 if let Some(note) = self.catalog.find(key).filter(|n| n.kind == Kind::Note) {
                     Article {
+                        id: note.id.clone(),
+                        content_version: navigation::content_version(note),
+                        runs: markdown::runs(note),
                         title: note.name.clone(),
                         file: note.file.clone(),
-                        html: markdown::render(&self.root, note, &mut budget),
+                        html: markdown::render_links(&self.root, note, &mut budget, &self.catalog),
                     }
                 } else {
                     Article {
+                        id: key.clone(),
+                        content_version: String::new(),
+                        runs: vec![],
                         title: format!("연결할 수 없는 세부 문서 · {key}"),
                         file: String::new(),
                         html: String::new(),
@@ -349,6 +387,8 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
+            content_version: navigation::content_version(doc),
+            runs: markdown::runs(doc),
             source_blocks: markdown::blocks(&doc.body),
             keybindings: personal["keybindings"].clone(),
             appearance: personal["appearance"].clone(),
@@ -1014,13 +1054,16 @@ pub async fn refresh_folder(
 pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option<Detail>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = window.state::<Workspace>();
-        let Reader { project, id, kind } = app.binding(window.label())?;
-        let state = app.current.lock().map_err(|_| LOCK_ERROR)?;
+        let Reader { project, id, kind, .. } = app.binding(window.label())?;
+        let mut state = app.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = state
-            .as_ref()
+            .as_mut()
             .filter(|f| f.id == project)
             .ok_or("다른 데이터 폴더가 열렸습니다. 기존 상세 창을 닫아 주세요.")?;
         validate_binding(folder)?;
+        if revision == 0 {
+            folder.prepare_destination(&id)?;
+        }
         if !folder.unavailable && revision == folder.revision {
             return Ok(None);
         }
@@ -1132,8 +1175,13 @@ pub async fn open_article(
 ) -> Result<String, String> {
     let app: &AppHandle = window.app_handle();
     let state = app.state::<Workspace>();
-    if window.label() != "main" && state.binding(window.label())?.project != project {
-        return Err("다른 폴더의 문서입니다.".into());
+    let mut origin = vec![window.label().to_owned()];
+    if window.label() != "main" {
+        let parent = state.binding(window.label())?;
+        if parent.project != project {
+            return Err("다른 폴더의 문서입니다.".into());
+        }
+        origin.extend(parent.origin);
     }
     let (name, kind) = {
         let guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
@@ -1160,7 +1208,7 @@ pub async fn open_article(
         .readers
         .lock()
         .map_err(|_| LOCK_ERROR)?
-        .insert(key.clone(), Reader { project, id, kind });
+        .insert(key.clone(), Reader { project, id, kind, origin });
     let created = crate::dev::window(
         app,
         &key,

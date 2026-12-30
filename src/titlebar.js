@@ -19,7 +19,7 @@ export function installTitlebar(icon) {
   // and taskbar keep the original application or development task name.
   title.textContent = document.title;
   let observer;
-  if (window.__RULEGRAPH_SETTINGS__) {
+  if (window.__RULEGRAPH_SETTINGS__ || document.querySelector("#rg-workbench.article")) {
     observer = new MutationObserver(() => { title.textContent = document.title; });
     observer.observe(document.querySelector("title"), { childList:true, subtree:true, characterData:true });
   }

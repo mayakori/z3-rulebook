@@ -136,6 +136,27 @@ test("F15 locking drains an in-flight edit before the folder changes", async () 
   window.dispatchEvent(new Event("settings-closed"));
 });
 
+test("F15 recent confirmation keeps caption active while blocking workspace input", async () => {
+  const confirm = find("#recent-confirm");
+  expect(confirm.parentElement.matches(".rg-window")).toBe(true);
+  confirm.show = () => { confirm.open = true; };
+  confirm.close = () => { confirm.open = false; };
+  try {
+    find("#recent-erase").click();
+    expect(confirm.open).toBe(true);
+    expect(find("#work").inert).toBe(true);
+    expect(find("footer").inert).toBe(true);
+    expect(find(".titlebar").closest("[inert]")).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
+    await Promise.resolve();
+    expect(confirm.open).toBe(false);
+    expect(find("#work").inert).toBe(false);
+  } finally {
+    delete confirm.show;
+    delete confirm.close;
+  }
+});
+
 test("F15 releasing help never steals the next verification focus", async () => {
   const help = find("#help"), dialog = find("#help-sheet"), issues = find("#issues");
   const header = issues.closest(".rg-header");

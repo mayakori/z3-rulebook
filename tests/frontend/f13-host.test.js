@@ -55,6 +55,16 @@ test("F13 settings sync preserves F07 search and undo until the sheet is replace
   await control({command:"sync", project, args:{personal:true,replaceSheet:false}});
   expect(query.value).toBe("증");
   expect(find("[data-el=t]")).toBeTruthy();
+  data.personal.pins = {version:1, folders:[], items:[{kind:"node",id:"t",name:"증기",folder:""}]};
+  await control({command:"sync", project, args:{personal:true,replacePins:true}});
+  find("#favorites-tab").click();
+  expect(find('[data-pin-id="t"]')).toBeTruthy();
+  data.personal.visits = {version:1, paused:false, items:[{id:"t",at:100}]};
+  await control({command:"sync", project, args:{personal:true,replaceVisits:true}});
+  find("#recent-tab").click();
+  expect(find('[data-visit-id="t"]')).toBeTruthy();
+  find("#elements-tab").click();
+  expect(query.value).toBe("증");
   const board = find("#rg-board");
   board.focus();
   const undo = () => !board.dispatchEvent(new KeyboardEvent("keydown", {
