@@ -78,16 +78,58 @@ fn image(root: &Path, doc: &Document, dest: &str, budget: &mut u64) -> Option<St
     Some(format!("data:image/{mime};base64,{}", STANDARD.encode(b)))
 }
 
+#[cfg(test)]
 pub fn render(root: &Path, doc: &Document, budget: &mut u64) -> String {
+    render_body(root, doc, budget, None)
+}
+
+pub fn render_links(root: &Path, doc: &Document, budget: &mut u64, catalog: &crate::catalog::Catalog) -> String {
+    render_body(root, doc, budget, Some(catalog))
+}
+
+// Only a known, unique catalog ID may be activated. This resolves a relative
+// Markdown reference lexically; there is no filesystem or URL navigation.
+fn link_id<'a>(doc: &Document, dest: &str, catalog: &'a crate::catalog::Catalog) -> Option<&'a str> {
+    let decoded = percent_decode_str(dest.split('#').next()?).decode_utf8().ok()?;
+    if let Some(id) = decoded.strip_prefix("rulegraph:") {
+        return Some(&catalog.find(id)?.id);
+    }
+    let name = decoded.replace('\\', "/");
+    if name.starts_with('/') || name.contains(':') || !name.to_ascii_lowercase().ends_with(".md") {
+        return None;
+    }
+    let mut path = doc.path.parent()?.to_path_buf();
+    for part in Path::new(&name).components() {
+        match part {
+            Component::Normal(s) => path.push(s),
+            Component::CurDir => {}
+            Component::ParentDir if path.pop() => {}
+            _ => return None,
+        }
+    }
+    catalog.docs.iter().find(|d| !d.conflict && d.path == path).map(|d| d.id.as_str())
+}
+
+fn render_body(root: &Path, doc: &Document, budget: &mut u64, catalog: Option<&crate::catalog::Catalog>) -> String {
     let md = Parser::new_ext(
         &doc.body,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     );
     let mut result = String::new();
     let mut images = vec![];
+    let mut linked = false;
     let filtered = md.filter_map(|ev| match ev {
         Event::Html(raw) | Event::InlineHtml(raw) => Some(Event::Text(raw)),
-        Event::Start(Tag::Link { .. }) | Event::End(TagEnd::Link) => None,
+        Event::Start(Tag::Link { dest_url, .. }) => {
+            let id = link_id(doc, &dest_url, catalog?)?;
+            if !images.is_empty() { return None; }
+            let escaped = id.replace('&', "&amp;").replace('"', "&quot;")
+                .replace('<', "&lt;").replace('>', "&gt;");
+            linked = true;
+            Some(Event::InlineHtml(format!(r##"<a href="#document" data-doc-link="{escaped}">"##).into()))
+        }
+        Event::End(TagEnd::Link) => std::mem::take(&mut linked)
+            .then_some(Event::InlineHtml("</a>".into())),
         Event::Start(Tag::Image {
             link_type,
             dest_url,

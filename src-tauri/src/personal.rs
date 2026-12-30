@@ -1,6 +1,7 @@
 //! Personal state is bound by native code to an already chosen folder.
 //! The webview supplies only the current project token and a typed change.
 mod exclusion;
+mod navigation;
 mod pins;
 pub(crate) mod transaction;
 
@@ -201,6 +202,7 @@ enum Slot {
     Workspace,
     Favorites,
     Bookmarks,
+    Visits,
 }
 use Slot::*;
 const SLOTS: [Slot; 4] = [Profile, Settings, Keybindings, Workspace];
@@ -213,6 +215,7 @@ impl Slot {
             Workspace => "workspace.json",
             Favorites => "favorites.json",
             Bookmarks => "bookmarks.json",
+            Visits => "visit-history.json",
         }
     }
     fn valid(self, text: &str, owner: &str) -> bool {
@@ -231,7 +234,8 @@ impl Slot {
                         .is_none_or(|p| p.as_u64().is_some_and(zoom))
             }
             Keybindings => v.is_array(), // F05 owns key syntax, defaults and conflict resolution.
-            Workspace => serde_json::from_str::<Sheet>(text).is_ok_and(|s| s.valid()),
+            Workspace => navigation::valid_workspace(v),
+            Visits => navigation::valid_visits(&v),
             Favorites | Bookmarks => pins::valid_file(self, &v),
         }
     }
@@ -244,6 +248,7 @@ pub enum Change {
     AppZoom(u16),
     Keybindings(Vec<Value>),
     Pins(Value),
+    Visits(Value),
 }
 
 // The component path is native and fixed. Never recursively create a missing
@@ -512,6 +517,9 @@ impl Store {
     }
     fn notice(&self) -> String {
         let mut notice = self.notice.trim().to_owned();
+        if self.pins.visits_damaged {
+            notice = format!("{notice} {RECOVERY} · visit-history.json").trim().into();
+        }
         if let Some(error) = &self.pins.error {
             notice = format!("{notice} {error}").trim().into();
         }
@@ -564,6 +572,7 @@ impl Store {
         }
         let (key, value) = match change {
             Change::Pins(v) => return self.save_pins(v),
+            Change::Visits(v) => return self.save_visits(v),
             Change::Workspace(v) => (Workspace, v),
             Change::AppZoom(n) => {
                 if self.portable.is_none() || !zoom(n.into()) {

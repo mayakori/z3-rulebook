@@ -251,6 +251,8 @@ fn main() {
             workspace::save_personal,
             workspace::refresh_folder,
             workspace::open_article,
+            workspace::navigation::navigate_article,
+            workspace::navigation::return_to_origin,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {
@@ -267,6 +269,11 @@ fn main() {
                         }
                     }
                 }
+                tauri::WindowEvent::CloseRequested { .. } if w.label().starts_with("reader-") => {
+                    if w.is_focused().unwrap_or(false) {
+                        let _ = workspace::navigation::restore_origin(w.app_handle(), w.label());
+                    }
+                }
                 tauri::WindowEvent::ThemeChanged(theme) => caption::sync(w, Some(*theme)),
                 tauri::WindowEvent::Focused(true) => caption::sync(w, None),
                 _ => {}
@@ -274,7 +281,7 @@ fn main() {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 desktop::forget(w.app_handle(),w.label());
                 if w.label().starts_with("reader-") {
-                    w.state::<Workspace>().forget(w.label());
+                    workspace::navigation::release_origin(w.app_handle(), w.label());
                 } else if !preview && w.label() == "main" {
                     for (label, other) in w.app_handle().webview_windows() {
                         if label.starts_with("reader-") {

@@ -1,0 +1,73 @@
+//! Validate Q15 records without reading any path supplied by the frontend.
+use super::*;
+
+pub(super) fn valid_visits(v: &Value) -> bool {
+    let mut ids = HashSet::new();
+    v.as_object().is_some_and(|o| o.len() == 3)
+        && v["version"] == 1
+        && v["paused"].is_boolean()
+        && v["items"].as_array().is_some_and(|items| {
+            items.len() <= 200
+                && items.iter().all(|row| {
+                    row.as_object().is_some_and(|o| o.len() == 2)
+                        && row["id"].as_str().is_some_and(|id| {
+                            !id.trim().is_empty() && id.len() <= 4096 && ids.insert(id)
+                        })
+                        && row["at"]
+                            .as_u64()
+                            .is_some_and(|t| t <= 8_640_000_000_000_000)
+                })
+        })
+}
+
+// The v1 root is still the current sheet for existing project consumers.
+// Only the live ancestry of each tab is durable. A flat array avoids recursive
+// deserialization and keeps the graph undo limit independent of sheet depth.
+pub(super) fn valid_workspace(mut value: Value) -> bool {
+    let Some(fields) = value.as_object_mut() else {
+        return false;
+    };
+    if let Some(nav) = fields.remove("navigation") {
+        let Some(tabs) = nav["tabs"].as_array() else {
+            return false;
+        };
+        let Some(active) = nav["active"].as_u64() else {
+            return false;
+        };
+        if nav.as_object().is_none_or(|o| o.len() != 3)
+            || nav["version"] != 1
+            || active >= tabs.len() as u64
+        {
+            return false;
+        }
+        for (index, path) in tabs.iter().enumerate() {
+            let Some(sheets) = path.as_array() else {
+                return false;
+            };
+            if sheets.is_empty() {
+                return false;
+            }
+            for (depth, item) in sheets.iter().enumerate() {
+                if item.as_object().is_none_or(|o| o.len() != 2)
+                    || (if depth == 0 {
+                        item.get("center") != Some(&Value::Null)
+                    } else {
+                        item["center"].as_str().is_none_or(|s| s.trim().is_empty())
+                    })
+                {
+                    return false;
+                }
+                if index == active as usize && depth == sheets.len() - 1 {
+                    if item["view"] != value {
+                        return false;
+                    }
+                } else if !serde_json::from_value::<Sheet>(item["view"].clone())
+                    .is_ok_and(|s| s.valid())
+                {
+                    return false;
+                }
+            }
+        }
+    }
+    serde_json::from_value::<Sheet>(value).is_ok_and(|s| s.valid())
+}

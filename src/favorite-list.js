@@ -1,5 +1,6 @@
 import { $, $$, e, ic, root, shortcuts } from "./common.js";
 import { art } from "./project.js";
+import { installLibraryTabs } from "./library-tabs.js";
 import { selectedItems } from "./selection.js";
 import {
   pinKey,
@@ -28,7 +29,6 @@ export function installFavoriteList({
     tree = $("#favorite-list"),
     form = $("#favorite-form"),
     title = $("#favorite-title");
-  const tabs = [$("#elements-tab"), $("#favorites-tab")];
   const ghost = $(".rg-ghost"),
     zone = $(".rg-dropzone");
   let editing,
@@ -50,28 +50,12 @@ export function installFavoriteList({
     b?.scrollIntoView?.({ block: "nearest" });
   };
 
-  function switchTab(fav) {
+  const tabs = installLibraryTabs((tab) => {
     cancel();
     picks = anchor = editing = null;
     form.hidden = true;
-    if (fav) list.clearPicks();
-    $("#library").classList.toggle("show-favorites", fav);
-    panel.hidden = !fav;
-    tabs.forEach((b, i) => {
-      b.setAttribute("aria-selected", String(!!i === fav));
-      b.tabIndex = !!i === fav ? 0 : -1;
-    });
+    if (tab !== "elements-tab") list.clearPicks();
     render();
-    tabs[Number(fav)].focus({ preventScroll: true });
-  }
-  tabs.forEach((b, i) => {
-    b.onclick = () => switchTab(!!i);
-    b.onkeydown = (ev) => {
-      if (!ev.altKey && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) {
-        ev.preventDefault();
-        switchTab(ev.key === "Home" ? false : ev.key === "End" ? true : !i);
-      }
-    };
   });
 
   function render() {
@@ -370,7 +354,7 @@ export function installFavoriteList({
     } else if (ev.key === "Escape" && picks) {
       picks = null;
       render();
-      tabs[1].focus();
+      $("#favorites-tab").focus();
     }
   });
   function slot(d, ev) {
@@ -528,13 +512,8 @@ export function installFavoriteList({
       cancel();
       rootFolded = false;
       form.hidden = true;
-      panel.hidden = true;
-      $("#library").classList.remove("show-favorites");
+      tabs.reset();
       picks = anchor = editing = null;
-      tabs.forEach((b, i) => {
-        b.setAttribute("aria-selected", String(!i));
-        b.tabIndex = i ? -1 : 0;
-      });
       $("#favorite-status").textContent = "";
     },
   };

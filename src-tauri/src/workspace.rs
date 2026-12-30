@@ -2,6 +2,7 @@
 #[path = "personal_tests.rs"]
 mod personal_tests;
 pub(crate) mod control;
+pub(crate) mod navigation;
 
 use crate::{
     catalog::{Catalog, Document, Kind},
@@ -83,6 +84,7 @@ struct Reader {
     project: String,
     id: String,
     kind: Kind,
+    origin: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -213,6 +215,8 @@ impl Folder {
         let mut personal = self.personal();
         let mut pin_sources = std::collections::BTreeMap::new();
         if let Some(store)=&self.personal {
+            personal["visits"] = store.visits();
+            personal["visitsReadOnly"] = json!(store.visits_read_only());
             personal["pins"]=store.pins();
             personal["pinsReadOnly"]=json!(store.pins_read_only());
             let wanted: std::collections::HashSet<_> = personal["pins"]["items"]
@@ -309,7 +313,7 @@ impl Folder {
             .find(id)
             .ok_or("문서가 삭제됐거나 ID가 겹칩니다.")?;
         let mut budget = 24 * 1024 * 1024;
-        let html = markdown::render(&self.root, doc, &mut budget);
+        let html = markdown::render_links(&self.root, doc, &mut budget, &self.catalog);
         let extras = doc
             .notes
             .iter()
@@ -320,7 +324,7 @@ impl Folder {
                         runs: markdown::runs(note),
                         title: note.name.clone(),
                         file: note.file.clone(),
-                        html: markdown::render(&self.root, note, &mut budget),
+                        html: markdown::render_links(&self.root, note, &mut budget, &self.catalog),
                     }
                 } else {
                     Article {
@@ -1031,7 +1035,7 @@ pub async fn refresh_folder(
 pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option<Detail>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = window.state::<Workspace>();
-        let Reader { project, id, kind } = app.binding(window.label())?;
+        let Reader { project, id, kind, .. } = app.binding(window.label())?;
         let state = app.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = state
             .as_ref()
@@ -1059,8 +1063,13 @@ pub async fn open_article(
 ) -> Result<String, String> {
     let app: &AppHandle = window.app_handle();
     let state = app.state::<Workspace>();
-    if window.label() != "main" && state.binding(window.label())?.project != project {
-        return Err("다른 폴더의 문서입니다.".into());
+    let mut origin = vec![window.label().to_owned()];
+    if window.label() != "main" {
+        let parent = state.binding(window.label())?;
+        if parent.project != project {
+            return Err("다른 폴더의 문서입니다.".into());
+        }
+        origin.extend(parent.origin);
     }
     let (name, kind) = {
         let guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
@@ -1087,7 +1096,7 @@ pub async fn open_article(
         .readers
         .lock()
         .map_err(|_| LOCK_ERROR)?
-        .insert(key.clone(), Reader { project, id, kind });
+        .insert(key.clone(), Reader { project, id, kind, origin });
     let created = crate::dev::window(
         app,
         &key,

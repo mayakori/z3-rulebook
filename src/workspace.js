@@ -20,6 +20,8 @@ import {
 import { graphMenu } from "./graph-menu.js";
 import { graphHistory } from "./graph-history.js";
 import { installFavorites } from "./favorites.js";
+import { installSheets } from "./navigation.js";
+import { installRecent } from "./recent.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
 import { bindFolderZoom, waitForZoom, currentZoom, changeZoom } from "./app-zoom.js";
 import { installControl } from "./control.js";
@@ -74,6 +76,15 @@ function normalNotice() {
 const graph = createBoard({
   listDragging: () => list.dragging() || favorites.dragging(),
   changed: remember,
+  enterSheet(id, previous) {
+    if (interactionBlocked()) return;
+    if (previous) Object.assign(state, restoredSelection(previous, index, state.placed));
+    sheets.enter(id);
+  },
+  cameraChanged(before, after, wheel) {
+    history.camera(before, after, wheel);
+    remember();
+  },
   settled: finishGestures,
   select(id, mode = "replace") {
     selectCard(state, index, id, mode);
@@ -137,7 +148,7 @@ function finishGestures() {
 
 const { commands } = shortcuts;
 const menu = graphMenu(graph.focusBoard);
-const history = graphHistory({ commands, graph, list, current: () => ({ state, index }), render: draw,
+const history = graphHistory({ commands, graph, list, current: () => ({ state, index, page:sheets.page() }), render: draw, remember,
   extraDrag: () => favorites.dragging() });
 const favorites = installFavorites({
   current: () => ({ state,index,writer,problems,catalog }),
@@ -164,6 +175,32 @@ const favorites = installFavorites({
       (skipped?" · "+skipped+"개 제외":"")+(duplicates?" · 중복 "+duplicates+"개":"");
   },
 });
+const interactionBlocked = () => stale || !catalog || $("#choose").disabled ||
+  graph.dragging() || list.dragging() || favorites.dragging() || menu.visible() || !!$("dialog[open]");
+const recent = installRecent({
+  current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice,
+});
+const sheets = installSheets({
+  get: () => ({index}), blocked: interactionBlocked, save: remember,
+  show(page) {
+    history.endWheel();
+    const libraryState = state.library;
+    state = initial();
+    sheet = page.view;
+    if (sheet) Object.assign(state, restoreSheet(sheet,index));
+    else if (page.center) {
+      pickNode(state,index,page.center,{place:true});
+      selectNodes(state,index,[page.center],page.center);
+    }
+    state.library = libraryState;
+    inspectedId = null;
+    filter.value = page.filter || "";
+    list.clearPicks();
+    dropdown.close();
+    draw(true,true,sheet?.board);
+    graph.focusBoard();
+  },
+});
 shortcuts.setContext((target) => ({
   rulesView: !!catalog && !stale,
   detailView: false,
@@ -186,6 +223,7 @@ commands.register({
 });
 registerArticleCommand({
   project: () => !stale && catalog?.project,
+  opener: sheets.opener,
   selection: () => {
     if (state.mark) return { id: state.mark };
     if (state.selected && index.byId.has(state.selected))
@@ -347,9 +385,11 @@ side.addEventListener("change", (ev) => {
   $("#claim-sort").focus({ preventScroll: true });
 });
 function remember() {
-  if (!writer || stale) return;
+  if (!catalog || stale || !sheets.page()) return;
   sheet = snapshotSheet(state, graph.snapshot(true), sheet, index);
-  writer.edit("workspace", sheet);
+  sheets.page().filter = filter.value;
+  const workspace = sheets.snapshot(sheet);
+  writer?.edit("workspace", workspace);
 }
 function draw(edit = true, reset = false, saved, drop) {
   library();
@@ -484,17 +524,17 @@ function apply(data, background = false) {
   if (changedIds) history.clear();
   if (reset) {
     state = initial();
-    sheet = data.personal?.workspace;
+    sheet = sheets.bind(data.personal?.workspace);
     if (sheet) Object.assign(state, restoreSheet(sheet, next));
     storageNotice = data.personal?.notice || "";
     $("#retry-save").hidden = true;
-    writer = data.personal && data.personal.available !== false && personalWriter(data, (message, failed) => {
+    writer = !data.personal || data.personal.available === false ? null : personalWriter(data, (message, failed) => {
       if (catalog?.project !== data.project) return;
       storageNotice = message;
       $("#retry-save").hidden = !failed;
       normalNotice();
     });
-    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer.edit("appZoom", n));
+    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
     inspectedId = null;
     filter.value = "";
     dropdown.close();
@@ -542,7 +582,9 @@ function apply(data, background = false) {
   nextScan = Date.now() + 5000;
   stale = false;
   problems = new Set(data.report.issues.flatMap((issue) => issue.targets));
+  recent.bind(data,reset);
   favorites.bind(data,reset);
+  sheets.paint();
   problemNodes = new Set(
     [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
   );
@@ -886,7 +928,9 @@ export async function control({command, args, project}) {
       break;
     case "graph.zoomSet":
       if (args.percent < 4 || args.percent > 300) throw Error("INVALID_REQUEST");
+      const beforeZoom = graph.snapshot().camera;
       graph.zoom(args.percent / 100);
+      history.camera(beforeZoom,graph.snapshot().camera);
       remember();
       break;
     case "app.zoomSet":

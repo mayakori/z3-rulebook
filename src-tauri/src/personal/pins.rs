@@ -7,6 +7,8 @@ pub(super) struct PinStore {
     local: bool,
     files: Files,
     pub(super) error: Option<String>,
+    pub(super) visits_damaged: bool,
+    profile_ready: bool,
 }
 
 impl PinStore {
@@ -16,6 +18,8 @@ impl PinStore {
             local: false,
             files: Files::new(),
             error: None,
+            visits_damaged: false,
+            profile_ready: false,
         }
     }
 }
@@ -184,6 +188,7 @@ impl Store {
 
     fn read_pins(&mut self) -> Result<(), String> {
         self.pins.files.clear();
+        self.pins.visits_damaged = false;
         self.pins.local = self.portable.is_none();
         if self.portable.is_some() {
             let pc = self.pin_location(true);
@@ -217,7 +222,7 @@ impl Store {
             }
         }
         let mut damaged = vec![];
-        for key in [Favorites, Bookmarks] {
+        for key in [Visits, Favorites, Bookmarks] {
             match optional(&dir, key.name(), MAX_FILE) {
                 Ok(Some(s)) if key.valid(&s, &self.owner) => {
                     if self.pins.profile.is_some() && !self.pins.files.contains_key(&Profile) {
@@ -226,19 +231,24 @@ impl Store {
                     self.pins.files.insert(key, s);
                 }
                 Ok(None) => (),
+                _ if key == Visits => self.pins.visits_damaged = true,
                 _ => damaged.push(key.name()),
             }
         }
         if !damaged.is_empty() {
+            self.pins.profile_ready = true;
             return Err(format!("{RECOVERY} · {}", damaged.join(", ")));
         }
         if self.pins.files.contains_key(&Favorites) != self.pins.files.contains_key(&Bookmarks) {
+            self.pins.profile_ready = true;
             return Err(format!("{RECOVERY} · 즐겨찾기 파일 쌍을 확인하세요."));
         }
         Ok(())
     }
     pub(super) fn load_pins(&mut self) {
+        self.pins.profile_ready = false;
         self.pins.error = self.read_pins().err();
+        self.pins.profile_ready |= self.pins.error.is_none();
     }
     pub(crate) fn pins_read_only(&self) -> bool {
         self.blocked || self.pins.error.is_some()
@@ -304,6 +314,24 @@ impl Store {
                 json!({"version":1,"folders":folders,"items":items}).to_string(),
             );
         }
+        self.save_profile_files(changes)
+    }
+    pub(crate) fn visits(&self) -> Value {
+        self.pins.files.get(&Visits)
+            .and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null)
+    }
+    pub(crate) fn visits_read_only(&self) -> bool {
+        self.blocked || self.pins.visits_damaged || !self.pins.profile_ready
+    }
+    pub(super) fn save_visits(&mut self, value: Value) -> Result<Value, String> {
+        if self.visits_read_only() || !navigation::valid_visits(&value) {
+            return Err(format!("{RECOVERY} · visit-history.json"));
+        }
+        self.save_profile_files(Files::from([(Visits, value.to_string())]))
+    }
+    // One profile marker and journal. A normal edit commits only the changed
+    // record family. A fallback must move all validated preimages together.
+    fn save_profile_files(&mut self, mut changes: Files) -> Result<Value, String> {
         if self.pins.profile.is_some() {
             changes.insert(Profile, self.owner.clone());
         }
@@ -319,7 +347,7 @@ impl Store {
                     .dir(true)?
                     .ok_or_else(|| io::Error::other(RECOVERY))?;
                 Self::check_leaf(&dir).map_err(io::Error::other)?;
-                for slot in [Favorites, Bookmarks, Profile] {
+                for slot in changes.keys() {
                     let path = dir.join(slot.name());
                     if path.try_exists()? && fs::symlink_metadata(path)?.permissions().readonly() {
                         return Err(io::Error::other(WRITE_ERROR));
@@ -328,6 +356,9 @@ impl Store {
                 tempfile::tempfile_in(&dir).map(drop)
             };
             if self.on_pc || policy.is_err() || writable_pins().is_err() {
+                if self.pins.visits_damaged || self.pins.error.is_some() {
+                    return Err(RECOVERY.into());
+                }
                 local = true;
                 // Neither a later edit to the source nor an existing PC
                 // snapshot may be overwritten by this migration.
@@ -336,7 +367,7 @@ impl Store {
                     if transaction::pending(&dir).map_err(|_| RECOVERY)? {
                         return Err(RECOVERY.into());
                     }
-                    for key in [Profile, Favorites, Bookmarks] {
+                    for key in [Profile, Favorites, Bookmarks, Visits] {
                         if optional(&dir, key.name(), MAX_FILE)
                             .map_err(|_| RECOVERY)?
                             .as_ref()
@@ -347,6 +378,9 @@ impl Store {
                     }
                 } else if !self.pins.files.is_empty() {
                     return Err(RECOVERY.into());
+                }
+                for (&key,text) in &self.pins.files {
+                    changes.entry(key).or_insert_with(|| text.clone());
                 }
             }
         }
@@ -366,10 +400,10 @@ impl Store {
         }
         transaction::commit(&dir, &self.owner, old, &changes, verify)?;
         if local && !self.pins.local {
-            self.notice = format!("{} · 즐겨찾기 {PC}", self.notice);
+            self.notice = format!("{} · 개인 기록 {PC}", self.notice);
         }
         self.pins.local = local;
-        self.pins.files = changes;
+        self.pins.files.extend(changes);
         Ok(json!({"notice":self.notice()}))
     }
 }

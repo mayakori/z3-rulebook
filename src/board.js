@@ -1,6 +1,6 @@
 import { $, e, ic, cap, shortcuts } from "./common.js";
 import { art } from "./project.js";
-import { combine, modeOf, selectedItems } from "./selection.js";
+import { combine, modeOf, selectedItems, selectionSnapshot } from "./selection.js";
 import { createMovement, placementBounds, linkSpacing, openLabelGaps } from "./graph-movement.js";
 import { nearestWires } from "./graph-menu.js";
 
@@ -105,7 +105,7 @@ function curve(from, to, label) {
 
 export function createBoard({
   select, highlight, clearSelection, selectArea, openMenu, moved, hoverWires,
-  changed = () => {}, settled, listDragging = () => false,
+  changed = () => {}, settled, listDragging = () => false, enterSheet, cameraChanged,
 }) {
   const board = $("#rg-board"),
     world = $("#rg-world"),
@@ -658,6 +658,7 @@ export function createBoard({
     cameraView();
     if (resizePending) resize();
   }
+  let released, firstClick;
   board.addEventListener("pointerdown", (ev) => {
     if (drag || listDragging() || !state || !ev.isPrimary || ev.target.closest(".rg-zoom")) return;
     if (ev.button !== 0 && ev.button !== 2) return;
@@ -691,6 +692,8 @@ export function createBoard({
     move(ev);
     const gesture = finish();
     const { kind, node, claim, before, mode, initial } = gesture;
+    released = !gesture.moved && kind === "node"
+      ? { node, state, mark: state.mark, selection: selectionSnapshot(state) } : null;
     if (!gesture.moved) {
       if (kind === "pan") openMenu?.(gesture);
       else if (node) mode === "replace" ? select(node) : select(node, mode);
@@ -701,7 +704,8 @@ export function createBoard({
       cameraView();
       selectArea?.(gesture.result);
     } else if (kind === "pan") {
-      changed();
+      if (cameraChanged) cameraChanged(before.camera, {...camera}, false);
+      else changed();
     } else {
       resizeOrigin = null;
       if (kind === "label") {
@@ -735,12 +739,27 @@ export function createBoard({
       id, title, repeat: true,
       enabled: (ctx) => ctx.rulesView && !drag && !listDragging() && !ctx.menuOpen,
       run() {
+        const before = {...camera};
         changeCamera();
-        changed();
+        if (cameraChanged) cameraChanged(before, {...camera}, false);
+        else changed();
       },
     });
   }
+  board.addEventListener("dblclick", (ev) => {
+    if (!enterSheet || drag || ev.button !== 0 || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    // Pointer capture routes a physical double click to the board itself.
+    const hit = ev.target.closest("[data-el]") ??
+      document.elementFromPoint?.(ev.clientX,ev.clientY)?.closest("[data-el]");
+    if (hit && vertices.contains(hit)) {
+      const id = hit.dataset.el;
+      const previous = firstClick?.state === state && firstClick.node === id ? firstClick : null;
+      firstClick = released = null;
+      enterSheet(id, previous);
+    }
+  });
   board.addEventListener("click", (ev) => {
+    if (ev.detail === 1) firstClick = released;
     const tool = ev.target.closest("[data-camera]")?.dataset.camera;
     if (tool) void shortcuts.commands.run(cameras.get(tool));
     else if (ev.detail !== 0) return; // Pointer activation already completed on release.
@@ -759,12 +778,14 @@ export function createBoard({
       ev.stopPropagation();
       if (drag || listDragging()) return;
       const r = board.getBoundingClientRect();
+      const before = {...camera};
       zoom(
         camera.z * (ev.deltaY < 0 ? 1.1 : 1 / 1.1),
         ev.clientX - r.x - r.width / 2,
         ev.clientY - r.y - (r.height - 34) / 2,
       );
-      changed();
+      if (cameraChanged) cameraChanged(before, {...camera}, true);
+      else changed();
     },
     { passive: false },
   );
@@ -808,5 +829,10 @@ export function createBoard({
     resizeOrigin = null;
     fitted = false;
   }
-  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, listDrop, cancel, dragging: () => !!drag };
+  function restoreCamera(view) {
+    camera = {...view};
+    fitted = false;
+    cameraView();
+  }
+  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, restoreCamera, listDrop, cancel, dragging: () => !!drag };
 }

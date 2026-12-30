@@ -2,11 +2,11 @@ import { selectionSnapshot, restoredSelection } from "./selection.js";
 
 // Layout and personal shortcuts share chronology, not snapshots. Undoing a
 // shortcut must not roll back any selection, pan or camera changes.
-export function graphHistory({ commands, graph, list, current, render, extraDrag = () => false }) {
+export function graphHistory({ commands, graph, list, current, render, remember = () => {}, extraDrag = () => false }) {
   const past = [], future = [];
   function push(step) {
     past.push(step);
-    if (past.length > 100) past.shift();
+    if (past.length > 256) past.shift();
     future.length = 0;
   }
   function travelPins(redo = false) {
@@ -32,7 +32,20 @@ export function graphHistory({ commands, graph, list, current, render, extraDrag
     if (before.library === after.library &&
         JSON.stringify([before.placed, before.hidden, before.expanded, before.companions, before.board]) ===
         JSON.stringify([after.placed, after.hidden, after.expanded, after.companions, after.board])) return;
-    push({ before, after });
+    push({ before, after, page: current().page });
+  }
+  function camera(before, after, wheel=false, now=performance.now()) {
+    if (["x","y","z"].every(k => before[k] === after[k])) return;
+    const last=past.at(-1),page=current().page;
+    if(wheel && last?.wheelAt!=null && last.page===page && !future.length &&
+        now-last.wheelAt>=0 && now-last.wheelAt<=360 &&
+        ["x","y","z"].every(k=>last.after[k]===before[k])) {
+      last.after=after;
+      last.wheelAt=now;
+      if (["x","y","z"].every(k=>last.before[k]===after[k])) past.pop();
+    } else {
+      push({before,after,page,camera:true,wheelAt:wheel?now:null});
+    }
   }
   for (const [action, title, stack, other, edge] of [
     ["undo", "노드 뷰 실행 취소", past, future, "before"],
@@ -47,12 +60,26 @@ export function graphHistory({ commands, graph, list, current, render, extraDrag
         const step = stack.pop(), view = step[edge];
         other.push(step);
         const { state, index } = current();
+        const elsewhere=step.page && step.page!==current().page;
+        if(step.camera) {
+          if(elsewhere) Object.assign(step.page.view.board,{camera:view,fitted:false});
+          else graph.restoreCamera(view);
+          remember();
+          return;
+        }
         if (step.before.library !== step.after.library) {
           const focus = document.activeElement?.closest("#rg-lib button")?.dataset;
           state.library = view.library;
           state.folded = new Set(view.folded);
           render(true, false, graph.snapshot());
           if (focus) list.focus(focus);
+          return;
+        }
+        if(elsewhere) {
+          // Retain the active tab and both navigation stacks.
+          const saved=step.page.view;
+          Object.assign(saved,{...view,missing:undefined,board:{...saved.board,...view.board}});
+          remember();
           return;
         }
         state.placed = new Set(view.placed);
@@ -66,7 +93,8 @@ export function graphHistory({ commands, graph, list, current, render, extraDrag
       },
     });
   }
-  return { snapshot, record, travelPins,
+  return { snapshot, record, camera, travelPins,
+    endWheel() { if (past.at(-1)?.camera) past.at(-1).wheelAt = null; },
     recordPins(before, after, applyPins) { push({before, after, applyPins}); },
     clear() { past.length = future.length = 0; } };
 }
