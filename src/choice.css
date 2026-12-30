@@ -1,26 +1,39 @@
+/* The sort button is the trailing segment of the heading. */
+#rg-workbench.workspace .rg-rule-heading:has(> rg-choice) {
+  padding-inline-end: 0;
+}
 #rg-workbench rg-choice {
+  align-self: stretch;
   display: inline-flex;
   min-width: 0;
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 550;
 }
 #rg-workbench rg-choice select {
   box-sizing: border-box;
   width: 100%;
-  height: 25px;
-  padding-inline: 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  align-self: stretch;
+  padding-inline: 10px;
+  border: 0;
+  border-inline-start: var(--hair);
+  border-radius: 0;
   color: var(--ink);
   background: var(--paper);
   font: inherit;
   cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
 }
-#rg-workbench rg-choice select:hover { border-color: var(--soft) }
+#rg-workbench rg-choice select:enabled:hover {
+  color: var(--main);
+  background: var(--wash);
+}
+#rg-workbench rg-choice select:enabled:active {
+  background: var(--subtle);
+}
 #rg-workbench rg-choice select:focus-visible {
   outline: 2px solid var(--main);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 @supports (appearance: base-select) {
   #rg-workbench rg-choice select,
@@ -34,14 +47,16 @@
     white-space: nowrap;
   }
   #rg-workbench rg-choice select:open {
-    border-color: var(--main);
+    color: var(--main);
+    background: var(--wash);
+    box-shadow: inset 0 -2px var(--main);
   }
   #rg-workbench rg-choice select::picker-icon {
     content: "";
     width: 6px;
     height: 6px;
     margin: -3px 2px 0 0;
-    border: solid var(--soft);
+    border: solid currentColor;
     border-width: 0 1.5px 1.5px 0;
     transform: rotate(45deg);
   }
@@ -50,10 +65,10 @@
     transform: rotate(225deg);
   }
   #rg-workbench rg-choice select::picker(select) {
-    margin-block: 4px;
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    margin-block: 0;
+    padding: 0;
+    border: var(--hair);
+    border-radius: 0;
     background: var(--paper);
     color: var(--ink);
     box-shadow: 0 4px 16px var(--shadow);
@@ -64,10 +79,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    min-height: 28px;
-    padding: 4px 8px;
-    border-radius: 3px;
+    gap: 5px;
+    min-height: var(--compact);
+    padding: 4px 9px;
+    border-radius: 0;
     cursor: pointer;
     white-space: nowrap;
   }

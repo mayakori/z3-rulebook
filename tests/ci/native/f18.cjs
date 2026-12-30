@@ -18,6 +18,15 @@ single("F18.CANVASES", async (app,row) => {
   assert.ok(await useFullWidth());
   const sort=at("#claim-sort");
   await sort.hover();
+  // The entire trailing segment is clickable, including the outer edge.
+  const fitted=await sort.evaluate(el=>{
+    const heading=el.closest(".rg-rule-heading");
+    const box=el.getBoundingClientRect(), head=heading.getBoundingClientRect();
+    const bottom=head.bottom-parseFloat(getComputedStyle(heading).borderBottomWidth);
+    return Math.abs(head.right-box.right)<1 && Math.abs(head.top-box.top)<1 &&
+      Math.abs(bottom-box.bottom)<1 && getComputedStyle(el).borderRadius==="0px";
+  });
+  assert.ok(fitted,"sort button must fill the right edge of the heading");
   const top=await at("#rg-inspect-body").evaluate(el=>el.scrollTop);
   await p.mouse.wheel(0,120);
   await p.waitForFunction(()=>document.querySelector("#claim-sort")?.value==="name");
