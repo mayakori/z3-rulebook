@@ -51,12 +51,16 @@ const demoSearch = (() => {
   }
   function find(text, sheet, mode, deleted) {
     const needle = normalize(text);
-    if (!needle) return [];
+    if (!needle && mode !== "add" && mode !== "remove") return [];
     const rows = [];
     for (const term of terms) {
       if (deleted.has(term.id) || sheet.hidden.includes(term.id) ||
           term.nodes.some(id => sheet.hidden.includes(id))) continue;
       if (mode === "remove" && (term.kind !== "노드" || !sheet.points[term.id])) continue;
+      if (!needle) {
+        rows.push({ ...term, hits: [{ title: true, markup: e(term.name), score: 0 }] });
+        continue;
+      }
       const hits = [
         ...fieldHits(term.name, needle, true),
         ...fieldHits(term.body, needle, false),
