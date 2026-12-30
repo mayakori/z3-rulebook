@@ -305,10 +305,11 @@ def test_pack_requires_exact_pending_main_and_no_loose_update(tmp_path, monkeypa
     repo = init(tmp_path / "pending")
     monkeypatch.chdir(repo)
     base = git(repo, "rev-parse", "main")
+    git(repo, "pack-refs", "--all", "--no-prune")
     common = repo / ".git"
     pending = common / "packed-refs.new"
     rows = [f"{ZERO} {base} refs/heads/main", f"{ZERO} {TIP} refs/heads/topic"]
-    record = f"{base} refs/heads/main\n".encode()
+    record = (common / "packed-refs").read_bytes()
     pending.write_bytes(record)
     with pytest.raises(ValueError):
         gate.main_update("prepared", rows)
@@ -316,9 +317,9 @@ def test_pack_requires_exact_pending_main_and_no_loose_update(tmp_path, monkeypa
     assert gate.main_update("prepared", rows) is None
     with pytest.raises(ValueError):
         gate.main_update("prepared", [f"{ZERO} {TIP} refs/heads/main"])
-    different = record.replace(base.encode(), TIP.encode())
+    different = f"{TIP} refs/heads/main\n".encode()
     for bad in (
-        different,
+        record.replace(base.encode(), TIP.encode()),
         record + different.rstrip(),
         record + different.rstrip() + b" \n",
     ):
@@ -329,6 +330,96 @@ def test_pack_requires_exact_pending_main_and_no_loose_update(tmp_path, monkeypa
     (common / "refs/heads/main.lock").touch()
     with pytest.raises(ValueError):
         gate.main_update("prepared", rows)
+
+
+def test_packed_proof_requires_git_order_and_valid_peels(tmp_path, monkeypatch):
+    repo = init(tmp_path / "records")
+    monkeypatch.chdir(repo)
+    base = git(repo, "rev-parse", "main")
+    git(repo, "tag", "-a", "release", "-m", "release", "HEAD")
+    git(repo, "pack-refs", "--all", "--no-prune")
+    common = repo / ".git"
+    packed = common / "packed-refs"
+    header, main, tag, peel = packed.read_bytes().splitlines(keepends=True)
+    pending = common / "packed-refs.new"
+    copy = f"{ZERO} {base} refs/heads/main"
+    (common / "packed-refs.lock").touch()
+    pending.write_bytes(header + main + tag + peel)
+    assert gate.main_update("prepared", [copy]) is None
+    wrong = f"^{TIP}\n".encode()
+    for bad in (
+        peel + main,
+        main + wrong,
+        main + tag + peel + peel,
+        main + tag,
+        main + tag + wrong,
+        main + main.rstrip() + peel,
+        main + main,
+    ):
+        pending.write_bytes(header + bad)
+        with pytest.raises(ValueError):
+            gate.main_update("prepared", [copy])
+    pending.unlink()
+    (common / "packed-refs.lock").unlink()
+    (common / "refs/heads/main.lock").touch()
+    # The loose copy still resolves, but Git's sorted packed lookup would miss main.
+    packed.write_bytes(
+        header + main + main.replace(b"main", b"aaaa") + main.replace(b"main", b"bbbb")
+    )
+    with pytest.raises(ValueError):
+        gate.main_update("prepared", [f"{base} {ZERO} refs/heads/main"])
+
+
+def test_dangling_directory_entries_block_pack_and_prune(tmp_path, monkeypatch):
+    repo = init(tmp_path / "dangling")
+    monkeypatch.chdir(repo)
+    base = git(repo, "rev-parse", "main")
+    git(repo, "pack-refs", "--all", "--no-prune")
+    common = repo / ".git"
+    pending = common / "packed-refs.new"
+    lock = common / "refs/heads/main.lock"
+    target = tmp_path / "target"
+    target.mkdir()
+    if sys.platform == "win32":
+        # Directory junctions require no permission to create symbolic links.
+        subprocess.run(
+            [
+                "pwsh",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                (
+                    "$ErrorActionPreference='Stop'; foreach ($entry in $env:ENTRY1,$env:ENTRY2) {"
+                    "New-Item -ItemType Junction -Path $entry -Target $env:TARGET | Out-Null }"
+                ),
+            ],
+            env={
+                **git_env(),
+                "ENTRY1": str(lock),
+                "ENTRY2": str(pending),
+                "TARGET": str(target),
+            },
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            check=True,
+        )
+    else:
+        lock.symlink_to(target, target_is_directory=True)
+        pending.symlink_to(target, target_is_directory=True)
+    target.rmdir()
+    # Save each link without following it, to test one conflict at a time.
+    saved = tmp_path / "saved"
+    pending.rename(saved)
+    pending.write_bytes((common / "packed-refs").read_bytes())
+    (common / "packed-refs.lock").touch()
+    with pytest.raises(ValueError):
+        gate.main_update("prepared", [f"{ZERO} {base} refs/heads/main"])
+    pending.unlink()
+    (common / "packed-refs.lock").unlink()
+    saved.rename(pending)
+    lock.rename(saved)
+    lock.touch()
+    with pytest.raises(ValueError):
+        gate.main_update("prepared", [f"{base} {ZERO} refs/heads/main"])
 
 
 def test_prune_needs_matching_copies_and_exclusive_loose_lock(tmp_path, monkeypatch):
@@ -351,13 +442,14 @@ def test_prune_needs_matching_copies_and_exclusive_loose_lock(tmp_path, monkeypa
         with pytest.raises(ValueError):
             gate.main_update("prepared", [prune])
         (common / name).unlink()
-    record = f"{base} refs/heads/main\n".encode()
-    for bad in (record.replace(base.encode(), TIP.encode()), record * 2, b""):
+    record = packed.read_bytes()
+    row = f"{base} refs/heads/main\n".encode()
+    for bad in (record.replace(base.encode(), TIP.encode()), record + row, b""):
         packed.write_bytes(bad)
         with pytest.raises(ValueError):
             gate.main_update("prepared", [prune])
     # rev-parse itself can reject an unterminated packed file first.
-    packed.write_bytes(record + record.replace(base.encode(), TIP.encode()).rstrip())
+    packed.write_bytes(record + row.replace(base.encode(), TIP.encode()).rstrip())
     with pytest.raises((ValueError, subprocess.CalledProcessError)):
         gate.main_update("prepared", [prune])
 

@@ -40,25 +40,64 @@ def is_main(ref):
     return False
 
 
+def entry_present(path):
+    """Only a missing directory entry proves the conflicting path is free."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def packed_main(path, value):
-    """Require one complete, unambiguous main record, including its final LF."""
+    """Check the sorted, fully peeled file written by Git 2.54's files backend."""
     found = False
+    previous = b""
+    objects, peeled = [], []
     with path.open("rb") as stream:
-        for index, row in enumerate(stream):
-            if not row.endswith(b"\n"):
-                return False
-            if index == 0 and row.startswith(b"# pack-refs with: "):
+        if stream.readline() != b"# pack-refs with: peeled fully-peeled sorted \n":
+            return False
+        for row in stream:
+            target = re.fullmatch(rb"\^([0-9a-f]{40})\n", row)
+            if target:
+                if not objects or objects[-1] != peeled[-1] or target[1] == objects[-1]:
+                    return False
+                peeled[-1] = target[1]
                 continue
-            if re.fullmatch(rb"\^[0-9a-f]{40}\n", row):
-                continue
-            entry = re.fullmatch(rb"([0-9a-f]{40}) ([^\x00-\x20\x7f]+)\n", row)
+            entry = re.fullmatch(
+                rb"([0-9a-f]{40}) (refs/[^\x00-\x20\x7f~^:?*\[\\]+)\n", row
+            )
             if not entry:
                 return False
-            if is_main(entry[2].decode("utf8", errors="surrogateescape")):
-                if found or entry[1] != value.encode():
+            raw, name = entry.groups()
+            # Git binary-searches sorted packed refs after the loose copy goes away.
+            if name <= previous or re.search(
+                rb"//|/\.|\.\.|@\{|\.lock(?:/|$)|[./]$", name
+            ):
+                return False
+            previous = name
+            if is_main(name.decode("utf8", errors="surrogateescape")):
+                if raw != value.encode():
                     return False
                 found = True
-    return found
+            objects.append(raw)
+            peeled.append(raw)
+    if not found:
+        return False
+    # Validate tag targets (including nested tags) in one local, read-only batch.
+    actual = subprocess.run(
+        [
+            "git",
+            "--no-replace-objects",
+            "--no-lazy-fetch",
+            "cat-file",
+            "--batch-check=%(objectname)",
+        ],
+        input=b"".join(obj + b"^{}\n" for obj in objects),
+        stdout=subprocess.PIPE,
+        check=True,
+    )
+    return actual.stdout.splitlines() == peeled
 
 
 def packing_main(old, new, count):
@@ -86,11 +125,11 @@ def packing_main(old, new, count):
     packed_lock = common / "packed-refs.lock"
     pending = common / "packed-refs.new"
     if pruning:
-        if count != 1 or packed_lock.exists() or pending.exists():
+        if count != 1 or entry_present(packed_lock) or entry_present(pending):
             return False
         lock, packed = loose_lock, common / "packed-refs"
     else:
-        if loose_lock.exists():
+        if entry_present(loose_lock):
             return False
         lock, packed = packed_lock, pending
     if (
