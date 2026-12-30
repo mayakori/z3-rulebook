@@ -591,6 +591,8 @@ decisions = ["Q03-003","Q03-005","Q03-008","Q03-011","Q03-013","Q09-004","Q09-00
 given = "발전 설비 네 카드와 관계 네 건, 증기터빈을 선택한 시트와 포인터 캡처"
 keep = "원본 ID와 검증 결과, 창 밖에서 마친 조작과 취소한 조작을 구분한다."
 cases = [
+  { key="ROOM", test="F07 closing the gap between connected cards pushes the other endpoint instead of dropping the label", input="가로 및 세로로 연결된 카드를 서로 가까이 끌고 되돌리기", expected="양 끝 카드가 자동 라벨의 실제 치수와 양쪽 간격을 확보하고 라벨 중심은 선 위에 유지" },
+  { key="LABELNODE", test="F07 a label pushes cards and other labels as one reversible displacement", input="출력 상한을 오른쪽으로 64px 끌어 석유 발전기를 밀고 취소·확정·다시 열기", expected="라벨과 발전기가 6px 간격으로 함께 이동, 선택과 강조 유지, 한 번에 복원" },
   { key="MENUPOLL", test="F07 a poll between right press and release preserves the new menu for the same objects", input="선택 안에서 짧은 우클릭을 누른 동안과 메뉴가 열린 뒤 같은 자료가 도착", expected="선택과 메뉴를 유지하고 Esc로 닫음" },
   { key="LABELPOLL", test="F07 a same-project refresh cannot drop a captured rectangle or label gesture", input="라벨에서 Shift 영역을 그릴 때 자동 갱신, 라벨 밀기 중 명칭 변경·취소·원본 삭제", expected="같은 ID면 캡처 유지, 마친 후 최신 명칭 표시, 대상이 사라지면 확정 없이 취소" },
   { key="LABELRESIZE", test="F07 a panel resize remeasures labels without changing saved locations", input="패널 폭에 따라 라벨 너비 72→88→72로 변화, 끄는 중 다시 넓히고 취소", expected="실제 폭에 맞춰 간격을 확보하고 원래 크기에서 복귀, 저장 위치와 쓰기 횟수 유지" },
@@ -659,6 +661,24 @@ given = "비활성 데스크톱의 독립 발전 설비 사본과 메인 WebView
 keep = "조작은 지정된 WebView에만 보내며 사용자 화면과 입력을 유지한다."
 cases = [
   { key="MULTI", test="F07.MULTI", input="앱 200%에서 Shift 클릭, 묶음 이동, Ctrl 해제, 명제에서 Shift를 떼고 영역 선택, 우클릭과 Esc, Delete와 Ctrl+Z, 라벨 밀기·실행 취소", expected="두 노드가 12×8px 함께 이동, 라벨과 두 노드 선택, 두 카드 동시 숨김과 복원, 라벨 충돌 해소와 한 단계 복귀, 종료 후 잔존 0", repeats=3 },
+]
+
+[[behavior]]
+id = "F07_LIST_BATCH"
+scope = "F07_CANVAS"
+runner = "vitest"
+source = "tests/frontend/f07-list-batch.test.js"
+dependencies = ["src/library.js","src/selection.js","src/board.js","src/workspace.js","src/workspace.css","src/graph-history.js","src/personal.js"]
+decisions = ["Q12-010","Q03-013","Q09-012","Q11-009","Q19-004"]
+given = "앱 200%에서 설비 세 행과 자원 두 행이 있는 개인 목록"
+keep = "목록을 고르거나 순서를 바꾸는 동안 원본과 캔버스 배치를 유지한다."
+cases = [
+  { key="RANGE", test="F07 list range picks visible rows without placing until one batch commit", input="Ctrl 선택, Shift 범위, Ctrl 해제, 두 행 배치와 취소", expected="선택한 두 행만 한 번 배치·저장하고 한 단계로 복원" },
+  { key="ORDER", test="F07 batch reorder preserves list order, cross-category membership and original source", input="비연속 행 두 개를 역순 선택 후 타 분류로 끌기", expected="원래 순서대로 같은 묶음으로 이동 후 저장·복원" },
+  { key="ALT", test="F07 multi-row Alt movement keeps focus and undo restores one order change", input="Alt+방향키와 Ctrl+Z·Y로 목록 안과 경계 이동", expected="포커스와 선택 유지, 한 단계 되돌리기" },
+  { key="DROP", test="F07 a batch drop anchors the grabbed row and cancels without partial placement", input="두 행을 캔버스에 끌어 취소한 뒤 다시 놓기", expected="첫 시도 쓰기 0건, 두 번째 놓은 좌표에 잡은 행 배치, 카드 간격 유지" },
+  { key="VISIBLE", test="F07 list multi mode skips folded or conflicting rows and keeps valid picks across a filter", input="접힘·충돌·검색이 있는 목록에서 전체 선택과 Enter", expected="보이는 정상 행으로 선택하고 필터 뒤에도 두 항목 함께 배치" },
+  { key="CANCEL", test="F07 list selection does not leak across projects or survive a deleted drag target", input="선택한 대상 삭제 및 프로젝트 전환", expected="드래그 전체 취소, 유효 선택만 유지하고 새 폴더에는 전파 없음" },
 ]
 
 [[behavior]]

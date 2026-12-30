@@ -416,6 +416,55 @@ test("F07 a poll between right press and release preserves the new menu for the 
   expect(find("[data-graph-action=hide]")).toBeNull();
 });
 
+test("F07 a label pushes cards and other labels as one reversible displacement", async () => {
+  const call = await start();
+  click(row("b"));
+  const before = (await call()).board;
+  down(label("c"),0,0);
+  move(64,0);
+  expect(labelPoint("c")).toEqual({x:64,y:0});
+  expect(card("o").style.left).toBe("218px");
+  expect(card("t").style.left).toBe("-180px");
+  expect((await call()).board).toEqual(before);
+  key("Escape");
+  up(64,0);
+  expect((await call()).board).toEqual(before);
+  down(label("c"),0,0);
+  up(64,0);
+  expect(card("o").style.left).toBe("218px");
+  expect(active()).toEqual(["t"]);
+  expect(marked("mark")).toEqual(["b"]);
+  key("z",ctrl);
+  expect((await call()).board.positions).toEqual(positions);
+  expect(labelPoint("c")).toEqual({x:0,y:0});
+  key("y",ctrl);
+  expect(card("o").style.left).toBe("218px");
+  await workspace.flushPersonal();
+  await start(saved().at(-1));
+  expect(card("o").style.left).toBe("218px");
+  expect(labelPoint("c")).toEqual({x:64,y:0});
+});
+
+test("F07 closing the gap between connected cards pushes the other endpoint instead of dropping the label", async () => {
+  const call = await start();
+  down(card("t"),-180,0);
+  move(-80,0);
+  expect(card("o").style.left).toBe("228px");
+  expect(labelPoint("c")).toEqual({x:74,y:0});
+  move(-180,0);
+  expect(card("o").style.left).toBe("180px");
+  expect(labelPoint("c")).toEqual({x:0,y:0});
+  up(-80,0);
+  expect(card("o").style.left).toBe("228px");
+  expect(active()).toEqual(["t"]);
+  key("z",ctrl);
+  expect((await call()).board.positions).toEqual(positions);
+  down(card("u"),-180,150);
+  up(-180,71);
+  expect(card("t").style.top).toBe("-22px");
+  expect(labelPoint("b")).toEqual({x:-180,y:24.5});
+});
+
 test("F07 canvas clicks freeze modifiers and count nodes only", async () => {
   await start();
   down(card("o"), 180, 0, shift);
