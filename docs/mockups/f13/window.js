@@ -4,8 +4,8 @@
   const { commands } = shortcuts;
   const frame = $("#settings-window"), sheet = $("#settings-sheet"), launcher = $("#settings");
   const tabs = $$("[role=tab]"), size = $("#size");
-  const zoom = $("#zoom"), stepper = $(".stepper");
-  let zoomTimer, queuedFolder;
+  const zoom = $("#zoom"), stepper = $(".stepper"), zoomControls = $("#zoom-controls");
+  let zoomDraft; // undefined = unchanged, null = incomplete or invalid
   const defaults = { theme: "system", font: "Noto Sans KR", size: 14, zoom: 100 };
   const snapshot = { appearance: { ...defaults }, keys: [] };
   const families = $$("[data-font]");
@@ -16,6 +16,7 @@
   let appearance = { ...defaults }, graphZoom = 1.15, folder = true, failOnce = false;
   let tab = tabs[0], reopen = "last", lastControl, origin, created = 0;
   let dragging = false, canceledDrag = false, appearanceTimer, pendingKeys;
+  let appearanceNotice = "";
   const failed = new Set();
 
   // Store only the last successful mock responses. No WebView, IPC, file or browser storage.
@@ -61,10 +62,15 @@
       return !failed.has("단축키");
     },
   };
+  function showAppearanceStatus(message = appearanceNotice) {
+    appearanceNotice = message;
+    $("#appearance-status").textContent = failed.has("외형") || zoomDraft === undefined ? message
+      : zoomDraft === null ? "배율을 확인하세요" : "배율 적용 대기";
+  }
   function saveAppearance() {
     clearTimeout(appearanceTimer);
     appearanceTimer = undefined;
-    $("#appearance-status").textContent = write("외형", appearance) ? "저장됨" : "저장하지 못했습니다.";
+    showAppearanceStatus(write("외형", appearance) ? "저장됨" : "저장하지 못했습니다.");
   }
   function flush() {
     if (appearanceTimer !== undefined) saveAppearance();
@@ -119,8 +125,7 @@
     for (const b of families) pressed(b, b.dataset.font === appearance.font);
     if (!dragging) preview(appearance.size);
     $("#size-reset").disabled = appearance.size === defaults.size;
-    if (zoomTimer === undefined && zoom.getAttribute("aria-invalid") !== "true")
-      displayZoom(appearance.zoom);
+    if (zoomDraft === undefined) displayZoom(appearance.zoom);
     showScale();
   }
   function showScale() {
@@ -139,7 +144,7 @@
     if (!folder) return;
     clearTimeout(appearanceTimer);
     if (failed.has("외형")) return;
-    $("#appearance-status").textContent = "저장 중…";
+    showAppearanceStatus("저장 중…");
     appearanceTimer = setTimeout(saveAppearance, 300);
   }
   const snap = n => Math.max(8, Math.min(36, Math.floor(n / 2) * 2));
@@ -153,6 +158,7 @@
   function stopInput() {
     editor.stopInput();
     cancelPreview();
+    finishZoom();
   }
   size.onpointerdown = (ev) => {
     if (ev.button === 0) {
@@ -203,6 +209,7 @@
     return /^\d{2,3}$/.test(text) && n >= 50 && n <= 200 && n % 10 === 0 ? n : null;
   }
   function displayZoom(value) {
+    showAppearanceStatus();
     const n = value ?? appearance.zoom;
     const pending = n !== appearance.zoom;
     if (value !== null && zoom.value !== String(n)) zoom.value = n;
@@ -210,28 +217,27 @@
     zoom.setAttribute("aria-valuenow", n);
     zoom.setAttribute("aria-valuetext", n + "%" + (pending ? " 적용 대기" : ""));
     stepper.classList.toggle("pending", pending);
-    $("#zoom-reset").disabled = n === 100 && value !== null;
-    $("#minus").disabled = n === 50;
-    $("#plus").disabled = n === 200;
-  }
-  function commitZoom(value) {
-    clearTimeout(zoomTimer);
-    zoomTimer = undefined;
-    const anchor = stepper.matches(":hover, :focus-within") && !frame.hidden && !$("#appearance-panel").hidden;
-    const top = stepper.getBoundingClientRect().top;
-    zoom.removeAttribute("aria-invalid");
-    change("zoom", value);
-    if (anchor) $(".scroll").scrollTop += (stepper.getBoundingClientRect().top - top) / (value / 100);
-    if (queuedFolder !== undefined) {
-      const next = queuedFolder;
-      queuedFolder = undefined;
-      sheet.inert = false;
-      switchFolder(next);
+    for (const [id, disabled] of [["#zoom-reset", n === 100 && value !== null], ["#minus", n === 50], ["#plus", n === 200]]) {
+      const button = $(id);
+      // Disabling a focused button would otherwise end the edit at a limit.
+      if (disabled && button === document.activeElement) zoom.focus({ preventScroll: true });
+      button.disabled = disabled;
     }
   }
-  function queueZoom(value) {
-    clearTimeout(zoomTimer);
-    zoomTimer = undefined;
+  function commitZoom(value) {
+    zoomDraft = undefined;
+    const anchor = zoomControls.matches(":hover, :focus-within") && !frame.hidden && !$("#appearance-panel").hidden;
+    const top = stepper.getBoundingClientRect().top;
+    change("zoom", value);
+    if (anchor) $(".scroll").scrollTop += (stepper.getBoundingClientRect().top - top) / (value / 100);
+  }
+  function finishZoom() {
+    if (zoomDraft === undefined) return;
+    if (zoomDraft === null) previewZoom(appearance.zoom);
+    else commitZoom(zoomDraft);
+  }
+  function previewZoom(value) {
+    zoomDraft = value === appearance.zoom ? undefined : value;
     displayZoom(value);
     if (value === null) {
       tell("50~200 사이의 숫자를 10 단위로 입력하세요.");
@@ -241,9 +247,13 @@
       tell("앱 " + value + "% 유지");
       return;
     }
-    tell("현재 " + appearance.zoom + "% · 입력을 멈추면 " + value + "% 적용");
-    zoomTimer = setTimeout(() => commitZoom(value), 400);
+    tell("현재 " + appearance.zoom + "% · 조절기를 벗어나면 " + value + "% 적용");
   }
+  zoomControls.addEventListener("pointerleave", finishZoom);
+  frame.addEventListener("focusout", ev => {
+    if (!zoomControls.contains(ev.relatedTarget)) finishZoom();
+  });
+  window.addEventListener("blur", finishZoom);
   zoom.onfocus = () => zoom.select();
   zoom.onmousedown = ev => {
     if (ev.button !== 0) return;
@@ -252,17 +262,18 @@
     zoom.focus();
     zoom.select();
   };
-  zoom.oninput = ev => queueZoom(ev.isComposing ? null : readZoom());
-  zoom.onblur = () => {
-    if (readZoom() === null) queueZoom(appearance.zoom);
-  };
+  zoom.oninput = ev => previewZoom(ev.isComposing ? null : readZoom());
   zoom.onkeydown = ev => {
     if (ev.isComposing) return;
     if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
       commands.run(ev.key === "ArrowUp" ? "app.zoomIn" : "app.zoomOut", "settings");
     } else if (ev.key === "Home" || ev.key === "End") {
-      queueZoom(ev.key === "Home" ? 50 : 200);
-    } else if (ev.key !== "Enter") return;
+      previewZoom(ev.key === "Home" ? 50 : 200);
+    } else if (ev.key === "Enter") {
+      ev.preventDefault();
+      tab.focus({ preventScroll: true });
+      return;
+    } else return;
     ev.preventDefault();
     zoom.select();
   };
@@ -282,16 +293,15 @@
       id, title, repeat: true, allowInInput: key => ["ctrl+plus", "ctrl+minus", "ctrl+0"].includes(key),
       accepts: source => source === undefined || source === "settings",
       run(source, ctx) {
-        const delayed = source === "settings" || ctx.settingsView;
-        const base = delayed ? readZoom() ?? appearance.zoom : appearance.zoom;
+        const inSettings = source === "settings" || ctx.settingsView;
+        const base = inSettings ? zoomDraft ?? appearance.zoom : appearance.zoom;
         const next = by ? Math.min(200, Math.max(50, base + by)) : 100;
-        if (delayed) queueZoom(next);
+        if (inSettings) previewZoom(next);
         else commitZoom(next);
       },
     });
     $(button).onclick = () => {
       commands.run(id, "settings");
-      if ($(button).disabled) zoom.focus({ preventScroll: true });
       stepper.scrollIntoView({ block: "nearest" });
     };
   }
@@ -339,6 +349,31 @@
     tell("‘출력 상한’을 누르면 상세 창을 다시 엽니다.");
   };
 
+  // Keep the removal hint outside the scroll clip, including on the last row.
+  const keyTip = $("#key-tip");
+  function hideKeyTip() {
+    if (keyTip.matches(":popover-open")) keyTip.hidePopover();
+  }
+  $("#shortcut-list").addEventListener("pointerover", ev => {
+    const button = ev.target.closest("[data-clear-key]");
+    if (!button || button.contains(ev.relatedTarget)) return;
+    const rect = button.getBoundingClientRect();
+    keyTip.style.fontSize = 12 * appearance.zoom / 100 + "px";
+    keyTip.showPopover();
+    const x = rect.left + (rect.width - keyTip.offsetWidth) / 2;
+    const y = rect.bottom + 5;
+    keyTip.style.left = Math.max(4, Math.min(x, innerWidth - keyTip.offsetWidth - 4)) + "px";
+    keyTip.style.top = (y + keyTip.offsetHeight < innerHeight ? y : rect.top - keyTip.offsetHeight - 5) + "px";
+  });
+  $("#shortcut-list").addEventListener("pointerout", ev => {
+    const button = ev.target.closest("[data-clear-key]");
+    if (button && !button.contains(ev.relatedTarget)) hideKeyTip();
+  });
+  document.addEventListener("pointerdown", hideKeyTip, true);
+  document.addEventListener("keydown", hideKeyTip, true);
+  document.addEventListener("scroll", hideKeyTip, true);
+  window.addEventListener("blur", hideKeyTip);
+
   function selectTab(next) {
     if (tab !== next) stopInput();
     tab = next;
@@ -377,7 +412,7 @@
       tell("새 설정 창 · " + tab.textContent.trim());
     } else {
       const safe = lastControl?.isConnected && !lastControl.disabled &&
-        !lastControl.closest("[hidden], #shortcut-key, [data-bind], [data-reset-keys]");
+        !lastControl.closest("[hidden], #shortcut-key, [data-bind], [data-add-key], [data-reset-keys]");
       (safe ? lastControl : tab).focus({ preventScroll: true });
       tell("기존 설정 창 · " + tab.textContent.trim() + " 유지");
     }
@@ -424,13 +459,13 @@
   shortcuts.start(window);
   window.addEventListener("keydown", ev => {
     if (ev.key !== "Escape" || ev.isComposing || ev.defaultPrevented || ev.repeat ||
-        !frame.contains(ev.target) || shortcuts.widgetBlocked(ev)) return;
+        shortcuts.widgetBlocked(ev)) return;
+    if (!frame.contains(ev.target) && !(zoomDraft !== undefined && zoomControls.matches(":hover"))) return;
     if (dragging) cancelPreview();
-    else if (tab === tabs[0] && (zoomTimer !== undefined || ev.target === zoom)) {
-      queueZoom(appearance.zoom);
-      tab.focus({ preventScroll: true });
-    }
-    else if (ev.target === $("#shortcut-name") && ev.target.value) {
+    else if (zoomDraft !== undefined || ev.target === zoom) {
+      previewZoom(appearance.zoom);
+      if (zoomControls.contains(ev.target)) tab.focus({ preventScroll: true });
+    } else if (ev.target === $("#shortcut-name") && ev.target.value) {
       ev.target.value = "";
       ev.target.dispatchEvent(new Event("input"));
     } else hideSettings(false);
@@ -440,11 +475,6 @@
   // These controls switch the demonstration, never the user's data folder.
   function switchFolder(next) {
     stopInput();
-    if (zoomTimer !== undefined) {
-      queuedFolder = next;
-      sheet.inert = true;
-      return;
-    }
     flush();
     if (failed.size) {
       tell("저장을 다시 시도한 뒤 폴더를 바꿀 수 있습니다.");
@@ -456,7 +486,7 @@
     pressed($("#folder-mode"), !folder);
     $("#window-title").textContent = folder ? "설정 — 발전 설비" : "설정 — Rulegraph";
     $("#scope").textContent = folder ? "발전 설비 · 자동 저장" : "이 창에만 적용";
-    $("#appearance-status").textContent = "";
+    showAppearanceStatus("");
     $("#project").textContent = folder ? "발전 설비" : "폴더 열기 전";
     $("#board").hidden = $("#open-detail").hidden = $("#detail-window").hidden = !folder;
     $("#choose").hidden = folder;
@@ -490,4 +520,10 @@
   switchFolder(true);
   graph(graphZoom);
   openSettings();
+  // Review link to the existing pair, without changing defaults or bindings.
+  if (location.hash === "#shortcuts") {
+    selectTab(tabs[1]);
+    $('[data-command="node.hide"]').scrollIntoView({ block: "center" });
+    tell("‘선택한 노드를 화면에서 숨기기’의 두 조합을 각각 편집할 수 있습니다.");
+  }
 })();

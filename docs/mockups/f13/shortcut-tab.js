@@ -2,7 +2,7 @@
 const F13 = (() => {
 "use strict";
 const root = document.getElementById("rg-workbench");
-root.querySelector("#editor").innerHTML = "<section id=\"shortcut-panel\" role=\"tabpanel\" aria-labelledby=\"shortcut-tab\">\n            <div class=\"ks-map-box\">\n              <div class=\"ks-map-head\">\n                <strong>키보드 맵</strong>\n                <div class=\"ks-legend\">\n                  <span class=\"bound\">현재 조합</span>\n                  <span class=\"other\">다른 조합</span>\n                  <span class=\"conflict\">키 충돌</span>\n                </div>\n              </div>\n              <div id=\"shortcut-map\" role=\"group\" aria-label=\"키보드 맵에서 단축키 검색\"></div>\n            </div>\n            <div id=\"shortcut-conflicts\" role=\"status\" hidden></div>\n            <div class=\"ks-toolbar\">\n              <div class=\"ks-modes\" role=\"group\" aria-label=\"검색 모드\">\n                <button data-mode=\"name\" aria-pressed=\"true\">이름</button>\n                <button data-mode=\"key\" aria-pressed=\"false\">키</button>\n              </div>\n              <div class=\"ks-field\">\n                <i data-rg-icon=\"search\"></i>\n                <input id=\"shortcut-name\" type=\"search\" placeholder=\"명령 이름 또는 ID 검색\" aria-label=\"명령 이름 또는 ID 검색\" />\n                <button id=\"shortcut-key\" aria-label=\"키 조합 검색\" hidden></button>\n                <button id=\"shortcut-clear\" aria-label=\"다시 입력\" title=\"다시 입력\" hidden><i data-rg-icon=\"close\"></i></button>\n                <span id=\"shortcut-count\" aria-live=\"polite\"></span>\n              </div>\n              <button data-reset-keys title=\"0.9초 동안 누르면 모든 단축키를 초기화합니다\">\n                <svg class=\"rg-i lucide lucide-rotate-ccw\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/></svg>전체 초기화\n              </button>\n            </div>\n            <ul id=\"shortcut-list\" aria-label=\"명령 목록\"></ul>\n            <div id=\"shortcut-empty\" hidden>일치하는 명령이 없습니다.</div>\n            <div class=\"ks-bottom\">\n              키 칸을 클릭하고 새 조합을 누르세요. <kbd>Esc</kbd> 취소\n              <span id=\"shortcut-status\" role=\"status\"></span>\n              <button id=\"shortcut-retry\" hidden>다시 시도</button>\n            </div>\n          </section>";
+root.querySelector("#editor").innerHTML = "<section id=\"shortcut-panel\" role=\"tabpanel\" aria-labelledby=\"shortcut-tab\">\n            <div class=\"ks-map-box\">\n              <div class=\"ks-map-head\">\n                <strong>키보드 맵</strong>\n                <div class=\"ks-legend\">\n                  <span class=\"bound\">현재 조합</span>\n                  <span class=\"other\">다른 조합</span>\n                  <span class=\"conflict\">키 충돌</span>\n                </div>\n              </div>\n              <div id=\"shortcut-map\" role=\"group\" aria-label=\"키보드 맵에서 단축키 검색\"></div>\n            </div>\n            <div id=\"shortcut-conflicts\" role=\"status\" hidden></div>\n            <div class=\"ks-toolbar\">\n              <div class=\"ks-modes\" role=\"group\" aria-label=\"검색 모드\">\n                <button data-mode=\"name\" aria-pressed=\"true\">이름</button>\n                <button data-mode=\"key\" aria-pressed=\"false\">키</button>\n              </div>\n              <div class=\"ks-field\">\n                <i data-rg-icon=\"search\"></i>\n                <input id=\"shortcut-name\" type=\"search\" placeholder=\"명령 이름 또는 ID 검색\" aria-label=\"명령 이름 또는 ID 검색\" />\n                <button id=\"shortcut-key\" aria-label=\"키 조합 검색\" hidden></button>\n                <button id=\"shortcut-clear\" aria-label=\"다시 입력\" title=\"다시 입력\" hidden><i data-rg-icon=\"close\"></i></button>\n                <span id=\"shortcut-count\" aria-live=\"polite\"></span>\n              </div>\n              <button data-reset-keys title=\"0.9초 동안 누르면 모든 단축키를 초기화합니다\">\n                <svg class=\"rg-i lucide lucide-rotate-ccw\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/></svg>전체 초기화\n              </button>\n            </div>\n            <ul id=\"shortcut-list\" aria-label=\"명령 목록\"></ul>\n            <div id=\"shortcut-empty\" hidden>일치하는 명령이 없습니다.</div>\n            <div class=\"ks-bottom\">\n              조합 클릭으로 변경 · ⊕ 추가 · × 제거 · <kbd>Esc</kbd> 취소\n              <span id=\"shortcut-status\" role=\"status\"></span>\n              <button id=\"shortcut-retry\" hidden>다시 시도</button>\n            </div>\n          </section>";
 // common.js — icons and the selected turbine in the main window sample
 const $ = (s) => root.querySelector(s);
 const $$ = (s) => Array.from(root.querySelectorAll(s));
@@ -152,7 +152,7 @@ const e = (x) =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 
-// keymap.js
+// keymap.js — multi-shortcut prototype
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 const DEFAULT_KEYBINDINGS = [
@@ -247,6 +247,7 @@ function entry(value) {
   if (command.startsWith("-")) return { command };
   if (!parseKey(key)) return null;
   const binding = { command, key };
+  if (Array.isArray(value.aliases)) binding.aliases = combinations.aliases(key, value.aliases);
   if (when !== undefined) binding.when = when;
   if (global !== undefined) binding.global = global;
   return binding;
@@ -288,7 +289,7 @@ function resolveKeymap(defaults, contents) {
     // Map.set replaces an existing value without changing its priority.
     const prior = byId.get(id);
     const next = { ...prior, ...patch };
-    if (prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
+    if (!patch.aliases && prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
     byId.set(id, next);
   }
   return [...byId.values()];
@@ -312,7 +313,7 @@ function buildRows(commands, effective, defaults = DEFAULT_KEYBINDINGS) {
     const binding = byId.get(id);
     const key = binding?.key ?? null;
     const global = binding?.global ?? false;
-    const customized = normKey(key) !== normKey(def?.key) ||
+    const customized = !combinations.sameAliases(binding?.aliases, def?.aliases) || normKey(key) !== normKey(def?.key) ||
       global !== (def?.global ?? false) || binding?.when !== def?.when;
     const conflicts = [key, ...(binding?.aliases || [])]
       .flatMap((k) => groups.get(normKey(k)) || []).filter((other) => other !== id);
@@ -339,7 +340,7 @@ function computeOverrides(desired, defaults, previous, registeredIds) {
   const order = new Set([...initial, ...explicit.keys(), ...desired.keys()]);
   for (const command of order) {
     if (!registeredIds.has(command) || !desired.has(command)) continue;
-    const { key, global } = desired.get(command);
+    const { key, global, aliases = [] } = desired.get(command);
     const def = defaults.find((b) => b.command === command);
     if (key === null) {
       if (def) out.push({ command: "-" + command });
@@ -349,9 +350,9 @@ function computeOverrides(desired, defaults, previous, registeredIds) {
     // Re-adding a removed default moves it to the end at that point in the
     // file. Keep the removal so later edits cannot change the winner.
     if (def && removed.has(command) && explicit.has(command)) out.push({ command: "-" + command });
-    else if (def && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
+    else if (def && combinations.sameAliases(aliases, def.aliases) && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
         (when === undefined || when === def.when)) continue;
-    const change = { command, key, global };
+    const change = { command, key, global, aliases };
     if (when !== undefined) change.when = when;
     out.push(change);
   }
@@ -545,10 +546,11 @@ function createShortcuts({ defaults = DEFAULT_KEYBINDINGS, getContext = () => ({
     globalBindings: () => globalActive() ? [...globals.values()] : [],
   };
 }
-const shortcuts = createShortcuts();
 // Lucide 1.96.0 — see lucide-LICENSE.txt.
 const windowsIcon = "<svg class=\"rg-i lucide lucide-layout-grid\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></svg>";
 const resetIcon = "<svg class=\"rg-i lucide lucide-rotate-ccw\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/></svg>";
+const combinations = createCombinationEditor({ e, ic, resetIcon, normKey });
+const shortcuts = createShortcuts();
 // shortcut-map.js
 {
 const modifiers = ["Ctrl", "Shift", "Alt", "Meta"];
@@ -582,9 +584,7 @@ function label(part) {
   return Object.hasOwn(labels, part) ? labels[part] : part.length === 1 ? part.toUpperCase() : part;
 }
 
-function caps(spec) {
-  return spec.split("+").map((part) => "<kbd>" + e(label(part)) + "</kbd>").join("<i>+</i>");
-}
+const caps = spec => e(combinations.format(spec));
 
 function heldModifiers(ev) {
   const released = ev.type === "keyup" ? ev.key : "";
@@ -763,27 +763,6 @@ function resetButton(button, reset) {
   return stop;
 }
 
-function commandRow(row, command, aliases) {
-  const { id, key, title, customized, conflictWith } = row;
-  const conflict = conflictWith.length > 0;
-  const scope = command.global
-    ? '<button class="ks-switch" role="switch" aria-checked="' + row.global +
-      '" aria-label="' + e(title) + ' 전역 단축키" data-global>전역</button>' : "";
-  const keys = key ? [key, ...aliases].map(caps).join("<i>/</i>") : ic("plus") + "키 추가";
-  return '<li data-command="' + e(id) + '" data-conflict="' + conflict +
-    '" data-customized="' + customized + '">' +
-    '<div class="ks-title"><strong>' + e(title) + "</strong>" +
-    (customized ? '<span class="ks-custom">사용자 지정</span>' : "") +
-    (conflict ? '<span class="ks-error">' + ic("warn") + "키 충돌</span>" : "") +
-    "<code>" + e(id) + "</code></div>" + scope +
-    '<div class="ks-controls"><button data-restore-key title="기본값으로 복원" aria-label="' +
-    e(title) + ' 기본값으로 복원"' + (customized ? "" : " disabled") + ">" + resetIcon + "</button>" +
-    '<button data-bind data-capturing="false" title="클릭해서 키 변경" aria-label="' +
-    e(title) + ' 단축키 ' + e(key || "추가") + '">' + keys + "</button>" +
-    '<button data-clear-key title="키 해제" aria-label="' + e(title) + ' 키 해제"' +
-    (key ? "" : " disabled") + ">" + ic("close") + "</button></div></li>";
-}
-
 function installShortcutSettings(closeMenu) {
   const sheet = $("#settings-sheet"), launcher = $("#settings");
   const list = $("#shortcut-list"), name = $("#shortcut-name"), keyField = $("#shortcut-key");
@@ -805,7 +784,7 @@ function installShortcutSettings(closeMenu) {
     groups = keyGroups(snapshot.effective, commands);
     rows = buildRows(commands.list(), snapshot.effective);
     list.innerHTML = rows.map((row) =>
-      commandRow(row, commands.get(row.id), bindings.get(row.id)?.aliases || []),
+      combinations.row(row, commands.get(row.id), bindings.get(row.id)?.aliases || [], groups),
     ).join("");
     const collisions = [...groups.values()].filter((g) => g.titles.length > 1);
     conflicts.hidden = !collisions.length;
@@ -832,9 +811,20 @@ function installShortcutSettings(closeMenu) {
     map(groups, query, initial);
   }
 
-  function apply(id, change) {
+  function editCombination(button, spec) {
+    const id = button.closest("[data-command]").dataset.command;
+    const result = combinations.edit(bindings.get(id), button, spec);
     stopCapture();
-    const desired = new Map(rows.map((r) => [r.id, { key: r.key, global: r.global }]));
+    if (result.change) apply(id, result.change, result.focus);
+    else {
+      button.closest("li").querySelectorAll("[data-bind]")[result.focus].focus();
+      if (result.duplicate) $("#event").textContent = "이 명령에 이미 지정된 조합입니다.";
+    }
+  }
+
+  function apply(id, change, focus = 0) {
+    stopCapture();
+    const desired = new Map(rows.map((r) => [r.id, { key: r.key, global: r.global, aliases: bindings.get(r.id)?.aliases }]));
     const registered = new Set(desired.keys());
     if (!id) desired.clear();
     else if (!change) desired.delete(id);
@@ -843,7 +833,7 @@ function installShortcutSettings(closeMenu) {
     save.change();
     refresh();
     const item = list.children[rows.findIndex((r) => r.id === id)];
-    if (id) (item && !item.hidden ? item.querySelector("[data-bind]") : sheet.querySelector("[aria-pressed=true][data-mode]")).focus({ preventScroll: true });
+    if (id) (item && !item.hidden ? (item.querySelectorAll("[data-bind]")[focus] || item.querySelector("[data-add-key]")) : sheet.querySelector("[aria-pressed=true][data-mode]")).focus({ preventScroll: true });
   }
 
   function selectKey(spec) {
@@ -907,7 +897,7 @@ function installShortcutSettings(closeMenu) {
         held = spec ? "" : heldModifiers(ev);
         selectKey(spec || held);
       } else if (spec) {
-        apply(el.closest("[data-command]").dataset.command, { key: spec });
+        editCombination(el, spec);
       } else displayMods(ev);
     });
   }
@@ -930,10 +920,10 @@ function installShortcutSettings(closeMenu) {
     const button = ev.target.closest("button:enabled");
     if (!button) return;
     const id = button.closest("[data-command]").dataset.command;
-    if (button.hasAttribute("data-bind")) {
+    if (button.matches("[data-bind], [data-add-key]")) {
       if (capture === button) stopCapture();
       else { button.focus(); startCapture(button); }
-    } else if (button.hasAttribute("data-clear-key")) apply(id, { key: null });
+    } else if (button.hasAttribute("data-clear-key")) editCombination(button, null);
     else if (button.hasAttribute("data-restore-key")) apply(id);
     else if (button.hasAttribute("data-global")) apply(id, { global: button.getAttribute("aria-checked") !== "true" });
   };

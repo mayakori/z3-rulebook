@@ -15,6 +15,13 @@ function between(text, start, end) {
 function script(name) {
   return read(name).replace(/^import .*\n/gm, "").replace(/^export /gm, "").trim();
 }
+function adapt(source, edits) {
+  for (const [from, to] of edits) {
+    if (!source.includes(from)) throw Error("Check the F13 snapshot adapter: " + from);
+    source = source.replace(from, () => to);
+  }
+  return source;
+}
 
 // Inline Lucide 1.96.0 SVGs for file://, using the workbench's currentColor.
 // Sources: lucide-static/icons/{layout-grid,rotate-ccw}.svg. See lucide-LICENSE.txt.
@@ -27,12 +34,47 @@ const resetIcon = '<svg class="rg-i lucide lucide-rotate-ccw" aria-hidden="true"
 // The standalone window focuses its active sidebar tab, including in the catalog iframe.
 const markup = between(read("workspace.html"), '<section id="shortcut-panel"', "</dialog>")
   .replace('<i data-rg-icon="undo"></i>전체 초기화<span>(꾹)</span>', resetIcon + '전체 초기화')
+  .replace("키 칸을 클릭하고 새 조합을 누르세요.", "조합 클릭으로 변경 · ⊕ 추가 · × 제거 ·")
   .replace(" autofocus", "").trim();
 const common = read("common.js");
-const map = script("shortcut-map.js")
+// The existing dispatcher, conflict groups, map and filters already support
+// aliases. Preserve an explicitly edited list (even []) in the in-memory writer.
+const keymap = adapt(script("keymap.js"), [
+  ["const binding = { command, key };", "const binding = { command, key };\n  if (Array.isArray(value.aliases)) binding.aliases = combinations.aliases(key, value.aliases);"],
+  ["if (prior?.aliases &&", "if (!patch.aliases && prior?.aliases &&"],
+  ["const customized = normKey(key)", "const customized = !combinations.sameAliases(binding?.aliases, def?.aliases) || normKey(key)"],
+  ["const { key, global } = desired.get(command);", "const { key, global, aliases = [] } = desired.get(command);"],
+  ["else if (def && normKey(def.key)", "else if (def && combinations.sameAliases(aliases, def.aliases) && normKey(def.key)"],
+  ["const change = { command, key, global };", "const change = { command, key, global, aliases };"],
+]);
+const rawMap = script("shortcut-map.js");
+const map = rawMap
+  .replace(between(rawMap, "function caps(", "function heldModifiers("), "const caps = spec => e(combinations.format(spec));\n\n")
   .replace('e(label(key)) +', '(key === "Meta" ? windowsIcon : e(label(key))) +')
   .replace('aria-label="\' + e(key)', 'aria-label="\' + (key === "Meta" ? "Windows 키 (Meta)" : e(key))');
-const tab = script("shortcut-settings.js").replace('ic("undo")', 'resetIcon');
+const rawTab = script("shortcut-settings.js");
+const tab = adapt(rawTab, [
+  [between(rawTab, "function commandRow(", "function installShortcutSettings("), ""],
+  ["commandRow(row, commands.get(row.id), bindings.get(row.id)?.aliases || [])",
+   "combinations.row(row, commands.get(row.id), bindings.get(row.id)?.aliases || [], groups)"],
+  ["function apply(id, change) {", `function editCombination(button, spec) {
+    const id = button.closest("[data-command]").dataset.command;
+    const result = combinations.edit(bindings.get(id), button, spec);
+    stopCapture();
+    if (result.change) apply(id, result.change, result.focus);
+    else {
+      button.closest("li").querySelectorAll("[data-bind]")[result.focus].focus();
+      if (result.duplicate) $("#event").textContent = "이 명령에 이미 지정된 조합입니다.";
+    }
+  }
+
+  function apply(id, change, focus = 0) {`],
+  ["{ key: r.key, global: r.global }", "{ key: r.key, global: r.global, aliases: bindings.get(r.id)?.aliases }"],
+  ['item.querySelector("[data-bind]")', '(item.querySelectorAll("[data-bind]")[focus] || item.querySelector("[data-add-key]"))'],
+  ['apply(el.closest("[data-command]").dataset.command, { key: spec });', 'editCombination(el, spec);'],
+  ['button.hasAttribute("data-bind")', 'button.matches("[data-bind], [data-add-key]")'],
+  ['apply(id, { key: null })', 'editCombination(button, null)'],
+]);
 const editor = between(tab, "const holdMs", "  sheet.onclose") +
   "  function resetSearch() {\n" + between(tab, "      initial = true;", "      sheet.showModal()") +
   '      list.scrollTop = 0;\n  }\n  return {\n    resetSearch, stopInput,\n' +
@@ -48,12 +90,13 @@ const output = [
   between(common, "root.insertAdjacentHTML(", '<symbol id="rg-turbine"') +
     between(common, '<symbol id="rg-turbine"', "</symbol>") + "</symbol>\n" +
     between(common, "</defs>", "const cap ="),
-  "// keymap.js", script("keymap.js"),
+  "// keymap.js — multi-shortcut prototype", keymap,
   "// shortcuts.js", script("shortcuts.js"),
-  "const shortcuts = createShortcuts();",
   "// Lucide 1.96.0 — see lucide-LICENSE.txt.",
   "const windowsIcon = " + JSON.stringify(windowsIcon) + ";",
   "const resetIcon = " + JSON.stringify(resetIcon) + ";",
+  "const combinations = createCombinationEditor({ e, ic, resetIcon, normKey });",
+  "const shortcuts = createShortcuts();",
   "// shortcut-map.js", "{", map,
   "// shortcut-settings.js — the new window supplies open, focus and close",
   editor,
