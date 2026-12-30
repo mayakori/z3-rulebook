@@ -450,7 +450,7 @@ test("F07 closing the gap between connected cards detours the label instead of m
   down(card("t"),-180,0);
   move(-80,0);
   expect(card("o").style.left).toBe("180px");
-  expect(labelPoint("c")).toEqual({x:50,y:-80});
+  expect(labelPoint("c")).toEqual({x:50,y:80});
   move(-180,0);
   expect(card("o").style.left).toBe("180px");
   expect(labelPoint("c")).toEqual({x:0,y:0});
@@ -462,7 +462,7 @@ test("F07 closing the gap between connected cards detours the label instead of m
   down(card("u"),-180,150);
   up(-180,71);
   expect(card("t").style.top).toBe("0px");
-  expect(labelPoint("b")).toEqual({x:-334,y:35.5});
+  expect(labelPoint("b")).toEqual({x:-26,y:35.5});
 });
 
 test("F07 narrow saved gaps detour labels without changing restored card positions", async () => {
@@ -471,7 +471,7 @@ test("F07 narrow saved gaps detour labels without changing restored card positio
   await start(close);
   expect(card("t").style.left).toBe("0px");
   expect(card("o").style.left).toBe("200px");
-  expect(labelPoint("c")).toEqual({x:100,y:-80});
+  expect(labelPoint("c")).toEqual({x:100,y:80});
   expect(saved()).toHaveLength(0);
 });
 
@@ -502,7 +502,7 @@ test("F07 changing label width on resize never moves the cards", async () => {
     width = 90;
     resizeBoard();
     expect(card("o").style.left).toBe("240px");
-    expect(labelPoint("c")).toEqual({x:120,y:-80});
+    expect(labelPoint("c")).toEqual({x:120,y:80});
     width = 70;
     resizeBoard();
     expect(card("o").style.left).toBe("240px");
@@ -519,7 +519,7 @@ test("F07 a crowded automatic label cannot move a nearby card or a manual label"
     labels:[["b",{x:400,y:0}]]}});
   expect(card("o").style.left).toBe("200px");
   expect(labelPoint("b")).toEqual({x:400,y:0});
-  expect(labelPoint("c")).toEqual({x:100,y:-80});
+  expect(labelPoint("c")).toEqual({x:100,y:80});
   await call.refresh(docs);
   expect(card("o").style.left).toBe("200px");
   expect(labelPoint("b")).toEqual({x:400,y:0});
@@ -535,8 +535,8 @@ test("F07 adjoining narrow links never move cards or drift on redraw", async () 
     ({...edge,nodes:[...edge.nodes].reverse()}))]) {
     await call.refresh([...nodes,...order]);
     expect((await call()).board.positions).toEqual(line);
-    expect(labelPoint("c")).toEqual({x:100,y:-80});
-    expect(labelPoint("b")).toEqual({x:300,y:-80});
+    expect(labelPoint("c")).toEqual({x:100,y:80});
+    expect(labelPoint("b")).toEqual({x:300,y:80});
   }
   expect(saved()).toHaveLength(0);
 });

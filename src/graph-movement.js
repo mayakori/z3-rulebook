@@ -25,64 +25,7 @@ export function placementBounds(positions, sizes, viewport, saved) {
   return bounds;
 }
 
-// A centred label needs its own width (or height) and a gap on BOTH
-// sides. Apply that constraint only to its two endpoints. Manually
-// positioned labels have their own boxes instead.
-export function linkSpacing(edges, labelSizes, manual) {
-  const links = new Map();
-  for (const { id, pair, endpoints: [a,b] } of edges) {
-    if (!pair || manual.has(id)) continue;
-    const label = labelSizes.get(id);
-    if (!links.has(a)) links.set(a, new Map());
-    if (!links.has(b)) links.set(b, new Map());
-    const size = links.get(a).get(b) ?? {width:0, height:0};
-    size.width = Math.max(size.width, label.width + gap * 2);
-    size.height = Math.max(size.height, label.height + gap * 2);
-    links.get(a).set(b, size);
-    links.get(b).set(a, size);
-  }
-  return links;
-}
-
-// Initial placement and saved sheets can already have a narrow gap. Try
-// the unanchored endpoint first. If the chain reaches the sheet edge, the
-// other side can supply the remaining space. Never commit a partial repair.
-export function openLabelGaps(positions, sizes, bounds, links, anchor) {
-  const done = new Set();
-  // Process the anchor first, then follow card order, never file scan order.
-  const order = new Set([anchor, ...positions.keys()]);
-  for (const from of order) {
-    const neighbours = links.get(from);
-    if (!neighbours) continue;
-    done.add(from);
-    for (const [to, pad] of neighbours) {
-      if (done.has(to)) continue;
-      const a = positions.get(from), b = positions.get(to);
-      const width = (sizes.get(from).width + sizes.get(to).width) / 2 + pad.width;
-      const height = (sizes.get(from).height + sizes.get(to).height) / 2 + pad.height;
-      const dx = b.x - a.x, dy = b.y - a.y;
-      if (Math.abs(dx) >= width || Math.abs(dy) >= height) continue;
-      const axis = Math.abs(dx) / width >= Math.abs(dy) / height ? "x" : "y";
-      const extent = axis === "x" ? width : height;
-      const sign = Math.sign(b[axis] - a[axis]) || 1;
-      const candidate = new Map(positions);
-      const sides = [[to, sign], [from, -sign]];
-      if (anchor === to) sides.reverse();
-      for (const [id, dir] of sides) {
-        const separation = (candidate.get(to)[axis] - candidate.get(from)[axis]) * sign;
-        const distance = dir * (extent - separation);
-        const move = createMovement(candidate, sizes, new Set([id]), bounds, links);
-        move(axis === "x" ? distance : 0, axis === "y" ? distance : 0);
-        if ((candidate.get(to)[axis] - candidate.get(from)[axis]) * sign >= extent - 1e-8) {
-          for (const [key, p] of candidate) positions.set(key, p);
-          break;
-        }
-      }
-    }
-  }
-}
-
-export function createMovement(positions, sizes, moving, bounds, links) {
+export function createMovement(positions, sizes, moving, bounds) {
   const original = new Map(positions);
   const ids = [...positions.keys()];
   const direct = ids.filter((id) => moving.has(id));
@@ -100,24 +43,11 @@ export function createMovement(positions, sizes, moving, bounds, links) {
   };
   let contacts = new Map();
 
-  function clearance(a, b) {
-    const pad = links?.get(a)?.get(b);
-    if (!pad) return;
-    // On a full sheet an existing detour may be unavoidable. Only enforce
-    // a wider clearance after it has actually been established.
-    const p = original.get(a), q = original.get(b);
-    const s = sizes.get(a), t = sizes.get(b);
-    if (Math.abs(p.x - q.x) >= (s.width + t.width)/2 + pad.width - 1e-8 ||
-        Math.abs(p.y - q.y) >= (s.height + t.height)/2 + pad.height - 1e-8) return pad;
-  }
-
   function distances(a, b, points) {
     const from = points.get(a), to = points.get(b);
     const s = sizes.get(a), t = sizes.get(b);
     const dx = to.x - from.x, dy = to.y - from.y;
-    const pad = clearance(a, b);
-    const x = (s.width + t.width) / 2 + (pad?.width ?? gap);
-    const y = (s.height + t.height) / 2 + (pad?.height ?? gap);
+    const x = (s.width + t.width) / 2 + gap, y = (s.height + t.height) / 2 + gap;
     if (x - Math.abs(dx) <= 1e-8 || y - Math.abs(dy) <= 1e-8) return null;
     return [x - dx, y - dy, x + dx, y + dy];
   }
@@ -162,7 +92,7 @@ export function createMovement(positions, sizes, moving, bounds, links) {
     let last = -1, hit;
     for (const [axis, size] of [["x", "width"], ["y", "height"]]) {
       const diff = to[axis] - from[axis];
-      const room = Math.abs(diff) - (s[size] + t[size]) / 2 - (clearance(a, b)?.[size] ?? gap);
+      const room = Math.abs(diff) - (s[size] + t[size]) / 2 - gap;
       if (room < -1e-8) continue;
       const dir = directions.find((d) => d.axis === axis && d.sign === Math.sign(diff));
       const entry = Math.max(0, room) / (Math.max(0, room) + overlap[directions.indexOf(dir)]);

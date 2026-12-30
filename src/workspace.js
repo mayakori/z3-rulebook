@@ -313,7 +313,7 @@ side.addEventListener("change", (ev) => {
 });
 function remember() {
   if (!writer || stale) return;
-  sheet = snapshotSheet(state, graph.snapshot(true), sheet, index);
+  sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
   writer.edit("workspace", sheet);
 }
 function draw(edit = true, reset = false, saved, drop) {
