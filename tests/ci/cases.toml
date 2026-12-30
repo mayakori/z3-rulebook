@@ -109,7 +109,7 @@ id = "F09A_READER"
 scope = "F09A"
 runner = "vitest"
 source = "tests/frontend/f09a-reader.test.js"
-dependencies = ["src/palette.js","src/palette-view.js","src/palette-model.js","src/article.js","src/reader-navigation.js"]
+dependencies = ["src/palette.js","src/palette-view.js","src/palette-model.js","src/article.js","src/reader-navigation.js","src/reader-search.js"]
 decisions = ["Q06-003","Q06-006","Q15-013"]
 given = "출력 상한 원문의 총출력 두 곳"
 keep = "다른 문서와 설계 의도 본문 제외"
@@ -118,11 +118,27 @@ cases = [
 ]
 
 [[behavior]]
+id = "F09A_CONTENT"
+scope = "F09A"
+runner = "vitest"
+source = "tests/frontend/f09a-content.test.js"
+dependencies = ["src/palette.js","src/palette-model.js","src/palette-view.js","src/reader-search.js","src/palette.css","src/article.js","src/reader-navigation.js","src/favorite-reader.js"]
+decisions = ["Q02-009","Q06-003","Q06-006","Q15-013"]
+given = "출력 상한 상세 창의 설계 의도, 추가 문서와 세부 문서 링크"
+keep = "메인 입력 순서와 검색 범위, 본문 링크와 고정 위치, 검색어와 초안 분리"
+cases = [
+  {key="BODY",test="F09A reader finds formatted text across inline elements without replacing source nodes",input="소제목, 굵은 글자 경계를 지나는 본문과 링크 검색",expected="일치 범위만 강조하고 원본 글자와 링크 보존"},
+  {key="TABLE",test="F09A reader searches attached titles and table cells and scrolls to the selected source",input="추가 문서 제목과 표의 130kW 검색",expected="현재 창에서 표 셀로 이동, 새 창 없음"},
+  {key="MODES",test="F09A reader Tab and icon cycle only between find and the independent Codex draft",input="상세 창 검색과 Codex를 Tab 및 아이콘으로 왕복",expected="두 입력만 순환, 검색과 초안 보존, 메인 호출 없음"},
+  {key="NOTE",test="F09A reader switches the content index when opening a standalone note",input="본문 링크로 세부 문서로 이동",expected="새 문서의 본문만 검색"},
+]
+
+[[behavior]]
 id = "F09A_TRANSFER"
 scope = "F09A"
 runner = "vitest"
 source = "tests/frontend/f09a-transfer.test.js"
-dependencies = ["src/palette.js","src/palette-view.js","src/palette-model.js","src/article.js","src/workspace.js","src/project.js","src/navigation.js"]
+dependencies = ["src/palette.js","src/palette-view.js","src/palette-model.js","src/article.js","src/workspace.js","src/project.js","src/navigation.js","src/reader-search.js"]
 decisions = ["Q02-017","Q06-006","Q15-009"]
 given = "검색으로 찾은 출력 상한을 새 상세 창으로 여는 상황"
 keep = "호출된 창 밖과 검색 이력은 변경하지 않음"
@@ -168,12 +184,12 @@ id = "F09B_READER"
 scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b-reader.test.js"
-dependencies = ["src/article.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/palette.css","src/titlebar.js","src-tauri/src/workspace/navigation.rs"]
+dependencies = ["src/article.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/palette.css","src/titlebar.js","src-tauri/src/workspace/navigation.rs","src/reader-search.js"]
 decisions = ["Q02-004","Q02-005","Q05-009"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
-  { key="SCOPE", test="F09B reader sends Ctrl P to main and searches only the displayed document", input="상세 창 Ctrl+F·Ctrl+P", expected="현재 명제만 검색, 팔레트는 메인" },
+  { key="SCOPE", test="F09B reader sends Ctrl P to main and searches only the displayed document", input="상세 창 Ctrl+F·Ctrl+P", expected="현재 창 본문 포함, 열지 않은 원문 제외, 직접 호출한 팔레트는 메인" },
 ]
 
 [[behavior]]
@@ -793,12 +809,12 @@ id = "WIN.F09B"
 scope = "F09B"
 runner = "windows"
 source = "tests/ci/native/f09b.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/workspace.html","src/article.html","src/keymap.js","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/workspace.html","src/article.html","src/keymap.js","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs","src/reader-search.js"]
 decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
-  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합, 공급망 한 행씩 이동·Tab 순환·상세에서 Ctrl+P 취소·한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 중 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 명령·검색·초안 분리, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
+  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합, 공급망 한 행씩 이동·Tab 순환, 상세에서 설계 의도와 표 검색·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 중 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 본문과 추가 문서 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
 ]
 
 [[behavior]]

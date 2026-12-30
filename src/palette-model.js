@@ -19,7 +19,7 @@ const collator = new Intl.Collator("ko");
 
 function match(text, field, needle, initial) {
   if (!text) return [];
-  const title = field === "name";
+  const title = field === "name" || field === "heading";
   if (initial && !title) return [];
   const chars = [...text];
   const offsets = [];
@@ -57,7 +57,7 @@ function match(text, field, needle, initial) {
   return rows;
 }
 
-export function findTargets({docs, report, mode, hidden=new Set(), placed=new Set(), composing=false}, text) {
+export function findTargets({docs, report, mode, hidden=new Set(), placed=new Set(), composing=false, sections}, text) {
   const raw = normalize(text);
   const key = initialKey(raw);
   const initial = key.length >= 2 || (composing && key.length===1);
@@ -75,8 +75,10 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
   const rows=[];
   for (const d of byId.values()) {
     const node = d.kind==="node";
-    if (!node && !["relation","definition"].includes(d.kind)) continue;
-    const ids = node ? [d.id] : d.nodes;
+    const section = mode==="find" ? sections?.get(d.id) : null;
+    const note = section && d.kind==="note";
+    if (!node && !note && !["relation","definition"].includes(d.kind)) continue;
+    const ids = node ? [d.id] : note ? [] : d.nodes;
     if (mode!=="find" && (hidden.has(d.id) || !ids.length ||
         ids.some(id=>hidden.has(id) || byId.get(id)?.kind!=="node"))) continue;
     if (mode==="remove" && (!node || !placed.has(d.id))) continue;
@@ -84,11 +86,14 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
       ...match(d.name,"name",needle,initial),
       ...match(node ? (mode==="find" ? d.intro?.definition : "") : d.text,"text",needle,initial),
       ...[...(equations.get(d.id)||[])].flatMap(t=>match(t,"formula",needle,initial)),
+      ...(section?.blocks.flatMap((block,i) =>
+        match(block.text,block.heading ? "heading" : "body",needle,initial)
+          .map(hit=>({...hit,block:i}))) || []),
     ].sort((a,b)=>a.rank-b.rank);
     if (needle && !hits.length) continue;
-    const kind=node ? "노드" : d.kind==="relation" ? "관계 명제" : "정의 명제";
-    rows.push({id:d.id,doc:d,ids,kind,hits,rank:hits[0]?.rank ?? (node ? 0 : 1),
-      context:node ? d.file : ids.map(id=>byId.get(id)?.name || id).join(" · ")});
+    const kind=node ? "노드" : note ? "세부 문서" : d.kind==="relation" ? "관계 명제" : "정의 명제";
+    rows.push({id:d.id,doc:d,ids,kind,hits,section,rank:hits[0]?.rank ?? (node ? 0 : 1),
+      context:node || note ? d.file : ids.map(id=>byId.get(id)?.name || id).join(" · ")});
   }
   const counts = new Map();
   for (const r of rows) {

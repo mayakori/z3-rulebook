@@ -2,6 +2,7 @@ import { $, root, shortcuts } from "./common.js";
 import { invoke } from "./project.js";
 import { findTargets, commandRows, emptySearch, recordSearch, singleInitial } from "./palette-model.js";
 import { mountPalette, clearMatches, highlightResult } from "./palette-view.js";
+import { readerSections } from "./reader-search.js";
 
 // The reader may finish loading either before or after open_article resolves.
 // Send once immediately and again on readiness, addressed to that window only.
@@ -36,7 +37,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   const {commands}=shortcuts;
   let session, history=emptySearch(), project, channel, composing=null, draft="";
   let grabbing, pending, callerFocus, lastPointer;
-  let stopOpening;
+  let stopOpening, sections;
   const mode = ()=>session?.mode;
   const active = ()=>session?.rows[session.index];
   const focus = el=>el?.isConnected && el.focus({preventScroll:true});
@@ -52,7 +53,8 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   const say = text=>{ $("#palette-feedback").textContent=text; };
   const ready = ()=>!!current().data?.project && !blocked();
   const shortcut = id=>shortcuts.localKeys(id)[0] || "";
-  const next = {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
+  const next = reader ? {find:"codex", codex:"find"} :
+    {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
   const dialog=document.createElement("dialog");
   dialog.id="palette-confirm";
   dialog.setAttribute("aria-labelledby","palette-prompt");
@@ -74,6 +76,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   }
   function bind(replace=false) {
     const {data}=current();
+    if (reader) sections=null;
     const token=data?.project;
     const changed=token!==project;
     if (changed) {
@@ -169,7 +172,9 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (action==="find" && !text.trim()) return history.items.map(r=>({...r,previous:true}));
     // Warning-only scans reuse the previous index, but return new JSON objects.
     // Keep the identity used for commit validation tied to the live index.
-    const targets=findTargets({docs:reader ? [data.doc] : [...index.byId.values()], report:data.report,
+    if (reader) sections ??= readerSections($("#body"),data);
+    const docs=reader ? [...sections.values()].map(s=>s.doc) : [...index.byId.values()];
+    const targets=findTargets({docs,sections,report:data.report,
       hidden:state?.hidden,placed:state?.placed,mode:action,composing:!!composing},text);
     return action==="command" ? [...commandRows(history,options(),text),...targets] : targets;
   }
@@ -411,7 +416,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     const previous=active();
     const fresh=matches(session.text);
     const {data,index}=current();
-    const missing = row=>row?.doc && (reader ? data.doc.id!==row.id : !index.byId.has(row.id));
+    const missing = row=>row?.doc && (reader ? !sections?.has(row.id) : !index.byId.has(row.id));
     for (const [i,row] of old.entries()) {
       if (missing(row)) fresh.splice(Math.min(i,fresh.length),0,{...row,disabled:true});
     }
@@ -422,7 +427,8 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     // Compare the chosen field, not a serialization of every repeated excerpt.
     const oldHit=previous?.hits?.[session.spot], newHit=fresh[indexNow]?.hits?.[session.spot];
     const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc) ||
-      (mode()==="find" && (oldHit?.field!==newHit?.field || oldHit?.text!==newHit?.text)));
+      (mode()==="find" && (oldHit?.field!==newHit?.field || oldHit?.text!==newHit?.text ||
+        oldHit?.block!==newHit?.block)));
     session.index=changed && !missing(previous) ? -1 : indexNow;
     if (changed && mode()==="find") {
       session.reselect=true;
@@ -503,11 +509,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (ev.key==="Tab" && plain) {
       const ignore=shortcuts.widgetBlocked(ev) || ev.repeat || composing;
       ev.preventDefault();
-      if (!ignore) {
-        const target=next[mode()];
-        if (reader && target==="command") requestCommand();
-        else open(target);
-      }
+      if (!ignore) open(next[mode()]);
       return;
     }
     if (shortcuts.widgetBlocked(ev) || composing) return;
@@ -529,7 +531,8 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   });
   tool.onclick=()=>{
     if (composing) return;
-    if (mode()==="find" || mode()==="codex" || (!mode() && reader)) requestCommand();
+    if (reader) open(next[mode() || defaultMode]);
+    else if (mode()==="find" || mode()==="codex") requestCommand();
     else open("find");
   };
   host.onmousedown=ev=>{if(ev.target!==input)ev.preventDefault();};

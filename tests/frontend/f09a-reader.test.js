@@ -27,12 +27,12 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     expect(find("#palette-count").textContent).toContain("1건");
     find("[data-more]").click();
     const snippets=document.querySelectorAll(".palette-snippet");
-    expect(snippets).toHaveLength(2);
+    expect(snippets).toHaveLength(3);
     snippets[1].click();
     const words=[...facts.querySelectorAll(".original mark")];
     expect(words.map(m=>m.textContent)).toEqual(["총출력","총출력"]);
     expect(scrolled.at(-1)).toBe(words[1]);
-    expect(find(".reading mark")).toBeNull();
+    expect(find(".reading .markdown").textContent).toBe("총출력");
     press("Escape");
     expect(facts.scrollTop).toBe(65);
     expect(reading.scrollTop).toBe(90);
