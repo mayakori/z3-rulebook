@@ -161,7 +161,7 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo", "favorites.toggle", "library.toggle"];
+  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo", "favorites.toggle", "commandPalette.open", "rule.find", "library.toggle"];
   expect(ids()).toEqual(ctrlCommands);
   expect(key("b").dataset.state).toBe("bound");
   press("Alt", { ctrlKey: true, altKey: true });

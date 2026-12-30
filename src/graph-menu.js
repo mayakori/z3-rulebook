@@ -51,11 +51,12 @@ export function nearestWires(edges, p, z, hover = false) {
 }
 
 export function graphMenu(focusBoard) {
-  let panel, previous, dismissClick = false;
+  let panel, previous, previewNode, dismissClick = false;
   function close(restore = false) {
     if (!panel) return;
     panel.remove();
     panel = null;
+    previewNode = null;
     if (restore) {
       if (previous?.isConnected && previous !== document.body) previous.focus({ preventScroll: true });
       else focusBoard();
@@ -65,6 +66,7 @@ export function graphMenu(focusBoard) {
   function open(gesture, heading, actions) {
     close();
     previous = gesture.previous;
+    previewNode = gesture.previewNode;
     panel = document.createElement("div");
     panel.className = "rg-graph-menu";
     panel.setAttribute("role", "menu");
@@ -127,5 +129,8 @@ export function graphMenu(focusBoard) {
     }
   });
   window.addEventListener("blur", () => close());
-  return { open, close, visible: () => !!panel };
+  return {
+    open, close, visible: () => !!panel,
+    previewNode: () => panel?.contains(document.activeElement) ? previewNode : null,
+  };
 }

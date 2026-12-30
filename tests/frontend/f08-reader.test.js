@@ -31,6 +31,12 @@ test("F08 the reader alternates body edits and pin changes, retaining failed und
   const input=find("#body-source");
   expect(input.value).toBe("기존");
   input.value="수정";input.dispatchEvent(new Event("input",{bubbles:true}));
+  for (const key of ["p","f"]) {
+    input.dispatchEvent(new KeyboardEvent("keydown",{key,ctrlKey:true,bubbles:true,cancelable:true}));
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("수정");
+  }
+  expect(ipc.mock.calls.some(([cmd])=>cmd==="palette_window")).toBe(false);
   find("#body-save").click();
   await vi.waitFor(()=>expect(find(".markdown").textContent).toContain("수정"));
   expect(ipc.mock.calls.find(c=>c[0]==="save_article_body")[1]).toMatchObject({project:"F08",id:"c",version:"v1",body:"수정"});

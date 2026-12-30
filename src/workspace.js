@@ -14,6 +14,7 @@ import {
 } from "./project.js";
 import { installLibrary, listOrder } from "./library.js";
 import { createBoard } from "./board.js";
+import { installPalette } from "./palette.js";
 import {
   isClaim, modeOf, orderedClaims, relatedSelection, restoredSelection, selectedItems,
   selectionFields, selectionSnapshot, selectCard, selectClaim, selectNodes,
@@ -196,6 +197,7 @@ const sheets = installSheets({
   discardPages: history.discardPages,
   get: () => ({index}), blocked: interactionBlocked, save: remember,
   show(page) {
+    palette.close();
     history.endWheel();
     const libraryState = state.library;
     state = initial();
@@ -212,6 +214,62 @@ const sheets = installSheets({
     dropdown.close();
     draw(true,true,sheet?.board);
     graph.focusBoard();
+  },
+});
+const palette = installPalette({
+  graph,menu,notify:notice,
+  current:()=>({data:catalog,index,state,writer}),
+  // A scan started before Enter can invalidate the currently highlighted row.
+  checkSource() {
+    const project=catalog.project;
+    const verify=()=>{
+      if (busy || stale || catalog.project!==project || $("#choose").disabled) return false;
+      void load("palette");
+      return polling;
+    };
+    // A poll that began before the gesture can return an unchanged revision.
+    // A CLI replacement has no poll promise: never use its cached predecessor.
+    return polling ? polling.then(verify) : verify();
+  },
+  blocked:()=>interactionBlocked() || !panel.hidden || $("#work").inert,
+  favorite(id,ev,resume) {
+    const doc=index.byId.get(id);
+    if (!doc) return;
+    const actions=[["detail","세부 설명 열기",()=>{
+      resume();
+      if (index.byId.get(id)===doc) void commands.run("document.open",{id,node:true});
+    }]];
+    const unpin=favorites.previewUnpin(doc);
+    if (unpin) actions.push([unpin[0],unpin[1],()=>{unpin[2]();resume();}]);
+    menu.open({x:ev.clientX,y:ev.clientY,previous:document.activeElement,previewNode:doc},doc.name,actions);
+  },
+  apply({ids,operation,layout,direct,manual}) {
+    const before=history.snapshot();
+    const camera=graph.snapshot().camera;
+    const removing=operation==="remove";
+    const changed=removing || manual || ids.some(id=>!state.placed.has(id)) ||
+      ids.length!==before.selection.nodes.length ||
+      ids.some(id=>!before.selection.nodes.includes(id)) ||
+      ["x","y","z"].some(k=>camera[k]!==layout.camera[k]);
+    if (!changed) return false;
+    if (removing) {
+      const id=ids[0];
+      state.placed.delete(id);
+      state.companions.delete(id);
+      state.expanded.delete(id);
+      const attached=new Set((index.links.get(id)||[]).map(r=>r.id));
+      layout.labels=layout.labels.filter(([key])=>!attached.has(key));
+      selectNodes(state,index,before.selection.nodes.filter(n=>n!==id),before.selection.direct);
+    } else {
+      for (const id of ids) {
+        state.placed.add(id);
+        state.companions.delete(id);
+      }
+      selectNodes(state,index,ids,direct || (ids.length===1 ? ids[0] : before.selection.direct));
+    }
+    draw(true,true,layout);
+    history.record(before);
+    return true;
   },
 });
 shortcuts.setContext((target) => ({
@@ -523,7 +581,7 @@ function warningContent() {
 function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
-function apply(data, background = false, { personal, replaceSheet, replacePins, replaceVisits } = {}) {
+function apply(data, background = false, { personal, replaceSheet, replacePins, replaceVisits, replaceSearch } = {}) {
   const projectChanged = catalog?.project !== data.project;
   const reset = replaceSheet || projectChanged;
   // A watcher revision can advance without any change to the rendered
@@ -548,10 +606,14 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
     return;
   }
   pendingScan = null;
+  if (reset) palette.close();
+  else if (!sameView) palette.suspend();
   const menuChanged = menu.visible() && !reset &&
     [...selectedItems(state).nodes, ...selectedItems(state).claims]
       .some((id) => index.byId.get(id)?.kind !== next.byId.get(id)?.kind);
-  if (!preserveGesture) menu.close(true);
+  // The temporary card's menu is bound to the old index, even on a
+  // report-only refresh. Return focus to the query before repainting it.
+  if (!preserveGesture || (!sameView && menu.previewNode())) menu.close(true);
   if (!preserveGesture) favorites.cancel();
   if (replacePins && !reset) history.clearPins();
   // F14 refreshes the writer after a personal edit. A setting change
@@ -657,6 +719,8 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   $("#library-toggle").hidden = $("#work").hidden = false;
   if (reset) panes.layout();
   if (!sameView) draw(false, reset, reset ? sheet?.board : graph.snapshot());
+  palette.bind(replaceSearch);
+  if (!sameView || replaceSearch) palette.refresh();
   if (!sameView) {
     if (!panel.hidden) reportContent();
     else $("#entries").replaceChildren();
@@ -717,6 +781,7 @@ function finishLoad() {
 async function load(action) {
   const choosing = action === "choose";
   if (choosing) {
+    palette.close();
     list.cancel();
     favorites.cancel();
     // A background refresh can delay the picker. Lock editing as soon as
@@ -741,7 +806,7 @@ async function load(action) {
     const data = choosing
       ? await invoke("choose_folder")
       : await invoke("refresh_folder", {
-          force: catalog?.watching === false && Date.now() >= nextScan,
+          force: action==="palette" || (catalog?.watching === false && Date.now() >= nextScan),
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
@@ -757,6 +822,8 @@ async function load(action) {
       list.cancel();
       favorites.cancel();
       stale = true;
+      palette.close();
+      $("#command-palette").hidden = true;
       dropdown.close();
       $("#entries").replaceChildren();
       if (warnings.open) warnings.close();
@@ -996,6 +1063,7 @@ export async function control({command, args, project}) {
     dialogOpen: shortcutSettings.isOpen() || !!document.querySelector("dialog[open]"),
   });
   if (command === "state") return snapshot();
+  if (command !== "flush") palette.close();
   if (command === "dialog.close") {
     if (args.dialog === "settings" && shortcutSettings.isOpen()) await shortcutSettings.close();
     else if (args.dialog === "help" && $("#help-sheet").open) $("#help-sheet").close();

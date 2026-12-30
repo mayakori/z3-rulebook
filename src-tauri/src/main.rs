@@ -282,6 +282,7 @@ fn main() {
             workspace::body::travel_article_body,
             workspace::body::release_article_edit,
             workspace::body::set_article_editing,
+            workspace::navigation::palette_window,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {

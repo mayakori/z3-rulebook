@@ -15,6 +15,7 @@ import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
 import { installReaderNavigation, readerScrollHost } from "./reader-navigation.js";
 import { installReaderHistory } from "./reader-history.js";
+import { installPalette } from "./palette.js";
 
 let project = "",
   revision = 0,
@@ -160,7 +161,14 @@ const editor=installReaderHistory({current:()=>current,display,navigating:()=>na
 const blocked=()=>editor.blocked() || bindFavorites.requesting();
 const navigation=installReaderNavigation({current:()=>current, display, status, blocked});
 const bindFavorites = installFavoriteReader(editor.history,()=>editor.blocked() || navigation.pending());
+const palette=installPalette({
+  reader:true, current:()=>({data:current}),
+  blocked:()=>!revision || blocked() || navigation.pending() || !!$("dialog[open]"),
+  notify:message=>{ status.textContent=status.title=message; },
+});
 function display(data, position) {
+  if (current?.doc.id!==data.doc.id) palette.close();
+  else palette.suspend();
   if(position)bindFavorites(null);
   current = data;
   bindFolderZoom(data.project, data.appZoom);
@@ -215,6 +223,8 @@ function display(data, position) {
   revision = data.revision;
   editor.bind(data);
   navigation.bind(data);
+  palette.bind();
+  palette.refresh();
   // Restore the final scroll range first, including the bottom pin toolbar.
   bindFavorites(data);
   body.querySelector(".reading").scrollTop = oldScroll;
@@ -241,6 +251,8 @@ async function reload() {
     if (data && generation===navigation.generation() && epoch===editor.epoch() && !blocked()) display(data);
   } catch (err) {
     if(generation!==navigation.generation() || epoch!==editor.epoch() || blocked())return;
+    palette.close();
+    $("#command-palette").hidden=true;
     bindFavorites(null);
     current = null;
     $("#body-edit").disabled=true;

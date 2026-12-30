@@ -62,8 +62,8 @@ test("Q14 deferred reader relocation updates the original pin without changing i
   const calls = [];
   const Previous = globalThis.BroadcastChannel;
   globalThis.BroadcastChannel = class {
-    constructor() {
-      channel = this;
+    constructor(name) {
+      if (name.startsWith("rulegraph.favorites.")) channel = this;
     }
     close() {}
     postMessage(msg) {
@@ -609,8 +609,8 @@ test("Q14 a lost point cannot be erased by a normal toggle and can be repaired i
   vi.stubGlobal(
     "BroadcastChannel",
     class {
-      constructor() {
-        bridge = this;
+      constructor(name) {
+        if (name.startsWith("rulegraph.favorites.")) bridge = this;
       }
       close() {}
       postMessage() {}

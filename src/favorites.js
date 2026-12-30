@@ -219,11 +219,23 @@ export function installFavorites({
     const action = unpinAction(picks.some((p) => p.id === id && !p.point) ? picks : [shortcut(item)]);
     if (action) menu.open({ x: ev.clientX, y: ev.clientY, previous: button }, item.name, [action]);
   });
+  // A preview card is not part of the sheet selection. Its focused menu
+  // accepts the configured favorite shortcut without committing the card.
+  function preview() {
+    const doc = menu.previewNode();
+    return doc && byId().get(doc.id) === doc ? doc : null;
+  }
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
-    enabled: (ctx) => ctx.rulesView && !ctx.recentFocused && !readOnly && !ctx.menuOpen && active() && selected().length > 0,
-    run: () => toggle(selected()),
+    enabled: (ctx) => ctx.rulesView && !ctx.recentFocused && !readOnly && active() &&
+      (ctx.menuOpen ? !!preview() : selected().length > 0),
+    run: () => {
+      const doc = preview();
+      if (!doc) return toggle(selected());
+      menu.close(true);
+      toggle([shortcut(doc)]);
+    },
   });
 
   // A reader may resolve an off-budget anchor during a dialog or drag.
@@ -433,6 +445,7 @@ export function installFavorites({
     paint,
     report,
     unpinAction,
+    previewUnpin: doc => unpinAction([shortcut(doc)]),
     cancel: panel.cancel,
     dragging: panel.dragging,
   };

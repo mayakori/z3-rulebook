@@ -539,6 +539,7 @@ impl Service {
                 Change::Workspace(_) => reload["replaceSheet"] = json!(true),
                 Change::Pins(_) => reload["replacePins"] = json!(true),
                 Change::Visits(_) => reload["replaceVisits"] = json!(true),
+                Change::Search(_) => reload["replaceSearch"] = json!(true),
                 Change::AppZoom(_) | Change::Appearance(_) | Change::Keybindings(_) => {}
             }
             let result = ws.save(project.ok_or("TARGET_CHANGED")?, change)?;

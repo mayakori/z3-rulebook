@@ -248,6 +248,7 @@ enum Slot {
     Favorites,
     Bookmarks,
     Visits,
+    Search,
 }
 use Slot::*;
 const SLOTS: [Slot; 4] = [Profile, Settings, Keybindings, Workspace];
@@ -261,6 +262,7 @@ impl Slot {
             Favorites => "favorites.json",
             Bookmarks => "bookmarks.json",
             Visits => "visit-history.json",
+            Search => "search-history.json",
         }
     }
     fn valid(self, text: &str, owner: &str) -> bool {
@@ -287,6 +289,7 @@ impl Slot {
             }
             Workspace => navigation::valid_workspace(v),
             Visits => navigation::valid_visits(&v),
+            Search => navigation::valid_search(&v),
             Favorites | Bookmarks => pins::valid_file(self, &v),
         }
     }
@@ -301,6 +304,7 @@ pub enum Change {
     Keybindings(Vec<Value>),
     Pins(Value),
     Visits(Value),
+    Search(Value),
 }
 
 // The component path is native and fixed. Never recursively create a missing
@@ -572,6 +576,9 @@ impl Store {
         if self.pins.visits_damaged {
             notice = format!("{notice} {RECOVERY} · visit-history.json").trim().into();
         }
+        if self.pins.search_damaged {
+            notice = format!("{notice} {RECOVERY} · search-history.json").trim().into();
+        }
         if let Some(error) = &self.pins.error {
             notice = format!("{notice} {error}").trim().into();
         }
@@ -627,6 +634,7 @@ impl Store {
         let (key, value) = match change {
             Change::Pins(v) => return self.save_pins(v),
             Change::Visits(v) => return self.save_visits(v),
+            Change::Search(v) => return self.save_search(v),
             Change::Workspace(v) => (Workspace, v),
             Change::Appearance(appearance) => {
                 if !appearance.valid() {

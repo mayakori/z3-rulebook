@@ -8,6 +8,7 @@ pub(super) struct PinStore {
     files: Files,
     pub(super) error: Option<String>,
     pub(super) visits_damaged: bool,
+    pub(super) search_damaged: bool,
     profile_ready: bool,
 }
 
@@ -19,6 +20,7 @@ impl PinStore {
             files: Files::new(),
             error: None,
             visits_damaged: false,
+            search_damaged: false,
             profile_ready: false,
         }
     }
@@ -189,6 +191,7 @@ impl Store {
     fn read_pins(&mut self) -> Result<(), String> {
         self.pins.files.clear();
         self.pins.visits_damaged = false;
+        self.pins.search_damaged = false;
         self.pins.local = self.portable.is_none();
         if self.portable.is_some() {
             let pc = self.pin_location(true);
@@ -222,7 +225,7 @@ impl Store {
             }
         }
         let mut damaged = vec![];
-        for key in [Visits, Favorites, Bookmarks] {
+        for key in [Visits, Search, Favorites, Bookmarks] {
             match optional(&dir, key.name(), MAX_FILE) {
                 Ok(Some(s)) if key.valid(&s, &self.owner) => {
                     if self.pins.profile.is_some() && !self.pins.files.contains_key(&Profile) {
@@ -232,6 +235,7 @@ impl Store {
                 }
                 Ok(None) => (),
                 _ if key == Visits => self.pins.visits_damaged = true,
+                _ if key == Search => self.pins.search_damaged = true,
                 _ => damaged.push(key.name()),
             }
         }
@@ -316,6 +320,19 @@ impl Store {
         }
         self.save_profile_files(changes)
     }
+    pub(crate) fn search(&self) -> Value {
+        self.pins.files.get(&Search)
+            .and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null)
+    }
+    pub(crate) fn search_read_only(&self) -> bool {
+        self.blocked || self.pins.search_damaged || !self.pins.profile_ready
+    }
+    pub(super) fn save_search(&mut self, value: Value) -> Result<Value, String> {
+        if self.search_read_only() || !navigation::valid_search(&value) {
+            return Err(format!("{RECOVERY} · search-history.json"));
+        }
+        self.save_profile_files(Files::from([(Search, value.to_string())]))
+    }
     pub(crate) fn visits(&self) -> Value {
         self.pins.files.get(&Visits)
             .and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null)
@@ -356,7 +373,7 @@ impl Store {
                 tempfile::tempfile_in(&dir).map(drop)
             };
             if self.on_pc || policy.is_err() || writable_pins().is_err() {
-                if self.pins.visits_damaged || self.pins.error.is_some() {
+                if self.pins.visits_damaged || self.pins.search_damaged || self.pins.error.is_some() {
                     return Err(RECOVERY.into());
                 }
                 local = true;
@@ -367,7 +384,7 @@ impl Store {
                     if transaction::pending(&dir).map_err(|_| RECOVERY)? {
                         return Err(RECOVERY.into());
                     }
-                    for key in [Profile, Favorites, Bookmarks, Visits] {
+                    for key in [Profile, Favorites, Bookmarks, Visits, Search] {
                         if optional(&dir, key.name(), MAX_FILE)
                             .map_err(|_| RECOVERY)?
                             .as_ref()

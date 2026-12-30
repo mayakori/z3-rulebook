@@ -230,6 +230,29 @@ single("F13.SETTINGS", async (app, row) => {
   await saved();
   assert.deepEqual(bindings(), [{command:"graph.zoomIn", key:"F8", aliases:["F7"], global:false}]);
   row.extraKeys = bindings()[0].aliases;
+  const zoomRow = sheet.locator('[data-command="graph.zoomIn"]');
+  await zoomRow.locator("[data-add-key]").click();
+  await page.keyboard.press("g");
+  const label = zoomRow.locator("[data-bind]").last();
+  assert.equal(await label.innerText(), "G");
+  assert.ok(await label.evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Tab");
+  assert.ok(await zoomRow.locator("[data-clear-key]").last().evaluate(el =>
+    el === document.activeElement && getComputedStyle(el.parentElement).outlineStyle === "none"));
+  await page.keyboard.press("Shift+Tab");
+  row.keyFocus = await label.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+    return {
+      centered: Math.abs(text.left + text.right - box.left - box.right) < 1,
+      chip: getComputedStyle(el.closest(".ks-chip")).outlineStyle,
+      label: getComputedStyle(el).outlineStyle,
+      focused: el.matches(":focus-visible"),
+    };
+  });
+  assert.deepEqual(row.keyFocus, {centered:true, chip:"solid", label:"none", focused:true});
+  await shot("shortcut-focus");
   await sheet.locator("[data-reset-keys]").focus();
   await page.keyboard.down("Space");
   try {
