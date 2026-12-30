@@ -186,7 +186,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       ui.select(session.index,true);
     }
   }
-  function preview(scroll=false) {
+  function preview(scroll=!session?.collapsed) {
     clearMatches();
     if (!session || mode()==="codex") return;
     const item=active();
@@ -230,13 +230,14 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (!composing && input.value!==text) input.value=text;
     show();preview();
   }
-  function choose(index,scroll=false) {
-    if (!session?.rows[index] || index===session.index || pending || grabbing) return;
+  function choose(index,scrollList=false,spot=0) {
+    if (!session?.rows[index] || pending || grabbing ||
+        (index===session.index && spot===session.spot)) return;
     session.index=index;
     session.ticket=null;
-    session.spot=0;
+    session.spot=spot;
     session.reselect=false;
-    ui.select(index,scroll);
+    ui.select(index,scrollList);
     preview();
   }
   function restoreVisual() {
@@ -273,9 +274,12 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       restoreVisual();
       if (action==="find") {
         const positions=(reader ? ["#body",".facts",".reading"] : ["#rg-inspect-body","#rg-lib"])
-          .map(s=>[s,$(s)?.scrollTop || 0]);
+          .map(s=>[s,$(s)?.scrollTop || 0,$(s)?.scrollLeft || 0]);
         session.restoreScroll=()=>{
-          for (const [s,top] of positions) if ($(s)) $(s).scrollTop=top;
+          for (const [s,top,left] of positions) {
+            const pane=$(s);
+            if (pane) { pane.scrollTop=top; pane.scrollLeft=left; }
+          }
         };
       }
       session.mode=action;
@@ -536,16 +540,17 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     else open("find");
   };
   host.onmousedown=ev=>{if(ev.target!==input)ev.preventDefault();};
+  const pointedHit=target=>mode()==="find" ? Number(target.closest("[data-hit]")?.dataset.hit || 0) : 0;
   document.addEventListener("pointermove",ev=>{
     const coords=ev.clientX+","+ev.clientY;
     const row=ev.target.closest?.("[data-option]");
-    if(row && list.contains(row) && lastPointer!==coords) choose(+row.dataset.option);
+    if(row && list.contains(row) && lastPointer!==coords) choose(+row.dataset.option,false,pointedHit(ev.target));
     lastPointer=coords;
   });
   list.onclick=ev=>{
     const el=ev.target.closest("[data-option]");
     if (!el || composing || !session) return;
-    choose(+el.dataset.option);
+    choose(+el.dataset.option,false,pointedHit(ev.target));
     const row=active();
     if (!row || row.disabled) return;
     if (ev.target.closest("[data-more]")) {
@@ -555,10 +560,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       if (reader) channel?.postMessage({type:"forget",text:row.text});
       else saveHistory({...history,items:history.items.filter(r=>r.text!==row.text)});
       update("");
-    } else {
-      if (mode()==="find") session.spot=Number(ev.target.closest("[data-hit]")?.dataset.hit || 0);
-      confirm();
-    }
+    } else confirm();
   };
   function windowFocus() { host.classList.toggle("inactive",document.hidden || !document.hasFocus()); }
   window.addEventListener("focus",windowFocus);

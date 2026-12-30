@@ -182,10 +182,47 @@ single("F09B.PALETTE",async(app,row)=>{
   await capture(other,"reader-table");
   await local.fill("이 창에는 없는 문구");
   assert.deepEqual(await localIds(),[]);
+  await local.press("Escape");
+  const readingPosition=()=>other.evaluate(()=>["#body",".reading",".facts"].map(s=>document.querySelector(s).scrollTop));
+  const startPosition=await readingPosition();
+  await other.keyboard.press("Control+f");
+  await focus(other);
+  // Measure the actual matched line while the results are still open,
+  // including the stacked, 200% reader where the list covers the first lines.
+  async function shownAt(selector) {
+    await other.waitForFunction(selector=>{
+      const popup=document.querySelector("#palette-popup");
+      if (popup.hidden || document.activeElement.id!=="palette-query") return false;
+      const match=selector===".facts" ? document.querySelector(".facts .palette-hit") :
+        [...CSS.highlights.get("rulegraph-reader-find") || []].find(range=>
+          range.startContainer.parentElement.closest(selector));
+      const line=match?.getClientRects()[0];
+      if (!line) return false;
+      const box=document.querySelector("#body").getBoundingClientRect();
+      const menu=popup.getBoundingClientRect();
+      const covered=line.left<menu.right && line.right>menu.left;
+      return line.top>=Math.max(box.top,covered ? menu.bottom : 0)-1 && line.bottom<=box.bottom+1;
+    },selector,{timeout:3000});
+  }
   await local.fill("130kW");
   assert.deepEqual(await localIds(),["c","c","simulation"]);
   assert.equal(await highlighted(),"130kW130kW");
   assert.equal((await other.locator(".facts mark.palette-hit").allTextContents()).join(""),"130kW");
+  await shownAt(".extra td");
+  await local.press("ArrowDown");
+  await shownAt(".facts");
+  await other.locator("[data-result=c]").nth(1).hover();
+  await shownAt(".reading > .markdown");
+  await capture(other,"reader-follow-text");
+  await other.locator("[data-result=simulation]").hover();
+  await shownAt(".extra td");
+  assert.equal(await highlighted(),"130kW130kW");
+  await capture(other,"reader-follow-table");
+  await local.press("Escape");
+  assert.deepEqual(await readingPosition(),startPosition);
+  row.followed=["table","formula","paragraph","table","restored"];
+  await other.keyboard.press("Control+f");
+  await focus(other);
   await local.fill("석유");
   const oil=other.locator("[data-result=c]");
   row.oilMatches=await localIds();

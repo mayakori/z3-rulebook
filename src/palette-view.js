@@ -1,5 +1,5 @@
 import { $, $$, e, ic } from "./common.js";
-import { clearReaderMatches, paintReaderMatches } from "./reader-search.js";
+import { clearReaderMatches, paintReaderMatches, revealReaderMatch } from "./reader-search.js";
 
 // Encoded before insertion. Match offsets always refer to the source text.
 function snippet(hit,cache) {
@@ -248,6 +248,9 @@ export function highlightResult(row,reader,scroll,spot=0,results=[row]) {
     if (!reader) box.innerHTML+=`<button type="button" ${doc.kind==="node"?"data-node-open":"data-open"}="${e(id)}" aria-label="상세 창 열기">${ic("pop")}</button>`;
     panel.prepend(box);
   }
-  if (scroll) ($("#palette-evidence") || destination || found.at(-1))
-    ?.scrollIntoView?.({block:"nearest"});
+  if (scroll) {
+    const target=$("#palette-evidence") || destination || found.at(-1);
+    if (reader) revealReaderMatch(target);
+    else if (!target?.closest("#rg-board")) target?.scrollIntoView?.({block:"nearest"});
+  }
 }

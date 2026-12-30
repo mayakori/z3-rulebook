@@ -88,6 +88,13 @@ test("F09A expanded definition hits show the chosen source even for a placed nod
   press("f",true);
   type("증기");
   find("[data-result=t] [data-more]").click();
+  find("[data-result=t] .palette-snippet").dispatchEvent(new PointerEvent("pointermove",{
+    bubbles:true, clientX:25, clientY:40,
+  }));
+  expect(find("#palette-evidence div")?.textContent).toBe("팽창하는 증기로 회전축을 돌린다.");
+  expect(document.activeElement).toBe(field);
+  await flushPersonal();
+  expect(searches()).toHaveLength(0);
   find("[data-result=t] .palette-snippet").click();
   await vi.waitFor(()=>expect(find("#palette-popup").hidden).toBe(true));
   expect(find("#palette-evidence div")?.textContent).toBe("팽창하는 증기로 회전축을 돌린다.");

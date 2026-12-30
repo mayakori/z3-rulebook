@@ -2,6 +2,7 @@
 // Do not split or replace its text nodes: favorites and selections use them.
 const blockSelector = "p,h1,h2,h3,h4,h5,h6,li,pre,td,th,dt,dd,blockquote,figcaption";
 const name = "rulegraph-reader-find";
+let restoreInset;
 
 function blocksOf(article) {
   const blocks = [];
@@ -35,6 +36,43 @@ export function readerSections(body, data) {
 
 export function clearReaderMatches() {
   globalThis.CSS?.highlights?.delete(name);
+  restoreInset?.();
+  restoreInset=undefined;
+}
+
+// At narrow widths both columns scroll in #body. At desktop widths the
+// original and the Markdown each have their own scroll position.
+export function revealReaderMatch(element, location=element) {
+  const pane=element?.closest(".reading,.facts");
+  if (!pane) return;
+  const body=pane.closest("#body");
+  const viewport=getComputedStyle(pane).overflowY==="visible" ? body : pane;
+  const popup=document.getElementById("palette-popup");
+  element.scrollIntoView?.({block:"center",inline:"nearest",behavior:"instant"});
+
+  // The chosen line can be far from the center of its paragraph.
+  const line=()=>location.getClientRects?.()[0] || location.getBoundingClientRect?.();
+  if (!line()?.height) return;
+  for (const el of [element,viewport]) {
+    const box=el.getBoundingClientRect(), point=line();
+    if (point.left<box.left || point.right>box.right)
+      el.scrollLeft+=point.left-box.left-box.width/2;
+  }
+  const point=line(), box=viewport.getBoundingClientRect();
+  const menu=popup && !popup.hidden && popup.getBoundingClientRect();
+  const covered=menu && point.left<menu.right && point.right>menu.left;
+  const top=covered ? Math.max(box.top,menu.bottom+4) : box.top;
+  viewport.scrollTop+=(point.top+point.bottom-top-box.bottom)/2;
+
+  // At scrollTop zero an early match may still be behind the dropdown.
+  // Make just enough room for that line until the preview changes or closes.
+  const gap=top-line().top;
+  if (covered && gap>0 && viewport.scrollTop===0) {
+    const saved=viewport.style.paddingTop;
+    viewport.style.paddingTop=(parseFloat(getComputedStyle(viewport).paddingTop) || 0)+Math.ceil(gap)+"px";
+    viewport.scrollTop=0;
+    restoreInset=()=>{viewport.style.paddingTop=saved;};
+  }
 }
 
 // Matcher offsets count Unicode code points. DOM Range boundaries count UTF-16.
@@ -76,19 +114,6 @@ export function paintReaderMatches(rows, chosen, scroll) {
     }
   }
   if (paint?.size) CSS.highlights.set(name,paint);
-  if (scroll && destination) {
-    destination.scrollIntoView?.({block:"center",inline:"nearest"});
-    // A long paragraph or preformatted example can itself exceed the pane.
-    const rect=location.getBoundingClientRect?.();
-    if (rect) {
-      for (const el of [destination, destination.closest(".reading"), destination.closest("#body")]) {
-        if (!el) continue;
-        const box=el.getBoundingClientRect();
-        const point=location.getBoundingClientRect();
-        if (point.top<box.top || point.bottom>box.bottom) el.scrollTop+=point.top-box.top-box.height/2;
-        if (point.left<box.left || point.right>box.right) el.scrollLeft+=point.left-box.left-box.width/2;
-      }
-    }
-  }
+  if (scroll && destination) revealReaderMatch(destination,location);
   return !!destination;
 }

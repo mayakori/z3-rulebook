@@ -95,7 +95,7 @@ keep = "시트 배치·숨김·사용자가 새로 시작한 검색 및 기존 �
 cases = [
   {key="RETURN",test="F09A returns to the exact confirmed search without a second history write",input="미배치 명제 확정, ↗ 열기와 복귀",expected="같은 검색어와 행에 포커스 복귀, 중복 기록 없음"},
   {key="NEWER",test="F09A a newer query survives an older reader returning",input="상세 창을 열고 초성으로 새 검색",expected="새 검색 결과와 입력 유지"},
-  {key="DEFINITION",test="F09A expanded definition hits show the chosen source even for a placed node",input="카드 이름과 정의에서 일치, 정의 구절 클릭",expected="정의 자체를 읽고 노드 배치 유지"},
+  {key="DEFINITION",test="F09A expanded definition hits show the chosen source even for a placed node",input="카드 이름과 정의에서 일치, 정의 구절에 마우스를 올린 후 클릭",expected="확정 전에도 정의를 표시하고 노드 배치와 입력 포커스 유지"},
   {key="FUZZY",test="F09A fuzzy unit hits stay within the closest matching occurrence",input="계산식에서 13kW",expected="130 kW 중 13과 kW만 강조"},
   {key="CHANGED",test="F09A a changed comparison cannot be confirmed as its old occurrence",input="동일 원문에 다른 비교식 수신",expected="새 근거를 확인할 때까지 이동과 검색 기록 보류"},
   {key="VANISHED",test="F09A a vanished phrase is not a confirmed empty search",input="검색 중 구절 사라짐, Enter와 새 0건 검색",expected="사라진 구절 기록 없음, 다시 입력한 검색어만 기록"},
@@ -115,7 +115,7 @@ decisions = ["Q06-003","Q06-006","Q15-013"]
 given = "출력 상한 원문의 총출력 두 곳과 본문 한 곳"
 keep = "열린 창의 일치를 모두 표시하고 다른 창 위치 보존"
 cases = [
-  {key="OCCURRENCE",test="F09A a second occurrence scrolls to the chosen phrase and Escape restores the reader",input="세 행 중 둘째 구절 선택 후 취소",expected="세 곳을 바로 표시하고 둘째로 이동, 원래 위치와 포커스 복원"},
+  {key="OCCURRENCE",test="F09A a second occurrence scrolls to the chosen phrase and Escape restores the reader",input="검색 직후 첫 구절과 방향키로 고른 둘째 구절 확인, 확정 후 취소",expected="세 곳을 함께 강조하고 클릭 전에 위치 이동, 원래 위치와 포커스 복원"},
 ]
 
 [[behavior]]
@@ -130,6 +130,8 @@ keep = "메인 입력 순서와 검색 범위, 본문 링크와 고정 위치, �
 cases = [
   {key="BODY",test="F09A reader finds formatted text across inline elements without replacing source nodes",input="소제목, 굵은 글자 경계를 지나는 본문과 링크 검색",expected="일치 범위만 강조하고 원본 글자와 링크 보존"},
   {key="TABLE",test="F09A reader searches attached titles and table cells and scrolls to the selected source",input="추가 문서 제목과 표의 130kW 검색",expected="현재 창에서 표 셀로 이동, 새 창 없음"},
+  {key="FOLLOW",test="F09A reader follows hover and keyboard without confirming or losing the reading position",input="130kW 문단과 표 사이에 마우스·방향키 이동, Esc",expected="확정 전 해당 위치로 이동, 정지 포인터 무시, 입력 포커스와 전체 강조 유지, 취소 시 스크롤 복원"},
+  {key="OCCLUSION",test="F09A preview places the actual matching line below the open search list",input="검색 목록 뒤에 들어간 문단의 일치 구절",expected="목록 아래의 보이는 영역에 배치하고 Esc로 복귀"},
   {key="MODES",test="F09A reader Tab and icon cycle only between find and the independent Codex draft",input="상세 창 검색과 Codex를 Tab 및 아이콘으로 왕복",expected="두 입력만 순환, 검색과 초안 보존, 메인 호출 없음"},
   {key="NOTE",test="F09A reader switches the content index when opening a standalone note",input="본문 링크로 세부 문서로 이동",expected="새 문서의 본문만 검색"},
   {key="ALL",test="F09A lists and highlights all reader occurrences across documents including overlaps",input="문단과 추가 문서의 반복 구절, 가가가에서 가가, 반복된 수치",expected="위치별 행과 동시 강조, 선택과 재검색 정확성"},
@@ -817,7 +819,7 @@ decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
-  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합과 wrxq 검색, 공급망 한 행씩 이동·Tab 순환, 상세에서 석유·설계 의도와 표 검색·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 및 영문 키로 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 연결 노드 이름과 위치별 행, 본문과 추가 문서 전체 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
+  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합과 wrxq 검색, 공급망 한 행씩 이동·Tab 순환, 상세에서 석유·설계 의도와 표 검색·방향키·호버·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 및 영문 키로 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 연결 노드 이름과 위치별 행, 확정 없이 표·비교식·본문 이동과 취소 복원, 본문과 추가 문서 전체 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
 ]
 
 [[behavior]]

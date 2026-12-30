@@ -76,6 +76,83 @@ test("F09A reader searches attached titles and table cells and scrolls to the se
   }
 });
 
+test("F09A reader follows hover and keyboard without confirming or losing the reading position",()=>{
+  press("Escape");
+  const reading=find(".reading"), outer=find("#body");
+  reading.scrollTop=90;
+  reading.scrollLeft=22;
+  outer.scrollTop=40;
+  const old=Element.prototype.scrollIntoView;
+  const seen=[];
+  Element.prototype.scrollIntoView=function(){
+    seen.push(this);
+    reading.scrollTop+=40;
+    reading.scrollLeft=0;
+    outer.scrollTop+=20;
+  };
+  try {
+    press("f",true);
+    type("130kW");
+    const table=find("[data-result=simulation]");
+    const phrase=find("[data-result=c]");
+    const point=(el,x)=>el.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,clientX:x,clientY:13}));
+    point(phrase,28);
+    point(table,30);
+    expect(seen.at(-1)).toBe(find(".extra td:last-child"));
+    expect(table.ariaSelected).toBe("true");
+    press("ArrowDown");
+    expect(seen.at(-1)).toBe(find(".reading .markdown p:last-child"));
+    expect(phrase.ariaSelected).toBe("true");
+    const n=seen.length;
+    point(table,30);
+    expect(seen).toHaveLength(n);
+    point(table,31);
+    expect(seen.at(-1)).toBe(find(".extra td:last-child"));
+    expect(highlighted()).toBe("130kW".repeat(3));
+    expect(document.activeElement).toBe(field());
+    expect(find("#palette-popup").hidden).toBe(false);
+    expect(ipc.mock.calls.some(([cmd])=>["open_article","navigate_article"].includes(cmd))).toBe(false);
+    press("Escape");
+    expect([reading.scrollTop,reading.scrollLeft,outer.scrollTop]).toEqual([90,22,40]);
+    expect(document.activeElement).toBe(reading);
+  } finally {
+    if(old) Element.prototype.scrollIntoView=old;
+    else delete Element.prototype.scrollIntoView;
+  }
+});
+
+test("F09A preview places the actual matching line below the open search list",()=>{
+  press("Escape");
+  const reading=find(".reading");
+  // The fixture mounts the HTML without its desktop stylesheets.
+  reading.style.overflowY="auto";
+  reading.scrollTop=460;
+  press("f",true);
+  const bounds=(top,bottom)=>new DOMRect(20,top,350,bottom-top);
+  const pane=vi.spyOn(reading,"getBoundingClientRect").mockReturnValue(bounds(41,441));
+  const popup=vi.spyOn(find("#palette-popup"),"getBoundingClientRect").mockReturnValue(bounds(41,200));
+  const old=Range.prototype.getBoundingClientRect;
+  Range.prototype.getBoundingClientRect=function(){
+    const top=560-reading.scrollTop;
+    return bounds(top,top+20);
+  };
+  try {
+    type("부족해도");
+    const line=ranges()[0].getBoundingClientRect();
+    expect(line.top).toBeGreaterThanOrEqual(200);
+    expect(line.bottom).toBeLessThanOrEqual(441);
+    expect(find("#palette-popup").hidden).toBe(false);
+    press("Escape");
+    expect(reading.scrollTop).toBe(460);
+  } finally {
+    pane.mockRestore();
+    popup.mockRestore();
+    reading.style.removeProperty("overflow-y");
+    if (old) Range.prototype.getBoundingClientRect=old;
+    else delete Range.prototype.getBoundingClientRect;
+  }
+});
+
 test("F09A lists and highlights all reader occurrences across documents including overlaps",()=>{
   type("터빈");
   const rows=()=>[...document.querySelectorAll("#palette-results [data-result]")];

@@ -29,8 +29,12 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     const snippets=document.querySelectorAll(".palette-snippet");
     expect(snippets).toHaveLength(3);
     expect(document.querySelectorAll("[data-result=c]")).toHaveLength(3);
+    expect(scrolled.at(-1)).toBe(facts.querySelectorAll(".original mark")[0]);
     press("ArrowDown");
     expect(snippets[1].closest("[aria-selected=true]")).toBeTruthy();
+    expect(scrolled.at(-1)).toBe(facts.querySelectorAll(".original mark")[1]);
+    expect(document.activeElement).toBe(input);
+    expect(find("#palette-popup").hidden).toBe(false);
     snippets[1].click();
     const words=[...facts.querySelectorAll(".original mark")];
     expect(words.map(m=>m.textContent)).toEqual(["총출력","총출력"]);
