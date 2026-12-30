@@ -52,6 +52,61 @@ afterEach(async()=>{
   window.dispatchEvent(new Event("blur"));
 });
 
+test("F18 close protects unsaved parent and history pages independently",async()=>{
+  await open();
+  click("[data-list=t]");
+  click("[data-list=o]");
+  find("[data-el=t] .rg-node").dispatchEvent(new MouseEvent("dblclick",{bubbles:true,button:0}));
+  save("하위");
+  click("#sheet-new");
+  const before=await latest("workspace");
+  const canvases=await latest("canvases");
+  await open({workspace:before,canvases});
+  aux(tabs()[0]);
+  expect(find("#unsaved").open).toBe(true);
+  click('[data-answer="save"]');
+  await vi.waitFor(()=>expect(tabs()).toHaveLength(1));
+  const saved=await latest("canvases");
+  expect(saved.items).toHaveLength(2);
+  expect(saved.items[0].view.placed).toEqual(["t"]);
+  expect(saved.items[1].view.placed).toEqual(["t","o"]);
+  key(find("#tree-name"),"Enter");
+  click("[data-list=t]");
+  save("기본");
+  find("[data-el=t] .rg-node").dispatchEvent(new MouseEvent("dblclick",{bubbles:true,button:0}));
+  click("[data-list=s]");
+  click("#visit-back");
+  click("#sheet-new");
+  aux(tabs()[0]);
+  expect(find("#unsaved").open).toBe(true);
+  click('[data-answer="save"]');
+  await vi.waitFor(()=>expect(tabs()).toHaveLength(1));
+  expect((await latest("canvases")).items.at(-1).view.placed).toEqual(["t","s"]);
+});
+
+test("F18 repeated long names and queued saves retain Unicode and the last acknowledged revision",async()=>{
+  let version="initial";
+  const seen=[];
+  await open({canvasRevision:version},change=>{
+    if (!change.canvases) return {};
+    seen.push(change.canvases.ifMatch===version);
+    version=crypto.randomUUID();
+    return {canvasRevision:version};
+  });
+  const first="a".repeat(115)+"😀bbb";
+  click("[data-list=t]");
+  save(first);await flushPersonal();
+  click("#save");
+  const second=find("#tree-name").value;
+  expect(second.endsWith(" (2)")).toBe(true);
+  expect(second.length).toBeLessThanOrEqual(120);
+  expect(second.isWellFormed()).toBe(true);
+  key(find("#tree-name"),"Enter");
+  await flushPersonal();
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen.every(Boolean)).toBe(true);
+});
+
 test("F18 saved sheets restore by ID without copying visits or linked edits",async()=>{
   await open();
   click("[data-list=t]");

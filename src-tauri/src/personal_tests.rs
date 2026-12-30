@@ -170,6 +170,25 @@ fn f18_canvases_roundtrip_and_reject_cycles_bad_snapshots_and_stale_projects() {
 }
 
 #[test]
+fn f18_rejects_stale_lists_even_with_the_current_project_token() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    let first = json!({"version":1,"folders":[],"items":[{"id":"a","parent":"","name":"A","view":sheet(1)}]});
+    let mut stale = json!({"version":1,"folders":[],"items":[{"id":"b","parent":"","name":"B","view":sheet(2)}]});
+    let saved=save(&app,&view,json!({"canvases":first})).unwrap();
+    assert!(save(&app,&view,json!({"canvases":stale})).is_err());
+    assert!(saved["canvasRevision"].is_string());
+    stale["ifMatch"]=saved["canvasRevision"].clone();
+    save(&app,&view,json!({"canvases":stale})).unwrap();
+    stale["items"][0]["name"]=json!("old");
+    assert!(save(&app,&view,json!({"canvases":stale})).is_err());
+    let next=f.open(&app);
+    assert_eq!(personal(&next)["canvases"]["items"][0]["name"],"B");
+    assert_ne!(personal(&next)["canvasRevision"],saved["canvasRevision"]);
+}
+
+#[test]
 fn f18_installed_sessions_keep_only_the_local_canvas_library() {
     let f = Fixture::new();
     let app = Workspace::default();
