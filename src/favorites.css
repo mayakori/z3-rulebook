@@ -14,8 +14,8 @@
 }
 #rg-workbench #library-tabs button {
   flex: 1 1 auto;
-  gap: 4px;
-  padding: 0 5px;
+  min-width: 0;
+  padding: 0 1px;
   font-weight: 600;
   font-size: 12px;
   color: var(--soft);
@@ -26,17 +26,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#rg-workbench #library-tabs .rg-i {
-  width: 14px;
-  height: 14px;
-}
 #rg-workbench #library-tabs button[aria-selected="true"] {
   color: var(--main);
   background: var(--wash);
   box-shadow: inset 0 -2px var(--main);
-}
-#rg-workbench #library-tabs b {
-  font: 600 11px var(--mono);
 }
 #rg-workbench.workspace .filter {
   display: flex;
@@ -68,12 +61,6 @@
   height: 26px;
 }
 #rg-workbench #library:not(.show-favorites) #favorite-new {
-  display: none;
-}
-#rg-workbench .show-favorites #elements-tab #count {
-  display: none;
-}
-#rg-workbench .show-favorites #library-tabs .rg-i {
   display: none;
 }
 #rg-workbench #favorite-new:hover,
@@ -133,11 +120,6 @@
 #rg-workbench .favorite-row {
   position: relative;
 }
-#rg-workbench .favorite-group .favorite-group {
-  /* Stop indenting once the remaining width is needed by the row itself. */
-  margin-left: clamp(0px, 100% - var(--favorite-min, 98px), 8px);
-  box-shadow: -1px 0 var(--stroke);
-}
 #rg-workbench .favorite-group h3 {
   height: 26px;
   display: flex;
@@ -154,16 +136,7 @@
   flex: none;
   color: var(--soft);
 }
-#rg-workbench.workspace .favorite-row .rg-lib-item {
-  height: auto;
-  min-height: var(--compact);
-  min-width: 0;
-  gap: 6px;
-  padding-block: 4px;
-  padding-inline-start: 10px;
-}
 #rg-workbench .favorite-row .rg-lib-item > .rg-i {
-  width: 22px;
   flex: none;
   color: var(--soft);
 }
@@ -279,55 +252,5 @@
     max-width: 58%;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-}
-@container rg (max-width:900px) {
-  #rg-workbench #favorite-list {
-    --favorite-min: 78px;
-  }
-  #rg-workbench.workspace .favorite-group .rg-folder {
-    gap: 2px;
-    padding-inline: 2px;
-  }
-  #rg-workbench.workspace .favorite-row .rg-lib-item {
-    padding-block: 3px;
-    padding-inline-start: 3px;
-    font-size: 12px;
-    gap: 3px;
-  }
-  #rg-workbench .favorite-row .rg-lib-item > :is(.rg-art, .rg-i) {
-    width: 17px;
-    height: 17px;
-  }
-  #rg-workbench.workspace .rg-library #rg-lib .rg-lib-item {
-    font-size: 12px;
-  }
-  #rg-workbench.workspace .rg-library #rg-lib .rg-art {
-    width: 18px;
-    height: 18px;
-  }
-  #rg-workbench.workspace .rg-library .flag .rg-i {
-    width: 12px;
-    height: 12px;
-  }
-  #rg-workbench.workspace .rg-lib-item {
-    padding-inline-start: 5px;
-    gap: 3px;
-  }
-}
-@container library (max-width: 170px) {
-  #rg-workbench #favorite-new {
-    width: 21px;
-  }
-  #rg-workbench .show-favorites #library-tabs button {
-    padding-inline: 1px;
-  }
-  #rg-workbench #library-tabs .rg-i {
-    display: none;
-  }
-  #rg-workbench #library-tabs button {
-    gap: 2px;
-    font-size: 11px;
-    padding: 0 3px;
   }
 }

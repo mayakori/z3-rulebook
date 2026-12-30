@@ -226,16 +226,26 @@ def validate(name, row):
             return "BLOCKED"
         if any(footer[k] != v for k, v in bounds.items()):
             return "FAIL"
+        columns = None
+        fields = {"flagInset", "textStart", "groupStart", "fonts", "tabFits", "counters"}
         for tab in ("elementsLabel", "favoritesLabel"):
             labels = row.get(tab)
             if not isinstance(labels, dict):
                 return "BLOCKED"
             for width in ("narrow", "wide"):
                 size = labels.get(width)
-                if not isinstance(size, dict) or "flagInset" not in size:
+                if not isinstance(size, dict) or not fields <= size.keys():
                     return "BLOCKED"
-                if size["flagInset"] != 8:
+                if size["flagInset"] != 8 or size["counters"] != 0 or not size["tabFits"]:
                     return "FAIL"
+                if size["textStart"] != size["groupStart"]:
+                    return "FAIL"
+                if not isinstance(size["fonts"], list) or len(size["fonts"]) != 3:
+                    return "BLOCKED"
+                measured = (size["textStart"], size["fonts"])
+                if columns is not None and columns != measured:
+                    return "FAIL"
+                columns = measured
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {

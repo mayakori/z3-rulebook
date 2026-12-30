@@ -146,15 +146,30 @@ test("Q14 a slow favorites redraw cannot turn a library drag into a click", () =
     clock.mockRestore();
   }
 });
-test("Q14 compact tabs retain a single element heading and keep both source controls accessible", () => {
+test("Q14 compact tabs retain a single element heading and keep both source controls accessible", async () => {
+  await open(pinData([basic("a", "node", "f")], [
+    { id: "p", parent: "", name: "설비", collapsed: false },
+    { id: "f", parent: "p", name: "발전", collapsed: false },
+  ]));
   expect(find("#library > h2")).toBeNull();
-  expect(find("#elements-tab #count").textContent).toBe("3");
+  expect(all("#rg-lib [data-list]")).toHaveLength(3);
+  expect(find("#elements-tab").textContent).toBe("요소");
+  expect(find("#favorites-tab").textContent).toBe("즐겨찾기");
+  expect(find("#library .rg-qty, #count, #favorite-count")).toBeNull();
   expect(find("#library .filter #list-select")).toBeTruthy();
   expect(find("#library .filter #find")).toBeTruthy();
   find("#favorites-tab").click();
   expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
   expect(find("#favorite-panel > h2")).toBeNull();
   expect(find("#library-nav #favorite-new")).toBeTruthy();
+  expect(find("#favorites-tab").title).toBe("즐겨찾기");
+  expect(find("#favorite-list .rg-qty")).toBeNull();
+  expect(find("[data-pin-folder=f]").textContent).toBe("발전");
+  expect(ids()).toEqual(["a"]);
+  find("[data-pin-folder=p]").click();
+  expect(ids()).toEqual([]);
+  find("[data-pin-folder=p]").click();
+  expect(ids()).toEqual(["a"]);
   find("#elements-tab").click();
   expect(find("#elements-tab").getAttribute("aria-selected")).toBe("true");
 });

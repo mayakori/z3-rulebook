@@ -84,8 +84,8 @@ id = "Q14_MAIN"
 scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14.test.js"
-dependencies = ["src/project.js","src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md"]
-decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q14-014","Q10-033","Q14-015","Q14-016","Q14-017"]
+dependencies = ["src/project.js","src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/styles.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md"]
+decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q14-014","Q10-033","Q14-015","Q14-016","Q14-017","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022"]
 given = "개인 설정 대역과 노드·명제·본문 위치, 혼합 선택과 폴더"
 keep = "ID로 대상 구분, 원본과 기존 고정 보존"
 cases = [
@@ -105,7 +105,7 @@ cases = [
   { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
   { key="READONLY", test="Q14 partial recovery never queues a stale snapshot during folder switching", input="고정 파일 손상과 원본 이름 변경", expected="남은 항목 읽기 허용, 저장 요청 0건, 폴더 전환 가능" },
   { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
-  { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목·개수와 검색·선택 버튼, 탭 왕복", expected="겹치는 제목 없이 탭 한 줄과 필터 또는 폴더 생성 버튼 유지" },
+  { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목과 검색·선택 버튼, 하위 폴더 접기·펼치기와 탭 왕복", expected="탭·분류·폴더 제목에 개수 없음, 행과 필터·폴더 버튼 유지" },
   { key="TRAIL", test="Q14 a slow favorites redraw cannot turn a library drag into a click", input="목록 재정렬 뒤 700ms 지연된 후속 클릭 및 다음 누르기", expected="원래 제스처의 클릭은 무시하고 새 입력만 한 번 처리" },
   { key="DEFERRED", test="Q14 deferred reader relocation updates the original pin without changing its folder", input="구버전 창으로 고정 요청, 자동 점검 제외 문서를 다른 창과 조작 중인 창에서 복원, 해제·복원·재고정 뒤 이전 해제 요청 수신", expected="해당 창에 최신 상태를 응답하고 같은 버전의 좌표만 반영, 전환 시 한 항목 해제와 폴더 복원, 오래된 해제는 새 고정 보존" },
 ]
@@ -149,11 +149,11 @@ scope = "Q14"
 runner = "windows"
 source = "tests/ci/native/q14.cjs"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/workspace.css","src/styles.css","src/project.js","src/library.js","src/panes.js","src/favorites.js","src/favorite-list.js","src/favorite-model.js","src/favorite-reader.js","src/favorites.css","src/article.js","src/article.html","src/workspace.html","src/keymap.js","src/graph-history.js","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs"]
-decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q14-013","Q14-014","Q04-015","Q14-015","Q14-016","Q14-017"]
+decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q14-013","Q14-014","Q04-015","Q14-015","Q14-016","Q14-017","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022"]
 given = "비활성 데스크톱에서 분리된 개발판과 발전 설비 사본"
 keep = "앱 200%에서 작업하고 입력 데스크톱과 원본 유지"
 cases = [
-  { key="PINS", test="Q14.PINS", input="Ctrl+D와 안내 만료, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문단 위치 고정, 폴더 재선택·본문 다시 열기·드래그, 목록 폭 최소·최대 전환과 최소 폭에서 단축키 전환", expected="200%에서 하단바 상시 표시, 안내 전후 작업 영역 이동 0, t,c에서 t 복원, 상세 창 단축키 한 번에 위치와 목록 동기화, 커서 실제 표시, 두 행의 내용이 각 행 안에 표시되고 폴더와 캔버스에 놓은 뒤 t 한 개, 석유 발전기와 위치 문구 한 줄 말줄임, 별 없이 노드·명제·문단에 위반 표시, 두 탭 모두 경고 오른쪽 여백 8px, 혼합과 단일 선택의 단축키로 2→4→2→3→2개, 폭 복원 시 행 높이 동일, 종료 잔존 0", repeats=3 },
+  { key="PINS", test="Q14.PINS", input="Ctrl+D와 안내 만료, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문단 위치 고정, 폴더 재선택·본문 다시 열기·드래그, 목록 폭 최소·최대 전환과 최소 폭에서 단축키 전환, 분류 이동·폭 복원", expected="200%에서 하단바 상시 표시, 안내 전후 작업 영역 이동 0, t,c에서 t 복원, 상세 창 단축키 한 번에 위치와 목록 동기화, 커서 실제 표시, 두 행의 내용이 각 행 안에 표시되고 폴더와 캔버스에 놓은 뒤 t 한 개, 석유 발전기와 위치 문구 한 줄 말줄임, 별 없이 노드·명제·문단에 위반 표시, 두 탭 모두 경고 오른쪽 여백 8px, 혼합과 단일 선택의 단축키로 2→4→2→3→2개, 개수 표시 없이 실제 행으로 확인, 글자 크기·시작선·행 높이 동일, 원래 분류가 공간에 맞게 사라졌다 복귀, 종료 잔존 0", repeats=3 },
 ]
 
 # F04 v2 adopts the user's same-folder decision. 8d7b2e3 preserves the retired
@@ -316,7 +316,7 @@ cases = [
 [[behavior]]
 id = "F07_LIST"
 scope = "F07"
-decisions = ["B01-002","Q01-001","Q01-002","Q01-003","Q01-004","Q01-016","Q01-020","Q01-021","Q02-022","Q04-005","Q09-012","Q19-004","Q28-013"]
+decisions = ["B01-002","Q01-001","Q01-002","Q01-003","Q01-004","Q01-016","Q01-020","Q01-021","Q02-022","Q04-005","Q09-012","Q19-004","Q28-013","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022"]
 runner = "vitest"
 source = "tests/frontend/f07-library.test.js"
 dependencies = ["src/workspace.js","src/workspace.css","src/styles.css","src/library.js","src/board.js","src/personal.js"]
@@ -324,7 +324,8 @@ given = "발전 설비 목록과 개인 시트, 모의 화면 좌표와 포인�
 keep = "원본 분류를 유지하며 현재 시트만 바꾼다. 다른 폴더와 충돌 ID에 배치를 적용하지 않는다."
 cases = [
   { key = "START", test = "F07 diagonal threshold shows a ghost and insertion line without a trailing click", input = "4px와 3×4px 이동, 항목 위로 드롭 후 click", expected = "5px부터 유령·삽입선, 순서 변경 1회, 뒤따른 클릭만 무시" },
-  { key = "GROUP", test = "F07 folded and empty destinations accept a row and show its actual category", input = "접힌 자원과 빈 설비로 이동", expected = "끝에 추가, 자동 펼침, 개수와 원본 분류 유지" },
+  { key = "GROUP", test = "F07 folded and empty destinations accept a row and show its actual category", input = "접힌 자원과 빈 설비로 이동", expected = "끝에 추가, 자동 펼침, 원본 분류 유지, 제목에는 개수 없음" },
+  { key = "TAG_FIT", test = "F07 original categories fit the measured text area of each row including its path", input = "같은 패널에서 길이가 다른 이름과 경로, 남은 폭을 42에서 43으로 변경", expected = "이름과 경로가 모두 들어갈 때만 분류 표시, 폭 복원 시 재표시" },
   { key = "SECTION", test = "F07 section drag moves the whole folded section and never drops on the board", input = "접힌 설비 제목을 효과 뒤와 노드 뷰로 드래그", expected = "접힌 채 이동, 노드 추가 없음" },
   { key = "KEYS", test = "F07 section arrows and Alt movement keep focus across boundaries and announce moves", input = "좌우 접기, Alt 상하 이동, 경계·보조키·IME", expected = "분류 간 항목과 분류 이동, 포커스와 안내, 무효 입력 저장 없음" },
   { key = "DROP", test = "F07 drop uses the release point in a panned zoomed sheet and reuses an existing card", input = "앱 배율 200%에서 노드 뷰 이동·확대 후 검색 결과와 기존·숨긴 노드 배치", expected = "드래그 중 하단 문구 없이 유령과 드롭 영역 표시, 놓은 지점으로 한 번 배치, 이웃 1단계, 시점·숨긴 이웃 보존" },
@@ -1047,12 +1048,12 @@ id = "WINDOW_GATE"
 scope = "D03"
 runner = "pytest"
 source = "tests/ci/test_windows.py"
-decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-008","Q28-009","Q28-012","Q28-013","Q28-023","Q28-024","Q28-040","Q28-049"]
+decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-008","Q28-009","Q28-012","Q28-013","Q28-023","Q28-024","Q28-040","Q28-049","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022"]
 dependencies = ["tests/ci/win_dev.py","tests/ci/policy.py","tests/ci/windows_cases.py","tests/ci/run.py","tests/ci/trend.py","tests/ci/desktop.py","tests/ci/native/entry.cjs"]
 given = "비활성 데스크톱 실측 형식의 정상·오류·누락 자료"
 keep = "실제 창을 열지 않고 판정 로직만 검사"
 cases = [
-  { key="Q14_INSET", test="test_q14_warning_insets_in_both_tabs", input="요소와 즐겨찾기에서 최소·최대 폭의 경고 아이콘 여백 8px, 기존 1px·3px와 누락", expected="두 탭 모두 8px 통과, 불일치 실패, 누락 보류" },
+  { key="Q14_INSET", test="test_q14_warning_insets_in_both_tabs", input="두 탭 최소·최대 폭에서 경고 여백과 글자 크기·시작선·개수 표시를 대조", expected="경고 여백 8px, 글자 크기와 시작선 유지, 개수 없음. 측정값 불일치 실패, 누락 보류" },
   { key="ISOLATED_DRIVES", test="test_native_driver_does_not_inherit_user_drives", input="검사 전용 데스크톱에서 네트워크 드라이브를 분리한 실행 요청 실패", expected="호출자 로컬 권한과 작업 경로와 환경 보존, 일시 정지 상태로만 시작하고 실패 시 일반 세션으로 대체하지 않음" },
   { key="FOLDER", test="test_native_folder_transactions", input="폴더 취소·새 문서 ID 오류·작업명 불일치·창 제목 관측 누락", expected="상태 손실·오연결·제목 변경은 실패, 제목 증거 누락은 보류" },
   { key="READER", test="test_distinct_native_readers", input="중복 핸들, 시간 초과, 창 잔존 또는 관측 누락", expected="재사용·지연·잔존은 실패, 누락은 보류" },

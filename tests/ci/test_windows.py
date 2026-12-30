@@ -39,6 +39,10 @@ def validate(name, row):
 
 
 def test_q14_warning_insets_in_both_tabs():
+    measure = {
+        "flagInset": 8, "textStart": 32, "groupStart": 32, "counters": 0,
+        "fonts": ["13px", "12px", "12px"], "tabFits": True,
+    }
     row = {
         "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
         "position": True, "restored": True, "folder": True, "remaining": 0,
@@ -46,8 +50,8 @@ def test_q14_warning_insets_in_both_tabs():
         "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
         "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
         "footer": {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0},
-        "elementsLabel": {"narrow": {"flagInset": 8}, "wide": {"flagInset": 8}},
-        "favoritesLabel": {"narrow": {"flagInset": 8}, "wide": {"flagInset": 8}},
+        "elementsLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
+        "favoritesLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
     }
     assert validate("Q14.PINS", row) == "PASS"
     for tab in ("elementsLabel", "favoritesLabel"):
@@ -57,6 +61,10 @@ def test_q14_warning_insets_in_both_tabs():
             assert validate("Q14.PINS", bad) == "FAIL"
             del bad[tab][width]["flagInset"]
             assert validate("Q14.PINS", bad) == "BLOCKED"
+    for name, value in (("textStart", 40), ("counters", 1), ("fonts", ["12px", "11px", "11px"])):
+        bad = deepcopy(row)
+        bad["favoritesLabel"]["narrow"][name] = value
+        assert validate("Q14.PINS", bad) == "FAIL"
 
 
 def test_native_folder_transactions():

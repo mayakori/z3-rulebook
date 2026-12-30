@@ -206,6 +206,15 @@ single(
     assert.deepEqual(await ids(), ["t", "c"]);
 
     const divider = p.locator("#library-divider");
+    const pair = ["t:node", "c:position"];
+    async function verifyPins(expected) {
+      await p.locator("#favorites-tab").click();
+      const actual = await p.locator("[data-pin-id]").evaluateAll((items) =>
+        items.map((el) => el.dataset.pinId + ":" + el.dataset.pinKind),
+      );
+      assert.deepEqual(actual, expected);
+      await p.locator("#elements-tab").click();
+    }
     async function measureLabel(selector, key) {
       await divider.press(key);
       const label = p.locator(selector);
@@ -215,8 +224,19 @@ single(
         const row = el.closest(".rg-lib-row");
         const flag = row.querySelector(".flag.bad .rg-i").getBoundingClientRect();
         const box = el.getBoundingClientRect();
+        const library = document.querySelector("#library");
+        const title = row.querySelector(".entry-title");
+        const group = row.closest("section").querySelector("h3 .rg-folder span");
+        const tab = library.querySelector('[aria-selected="true"] span');
+        const start = (node) => node.getBoundingClientRect().left - library.getBoundingClientRect().left;
         return {
-          pane: document.querySelector("#library").clientWidth,
+          pane: library.clientWidth,
+          counters: library.querySelectorAll("#count, #favorite-count, .rg-qty").length,
+          tabText: tab.textContent,
+          tabFits: tab.scrollWidth <= tab.clientWidth,
+          fonts: [title, group, tab].map((node) => getComputedStyle(node).fontSize),
+          textStart: start(title),
+          groupStart: start(group),
           flagInset: row.getBoundingClientRect().right - flag.right,
           height: row.getBoundingClientRect().height,
           oneLine: box.height <= parseFloat(style.lineHeight) + 1 && box.height > 0,
@@ -247,15 +267,15 @@ single(
         await claim.click();
         assert.equal(await claim.getAttribute("aria-pressed"), "true");
         await p.keyboard.press("Control+d");
-        assert.equal(await p.locator("#favorite-count").textContent(), "4");
+        await verifyPins([...pair, "o:node", "c:relation"]);
         await p.keyboard.press("Control+d");
-        assert.equal(await p.locator("#favorite-count").textContent(), "2");
+        await verifyPins(pair);
         await claim.click({ modifiers: ["Control"] });
         assert.equal(await claim.getAttribute("aria-pressed"), "false");
         await p.keyboard.press("Control+d");
-        assert.equal(await p.locator("#favorite-count").textContent(), "3");
+        await verifyPins([...pair, "o:node"]);
         await p.keyboard.press("Control+d");
-        assert.equal(await p.locator("#favorite-count").textContent(), "2");
+        await verifyPins(pair);
         assert.equal(await p.locator("#library .pin-star, [data-star], [data-unpin]").count(), 0);
       }
       await shot(p, tab + "-narrow");
@@ -266,7 +286,29 @@ single(
       assert.equal(narrow.flagInset, 8);
       assert.equal(wide.flagInset, 8);
       assert.equal(narrow.height, wide.height);
+      for (const size of [narrow, wide]) {
+        assert.equal(size.counters, 0);
+        assert.equal(size.tabText, tab === "elements" ? "요소" : "즐겨찾기");
+        assert.equal(size.tabFits, true);
+        assert.equal(size.textStart, size.groupStart);
+      }
+      assert.equal(narrow.textStart, wide.textStart);
+      assert.deepEqual(narrow.fonts, wide.fonts);
     }
+    assert.equal(row.favoritesLabel.narrow.textStart, row.elementsLabel.narrow.textStart);
+    assert.deepEqual(row.favoritesLabel.narrow.fonts, row.elementsLabel.narrow.fonts);
+    // Move a warned node across groups. The original category is optional
+    // and follows the text space remaining after the warning and icon.
+    await p.locator("[data-list=t]").press("Alt+ArrowDown");
+    const category = p.locator("[data-list=t] .rg-kind");
+    await category.waitFor({ state: "visible" });
+    assert.equal(await category.textContent(), "설비");
+    await divider.press("Home");
+    await category.waitFor({ state: "hidden" });
+    assert.equal(await category.count(), 1);
+    await divider.press("End");
+    await category.waitFor({ state: "visible" });
+    assert.equal(await category.textContent(), "설비");
     row.listEllipsis = true;
     assert.deepEqual(errors, []);
   },

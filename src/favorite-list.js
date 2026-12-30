@@ -70,8 +70,6 @@ export function installFavoriteList({
     const { model, index, state, writer, readOnly, listProblems } = get();
     $("#favorite-new").disabled = readOnly;
     if (!index) return;
-    $("#favorite-count").textContent = model.items.length;
-    $("#favorites-tab").title = "즐겨찾기 " + model.items.length + "개";
     if (panel.hidden) {
       tree.replaceChildren();
       return;
@@ -85,7 +83,6 @@ export function installFavoriteList({
     };
     for (const f of model.folders) bucket(f.parent).folders.push(f);
     model.items.forEach((p, i) => bucket(p.folder).rows.push([p, i]));
-    const count = (id) => bucket(id).folders.reduce((n, f) => n + count(f.id), bucket(id).rows.length);
     function row([p, i]) {
       const doc = index.byId.get(p.id),
         issue = status(p, index.byId);
@@ -161,8 +158,6 @@ export function installFavoriteList({
         ic("right") +
         "<span>" +
         e(name) +
-        '</span><span class="rg-qty">' +
-        (id ? count(id) : content.rows.length) +
         "</span></button>" +
         (id
           ? '<button data-manage="' +

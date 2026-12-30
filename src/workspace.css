@@ -227,7 +227,7 @@
   filter: brightness(1.09);
 }
 #rg-workbench.workspace .rg-library {
-  container: library / inline-size;
+  --list-icon: 20px;
   min-height: 0;
   overflow: hidden;
 }
@@ -291,8 +291,10 @@
   content: "";
   display: inline-grid;
   place-content: center;
-  flex: 0 0 13px;
-  height: 13px;
+  box-sizing: border-box;
+  flex: 0 0 14px;
+  height: 14px;
+  margin-inline: calc((var(--list-icon) - 14px) / 2);
   border: 1px solid var(--soft);
   border-radius: 3px;
   font-size: 11px;
@@ -307,9 +309,18 @@
   display: none;
 }
 #rg-workbench.workspace .rg-folder {
-  padding: 0 9px 0 6px;
-  gap: 4px;
+  padding: 0 var(--pad);
+  gap: var(--step);
   justify-content: flex-start;
+}
+#rg-workbench.workspace .rg-group h3 {
+  height: 26px;
+}
+#rg-workbench.workspace .rg-folder-empty {
+  padding-inline: var(--pad);
+}
+#rg-workbench.workspace .rg-folder .rg-i:first-child {
+  width: var(--list-icon);
 }
 #rg-workbench.workspace .rg-library :is(.entry-title, .entry-name small, .rg-kind, .rg-folder span:nth-child(2)) {
   min-width: 0;
@@ -320,35 +331,28 @@
 #rg-workbench .entry-title {
   display: block;
 }
-#rg-workbench .rg-folder .rg-qty {
-  flex: none;
-  margin-left: auto;
-}
-#rg-workbench.workspace .rg-lib-item {
+/* Folder captions and every item share the same icon and text columns. */
+#rg-workbench.workspace .rg-library .rg-lib-item {
   justify-content: flex-start;
   min-width: 0;
   width: 100%;
+  padding: var(--step) var(--pad);
+  gap: var(--step);
 }
-/* Align the warning with the row edge, including indented favorites. */
-#rg-workbench.workspace .rg-library .rg-lib-item {
-  padding-inline-end: var(--pad);
+#rg-workbench.workspace .rg-library .rg-lib-item > :is(.rg-art, .rg-i) {
+  width: var(--list-icon);
+  height: var(--list-icon);
+}
+#rg-workbench.workspace .rg-library .flag .rg-i {
+  width: 14px;
+  height: 14px;
 }
 #rg-workbench.workspace .rg-lib-item:disabled,
 #rg-workbench.workspace .rg-folder:disabled {
   cursor: default;
 }
 #rg-workbench.workspace .rg-lib-item .rg-kind {
-  max-width: 40%;
-}
-/* The pane can be narrow even when the rest of the window is wide. */
-@container library (max-width: 170px) {
-  #rg-workbench.workspace .rg-library #rg-lib .rg-lib-item {
-    padding-inline-start: 4px;
-    gap: 3px;
-  }
-  #rg-workbench.workspace .rg-lib-item .rg-kind {
-    display: none;
-  }
+  flex: none;
 }
 #rg-workbench.workspace .rg-ghost {
   max-width: calc(100% - 12px);
@@ -364,9 +368,7 @@
 }
 #rg-workbench .entry-name {
   min-width: 0;
-}
-#rg-workbench #rg-lib .rg-lib-item:enabled .entry-name {
-  min-width: 2em;
+  flex: 1 1 auto;
 }
 #rg-workbench .entry-name small {
   display: block;
@@ -968,18 +970,6 @@
   #rg-workbench.workspace .rg-header #folder {
     padding-inline: 7px;
     font-size: 12px;
-  }
-}
-@container rg (max-width: 715px) {
-  #rg-workbench.workspace .rg-library .rg-group .rg-lib-item {
-    padding-inline-start: 6px;
-    gap: 5px;
-  }
-  #rg-workbench.workspace .rg-library .rg-group h3 {
-    display: block;
-  }
-  #rg-workbench.workspace .rg-folder .rg-qty {
-    display: inline;
   }
 }
 @container rg (max-width: 645px) {

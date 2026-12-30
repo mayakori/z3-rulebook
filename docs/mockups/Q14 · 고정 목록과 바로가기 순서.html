@@ -62,7 +62,6 @@ body.dashboard{height:100dvh;overflow:auto}
 #rg-workbench #qmenu .qfolder-editor button{width:auto;background:var(--wash);color:var(--main)}
 #rg-workbench .qhead{padding:0 10px;justify-content:flex-start;width:100%;min-height:var(--compact);gap:6px;font-weight:690}
 #rg-workbench .qhead:hover,#rg-workbench .qpin:hover{color:var(--main);background:var(--wash)}
-#rg-workbench .qhead .rg-tally{margin-left:auto}
 #rg-workbench .qhead .rg-i:last-child{width:13px}
 #rg-workbench #qpins .rg-group:last-child{border-bottom:0}
 #rg-workbench .qpin{color:var(--faint);width:24px;min-height:24px;flex:none;border-radius:2px}
@@ -127,14 +126,7 @@ body.dashboard{height:100dvh;overflow:auto}
  #rg-workbench #qdetail #detail-foot .rg-read{display:none}
 }
 #rg-workbench .qlostnote{color:var(--hot);font-weight:600}
-@container rg (max-width:900px){
- #rg-workbench :is(#rg-lib,#qpins) .rg-lib-item{padding-left:10px;gap:4px}
-}
 @container rg (max-width:715px){
- #rg-workbench #rg-lib .rg-lib-row>.qpin,#rg-workbench .qpr .qpin,#rg-workbench .qhead .rg-i:last-child{display:none}
- #rg-workbench :is(#rg-lib,#qpins) .rg-lib-item,#rg-workbench .qhead,#rg-workbench .qpr .rg-lib-item{justify-content:center;padding:0}
- #rg-workbench .qpr{padding:0}
- #rg-workbench .qpr .qname{display:none}
  #rg-workbench .qbar h1{width:100%}
 }
 @container rg (max-width:605px){
@@ -149,8 +141,6 @@ body.dashboard{height:100dvh;overflow:auto}
 #rg-workbench #qscene{max-width:65vw}
 #rg-workbench #qfreebar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 #rg-workbench.foldguide :is(#qfreebar,.qready){display:none}
-#rg-workbench .qchildren{margin-left:7px;border-left:1px solid var(--line)}
-#rg-workbench #qpins .qchildren .qchildren{margin-left:4px}
 #rg-workbench #qdetail .qsample{font-size:12px;border-left:var(--hair);color:var(--main);background:var(--wash);padding:0 7px}
 #rg-workbench #qdetail .qsample:disabled{color:var(--soft)}
 @container rg (max-width:715px){
@@ -166,7 +156,7 @@ body.dashboard{height:100dvh;overflow:auto}
 #rg-workbench #qlibraryTabs button[aria-selected=true]{font-weight:700;box-shadow:inset 0 -2px var(--main);background:var(--wash)}
 #rg-workbench #qlibraryTabs .rg-i{display:none}
 
-#rg-workbench #qobjectList .rg-lib-item{padding:0 4px 0 10px;gap:5px;white-space:normal;cursor:pointer}
+#rg-workbench #qobjectList .rg-lib-item{cursor:pointer}
 #rg-workbench #qobjectList .rg-lib-item .rg-i{flex-shrink:0}
 #rg-workbench #qobjectList .obj-title{height:var(--tiny);line-height:var(--tiny);padding:0 9px;color:var(--soft);background:var(--surface);border-block:var(--hair);font-size:11.5px;font-weight:600}
 #rg-workbench .rg-library[data-tab=favorites]>.rg-keys,#rg-workbench .rg-library[data-tab=objects]>.rg-keys{display:none}
@@ -174,40 +164,28 @@ body.dashboard{height:100dvh;overflow:auto}
 #rg-workbench .qbar #qshortcut kbd{border:0;background:var(--subtle);color:var(--soft);font:560 11px/17px Consolas,monospace;padding:0 4px;border-radius:3px}
 #rg-workbench #qpins .qempty{padding:12px 10px;color:var(--soft);font-size:12px;line-height:1.65;word-break:keep-all}
 #rg-workbench #qpins .qempty strong{color:var(--ink);font-weight:580}
-#rg-workbench #qpins .qhead .rg-tally{margin-left:auto}
 #rg-workbench #qpinResult{position:absolute;z-index:18;top:12px;left:50%;transform:translateX(-50%);padding:6px 10px;background:var(--paper);color:var(--ink);border-radius:4px;border:1px solid var(--line);box-shadow:0 3px 9px var(--shadow);font-size:12px;display:flex;gap:7px;align-items:center;width:max-content;max-width:calc(100% - 22px);pointer-events:none}
 #rg-workbench #qpinResult .rg-i{color:var(--main)}
 #rg-workbench #qpinResult b{color:var(--main)}
 @container rg (max-width:900px){
  #rg-workbench .rg-actions .rg-help-toggle span{display:none}
- #rg-workbench #qlibraryTabs button{padding-inline:2px;font-size:11px;gap:2px}
-}
-@container rg (max-width:715px){
- #rg-workbench #qpins>h2{flex-wrap:wrap;justify-content:center}
- #rg-workbench #qpins .qhead{min-width:28px}
- #rg-workbench #qpins .qgrouphead .qfolder-action{display:none}
- #rg-workbench #qpins .qgrouphead .rg-folder{padding:0 2px;gap:1px;font-size:10px}
- #rg-workbench #qpins .qgrouphead .rg-qty{display:none}
- #rg-workbench #qlibraryTabs{flex-direction:column}
- #rg-workbench #qlibraryTabs .rg-i{display:inline-block}
- #rg-workbench #qlibraryTabs .qtabtext,#rg-workbench #qobjectList .qname,#rg-workbench #qobjectList .qpin{display:none}
- #rg-workbench #qobjectList .obj-title{font-size:10px;padding:0;text-align:center}
- #rg-workbench #qpins .qempty{padding:2px 4px;font-size:10px}
- #rg-workbench #qobjectList .rg-lib-item{justify-content:center;padding:0}
 }
 #rg-workbench .qpin[aria-pressed=true]{color:var(--amber)}
 #rg-workbench .qpin[aria-pressed=true] .rg-i{fill:currentColor}
-#rg-workbench #qfavoritesTab .qcount{font-size:10.5px;line-height:15px;color:var(--main);font-weight:650}
-#rg-workbench #qfavoritesTab{font-variant-numeric:tabular-nums}
-#rg-workbench #qlibraryTabs button{padding-inline:3px;gap:3px}
-@container rg (max-width:900px){
- #rg-workbench #qlibraryTabs button{padding-inline:1px;font-size:11px;gap:2px}
- #rg-workbench #qfavoritesTab .qcount{font-size:10px}
-}
-@container rg (max-width:715px){
- #rg-workbench #qfavoritesTab .qtabtext{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- #rg-workbench #qfavoritesTab .qcount{position:absolute;right:2px;line-height:1;background:var(--paper);padding:1px}
-}
+/* All three tabs share a fixed leading column. Text clips in its own row. */
+#rg-workbench .rg-window{--left:clamp(136px,16cqi,180px)}
+#rg-workbench #qlibraryTabs button{padding-inline:1px;min-width:0}
+#rg-workbench #qlibraryTabs .qtabtext{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rg-workbench .rg-library :is(.rg-railword,.rg-kind){display:block;min-width:0}
+#rg-workbench .rg-library .rg-folder{font-size:12px;gap:var(--step);padding:0 var(--pad);justify-content:flex-start}
+#rg-workbench .rg-library .rg-folder .rg-i:first-child{width:20px}
+#rg-workbench .rg-library .rg-group h3{display:block;padding:0}
+#rg-workbench :is(#rg-lib,#qpins,#qobjectList) .rg-lib-item{height:auto;padding:var(--step) var(--pad);gap:var(--step);justify-content:flex-start}
+#rg-workbench .rg-library .rg-lib-item :is(.rg-railword,.qname){flex:1 1 auto}
+#rg-workbench .rg-library .rg-lib-item .rg-kind{flex:none}
+#rg-workbench .rg-library .rg-lib-item>.rg-art,#rg-workbench #qpins .qpr .qitem-icon{width:20px;height:20px}
+#rg-workbench #qpins .qgrouphead .rg-folder{padding-left:var(--pad)}
+#rg-workbench .rg-library .rg-folder-empty{padding-inline:var(--pad);font-size:11.5px;text-align:left}
     </style>
   </head>
   <body class="dashboard">
@@ -415,15 +393,10 @@ body.dashboard{height:100dvh;overflow:auto}
               <div id="qlibraryTabs" role="tablist" aria-label="노드 리스트">
                 <button type="button" role="tab" data-q="tab" data-k="nodes" id="qnodesTab" aria-controls="qnodeList" aria-selected="true" aria-label="요소" title="요소 · 전체 노드"><i data-rg-icon="layers"></i><span class="qtabtext">요소</span></button>
                 <button type="button" role="tab" data-q="tab" data-k="objects" id="qobjectsTab" aria-controls="qobjectList" aria-selected="false" aria-label="오브젝트" title="오브젝트 · 현재 시트"><i data-rg-icon="graph"></i><span class="qtabtext">오브젝트</span></button>
-                <button type="button" role="tab" data-q="tab" data-k="favorites" id="qfavoritesTab" aria-controls="qfavoriteList" aria-selected="false" aria-label="즐겨찾기" title="즐겨찾기 · 노드, 명제, 문단"><span class="qtabtext">즐겨찾기</span><span id="qfavCount" class="qcount"></span></button>
+                <button type="button" role="tab" data-q="tab" data-k="favorites" id="qfavoritesTab" aria-controls="qfavoriteList" aria-selected="false" aria-label="즐겨찾기" title="즐겨찾기 · 노드, 명제, 문단"><span class="qtabtext">즐겨찾기</span></button>
               </div>
               <section id="qnodeList" role="tabpanel" aria-labelledby="qnodesTab">
 
-              <h2>
-                <i data-rg-icon="layers"></i
-                ><span class="rg-railword">요소</span
-                ><span class="rg-tally">5</span>
-              </h2>
               <div id="rg-lib"></div>
               </section>
               <section role="tabpanel" id="qobjectList" aria-labelledby="qobjectsTab" hidden></section>
@@ -1656,9 +1629,7 @@ function library() {
         '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" aria-description="클릭으로 접거나 펼치고, 제목을 끌어 순서를 바꿉니다.">' +
         ic("right") +
         label +
-        '<span class="rg-qty">' +
-        entries.length +
-        "</span></button></h3>" +
+        "</button></h3>" +
         '<div id="rg-entries-' +
         key +
         '" class="rg-entries"' +
@@ -1669,15 +1640,21 @@ function library() {
       );
     })
     .join("");
-  updateLibraryHints();
   decorateLib();
+  updateLibraryHints();
 }
 function updateLibraryHints() {
-  const iconOnly = $(".rg-library").clientWidth < 80;
-  for (const button of $$("#rg-lib .rg-lib-item")) {
-    if (iconOnly) button.title = name(button.dataset.id);
-    else button.removeAttribute("title");
-  }
+  const area = $("#rg-lib");
+  if (!area.clientWidth) return;
+  const tags = [...area.querySelectorAll(".rg-kind")];
+  for (const tag of tags) tag.hidden = false;
+  for (const b of area.querySelectorAll("[data-act=pick]"))
+    b.title = [name(b.dataset.id),items[b.dataset.id].kind].filter(Boolean).join(" · ");
+  const tight = tags.filter(tag => {
+    const label = tag.previousElementSibling;
+    return [label,...label.children].some(part => part.scrollWidth > part.clientWidth);
+  });
+  for (const tag of tight) tag.hidden = true;
 }
 function foldFolder(key, close = !folded.has(key)) {
   const btn = groupButton(key);
@@ -1686,6 +1663,7 @@ function foldFolder(key, close = !folded.has(key)) {
   else folded.delete(key);
   btn.setAttribute("aria-expanded", String(!close));
   $("#rg-entries-" + key).hidden = close;
+  updateLibraryHints();
   persist();
 }
 function withinLibrary(ev) {
@@ -3990,10 +3968,10 @@ function makeUnit(slot,k,ids,description,content,group=false,can=true){
  const section=group?' data-pin-section="'+k+'"':'';
  return '<div class="'+state+'" '+(can?'data-unit="'+key+'"':'')+section+'>'+content+'</div>'
 }
-function headerQ(k,label,n,editable=false){
- const title=ic('right')+'<span class="qfolder-name">'+e(label)+'</span><span class="rg-qty">'+n+'</span>';
+function headerQ(k,label,editable=false){
+ const title=ic('right')+'<span class="qfolder-name">'+e(label)+'</span>';
  const menu=editable?qbtn('folderMenu',k,ic('more'),'qfolder-action',label+' 폴더 관리','aria-haspopup="true"'):'';
- return '<div class="qgrouphead">'+qbtn('fold',k,title,'rg-folder',label+' '+n+'개','aria-expanded="'+!q.fold[k]+'"')+menu+'</div>'
+ return '<div class="qgrouphead">'+qbtn('fold',k,title,'rg-folder',label,'aria-expanded="'+!q.fold[k]+'"')+menu+'</div>'
 }
 function favoriteSections(parent=''){
  const ids=childrenOf(parent).map(f=>f.id);
@@ -4008,7 +3986,7 @@ function favoriteSections(parent=''){
    if(children.length)body+='<div class="qchildren">'+favoriteSections(id)+'</div>';
    if(!body)body='<span class="rg-folder-empty">비어 있음</span>'
   }
-  return makeUnit('pinFolders'+parent,id,all,title,headerQ(id,title,all.length,personal)+body,true,personal)
+  return makeUnit('pinFolders'+parent,id,all,title,headerQ(id,title,personal)+body,true,personal)
  }).join('')
 }
 function pinSelected(k){
@@ -4099,7 +4077,7 @@ function showTab(tab,keyboard=false){
 }
 function objectRows(){
  const sheetIds=[...new Set([...roots,...neighborhood().flatMap(r=>[r.a,r.b])])].filter(id=>isNode(id)&&!q.broken[id]);
- const rows=(title,ids)=>'<div class="obj-title">'+title+' '+ids.length+'</div>'+ids.map(id=>{
+ const rows=(title,ids)=>'<div class="obj-title">'+title+'</div>'+ids.map(id=>{
    const node=isNode(id),isSelected=node?q.sel.includes(id):highlightedRules().includes(id);
    const label=node?name(id):rule(id).name;
    const note=[withPath(id)?qpath(id):'',node&&hiddenNodes.includes(id)?'직접 숨김':''].filter(Boolean).join(' · ');
@@ -4111,8 +4089,6 @@ function drawPins(){
  unitMap={};sets={};
  const tab=q.tab||'nodes',count=q.pins.length;
  $('.rg-library').dataset.tab=tab;
- $('#qfavCount').textContent=count;
- $('#qfavoritesTab').title='즐겨찾기 '+count+'개 · 노드, 명제, 문단';
  for(const b of $$('#qlibraryTabs [role=tab]')){
   const active=b.dataset.k===tab;
   b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;
@@ -4122,7 +4098,7 @@ function drawPins(){
  let html='';
  if(tab==='favorites'){
    const slot='fav',collapsed=!!q.fold.allPins;
-   html='<h2>'+qbtn('fold','allPins','<span class="rg-railword">즐겨찾기</span><span class="rg-tally">'+count+'</span>'+ic(collapsed?'right':'down'),'qhead','즐겨찾기 '+count+'개','aria-expanded="'+!collapsed+'"')+
+   html='<h2>'+qbtn('fold','allPins','<span class="rg-railword">즐겨찾기</span>'+ic(collapsed?'right':'down'),'qhead','즐겨찾기','aria-expanded="'+!collapsed+'"')+
      qbtn('newFolder','',ic('folderPlus'),'qfolder-action','새 즐겨찾기 폴더')+'</h2>';
    if(!collapsed){
     if(q.pinFolders.length)html+=favoriteSections();
@@ -4134,7 +4110,6 @@ function drawPins(){
  updatePinShortcut();qbar()
 }
 function decorateLib(){
- $('#qnodeList>h2 .rg-tally').textContent=libraryOrder().length;
  $$('#rg-lib [data-act=pick]').forEach(b=>{
   const id=b.dataset.id;
   if(withPath(id))b.querySelector('.rg-railword').innerHTML=e(name(id))+'<span class="qsub">'+e(qpath(id))+'</span>';
@@ -4650,7 +4625,7 @@ root.addEventListener('lostpointercapture',ev=>{
 document.documentElement.style.colorScheme='dark';
 $('[data-q=theme]').textContent='밝은 테마';
 buildIssues();
-const railObserver=new ResizeObserver(resizeRailHints);
+const railObserver=new ResizeObserver(()=>{resizeRailHints();updateLibraryHints()});
 for(const el of [$('.rg-library'),qpanel,$('#rg-lib')])railObserver.observe(el);
 const route=location.hash.slice(1),restoredReview=history.state?.q14;
 const agreedRoutes={'q5-1':'mixed','q5-2':'batch',q4:'base',q5:'order',q6:'move',q7:'parts',q8:'cursor',q9:'parts',q10:'parts',q11:'repin',q12:'lost',q13:'parts',q14:'folders',q15:'folders',q16:'folders',q17:'bundle',q18:'cursor',q19:'cursor',q20:'cursor',q21:'edit',q22:'shared',detail:'cursor'};
