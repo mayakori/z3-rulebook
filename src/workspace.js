@@ -8,6 +8,7 @@ import {
   togglePlacement,
   art,
   evidence,
+  problemLabels,
   badge,
   tint,
 } from "./project.js";
@@ -38,7 +39,7 @@ export const shortcutSettings = installShortcutSettings(dropdown.close);
 let catalog,
   index,
   problems,
-  problemNodes,
+  listProblems,
   busy = false,
   queuedChoose = false,
   nextScan = 0,
@@ -99,7 +100,6 @@ const graph = createBoard({
 });
 const list = installLibrary({
   graph, remember, settled: finishGestures, history: () => history,
-  star: doc => favorites.star(doc),
   blocked: (foldOnly = false) => stale || $("#choose").disabled ||
     (!foldOnly && graph.dragging()) || !!$("dialog[open]"),
   place(ids, drop) {
@@ -139,7 +139,7 @@ const menu = graphMenu(graph.focusBoard);
 const history = graphHistory({ commands, graph, list, current: () => ({ state, index }), render: draw,
   extraDrag: () => favorites.dragging() });
 const favorites = installFavorites({
-  current: () => ({ state,index,writer,problems,catalog }),
+  current: () => ({ state,index,writer,problems,listProblems,catalog }),
   graph, list, history, menu, openNode: openListNode, settled: finishGestures,
   blocked: () => stale || $("#choose").disabled || !!$("dialog[open]"),
   place({nodes,explicit,claims,skipped,duplicates},drop,folder) {
@@ -197,7 +197,7 @@ registerArticleCommand({
 });
 
 function library() {
-  list.render(state, index, problemNodes);
+  list.render(state, index, listProblems);
 }
 
 function row(r) {
@@ -260,7 +260,7 @@ function row(r) {
     ' 상세 창 열기" title="새 상세 창에서 열기">' +
     ic("pop") +
     "</button>" +
-    favorites.star(r) + restore +
+    restore +
     "</div>"
   );
 }
@@ -431,9 +431,8 @@ function openMenu(gesture) {
     }]);
   if (index.byId.has(node || claim)) actions.push(["detail", "세부 설명 열기",
     () => commands.run("document.open", { id: node || claim, node: !!node })]);
-  if ([...nodes,...claims].some(id=>index.byId.has(id))) {
-    actions.push(favorites.command());
-  }
+  const unpin = favorites.unpinAction();
+  if (unpin) actions.push(unpin);
   menu.open(gesture, "노드 " + nodes.size + "개 · 명제 " + claims.size + "개", actions);
 }
 function warningContent() {
@@ -541,10 +540,8 @@ function apply(data, background = false) {
   nextScan = Date.now() + 5000;
   stale = false;
   problems = new Set(data.report.issues.flatMap((issue) => issue.targets));
+  listProblems = problemLabels(data.report.issues, index.byId);
   favorites.bind(data,reset);
-  problemNodes = new Set(
-    [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
-  );
   $("#folder").textContent = data.folder;
   $("#folder").hidden = false;
   $("#folder").title = data.folder;

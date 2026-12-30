@@ -159,7 +159,8 @@
   min-height: var(--compact);
   min-width: 0;
   gap: 6px;
-  padding: 4px 3px 4px 10px;
+  padding-block: 4px;
+  padding-inline-start: 10px;
 }
 #rg-workbench .favorite-row .rg-lib-item > .rg-i {
   width: 22px;
@@ -211,26 +212,6 @@
 #rg-workbench :is(.pin-star, #position-star)[aria-pressed="true"] .rg-i {
   fill: currentColor;
   color: var(--amber);
-}
-#rg-workbench #rg-lib .rg-lib-item {
-  padding-right: 2px;
-  min-width: 0;
-}
-#rg-workbench.workspace .rg-rule-line {
-  padding-right: 48px;
-}
-#rg-workbench .rg-rule-pair > .pin-star {
-  position: absolute;
-  top: 2px;
-  right: 31px;
-}
-@media (hover: hover) {
-  #rg-workbench
-    :is(.rg-lib-row, .rg-rule-pair):not(:hover, :focus-within)
-    > .pin-star[aria-pressed="false"] {
-    opacity: 0;
-    pointer-events: none;
-  }
 }
 #rg-workbench.article .rg-window {
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -309,7 +290,8 @@
     padding-inline: 2px;
   }
   #rg-workbench.workspace .favorite-row .rg-lib-item {
-    padding: 3px;
+    padding-block: 3px;
+    padding-inline-start: 3px;
     font-size: 12px;
     gap: 3px;
   }
@@ -324,15 +306,12 @@
     width: 18px;
     height: 18px;
   }
-  #rg-workbench.workspace .rg-library #rg-lib .flag .rg-i {
+  #rg-workbench.workspace .rg-library .flag .rg-i {
     width: 12px;
     height: 12px;
   }
-  #rg-workbench.workspace .rg-library .pin-star {
-    width: 19px;
-  }
   #rg-workbench.workspace .rg-lib-item {
-    padding-inline: 5px 1px;
+    padding-inline-start: 5px;
     gap: 3px;
   }
 }

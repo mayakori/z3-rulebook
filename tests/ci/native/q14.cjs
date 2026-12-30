@@ -81,6 +81,13 @@ single(
     await p.locator("#favorites-tab").click();
     row.mixed = await ids();
     assert.deepEqual(row.mixed, ["t", "c"]);
+    const flags = p.locator("#favorite-list .flag.bad");
+    row.listStars = await p.locator("#library .pin-star, #favorites-tab svg, #rg-inspect .pin-star").count();
+    assert.equal(row.listStars, 0);
+    row.badges = await flags.evaluateAll((items) => items.map((el) => el.title));
+    assert.deepEqual(row.badges, ["연결된 명제의 제약 위반", "제약 위반"]);
+    assert.equal(await p.locator("[data-list=t] .flag.bad").getAttribute("title"), row.badges[0]);
+    await shot(p, "violations");
     await p.keyboard.press("Control+z");
     row.undo = await ids();
     assert.deepEqual(row.undo, ["t"]);
@@ -98,22 +105,27 @@ single(
     });
     assert.equal(row.readerZoom, 200);
     const star = r.page.locator("#position-star");
-    await star.evaluate((button) => {
-      button.dataset.clicks = "0";
-      button.addEventListener("click", (event) => {
-        if (event.isTrusted) button.dataset.clicks = String(Number(button.dataset.clicks) + 1);
-      });
+    await r.page.evaluate(() => {
+      const body = document.body;
+      body.dataset.toggleKeys = "0";
+      window.addEventListener("keydown", (event) => {
+        if (event.isTrusted && event.ctrlKey && event.code === "KeyD")
+          body.dataset.toggleKeys = String(Number(body.dataset.toggleKeys) + 1);
+      }, true);
     });
     const paragraph = r.page.locator(".markdown p").first();
     try {
       await paragraph.click();
-      await r.page.locator("#position-star:enabled").waitFor();
+      await r.page.waitForFunction(() => /^\d+행 \d+열/.test(document.querySelector("#position-state").textContent));
+      assert.ok(await star.isHidden());
       row.chosen = await r.page.locator("#position-state").textContent();
       assert.match(row.chosen, /^\d+행 \d+열/);
-      await star.click();
-      row.clicks = Number(await star.getAttribute("data-clicks"));
-      assert.equal(row.clicks, 1);
+      await r.page.keyboard.press("Control+d");
+      row.toggleKeys = Number(await r.page.locator("body").getAttribute("data-toggle-keys"));
+      assert.equal(row.toggleKeys, 1);
       await p.locator('[data-pin-kind="position"]').waitFor();
+      row.positionWarning = await p.locator('[data-pin-kind="position"] .flag.bad').getAttribute("title");
+      assert.equal(row.positionWarning, "제약 위반");
       await r.page.locator("#position-star[aria-pressed=true]").waitFor();
       assert.ok(
         (await p.locator('[data-pin-kind="position"]').textContent()).includes(
@@ -127,7 +139,7 @@ single(
         reader: await r.page.locator("#position-state").textContent(),
         pressed: await star.getAttribute("aria-pressed"),
         enabled: await star.isEnabled(),
-        clicks: await star.getAttribute("data-clicks"),
+        toggleKeys: row.toggleKeys,
         main: await p.locator("#favorite-status").textContent(),
       };
       await shot(r.page, "cursor-failure");
@@ -189,15 +201,17 @@ single(
       return label.evaluate((el) => {
         const style = getComputedStyle(el);
         const row = el.closest(".rg-lib-row");
-        const star = row.querySelector(".pin-star").getBoundingClientRect();
+        const flag = row.querySelector(".flag.bad .rg-i").getBoundingClientRect();
         const box = el.getBoundingClientRect();
         return {
           pane: document.querySelector("#library").clientWidth,
+          flagInset: row.getBoundingClientRect().right - flag.right,
           height: row.getBoundingClientRect().height,
           oneLine: box.height <= parseFloat(style.lineHeight) + 1 && box.height > 0,
           ellipsis: style.whiteSpace === "nowrap" && style.textOverflow === "ellipsis" &&
             style.overflowX === "hidden" && el.scrollWidth > el.clientWidth,
-          inside: box.width > 0 && box.right <= star.left && star.width > 0,
+          inside: box.width > 0 && box.right <= flag.left && flag.width > 0 &&
+            flag.right <= row.getBoundingClientRect().right,
         };
       });
     }
@@ -208,20 +222,20 @@ single(
       if (tab === "elements") await p.locator("#elements-tab").click();
       const narrow = await measureLabel(selector, "Home");
       if (tab === "elements") {
-        await p.locator("[data-list=o]").hover();
-        const star = p.locator("[data-star=o]");
-        await star.click();
-        assert.equal(await star.getAttribute("aria-pressed"), "true");
+        await p.locator("[data-list=o]").click();
+        await p.keyboard.press("Control+d");
         assert.equal(await p.locator("#favorite-count").textContent(), "3");
-        await star.click();
-        assert.equal(await star.getAttribute("aria-pressed"), "false");
+        await p.keyboard.press("Control+d");
         assert.equal(await p.locator("#favorite-count").textContent(), "2");
+        assert.equal(await p.locator("#library .pin-star, [data-star], [data-unpin]").count(), 0);
       }
       await shot(p, tab + "-narrow");
       const wide = await measureLabel(selector, "End");
       row[tab + "Label"] = { narrow, wide };
       assert.ok(narrow.pane < wide.pane && narrow.ellipsis && !wide.ellipsis);
       assert.ok(narrow.oneLine && wide.oneLine && narrow.inside && wide.inside);
+      assert.equal(narrow.flagInset, 8);
+      assert.equal(wide.flagInset, 8);
       assert.equal(narrow.height, wide.height);
     }
     row.listEllipsis = true;

@@ -84,13 +84,15 @@ id = "Q14_MAIN"
 scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14.test.js"
-dependencies = ["src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md"]
-decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q14-014","Q10-033"]
+dependencies = ["src/project.js","src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md"]
+decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q14-014","Q10-033","Q14-015","Q14-016","Q14-017"]
 given = "개인 설정 대역과 노드·명제·본문 위치, 혼합 선택과 폴더"
 keep = "ID로 대상 구분, 원본과 기존 고정 보존"
 cases = [
   { key="MIXED", test="Q14 mixed selection adds only missing pins then removes all with one undo per gesture", input="혼합 Ctrl+D 두 번과 취소, 재열기", expected="미고정부터 추가, 전체 해제와 원래 순서 복원" },
-  { key="FOOTER", test="Q14 the same footer survives pinning, saving, unpinning and feedback expiry", input="별로 고정·저장 후 즐겨찾기 탭에서 해제, 기존 알림과 새 알림 만료", expected="같은 하단바를 계속 표시하고 저장 완료 후에도 최근 안내만 2초간 유지" },
+  { key="FLAGS", test="Q14 favorites follow active violations without marking related evidence or lost positions", input="위반 명제와 그 노드, 근거와 공유 문서 위치 고정, 판정 대기·모순으로 교체", expected="현재 대상과 연결 노드·유효한 출발 문서 위치에만 표시, 순서·저장 불변" },
+  { key="KEY_ONLY", test="Q14 lists and claims have no star or menu add and a shortcut can remove a focused position", input="요소·명제 우클릭, Ctrl+D 추가·메뉴 해제, 위치 행에 포커스 후 단축키", expected="별과 메뉴 추가 없음, 고정한 항목만 해제·복구 가능" },
+  { key="FOOTER", test="Q14 the same footer survives pinning, saving, unpinning and feedback expiry", input="Ctrl+D로 고정·저장 후 즐겨찾기 탭에서 해제, 기존 알림과 새 알림 만료", expected="같은 하단바를 계속 표시하고 저장 완료 후에도 최근 안내만 2초간 유지" },
   { key="ELLIPSIS", test="Q14 narrow list labels keep full names and separate file paths in both tabs", input="이름이 같은 긴 한글 노드와 파일 경로, 요소와 즐겨찾기 탭 전환", expected="이름과 보조 행 분리, 이름 위에 포인터를 올려 원래 분류와 전체 이름 확인, 경로와 기존 ID 유지" },
   { key="ORDER", test="Q14 list picks follow library order and moving a favorite never reorders sources", input="역순 선택하고 키 이동", expected="원래 순서 유지, 즐겨찾기만 이동" },
   { key="FOLDERS", test="Q14 folder hierarchy preserves children and rejects duplicate siblings", input="하위 폴더 생성, 중복, 풀기", expected="자식 승격과 항목 보존" },
@@ -98,7 +100,7 @@ cases = [
   { key="ANCHOR", test="Q14 anchors follow the original right side and reject ambiguous or removed text", input="삽입, 중복, 삭제", expected="오른쪽 원문 추적, 모호하면 유실" },
   { key="DROP", test="Q14 folder placement deduplicates claims with positions and skips missing IDs", input="같은 명제와 본문, 사라진 노드", expected="중복 없는 대상, 제외 수" },
   { key="GESTURE", test="Q14 favorite drops use the board, cancel cleanly and undo a complete folder", input="노드 배치 취소·드롭, 명제 폴더 배치와 취소", expected="노드만 남고 즐겨찾기 3개 유지" },
-  { key="MENU", test="Q14 canvas context wins over an unfinished library selection", input="목록 임시 선택 후 다른 노드 우클릭", expected="캔버스 대상만 고정" },
+  { key="MENU", test="Q14 canvas context wins over an unfinished library selection", input="목록 임시 선택 후 다른 노드 우클릭, Esc 후 단축키", expected="메뉴에 추가 없음, 단축키로 캔버스 대상만 고정" },
   { key="RELINK", test="Q14 a lost point cannot be erased by a normal toggle and can be repaired in place", input="유실한 좌표와 같은 지점의 일반 고정, 재지정", expected="일반 요청에서는 위치 유실 보존, 재지정하면 같은 폴더 복구" },
   { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
   { key="READONLY", test="Q14 partial recovery never queues a stale snapshot during folder switching", input="고정 파일 손상과 원본 이름 변경", expected="남은 항목 읽기 허용, 저장 요청 0건, 폴더 전환 가능" },
@@ -114,11 +116,11 @@ scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14-reader.test.js"
 dependencies = ["src/article.js","src/article.html","src/favorite-reader.js","src/favorite-model.js","src/favorites.css","src/keymap.js"]
-decisions = ["Q14-002","Q04-015","Q04-016","Q04-017"]
+decisions = ["Q14-002","Q14-017","Q04-015","Q04-016","Q04-017"]
 given = "한글 강조가 있는 상세 창"
 keep = "본문 위치와 명제 구분"
 cases = [
-  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="연결 전과 읽기 전용, 제목 별, 커서, Ctrl+D, 조합 중, 키 반복, 누락 이미지 뒤 추가 문서", expected="같은 버전에서만 고정, 명제 전체와 원문 8행 7열 각각 한 번, 추가 설명 12행 3열과 기존 표시 유지" },
+  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="연결 전과 읽기 전용, 문서·커서 Ctrl+D, Esc, 고정 위치 해제, 조합 중, 키 반복, 누락 이미지 뒤 추가 문서", expected="같은 버전에서만 고정, 명제 전체와 원문 8행 7열 각각 한 번, 추가 설명 12행 3열과 기존 표시 유지, 마우스로 추가 불가" },
 ]
 
 [[behavior]]
@@ -146,12 +148,12 @@ id = "WIN.Q14"
 scope = "Q14"
 runner = "windows"
 source = "tests/ci/native/q14.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/workspace.css","src/styles.css","src/library.js","src/panes.js","src/favorites.js","src/favorite-list.js","src/favorite-model.js","src/favorite-reader.js","src/favorites.css","src/article.js","src/article.html","src/workspace.html","src/keymap.js","src/graph-history.js","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs"]
-decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q14-013","Q14-014","Q04-015"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.js","src/workspace.css","src/styles.css","src/project.js","src/library.js","src/panes.js","src/favorites.js","src/favorite-list.js","src/favorite-model.js","src/favorite-reader.js","src/favorites.css","src/article.js","src/article.html","src/workspace.html","src/keymap.js","src/graph-history.js","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal.rs"]
+decisions = ["Q14-002","Q14-008","Q14-009","Q14-012","Q14-013","Q14-014","Q04-015","Q14-015","Q14-016","Q14-017"]
 given = "비활성 데스크톱에서 분리된 개발판과 발전 설비 사본"
 keep = "앱 200%에서 작업하고 입력 데스크톱과 원본 유지"
 cases = [
-  { key="PINS", test="Q14.PINS", input="Ctrl+D와 안내 만료, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문단 위치 고정, 폴더 재선택·본문 다시 열기·드래그, 목록 폭 최소·최대 전환과 최소 폭에서 별 클릭", expected="200%에서 하단바 상시 표시, 안내 전후 작업 영역 이동 0, t,c에서 t 복원, 상세 창 실제 클릭 한 번에 별과 목록 동기화, 커서 실제 표시, 두 행의 내용이 각 행 안에 표시되고 폴더와 캔버스에 놓은 뒤 t 한 개, 석유 발전기와 위치 문구 한 줄 말줄임, 별로 2→3→2개, 폭 복원 시 행 높이 동일, 종료 잔존 0", repeats=3 },
+  { key="PINS", test="Q14.PINS", input="Ctrl+D와 안내 만료, 명제 추가와 취소, 폴더 생성, 상세 창 첫 문단 위치 고정, 폴더 재선택·본문 다시 열기·드래그, 목록 폭 최소·최대 전환과 최소 폭에서 단축키 전환", expected="200%에서 하단바 상시 표시, 안내 전후 작업 영역 이동 0, t,c에서 t 복원, 상세 창 단축키 한 번에 위치와 목록 동기화, 커서 실제 표시, 두 행의 내용이 각 행 안에 표시되고 폴더와 캔버스에 놓은 뒤 t 한 개, 석유 발전기와 위치 문구 한 줄 말줄임, 별 없이 노드·명제·문단에 위반 표시, 두 탭 모두 경고 오른쪽 여백 8px, 단축키로 2→3→2개, 폭 복원 시 행 높이 동일, 종료 잔존 0", repeats=3 },
 ]
 
 # F04 v2 adopts the user's same-folder decision. 8d7b2e3 preserves the retired
@@ -1050,6 +1052,7 @@ dependencies = ["tests/ci/win_dev.py","tests/ci/policy.py","tests/ci/windows_cas
 given = "비활성 데스크톱 실측 형식의 정상·오류·누락 자료"
 keep = "실제 창을 열지 않고 판정 로직만 검사"
 cases = [
+  { key="Q14_INSET", test="test_q14_warning_insets_in_both_tabs", input="요소와 즐겨찾기에서 최소·최대 폭의 경고 아이콘 여백 8px, 기존 1px·3px와 누락", expected="두 탭 모두 8px 통과, 불일치 실패, 누락 보류" },
   { key="ISOLATED_DRIVES", test="test_native_driver_does_not_inherit_user_drives", input="검사 전용 데스크톱에서 네트워크 드라이브를 분리한 실행 요청 실패", expected="호출자 로컬 권한과 작업 경로와 환경 보존, 일시 정지 상태로만 시작하고 실패 시 일반 세션으로 대체하지 않음" },
   { key="FOLDER", test="test_native_folder_transactions", input="폴더 취소·새 문서 ID 오류·작업명 불일치·창 제목 관측 누락", expected="상태 손실·오연결·제목 변경은 실패, 제목 증거 누락은 보류" },
   { key="READER", test="test_distinct_native_readers", input="중복 핸들, 시간 초과, 창 잔존 또는 관측 누락", expected="재사용·지연·잔존은 실패, 누락은 보류" },

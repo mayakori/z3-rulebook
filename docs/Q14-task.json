@@ -9,15 +9,17 @@
       "tests/ci/",
       "docs/Q14-task.json",
       "docs/Q14.md",
+      "docs/mockups/Q14 · 고정 목록과 바로가기 순서.html",
       "docs/DECISIONS.md",
       "docs/node-view.md",
       "docs/verification.md"
     ]
   },
   "acceptance_criteria": [
-    "Apply Q14-001 through 012 and the defaults in docs/node-view.md for shortcuts, context menus, ordered shortcuts, folder hierarchy, click, drag, batch placement and undo.",
+    "Apply the current Q14 decisions and the defaults in docs/node-view.md for shortcuts, context menus, ordered shortcuts, folder hierarchy, click, drag, batch placement and undo.",
     "Apply Q14-013 to the main window. Always show the footer, keep pane bounds stable through pin feedback and preserve save errors, retry and data warnings.",
     "Apply Q14-014 to library and favorite rows. Ellipsize names and subtitles independently at narrow widths without changing row height or losing full names.",
+    "Apply Q14-015 through 018. Show live issue flags at a consistent inset, remove stars from both lists and allow new favorites only through the configured shortcut.",
     "Read and write private favorites and bookmarks only inside a verified project profile. Preserve damaged data and stale-project boundaries. Do not change source documents.",
     "Use the original document, source line, column and origin for cursor bookmarks, reader navigation, unambiguous refresh and lost-location recovery.",
     "Register unit and native coverage and verify with isolated desktops. Report unavailable installed-profile persistence and any unverified native behavior."

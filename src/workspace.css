@@ -329,6 +329,10 @@
   min-width: 0;
   width: 100%;
 }
+/* Align the warning with the row edge, including indented favorites. */
+#rg-workbench.workspace .rg-library .rg-lib-item {
+  padding-inline-end: var(--pad);
+}
 #rg-workbench.workspace .rg-lib-item:disabled,
 #rg-workbench.workspace .rg-folder:disabled {
   cursor: default;
@@ -339,7 +343,7 @@
 /* The pane can be narrow even when the rest of the window is wide. */
 @container library (max-width: 170px) {
   #rg-workbench.workspace .rg-library #rg-lib .rg-lib-item {
-    padding-inline: 4px 1px;
+    padding-inline-start: 4px;
     gap: 3px;
   }
   #rg-workbench.workspace .rg-lib-item .rg-kind {
@@ -968,7 +972,7 @@
 }
 @container rg (max-width: 715px) {
   #rg-workbench.workspace .rg-library .rg-group .rg-lib-item {
-    padding-inline: 6px;
+    padding-inline-start: 6px;
     gap: 5px;
   }
   #rg-workbench.workspace .rg-library .rg-group h3 {

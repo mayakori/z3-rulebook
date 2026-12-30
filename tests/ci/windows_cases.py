@@ -217,7 +217,8 @@ def validate(name, row):
             "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
             "position": True, "restored": True, "folder": True, "remaining": 0,
             "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
-            "listEllipsis": True, "clicks": 1, "readerZoom": 200,
+            "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
+            "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
         }
         footer = row.get("footer", {})
         bounds = {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0}
@@ -225,6 +226,16 @@ def validate(name, row):
             return "BLOCKED"
         if any(footer[k] != v for k, v in bounds.items()):
             return "FAIL"
+        for tab in ("elementsLabel", "favoritesLabel"):
+            labels = row.get(tab)
+            if not isinstance(labels, dict):
+                return "BLOCKED"
+            for width in ("narrow", "wide"):
+                size = labels.get(width)
+                if not isinstance(size, dict) or "flagInset" not in size:
+                    return "BLOCKED"
+                if size["flagInset"] != 8:
+                    return "FAIL"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {

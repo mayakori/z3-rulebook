@@ -40,7 +40,7 @@ const pointer = (target, event, x, y, button = 0) =>
   );
 const pinData = (items, folders = []) => ({ version: 1, folders, items });
 const basic = (id, kind = "node", folder = "") => ({ id, name: id, kind, folder });
-async function open(pins = null, source = docs, pinsReadOnly = false) {
+async function open(pins = null, source = docs, pinsReadOnly = false, report) {
   const data = {
     project: crypto.randomUUID(),
     folder: "발전",
@@ -48,12 +48,13 @@ async function open(pins = null, source = docs, pinsReadOnly = false) {
     watching: true,
     warnings: [],
     docs: source,
-    report: { issues: [], checks: {}, state: "none", message: "없음" },
+    report: report ?? { issues: [], checks: {}, state: "none", message: "없음" },
     personal: { appZoom: 200, pins, pinsReadOnly },
   };
   ipc.mockImplementation(async (name) => (name === "choose_folder" ? data : null));
   find("#choose").click();
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
+  return data;
 }
 const toggle = () => key(board, "d");
 test("Q14 deferred reader relocation updates the original pin without changing its folder", async () => {
@@ -101,6 +102,8 @@ test("Q14 deferred reader relocation updates the original pin without changing i
     await vi.waitFor(() => expect(pin("c").textContent).toContain("15행 4열"));
     expect(pin("c").closest("[data-section]").dataset.section).toBe("f");
     send({ type: "toggle", item: { ...item, point: moved } });
+    expect(ids()).toEqual([]);
+    send({ type: "unpin", item: { ...item, point: moved } });
     expect(ids()).toEqual([]);
     key(board, "z");
     expect(pin("c").textContent).toContain("15행 4열");
@@ -154,6 +157,78 @@ afterEach(async () => {
   await flushPersonal();
 });
 
+test("Q14 favorites follow active violations without marking related evidence or lost positions", async () => {
+  const source = [
+    ...docs.slice(0, 3),
+    { ...docs[3], notes: ["guide"] },
+    { ...docs[3], id: "other", nodes: ["d"], notes: ["guide"] },
+    { ...doc("guide", "설명"), kind: "note" },
+  ];
+  const location = (origin, line) => ({
+    ...basic("guide", "position"), origin, point: { line, column: 1, left: "", right: "출력" },
+  });
+  const pins = pinData([
+    basic("a"), basic("d"), basic("c", "relation"), basic("other", "relation"),
+    location("c", 8), location("other", 9), { ...location("c", 11), lost: true },
+  ]);
+  // Start with current metadata so opening the project needs no name/path repair.
+  for (const entry of pins.items) {
+    const doc = source.find((d) => d.id === entry.id);
+    Object.assign(entry, { name: doc.name, file: doc.file });
+  }
+  const report = { state: "complete", checks: {}, message: "제약 위반 1건",
+    issues: [{ kind: "violation", targets: ["c"], related: ["other"], message: "상한" }] };
+  const data = await open(pins, source, false, report);
+  fav();
+  const flags = () => all(".favorite-row .flag.bad").map((el) => el.closest("[data-pin-id]").dataset.pinId);
+  const before = ids();
+  expect(flags()).toEqual(["a", "c", "guide"]);
+  expect(pin("a").querySelector(".flag").title).toBe(button("a").querySelector(".flag").title);
+  expect(pin("c").getAttribute("aria-label")).toContain("제약 위반");
+  expect(pin("guide").title).toContain("제약 위반");
+  expect(pin("other").querySelector(".flag")).toBeNull();
+  const refresh = (revision, next) => {
+    ipc.mockImplementation(async (cmd) => cmd === "refresh_folder" ? { ...data, revision, report: next } : null);
+    window.dispatchEvent(new Event("focus"));
+  };
+  refresh(2, { ...report, state: "pending", issues: [] });
+  await vi.waitFor(() => expect(flags()).toEqual([]));
+  expect(pin("c").title).not.toContain("제약 위반");
+  refresh(3, { ...report, issues: [{ kind: "self_conflict", targets: ["other"], related: [] }] });
+  await vi.waitFor(() => expect(flags()).toEqual(["d", "other", "guide"]));
+  expect(pin("other").title).toContain("명제 자체 모순");
+  expect(ids()).toEqual(before);
+  expect(ipc.mock.calls.filter(([cmd, args]) => cmd === "save_personal" && args.change.pins)).toHaveLength(0);
+});
+
+test("Q14 lists and claims have no star or menu add and a shortcut can remove a focused position", async () => {
+  const menu = (el) => el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  button("a").click();
+  expect(find("#library .pin-star, #rg-inspect .pin-star, [data-star], #favorites-tab svg")).toBeNull();
+  menu(button("a"));
+  expect(find("[data-graph-action=favorite]")).toBeNull();
+  menu(find("[data-rule=c]"));
+  expect(find("[data-graph-action=favorite]")).toBeNull();
+  toggle();
+  menu(button("a"));
+  const remove = find("[data-graph-action=favorite]");
+  expect(remove.textContent).toContain("해제");
+  remove.click();
+  fav();
+  expect(ids()).toEqual([]);
+  expect(find("#favorite-list .hint").textContent).toContain("Ctrl+D");
+  expect(find("#favorite-list .hint").textContent).not.toContain("☆");
+  const item = { ...basic("c", "position"), origin: "c", point: { line: 7, column: 1, left: "", right: "조건" } };
+  await open(pinData([basic("a"), item]));
+  fav();
+  expect(find("#library .pin-star, [data-unpin]")).toBeNull();
+  pin("c").focus();
+  key(pin("c"), "d");
+  expect(ids()).toEqual(["a"]);
+  key(board, "z");
+  expect(ids()).toEqual(["a", "c"]);
+});
+
 test("Q14 narrow list labels keep full names and separate file paths in both tabs", async () => {
   const name = '석유 발전기 "증설" <예비> · 2호기';
   const category = "발전과 저장 설비";
@@ -189,16 +264,18 @@ test("Q14 the same footer survives pinning, saving, unpinning and feedback expir
   check("");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
-    find('[data-star="a"]').click();
+    button("a").click();
+    toggle();
     check("즐겨찾기 추가 1개");
     await flushPersonal();
     check("즐겨찾기 추가 1개");
     vi.advanceTimersByTime(1200);
     fav();
-    find("[data-unpin]").click();
+    click(pin("a"), { ctrlKey: true });
+    toggle();
     await flushPersonal();
     vi.advanceTimersByTime(1000);
-    check("고정 해제");
+    check("즐겨찾기 해제 1개");
     expect(ids()).toEqual([]);
     vi.advanceTimersByTime(1100);
     check("");
@@ -213,7 +290,10 @@ test("Q14 partial recovery never queues a stale snapshot during folder switching
   fav();
   expect(pin("a").textContent).toContain("가");
   expect(find("#favorite-new").disabled).toBe(true);
-  expect(find("[data-unpin]").disabled).toBe(true);
+  expect(find("[data-unpin]")).toBeNull();
+  pin("a").focus();
+  key(pin("a"), "d");
+  expect(ids()).toEqual(["a"]);
   expect(await flushPersonal()).toBe(true);
   expect(ipc.mock.calls.filter(([cmd, args]) => cmd === "save_personal" && args.change.pins)).toEqual(
     [],
@@ -238,8 +318,8 @@ test("Q14 cascading relocation collisions keep every original key unique", async
 });
 
 test("Q14 mixed selection adds only missing pins then removes all with one undo per gesture", async () => {
-  find('[data-star="a"]').click();
   button("a").click();
+  toggle();
   find('[data-rule="c"]').click();
   expect(toggle()).toBe(false);
   fav();
@@ -382,7 +462,9 @@ test("Q14 canvas context wins over an unfinished library selection", () => {
   board.hasPointerCapture = () => false;
   pointer(find("[data-el=b]"), "down", 260, 120, 2);
   pointer(board, "up", 260, 120, 2);
-  find("[data-graph-action=favorite]").click();
+  expect(find("[data-graph-action=favorite]")).toBeNull();
+  key(document.activeElement, "Escape", {});
+  toggle();
   fav();
   expect(ids()).toEqual(["b"]);
 });

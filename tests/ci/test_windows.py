@@ -38,6 +38,27 @@ def validate(name, row):
     return win_dev.validate(case, state, events, runs)
 
 
+def test_q14_warning_insets_in_both_tabs():
+    row = {
+        "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
+        "position": True, "restored": True, "folder": True, "remaining": 0,
+        "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+        "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
+        "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
+        "footer": {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0},
+        "elementsLabel": {"narrow": {"flagInset": 8}, "wide": {"flagInset": 8}},
+        "favoritesLabel": {"narrow": {"flagInset": 8}, "wide": {"flagInset": 8}},
+    }
+    assert validate("Q14.PINS", row) == "PASS"
+    for tab in ("elementsLabel", "favoritesLabel"):
+        for width in ("narrow", "wide"):
+            bad = deepcopy(row)
+            bad[tab][width]["flagInset"] = 1 if tab == "elementsLabel" else 3
+            assert validate("Q14.PINS", bad) == "FAIL"
+            del bad[tab][width]["flagInset"]
+            assert validate("Q14.PINS", bad) == "BLOCKED"
+
+
 def test_native_folder_transactions():
     row = {
         "window": {"label": "F13 단축키 설정", "title": "F13 단축키 설정"},
