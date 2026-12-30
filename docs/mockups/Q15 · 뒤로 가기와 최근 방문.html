@@ -58,12 +58,21 @@
   background: var(--wash);
   color: var(--main);
 }
-#rg-workbench .rg-doc-math .node-link {
-  display:inline-flex; align-items:center; gap:4px; color:var(--main);
-  padding:2px 0; font-size:inherit; white-space:nowrap;
-}
-#rg-workbench .rg-doc-math .node-link .rg-i { width:13px; height:13px }
-#rg-workbench .rg-doc-math .node-link:hover { text-decoration:underline }
+#rg-workbench .reading-link { display:inline-flex; align-items:center; gap:2px; vertical-align:baseline; max-width:100% }
+#rg-workbench .reading-link a { color:var(--main); text-decoration:underline; text-underline-offset:3px; font-weight:550 }
+#rg-workbench .reading-link a:focus-visible { outline:2px solid var(--main); outline-offset:1px }
+#rg-workbench .reading-link button { color:var(--soft); width:22px; height:22px; flex:none; border-radius:3px }
+#rg-workbench .reading-link button:hover,#rg-workbench .reading-link a:hover { background:var(--wash); color:var(--main) }
+#rg-workbench .reading-link .rg-i { width:14px; height:14px }
+#rg-workbench .doc-paper .linked-note { max-width:740px; padding:14px 20px; margin-inline:auto; line-height:1.7 }
+#rg-workbench .linked-note h2 { font-size:16px; margin:0 0 6px }
+#rg-workbench .linked-note p { margin:6px 0 }
+#rg-workbench .linked-note table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+#rg-workbench .linked-note :is(th,td) { padding:5px 8px; border-block:var(--hair); text-align:left }
+#rg-workbench .linked-note th { font-size:12px; color:var(--soft); background:var(--surface) }
+#rg-workbench .detail-window .link-list { display:flex; gap:12px; flex:none; align-items:center; white-space:nowrap }
+#rg-workbench .detail-window .link-list .reading-link button { width:19px; padding:0 }
+#rg-workbench .detail-window .doc-travel .dim { padding-inline:5px }
 #rg-workbench .doc-paper {
   container: panel / inline-size;
   min-width: 0;
@@ -254,7 +263,20 @@
 #rg-workbench #list .rg-lib-item,#rg-workbench #favorite-list .rg-lib-item {
   cursor:pointer; white-space:normal; padding:3px 2px 3px 8px; gap:5px; min-width:0; touch-action:pan-y }
 #rg-workbench #library .entry-name { min-width:0; line-height:1.35; overflow-wrap:anywhere }
-#rg-workbench #library .entry-name small { display:block; color:var(--soft); font-weight:450; font-size:11px; line-height:15px; font-variant-numeric:tabular-nums }
+#rg-workbench #list .open { min-height:var(--compact); padding:0 1px 0 6px; gap:4px; white-space:nowrap }
+#rg-workbench #list .open .entry-icon,#rg-workbench #list .open .rg-art { width:21px; height:22px }
+#rg-workbench #list .entry-name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12.5px }
+#rg-workbench #list .time { flex:none; color:var(--soft); font:450 11px/1.3 var(--font); font-variant-numeric:tabular-nums; white-space:nowrap }
+#rg-workbench #list .no-time .time { display:none }
+#rg-workbench #list .remove { width:19px; height:26px }
+#rg-workbench #list { container:visits / inline-size }
+@container visits (max-width:144px) { #rg-workbench #list .open:enabled .time { display:none } }
+#rg-workbench #rail-size { position:absolute; inset:0 -4px 0 auto; z-index:13; width:8px; touch-action:none; cursor:col-resize }
+#rg-workbench #rail-size:is(:hover,:focus-visible,.dragging) { background:linear-gradient(90deg,transparent 3px,var(--main) 3px 5px,transparent 5px) }
+#rg-workbench #library.narrow [role=tabpanel]>h2 { gap:3px; padding-inline:4px; white-space:nowrap; font-size:12px }
+#rg-workbench #library.narrow [role=tabpanel]>h2>.rg-i { display:none }
+#rg-workbench #library.narrow #library-tabs button span { display:none }
+#rg-workbench #library.narrow #library-tabs .rg-i { display:block; width:16px; height:16px }
 #rg-workbench #library .entry-icon { flex:none; display:inline-flex; justify-content:center; align-items:center; width:25px; height:24px; color:var(--soft) }
 #rg-workbench #library .entry-icon .rg-i { width:17px; height:17px }
 #rg-workbench #library .rg-lib-row:focus-within { background:var(--wash) }
@@ -284,6 +306,7 @@
 #rg-workbench #paused button { font-weight:650; text-decoration:underline; float:right }
 @container rg (max-width:900px){#rg-workbench #library-tabs button {font-size:11px}}
 @container rg (max-width:715px){
+  #rg-workbench #rail-size,#rg-workbench #list .open:enabled .time { display:none }
   #rg-workbench #main-window .rg-header .rg-read { display:none }
   #rg-workbench #library-tabs { flex-direction:column }
   #rg-workbench #library-tabs button { border:0; min-height:30px }
@@ -485,7 +508,7 @@
     <div class="line intro">
       <h1>Q15 · 뒤로 가기와 최근 방문</h1>
       <span class="tag" id="pending">미결 없음</span>
-      <span id="position" role="status">탭별 시트 이동 · 창별 구절 이동</span>
+      <span id="position" role="status">탭별 시트 이동 · 창별 문서 이동</span>
       <div class="grow"></div>
       <select id="sample" aria-label="다른 예시" title="예시를 선택하면 화면과 예시 기록을 새로 구성합니다. 재시작 모의는 현재 상태를 사용합니다.">
         <option value="">다른 예시 ▾</option>
@@ -501,7 +524,10 @@
           <option value="search-return">7 · 검색 결과로 복귀</option>
           <option value="stale-return">7 · 돌아올 때 사라진 검색 결과</option>
           <option value="return">8 · 창을 유지하고 열었던 곳으로</option>
-          <option value="passages">13·14 · 스크롤과 구절 이동</option>
+          <option value="links">문서 링크 · 출력 상한 → 시뮬레이션 → 강화 효과</option>
+          <option value="notes">세부 문서 링크 · 시뮬레이션 → 석유 공급망 설계</option>
+          <option value="passages">같은 문서 안의 이동 · 방문 단계 유지</option>
+          <option value="broken-link">링크 대상 누락 · 앞으로 가기 유지</option>
           <option value="twins">같은 문서를 연 두 창</option>
           <option value="close">연결된 문서만 닫기</option>
         </optgroup>
@@ -530,10 +556,11 @@
       <p><b>현재 베어본</b>　명제 행의 ↗와 본문에 연결된 노드 이름으로 새 상세 창을 엽니다. 아래 ‘활성 창’에서 창을 전환합니다.</p>
       <p><b>시트 경로 · 확정</b>　노드 카드를 더블클릭하면 해당 노드와 직접 이웃을 독립 시트에 펼칩니다. 같은 노드로 계속 들어갈 수 있습니다. 상단 경로의 이름을 누르면 해당 단계의 배치·숨김·선택·시점으로 돌아갑니다.</p>
       <p><b>방문 기록 · 확정</b>　메인 윈도우는 탭별로, 상세 창은 창별로 ← → 목록을 따로 둡니다. 첫 위치에서 ←로 창을 옮기지 않습니다(1A). 새 창을 열어도 원래 창의 목록은 그대로입니다(3A).</p>
-      <p><b>노드 리스트</b>　요소 · 즐겨찾기 · 최근 방문 탭은 같은 영역을 사용합니다. 최근 방문에서 문서 이름을 누르면 새 창으로 열리고, 행의 ×는 목록에서 한 건만 지웁니다. 제목 옆 ⋯에서 저장 중지와 전체 삭제를 선택합니다.</p>
+      <p><b>노드 리스트</b>　최근 방문은 문서명과 시각을 한 줄에 표시합니다. 오른쪽 구분선을 끌어 폭을 줄이면 시각부터 숨깁니다. 문서 이름을 눌러 열고 행의 ×로 한 건만 지울 수 있습니다. 제목 옆 ⋯에서 저장 중지와 전체 삭제를 선택합니다.</p>
       <p><b>최근 방문 · 확정</b>　직접 읽은 세부 문서만 한 문서당 한 줄로 모읍니다. 구절·스크롤 위치는 저장하지 않습니다. 창을 오가도 순서는 그대로이고, 문서를 다시 열면 맨 위로 올라갑니다(25A).</p>
       <p><b>작업 이력 · 확정</b>　화면 이동·그래프 배율은 작업 이력에만 남고 연속 Ctrl+휠은 한 단계입니다.</p>
-      <p><b>이동 기본값</b>　메인에서 ← →는 시트만 오갑니다. 상세 창에서는 직접 선택한 구절마다 단계가 생기고, 스크롤은 읽던 위치만 갱신합니다.</p>
+      <p><b>상세 창 · 확정</b>　밑줄 친 링크로 다른 문서를 열면 이 창에 한 단계가 생깁니다. ← →는 문서 사이를 이동합니다. 같은 문서 안의 검색·구절 이동·스크롤은 읽던 위치만 갱신합니다.</p>
+      <p><b>열기 기본값</b>　메인에서 ← →는 시트를 오갑니다. 본문의 링크는 같은 창에서 열고, 이름 옆 ↗를 누르면 기존 경로를 유지한 채 별도 창으로 엽니다.</p>
       <p><b>복귀 기본값</b>　닫으면 열어 준 창과 탭으로 돌아갑니다. ‘열었던 곳’은 현재 창을 유지합니다. 출발지가 사라지면 남은 호출 경로를 따르고 마지막에는 활성 탭으로 갑니다.</p>
       <p><b>목록 기본값</b>　최신 200건을 기간 제한 없이 둡니다. 원본이 삭제되면 ‘삭제됨’으로 남겨 직접 지울 수 있습니다. 저장 중지는 재시작 후에도 유지되고 기존 목록은 보존됩니다.</p>
       <p>‘다른 예시’에서 원래 번호로 동작을 확인할 수 있습니다. 장면을 바꾸면 예시 데이터를 다시 만듭니다. 재시작 모의는 현재 장면을 사용하며 실제 파일과 설정은 바뀌지 않습니다.</p>
@@ -548,8 +575,8 @@
         <button data-scene="search">검색</button><i data-rg-icon="right"></i>
         <button data-scene="result">결과 선택</button><i data-rg-icon="right"></i>
         <button data-scene="detail">출력 상한 ↗</button><i data-rg-icon="right"></i>
-        <button data-scene="linked">석유 발전기 ↗</button><i data-rg-icon="right"></i>
-        <button data-scene="close">두 번째 창 닫기</button><i data-rg-icon="right"></i>
+        <button data-scene="linked">강화율별 시뮬레이션</button><i data-rg-icon="right"></i>
+        <button data-scene="links">강화 효과</button><i data-rg-icon="right"></i>
         <button data-scene="back">← 뒤로 가기</button>
       </div>
       <div class="grow"></div>
@@ -769,6 +796,7 @@
                 <div id="paused" hidden>저장 중지 중 <button data-q="pause">저장 재개</button></div>
                 <div id="list"></div>
               </section>
+              <div id="rail-size" role="separator" tabindex="0" aria-label="노드 리스트 너비" aria-controls="library" aria-orientation="vertical" aria-valuemin="128" aria-valuemax="240" title="끌어서 너비 조절 · 두 번 눌러 기본 폭으로"></div>
             </nav>
             <section class="rg-scene" aria-label="노드 뷰">
               <div class="rg-board" id="rg-board" aria-label="요소 배치 영역">
@@ -1478,7 +1506,32 @@ const nodeDocs = definitions.map(r => ({
   ...r, id:'node-'+r.owner, name:name(r.owner), nodeDoc:true, status:'노드'
 }));
 const examples=new Map();
-const rule = (id) => statements.find(r => r.id===id) || nodeDocs.find(r => r.id===id) || examples.get(id);
+// 출력 상한과 강화 효과가 공유하는 예시 원본 문서. 연결은 제목이 아닌 문서 ID로 유지한다.
+const notes=[
+  {id:'simulation',name:'강화율별 시뮬레이션',noteDoc:true,icon:'page'},
+  {id:'supply',name:'석유 공급망 설계',noteDoc:true,icon:'page'}
+];
+const rule = id=>statements.find(r=>r.id===id)||nodeDocs.find(r=>r.id===id)||notes.find(r=>r.id===id)||examples.get(id);
+const relatedDocs={
+  c:['simulation','supply'],b:['simulation','c'],
+  simulation:['b','supply','c'],supply:['simulation','node-o','c'],
+  'node-o':['c','supply'],'node-t':['c','b']
+};
+function docLink(id){
+  const r=rule(id),title=e(r.name);
+  return `<span class="reading-link"><a href="#document-${e(id)}" data-link="${e(id)}" title="이 창에서 열기">${title}</a><button data-new-doc="${e(id)}" ${r.nodeDoc?'data-node-open="'+r.owner+'"':''} aria-label="${title} 새 창에서 열기" title="새 창에서 열기">${ic('pop')}</button></span>`;
+}
+function noteContent(id){
+  if(id==='simulation')return `<article class="linked-note">
+    <h2>강화율과 출력 상한</h2>
+    <p>증기터빈 한 대의 기본 출력은 100 kW입니다. ${docLink('b')}를 적용하면 강화율 20%에서 석유 발전기와 출력이 같아집니다.</p>
+    <table><thead><tr><th>강화율</th><th>증기터빈</th><th>120 kW 기준</th></tr></thead>
+    <tbody><tr><td>0%</td><td>100 kW</td><td>20 kW 낮음</td></tr><tr><td>20%</td><td>120 kW</td><td>같은 출력</td></tr><tr><td>30%</td><td>130 kW</td><td>10 kW 초과</td></tr></tbody></table>
+    <p>연료 수급 조건은 ${docLink('supply')}에서 확인하세요. 두 설비에 적용하는 규칙은 ${docLink('c')}에서 읽을 수 있습니다.</p></article>`;
+  return `<article class="linked-note"><h2>석유 공급망 설계</h2>
+    <p>${docLink('node-o')}는 연료가 계속 공급될 때 가동할 수 있습니다. 같은 수의 발전 설비가 가동 중일 때의 출력은 ${docLink('simulation')}에서 확인하세요.</p>
+    <p>관련 명제　${docLink('c')}</p></article>`;
+}
 const subjects = (r) => (r.owner ? [r.owner] : [r.a, r.b]);
 const linked = (id) => relations.filter((r) => r.a === id || r.b === id);
 const other = (r, id) => (r.a === id ? r.b : r.a);
@@ -1604,6 +1657,7 @@ function intentArticle(r, transient = false) {
     doc.title +
     "</h3><p>" +
     doc.intent +
+    (!transient&&relatedDocs[r.id]?'</p><p>연결 문서　'+relatedDocs[r.id].map(docLink).join('　'):'') +
     "</p>" +
     '<div class="rg-exhibit' +
     (doc.photo ? " rg-has-photo" : "") +
@@ -1624,6 +1678,7 @@ function includePhoto(container) {
 }
 function panelContent(p) {
   const r = rule(p.id);
+  if(r.noteDoc)return noteContent(p.id);
   if(r.example)return `<article class="rg-doc-copy rg-essay"><h3>${e(r.name)}</h3><p>${e(r.body)}</p></article>`;
   if(r.nodeDoc){
     const id=r.owner;
@@ -1633,7 +1688,8 @@ function panelContent(p) {
       <div class="rg-def-portrait">${art(id)}</div></div></section>
       <article class="rg-intent"><div class="rg-docbar">${ic('page')}<h2>노드 설명</h2></div>
       <div class="rg-essay"><h3>${e(r.name)} · ${e(value(id))}</h3>
-      <p>${e(documents['def-'+id].meaning)}</p></div></article></div>`;
+      <p>${e(documents['def-'+id].meaning)}</p>
+      <p>관련 명제　${linked(id).map(r=>docLink(r.id)).join('　')}</p></div></article></div>`;
   }
   const doc = documents[p.id];
   if (p.media)
@@ -1656,7 +1712,7 @@ function panelContent(p) {
       subjects(r)
         .map(
           (id) =>
-            `<div>${art(id)}<button type="button" class="node-link" data-node-open="${id}" title="노드 정의와 설명 열기">${e(name(id))} ${ic('pop')}</button><b>${e(value(id))}</b></div>`,
+            `<div>${art(id)}${docLink('node-'+id)}<b>${e(value(id))}</b></div>`,
         )
         .join("") +
       "<strong>" +
@@ -2462,13 +2518,15 @@ function showDrawer() {
   const main=$('#main-window'), stack=$('#documents');
   const here=()=>panes.get(active);
   const titleOf=p=>!p?'닫은 창':p.doc?`${rule(p.doc).name} #${p.serial}`:`탭 ${p.key}`;
-  const pointName=entry=>entry?.title || '시작 위치';
+  const pointName=entry=>entry?.loc?(rule(entry.ref)?.name||'삭제됨'):entry?.title||'시작 위치';
   const graphPoint=(id='t',r='',label='')=>({node:id,r,ref:r||id,title:label||rule(r)?.name||name(id),zoom:1,dx:0,dy:0});
   const anchors={body:'명제 본문',result:'비교식',intent:'설계 의도',cases:'사례'};
-  const docPoint=(id,loc='body')=>({ref:id,loc,title:rule(id).nodeDoc?'노드 설명':loc==='result'&&id!=='c'?'계산식':anchors[loc],scroll:loc==='body'?0:null});
+  const docPoint=(id,loc='body')=>({ref:id,loc,title:rule(id).noteDoc||rule(id).example?'본문':rule(id).nodeDoc?'노드 설명':loc==='result'&&id!=='c'?'계산식':anchors[loc],scroll:loc==='body'?0:null});
   function newPane(key,current,props={}){
     const p={key,current,prev:[],next:[],offsets:{},...props};
-    if(!p.doc){
+    // 처음 연 문서는 호출 위치 복귀에만 쓴다. 제목과 본문은 이 창의 현재 문서를 따른다.
+    if(p.openedId)Object.defineProperty(p,'doc',{get(){return this.current.ref}});
+    else{
       p.sid=0;
       p.sheets=[{label:'노드 뷰',parent:null,depth:0,roots:['o','t']}];
     }
@@ -2525,7 +2583,7 @@ function showDrawer() {
     el?.focus({preventScroll:true});
     const target=document.activeElement;
     const label=target===$('#term')?'검색 입력란':
-      target.matches('[data-node-open]')?name(target.dataset.nodeOpen)+' ↗':
+      target.matches('[data-new-doc]')?rule(target.dataset.newDoc).name+' ↗':
       target.matches('.rg-open-doc')?'설명 패널 ↗':
       target.matches('.doc-paper')?here().current.title:
       target.matches('[data-recent]')?'최근 방문 · '+recentTitle(target.dataset.ref):
@@ -2545,7 +2603,7 @@ function showDrawer() {
     undoNotice(null);
     panes.clear();examples.clear();serial=0;recent=[];paused=false;query=null;scene='';missing=new Set();
     $('#term').value='';results=[];searchIndex=0;lastSearch='';changedResult=false;firstPick=null;
-    $('#position').textContent='탭별 시트 이동 · 창별 구절 이동';
+    $('#position').textContent='탭별 시트 이동 · 창별 문서 이동';
     hideDrawer();
     active=mainTab='A'; order=['A','B'];
     newPane('A',graphPoint('t','c','증기터빈 · 출력 상한'),{hidden:[]});
@@ -2556,14 +2614,25 @@ function showDrawer() {
     stack.push({...entry});
     // 방문 목록에는 편집 이력의 상한을 적용하지 않습니다.
   }
-  // 메인의 단계는 visitSheet만 만든다. 상세 창은 명시적으로 다른 구절로 이동할 때만 기록한다.
-  function visitPassage(p,point){
-    if(p.current.loc!==point.loc){
-      push(p.prev,p.current);
-      p.next=[];
-    }
+  // 같은 문서의 검색·스크롤·목차는 현재 항목만 갱신한다. 다른 문서로 이동해야 새 단계가 된다.
+  function readPosition(p,point){
     p.current=point;
     p.media='';
+  }
+  function followLink(id){
+    const p=here();
+    if(!p.doc||query)return;
+    if(!rule(id)||missing.has(id)){
+      note('연결된 문서를 열 수 없습니다. 읽던 위치와 이전·다음 목록을 유지합니다.');
+      return;
+    }
+    if(id===p.doc)return;
+    push(p.prev,p.current);
+    p.next=[];
+    readPosition(p,docPoint(id));
+    addRecent(id);
+    paint(`${titleOf(p)} · 같은 창에서 문서를 열었습니다. ←로 ${pointName(p.prev.at(-1))} 문서에 돌아갑니다.`);
+    focusReading();
   }
   const dayMsForVisits=86400000;
   const recentTitle=ref=>rule(ref)?.name||ref;
@@ -2606,14 +2675,14 @@ function showDrawer() {
     paint(message);
     if(restoreSearch)startFind(p.origin.term,p.origin.ref,true);
     else if(p.fromRecent&&target===p.parent&&rail==='recent'){
-      const row=$$('#list .open').find(b=>b.dataset.ref===p.doc&&!b.disabled);
+      const row=$$('#list .open').find(b=>b.dataset.ref===p.openedId&&!b.disabled);
       focusAt(row||$('#recent-tab'));
       row?.scrollIntoView({block:'nearest'});
     }
     else if(target===p.parent){
       const btn=parent.current!==p.departure?null:parent.doc?
-        $('.active [data-node-open="'+p.linkedNode+'"]'):
-        main.querySelector(`[data-act="document"][data-id="${p.doc}"]`);
+        $('.active [data-new-doc="'+p.openedId+'"]'):
+        main.querySelector(`[data-act="document"][data-id="${p.openedId}"]`);
       if(btn)focusAt(btn);else focusReading();
     }else focusReading();
   }
@@ -2634,10 +2703,10 @@ function showDrawer() {
     paint(`${titleOf(p)}만 닫았습니다. 다른 상세 창의 읽던 위치를 유지합니다.`);
     focusReading();
   }
-  function openDoc(id,loc='body',{linkedNode=null,fromRecent=false}={}){
+  function openDoc(id,loc='body',{fromRecent=false}={}){
     if(!rule(id)||missing.has(id)){
       paint('문서를 열 수 없습니다. 새 창과 방문 기록, 최근 방문에 변화가 없습니다.');
-      const link=linkedNode&&$('.active [data-node-open="'+linkedNode+'"]');
+      const link=$('.active [data-new-doc="'+id+'"]');
       if(link)focusAt(link);else focusReading();
       return;
     }
@@ -2646,16 +2715,16 @@ function showDrawer() {
     const origin=!fromRecent&&!p.doc&&p.current.ref===id?p.current.search:null;
     if(origin?.loc&&loc==='body')loc=origin.loc;
     const key='w'+(++serial);
-    const doc=newPane(key,docPoint(id,loc),{serial,doc:id,linkedNode,fromRecent,parent:p.key,
+    const doc=newPane(key,docPoint(id,loc),{serial,openedId:id,fromRecent,parent:p.key,
       lineage:[p.key,...(p.lineage||[])],origin,departure:p.current,media:''});
     if(origin){doc.current.scroll=null;doc.current.match=origin.term}
     activate(key);
     addRecent(id);
-    paint(`${titleOf(doc)} 열림 · `+(id==='c'?'본문의 석유 발전기 ↗로 해당 문서를 열 수 있습니다.':'이 창에서만 방문 기록이 바뀝니다.'));
+    paint(`${titleOf(doc)} 열림 · 밑줄 친 문서명은 이 창에서, ↗는 새 창에서 엽니다.`);
     focusReading();
   }
   function openNodeDocument(node){
-    openDoc('node-'+node,'body',{linkedNode:node});
+    openDoc('node-'+node);
   }
   function canStep(p,dir){
     return p[dir].length>0;
@@ -2669,14 +2738,19 @@ function showDrawer() {
       return;
     }
     if(p.doc){
+      const target=source.at(-1);
+      if(!rule(target.ref)||missing.has(target.ref)){
+        note('방문한 문서를 찾을 수 없습니다. 현재 문서와 방문 순서는 유지합니다.');
+        return;
+      }
       push(opposite,p.current);
-      p.current=source.pop();
+      readPosition(p,source.pop());
     }else{
       opposite.push(sheetMark(p));
       switchSheet(p,source.pop().sid);
     }
     if(!batch){
-      paint(`${titleOf(p)} · ${dir==='prev'?'뒤로 가기':'앞으로 가기'} · ${activeVisit(p).title}`);
+      paint(`${titleOf(p)} · ${dir==='prev'?'뒤로 가기':'앞으로 가기'} · ${pointName(activeVisit(p))}`);
       focusReading();
     }
   }
@@ -2702,6 +2776,7 @@ function showDrawer() {
       if(selected&&focus)tab.focus({preventScroll:true});
     }
     if(which==='elements')updateLibraryHints();
+    if(which==='recent')fitRecent();
     if(focus)note(which==='recent'?'최근 방문 · 문서를 누르면 새 창으로 열립니다. 행의 ×는 이 목록에서만 지웁니다.':
       which==='favorites'?'즐겨찾기 · 고정한 바로가기의 표시 예시입니다. 최근 방문과 따로 유지합니다.':'요소 · 현재 시트와 방문 기록을 유지합니다.');
   }
@@ -2751,6 +2826,45 @@ function showDrawer() {
       <span class="entry-name">${e(rule(ref).name)}</span></button>
     <span class="pin-indicator" aria-hidden="true">${ic('star')}</span></div>`).join('');
 
+  const railSize=$('#rail-size'),libraryPane=$('#library');
+  let railDrag=null;
+  function sizeRail(width){
+    if(width==null)main.style.removeProperty('--left');
+    else main.style.setProperty('--left',cap(Math.round(width),128,240)+'px');
+  }
+  railSize.addEventListener('pointerdown',ev=>{
+    if(ev.button!==0)return;
+    railDrag={x:ev.clientX,width:libraryPane.offsetWidth};
+    railSize.setPointerCapture(ev.pointerId);railSize.classList.add('dragging');
+  });
+  railSize.addEventListener('pointermove',ev=>{
+    if(railDrag&&railSize.hasPointerCapture(ev.pointerId))sizeRail(railDrag.width+ev.clientX-railDrag.x);
+  });
+  railSize.addEventListener('lostpointercapture',()=>{railDrag=null;railSize.classList.remove('dragging')});
+  railSize.addEventListener('dblclick',()=>sizeRail(null));
+  railSize.addEventListener('keydown',ev=>{
+    const widths={ArrowLeft:libraryPane.offsetWidth-8,ArrowRight:libraryPane.offsetWidth+8,Home:128,End:240,Enter:null};
+    if(ev.altKey||!Object.hasOwn(widths,ev.key))return;
+    ev.preventDefault();sizeRail(widths[ev.key]);
+  });
+  // 폭이 충분하더라도 긴 문서명에 시각이 밀리면 시각부터 생략한다.
+  function fitRecent(){
+    if(rail!=='recent'||!$('#list').clientWidth)return;
+    const rows=$$('#list .open:enabled');
+    rows.forEach(row=>row.classList.remove('no-time'));
+    const tight=rows.filter(row=>{
+      const label=row.querySelector('.entry-name');
+      return label.scrollWidth>label.clientWidth;
+    });
+    tight.forEach(row=>row.classList.add('no-time'));
+  }
+  new ResizeObserver(()=>{
+    libraryPane.classList.toggle('narrow',libraryPane.clientWidth<141);
+    railSize.setAttribute('aria-valuenow',libraryPane.offsetWidth);
+    fitRecent();
+  }).observe(libraryPane);
+  new ResizeObserver(fitRecent).observe($('#list'));
+  document.fonts.ready.then(fitRecent);
   function renderRecent(){
     $('#quantity').textContent=recent.length;
     $('#quantity').title=`${recent.length} / ${RECENT_LIMIT}건 · 기간 제한 없음`;
@@ -2766,13 +2880,13 @@ function showDrawer() {
       const sub=removed?'삭제됨':stamp;
       const hint=[name,removed?'삭제됨':date.toLocaleString('ko-KR'),removed?'열 수 없음':'세부 문서 열기'].join(' · ');
       return `<div class="rg-lib-row row">
-        <button class="rg-lib-item open" data-recent="${i}" data-ref="${e(ref)}" title="${e(hint)}" ${removed?'disabled':''}>
-          ${entryIcon(ref)}<span class="entry-name">${e(name)}<small class="time" title="${e(date.toLocaleString('ko-KR'))}">${sub}</small></span>
+        <button class="rg-lib-item open" data-recent="${i}" data-ref="${e(ref)}" title="${e(hint)}" aria-label="${e(hint)}" ${removed?'disabled':''}>
+          ${entryIcon(ref)}<span class="entry-name">${e(name)}</span><small class="time" title="${e(date.toLocaleString('ko-KR'))}">${sub}</small>
         </button>
         <button class="remove" data-remove="${i}" title="최근 방문에서 삭제" aria-label="${e(name)} 최근 방문에서 삭제">${ic('close')}</button>
       </div>`;
     }).join('')||`<span class="empty"><strong>최근 방문이 없습니다.</strong><br>${paused?'저장을 재개하면 새로 연 문서가 표시됩니다.':'설명 패널의 ↗로 연 세부 문서가 여기에 표시됩니다.'}</span>`;
-    list.scrollTop=top;
+    fitRecent();list.scrollTop=top;
   }
   function renderMonitor(){
     const p=here();
@@ -2818,7 +2932,8 @@ function showDrawer() {
     const on=p===here(),id=p.doc;
     el.className='rg-window detail-window'+(on?' active':'');
     el.dataset.pane=p.key;el.setAttribute('aria-label',titleOf(p));
-    const steps=rule(id).nodeDoc||rule(id).example?['body']:Object.keys(anchors).filter(x=>x!=='result'||rule(id).result);
+    const links=(relatedDocs[id]||[]).map(docLink).join('');
+    const steps=rule(id).nodeDoc||rule(id).noteDoc||rule(id).example?[]:Object.keys(anchors).filter(x=>x!=='result'||rule(id).result);
     el.innerHTML=`
       <header class="detail-head">
         <div class="doc-title">${ic('page')}<strong>${rule(id).name}</strong><small>#${p.serial}</small>${on?'<span class="tag">활성</span>':''}</div>
@@ -2828,10 +2943,11 @@ function showDrawer() {
         </div>
       </header>
       <nav class="doc-travel line" aria-label="상세 창의 방문 기록">
-        <button data-doc="back" title="뒤로 가기 · Alt+←" aria-label="뒤로 가기" ${canStep(p,'prev')||p.media?'':'disabled'}>${ic('arrowBack')}</button>
-        <button data-doc="next" title="앞으로 가기 · Alt+→" aria-label="앞으로 가기" ${canStep(p,'next')?'':'disabled'}>${ic('arrowNext')}</button>
+        <button data-doc="back" title="${e(p.prev.length?'이전 문서 · '+pointName(p.prev.at(-1)):'이전 문서 없음')} (Alt+←)" aria-label="뒤로 가기" ${canStep(p,'prev')||p.media?'':'disabled'}>${ic('arrowBack')}</button>
+        <button data-doc="next" title="${e(p.next.length?'다음 문서 · '+pointName(p.next.at(-1)):'다음 문서 없음')} (Alt+→)" aria-label="앞으로 가기" ${canStep(p,'next')?'':'disabled'}>${ic('arrowNext')}</button>
         <button data-doc="return" title="이 창을 열어 둔 채 돌아갑니다">${ic('undo')}열었던 곳</button>
-        <span class="vr"></span>${steps.map(key=>`<button data-loc="${key}" aria-current="${key===p.current.loc&&!p.media}">${docPoint(id,key).title}</button>`).join('')}
+        ${links?`<span class="vr"></span><span class="link-list"><span class="dim">연결 문서</span>${links}</span>`:''}
+        ${steps.length?'<span class="vr"></span><span class="dim">문서 안</span>':''}${steps.map(key=>`<button data-loc="${key}" aria-current="${key===p.current.loc&&!p.media}">${docPoint(id,key).title}</button>`).join('')}
       </nav>
       <div class="rg-panel doc-paper" tabindex="0" aria-label="상세 창 본문">${panelContent({id,media:p.media})}</div>
       <footer class="doc-foot"><span class="rg-read">${ic('lock')}읽기 전용</span><span class="doc-feedback">${e(p.current.title)} · 이전 ${p.prev.length} / 다음 ${p.next.length}</span>
@@ -2922,7 +3038,7 @@ function showDrawer() {
   }
   function jump(p,loc){
     const pt={...docPoint(p.doc,loc),scroll:null};
-    visitPassage(p,pt);
+    readPosition(p,pt);
     paint(`${titleOf(p)} · ${pt.title} 위치를 표시합니다.`);focusReading();
   }
   // 첫 클릭으로 카드를 다시 만들면 두 번째 클릭의 대상이 바뀐다. 카드 DOM은 그대로 유지한다.
@@ -3082,7 +3198,7 @@ function showDrawer() {
       step(dir,i!==count-1);
       if(length===p[dir].length)break;
     }
-    paint('선택한 단계 · '+activeVisit(p).title+(p.prev.length?'':' · 더 이전으로는 돌아갈 수 없습니다.'));
+    paint('선택한 단계 · '+pointName(activeVisit(p))+(p.prev.length?'':' · 더 이전으로는 돌아갈 수 없습니다.'));
   }
 
   // 고급 검색은 해당 창 안에서만 이동합니다. 상세 창은 명제 행의 ↗로 엽니다.
@@ -3167,7 +3283,7 @@ function showDrawer() {
     if(term&&!query.restored)lastSearch=term;
     const pt=resultPoint(p,row,term);
     dismissFind(false);
-    if(p.doc)visitPassage(p,pt);
+    if(p.doc)readPosition(p,pt);
     else p.current=pt;
     paint(p.doc?`${row.name}에서 ${pt.title}을 찾았습니다.`:`${row.name} 위치를 표시했습니다. ${items[row.id]?'노드 뷰와 노드 리스트에서 일치한 항목을 확인하세요.':'설명 패널의 해당 명제 행에서 ↗를 누르세요.'}`);
     if(!p.doc){
@@ -3252,7 +3368,7 @@ function showDrawer() {
     }
     if(id==='passages'){
       openDoc('c','result');jump(here(),'intent');jump(here(),'cases');
-      note('비교식 → 설계 의도 → 사례. 상세 창의 ←와 →를 눌러 방문 순서와 최근 방문을 비교하세요.');return;
+      note('같은 문서에서 비교식 → 설계 의도 → 사례로 이동해도 이전 문서는 0건입니다.');return;
     }
     if(id==='same-sheet'){
       enterSheet('t');enterSheet('o');step('prev');
@@ -3278,15 +3394,23 @@ function showDrawer() {
       jump(here(),'cases');
       note('‘열었던 곳’을 누르면 이 창의 사례를 유지하면서 탭 A의 검색 결과로 돌아갑니다.');return;
     }
+    if(['linked','links','notes','back','broken-link'].includes(id)){
+      followLink('simulation');
+      if(id==='linked')return;
+      followLink(id==='notes'?'supply':'b');
+      if(id==='back'||id==='broken-link')step('prev');
+      if(id==='broken-link'){
+        missing.add('supply');followLink('supply');
+      }
+      return;
+    }
     openNodeDocument('o');
-    if(id==='linked')return;
     if(id==='orphan'){
       closePane('w1');activate('B');activate('w2');paint();focusReading();
       note('출력 상한 창을 먼저 닫았습니다. 남아 있는 석유 발전기 창을 닫아 보세요.');return;
     }
     closePane('w2');
-    if(id==='back')step('prev');
-    else note(paused?'최근 방문 저장을 중지한 상태입니다.':'석유 발전기 창을 닫아도 최근 방문은 두 문서 그대로입니다. 최근 방문에서 출력 상한을 다시 열면 맨 위로 올라갑니다.');
+    note(paused?'최근 방문 저장을 중지한 상태입니다.':'석유 발전기 창을 닫아도 최근 방문은 두 문서 그대로입니다. 최근 방문에서 출력 상한을 다시 열면 맨 위로 올라갑니다.');
   }
   function showRecent(i){
     const v=recent[i];if(!v||missing.has(v.ref))return;
@@ -3304,7 +3428,7 @@ function showDrawer() {
     paint(`문서 ${n}건을 열어 최신 ${recent.length}건을 남겼습니다. 맨 위와 맨 아래의 문서 번호를 확인하세요.`);
   }
   function resetReview(){
-    $('#sample').value='';drag=null;paused=false;play('recent');
+    $('#sample').value='';drag=null;paused=false;sizeRail(null);play('recent');
   }
 
   function handleControl(action){
@@ -3353,8 +3477,8 @@ function showDrawer() {
       case 'normal':case 'fit':scaleGraph(0);break;
       case 'help':
         showDialog('목업에서 확인하는 동작',`<p>노드 카드를 이동하고 캔버스를 오른쪽 버튼으로 끈 다음 Ctrl+휠로 확대해 보세요. 상단 도구 모음의 ←와 →는 열람 위치를 오가고, 굽은 화살표와 Ctrl+Z·Ctrl+Shift+Z는 작업을 취소·재실행합니다. 아래에서 두 이력을 각각 열 수 있습니다.</p>
-        <p>세부 문서를 열 때만 최근 방문에 추가합니다. 카드 선택, 검색어, 구절, 스크롤 위치는 제외합니다.</p><p>고급 검색에서 130 kW를 찾고 출력 상한을 선택하세요. 설명 패널에서 출력 상한 ↗를 누른 뒤 본문에서 석유 발전기 ↗를 여세요. 두 번째 창을 닫고 최근 방문을 확인하세요.</p>
-        <p>상단의 장면 바로가기는 매번 해당 장면을 새로 구성합니다. 직접 진행하려면 설명 패널의 ↗와 상세 창의 노드 이름, ×를 누르세요. 아래에서 같은 문서의 여러 창과 두 탭을 전환할 수 있습니다.</p>
+        <p>세부 문서를 열 때만 최근 방문에 추가합니다. 카드 선택, 검색어, 구절, 스크롤 위치는 제외합니다.</p><p>고급 검색에서 130 kW를 찾고 출력 상한을 선택하세요. 출력 상한 ↗를 열고 링크로 강화율별 시뮬레이션 → 강화 효과를 따라가 보세요. ← →는 같은 창에서 읽은 문서 사이를 이동합니다.</p>
+        <p>상단의 장면 바로가기는 매번 해당 장면을 새로 구성합니다. 밑줄 친 문서명은 같은 창에서, 옆의 ↗는 새 창에서 엽니다. 아래에서 같은 문서의 여러 창과 두 탭을 전환할 수 있습니다.</p>
         <p>방문 기록은 각 탭과 상세 창에서 독립적입니다. 새 창을 열어도 원래 창의 단계는 그대로이고, ←는 창을 바꾸지 않습니다. 최근 방문은 모든 창에서 직접 연 순서대로 공유합니다. 최신 200건을 유지하고 저장을 꺼도 기존 목록은 남습니다.</p>
         <p>창과 기록은 이 페이지 안에서만 바뀝니다. Codex 요청, 복사, 검사 및 실제 파일 쓰기는 하지 않습니다. 새로고침하면 예시 상태가 초기화됩니다.</p>`,
         '<button data-q="done" class="primary">확인</button>','help');break;
@@ -3363,7 +3487,7 @@ function showDrawer() {
   }
   function clickDetail(b){
     const p=here(),d=b?.dataset||{};
-    if(d.nodeOpen){openNodeDocument(d.nodeOpen);return}
+    if(d.newDoc){openDoc(d.newDoc);return}
     if(d.loc){jump(p,d.loc);return}
     if(d.doc==='return'){leave(p,false);return}
     if(d.doc==='back'||d.doc==='next'){step(d.doc==='back'?'prev':'next');return}
@@ -3373,6 +3497,12 @@ function showDrawer() {
     if(d.doc==='copy')note('검토용 본문입니다. 실제 클립보드는 변경하지 않습니다.');
   }
   root.addEventListener('click',event=>{
+    const link=event.target.closest('a[data-link]');
+    if(link){
+      event.preventDefault();
+      if(!modal.open&&!query){scene='';followLink(link.dataset.link)}
+      return;
+    }
     const b=event.target.closest('button,[data-act=hide]'),d=b?.dataset||{};
     if(modal.open&&!modal.contains(event.target))return;
     if(d.scene){play(d.scene);return}
@@ -3398,7 +3528,7 @@ function showDrawer() {
     if(d.recent!==undefined){scene='';showRecent(+d.recent);return}
     if(query){dismissFind();return}
     if(d.close){scene='';closePane(d.close);return}
-    if(d.w){scene='';activate(d.w);paint(`${titleOf(here())} · ${activeVisit(here()).title}`);focusReading();return}
+    if(d.w){scene='';activate(d.w);paint(`${titleOf(here())} · ${pointName(activeVisit(here()))}`);focusReading();return}
     const detail=event.target.closest('[data-pane]');
     if(detail){
       scene='';clickDetail(b);return;
