@@ -10,6 +10,7 @@ const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, sele
 const { chromium } = require(path.resolve("A/tests/frontend/node_modules/playwright-core"));
 const ffi = require(path.resolve("A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll"), kernel = ffi.load("kernel32.dll");
+const dpi = user.func("uint32 __stdcall GetDpiForWindow(void*)");
 const setText = user.func("intptr_t __stdcall SendMessageTimeoutW(void*,uint32,uintptr_t,str16,uint32,uint32,void*)");
 const open = kernel.func("void* __stdcall OpenProcess(uint32,int,uint32)");
 const image = kernel.func("int __stdcall QueryFullProcessImageNameW(void*,uint32,void*,_Inout_ uint32*)");
@@ -21,6 +22,7 @@ const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const data = path.join(base, "data");
 const envFor = require("./environment.cjs");
 const { withInstalledHosts, spawnInstalled } = require("./lifetime.cjs");
+const openSettings = require("./settings.cjs");
 
 function verify(s, kill = false) {
   global.checkDesktop("Tauri", s.handle, s.pid, { hwnd: fmt(s.handle) });
@@ -84,14 +86,56 @@ async function choose(s, folder) {
   await s.page.waitForFunction((name) => !document.querySelector("#choose").disabled &&
     document.querySelector("#folder").textContent === name, path.basename(folder), { timeout: 3000 });
   assert.equal(await s.page.evaluate(() => window.__RULEGRAPH_SESSION_ID__), s.id);
-  // Only this test WebView. Keep the shared installed profile untouched.
-  await s.page.evaluate(() => window.__TAURI__.core.invoke("set_app_zoom", { percent: 200 }));
+  // The installed profile is disposable. Update the command state as well
+  // as WebView2, so subsequent readers receive the same 200% factor.
+  await s.page.evaluate(async () => {
+    const zoom = await import(new URL("app-zoom.js", location.href).href);
+    await zoom.changeZoom(200);
+  });
 }
 
 const pages = (browser) => browser.contexts().flatMap((c) => c.pages())
   .filter((p) => /^https?:\/\/tauri\.localhost\/workspace\.html$/.test(p.url()));
 const sessionId = (page) => page.evaluate(() => window.__RULEGRAPH_SESSION_ID__);
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+
+async function liveZoom(a, b) {
+  await Promise.all([a.page.keyboard.press("Control+0"),b.page.keyboard.press("Control+0")]);
+  for (const app of [a,b]) {
+    await app.page.waitForFunction(() => document.documentElement.style.getPropertyValue("--app-zoom") === "1");
+    assert.equal(await app.page.evaluate(async () =>
+      (await import(new URL("app-zoom.js", location.href).href)).currentZoom()), 100);
+  }
+  const initial = dpi(a.handle) / 96;
+  const check = (page, percent) => page.waitForFunction(({initial,percent}) =>
+    Math.abs(devicePixelRatio - initial * percent / 100) < 0.01 &&
+    Math.abs(document.querySelector(".titlebar").getBoundingClientRect().height *
+      devicePixelRatio / initial - 41 * percent / 100) < 1, {initial,percent}, {timeout:5000});
+  await Promise.all([check(a.page,100),check(b.page,100)]);
+  await a.page.locator("#rg-inspect-body [data-open=c]").click();
+  const reader = await wait("installed reader", () => a.browser.contexts().flatMap(c=>c.pages())
+    .find(p => p.url().endsWith("/article.html")));
+  const win = await wait("installed reader HWND", () => children(a.pid).find(w=>w.title.includes("출력 상한")));
+  global.checkDesktop("reader",win.h,a.pid);
+  await reader.locator(".markdown").first().waitFor();
+  for (let n=0;n<10;n++) await a.page.keyboard.press("Control+=");
+  await check(a.page,200);
+  const settings = await openSettings(a);
+  for (const percent of [200,100,50]) {
+    if (percent === 100) await reader.keyboard.press("Control+0");
+    if (percent === 50) for (let n=0;n<5;n++) await a.page.keyboard.press("Control+-");
+    await Promise.all([check(a.page,percent),check(reader,percent),check(settings.page,percent),check(b.page,100)]);
+  }
+  await a.page.keyboard.press("Control+0");
+  await check(a.page,100);
+  for (const p of [settings.page,reader]) {
+    await Promise.all([p.waitForEvent("close"),p.locator(".titlebar [data-action=close]").click()]);
+  }
+  for (const app of [a,b]) {
+    await app.page.evaluate(async () => (await import(new URL("app-zoom.js", location.href).href)).changeZoom(200));
+    await check(app.page,200);
+  }
+}
 
 async function run(row, tracked) {
   const local = fs.mkdtempSync(path.join(base, "installed-data-"));
@@ -150,6 +194,7 @@ async function run(row, tracked) {
   assert.deepEqual(read(history).open.map((entry) => entry.key).sort(), [a.id,b.id].sort());
   assert.equal(new Set(read(history).open.map((entry) => entry.folder.path)).size,1);
   for (const s of pair) await selectNode(s);
+  if (row.attempt === 1) await liveZoom(a,b);
   const aBefore = await state(a);
   const card = await b.page.locator("[data-el=t]").boundingBox();
   const x = card.x + card.width / 2, y = card.y + card.height / 2;

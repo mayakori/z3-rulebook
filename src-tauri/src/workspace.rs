@@ -2,6 +2,7 @@
 #[path = "personal_tests.rs"]
 mod personal_tests;
 pub(crate) mod control;
+pub(crate) mod navigation;
 
 use crate::{
     catalog::{Catalog, Document, Kind},
@@ -76,6 +77,7 @@ fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatc
 pub struct Workspace {
     current: Mutex<Option<Folder>>,
     readers: Mutex<HashMap<String, Reader>>,
+    pub(crate) flush_before_close: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -83,6 +85,7 @@ struct Reader {
     project: String,
     id: String,
     kind: Kind,
+    origin: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -95,11 +98,17 @@ pub struct View {
     catalog: Catalog,
     watching: bool,
     personal: Value,
+    pin_sources: std::collections::BTreeMap<String,Vec<markdown::TextRun>>,
+    document_versions: std::collections::BTreeMap<String, String>,
     keybindings: Value,
 }
 
 #[derive(Serialize)]
 pub struct Article {
+    id: String,
+    #[serde(rename = "contentVersion")]
+    content_version: String,
+    runs: Vec<markdown::TextRun>,
     title: String,
     file: String,
     html: String,
@@ -107,6 +116,9 @@ pub struct Article {
 
 #[derive(Serialize)]
 pub struct Detail {
+    #[serde(rename = "contentVersion")]
+    content_version: String,
+    runs: Vec<markdown::TextRun>,
     #[serde(rename = "sourceBlocks")]
     source_blocks: Vec<(usize, usize)>,
     revision: u64,
@@ -118,6 +130,7 @@ pub struct Detail {
     related: Vec<Document>,
     report: Report,
     keybindings: Value,
+    appearance: Value,
     #[serde(rename = "appZoom")]
     app_zoom: Value,
 }
@@ -207,7 +220,25 @@ impl Folder {
             )
     }
     fn view(&self) -> View {
-        let personal = self.personal();
+        let mut personal = self.personal();
+        let mut pin_sources = std::collections::BTreeMap::new();
+        if let Some(store)=&self.personal {
+            personal["visits"] = store.visits();
+            personal["visitsReadOnly"] = json!(store.visits_read_only());
+            personal["pins"]=store.pins();
+            personal["pinsReadOnly"]=json!(store.pins_read_only());
+            let wanted: std::collections::HashSet<_> = personal["pins"]["items"]
+                .as_array().into_iter().flatten()
+                .filter(|p| p["kind"] == "position")
+                .filter_map(|p| p["id"].as_str()).collect();
+            let mut budget = 8 * 1024 * 1024;
+            for doc in &self.catalog.docs {
+                if !doc.conflict && wanted.contains(doc.id.as_str()) && doc.body.len() <= budget {
+                    budget -= doc.body.len();
+                    pin_sources.insert(doc.id.clone(),markdown::runs(doc));
+                }
+            }
+        }
         View {
             project: self.id.clone(),
             revision: self.revision,
@@ -220,6 +251,9 @@ impl Folder {
             watching: self.watcher.is_some(),
             keybindings: personal["keybindings"].clone(),
             personal,
+            pin_sources,
+            document_versions: self.catalog.docs.iter().filter(|d| !d.conflict)
+                .map(|d| (d.id.clone(), navigation::content_version(d))).collect(),
         }
     }
 
@@ -294,19 +328,25 @@ impl Folder {
             .find(id)
             .ok_or("문서가 삭제됐거나 ID가 겹칩니다.")?;
         let mut budget = 24 * 1024 * 1024;
-        let html = markdown::render(&self.root, doc, &mut budget);
+        let html = markdown::render_links(&self.root, doc, &mut budget, &self.catalog);
         let extras = doc
             .notes
             .iter()
             .map(|key| {
                 if let Some(note) = self.catalog.find(key).filter(|n| n.kind == Kind::Note) {
                     Article {
+                        id: note.id.clone(),
+                        content_version: navigation::content_version(note),
+                        runs: markdown::runs(note),
                         title: note.name.clone(),
                         file: note.file.clone(),
-                        html: markdown::render(&self.root, note, &mut budget),
+                        html: markdown::render_links(&self.root, note, &mut budget, &self.catalog),
                     }
                 } else {
                     Article {
+                        id: key.clone(),
+                        content_version: String::new(),
+                        runs: vec![],
                         title: format!("연결할 수 없는 세부 문서 · {key}"),
                         file: String::new(),
                         html: String::new(),
@@ -347,8 +387,11 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
+            content_version: navigation::content_version(doc),
+            runs: markdown::runs(doc),
             source_blocks: markdown::blocks(&doc.body),
             keybindings: personal["keybindings"].clone(),
+            appearance: personal["appearance"].clone(),
             app_zoom: personal["appZoom"].clone(),
             revision: self.revision,
             project: self.id.clone(),
@@ -1011,13 +1054,16 @@ pub async fn refresh_folder(
 pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option<Detail>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = window.state::<Workspace>();
-        let Reader { project, id, kind } = app.binding(window.label())?;
-        let state = app.current.lock().map_err(|_| LOCK_ERROR)?;
+        let Reader { project, id, kind, .. } = app.binding(window.label())?;
+        let mut state = app.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = state
-            .as_ref()
+            .as_mut()
             .filter(|f| f.id == project)
             .ok_or("다른 데이터 폴더가 열렸습니다. 기존 상세 창을 닫아 주세요.")?;
         validate_binding(folder)?;
+        if revision == 0 {
+            folder.prepare_destination(&id)?;
+        }
         if !folder.unavailable && revision == folder.revision {
             return Ok(None);
         }
@@ -1030,6 +1076,96 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
     .map_err(|e| e.to_string())?
 }
 
+// The main page arms the close handler after installing its writer. All
+// normal exits (including Alt+F4 and CLI close) pass through CloseRequested.
+#[tauri::command]
+pub fn workspace_close(window: WebviewWindow, proceed: bool) -> Result<(), String> {
+    main_only(&window)?;
+    let workspace = window.state::<Workspace>();
+    workspace.flush_before_close.store(!proceed, Ordering::Release);
+    if proceed {
+        if let Err(e) = window.close() {
+            workspace.flush_before_close.store(true, Ordering::Release);
+            return Err(e.to_string());
+        }
+    }
+    Ok(())
+}
+
+// At 896 wide the font family and size share a row. The sizing baseline
+// includes a fixed allowance for the frame. The toolbar scales with the app.
+pub(crate) fn settings_size(percent: u16, work: Option<(f64, f64)>) -> (f64, f64) {
+    let zoom = f64::from(percent) / 100.;
+    let (mut width, mut height) = (896. * zoom, 32. + 616. * zoom);
+    if let Some((w, h)) = work {
+        height = height.min((h * 0.92).floor()).max(320.);
+        width = width.min(w * 0.92).min(height * 1.6).floor().max(420.);
+    }
+    (width, height)
+}
+
+// A singleton per application, independent of the number of readers. Only
+// the main view owns folder selection, persistence and the editor lifetime.
+#[tauri::command]
+pub async fn settings_window(
+    window: WebviewWindow,
+    action: String,
+    app_zoom: Option<u16>,
+) -> Result<bool, String> {
+    main_only(&window)?;
+    let app = window.app_handle();
+    static OPENING: Mutex<()> = Mutex::new(());
+    let _guard = OPENING.lock().map_err(|_| LOCK_ERROR)?;
+    let existing = app.get_webview_window("settings");
+    let err = |e: tauri::Error| e.to_string();
+    match action.as_str() {
+        "state" => return Ok(existing.is_some()),
+        "close" => {
+            existing.ok_or("TARGET_CHANGED")?.close().map_err(err)?;
+            return Ok(false);
+        }
+        "open" => {}
+        _ => return Err("INVALID_REQUEST".into()),
+    }
+    let win = match existing {
+        Some(w) => w,
+        None => {
+            let zoom = app_zoom.unwrap_or(100);
+            if !(50..=200).contains(&zoom) || zoom % 10 != 0 {
+                return Err("INVALID_REQUEST".into());
+            }
+            let monitor = window.current_monitor().ok().flatten();
+            let work = monitor.as_ref().map(|screen| {
+                let size = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+                (size.width, size.height)
+            });
+            let (width, height) = settings_size(zoom, work);
+            let state = app.state::<Workspace>();
+            let title = state.current.lock().map_err(|_| LOCK_ERROR)?.as_ref()
+                .map(|folder| format!("설정 — {}", folder.catalog.folder))
+                .unwrap_or_else(|| "설정 — Rulegraph".into());
+            crate::dev::window(app, "settings", WebviewUrl::App("workspace.html".into()), &title)
+                .initialization_script("window.__RULEGRAPH_SETTINGS__ = true;")
+                .on_document_title_changed(|win, name| {
+                    if name.starts_with("설정 — ") {
+                        let _ = win.set_title(&name);
+                    }
+                })
+                .zoom_hotkeys_enabled(false)
+                .inner_size(width, height)
+                .min_inner_size(420., 320.)
+                .center()
+                .prevent_overflow()
+                .visible(false)
+                .build()
+                .map_err(err)?
+        }
+    };
+    crate::restore(&win).map_err(err)?;
+    win.set_focus().map_err(err)?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub async fn open_article(
     window: WebviewWindow,
@@ -1039,8 +1175,13 @@ pub async fn open_article(
 ) -> Result<String, String> {
     let app: &AppHandle = window.app_handle();
     let state = app.state::<Workspace>();
-    if window.label() != "main" && state.binding(window.label())?.project != project {
-        return Err("다른 폴더의 문서입니다.".into());
+    let mut origin = vec![window.label().to_owned()];
+    if window.label() != "main" {
+        let parent = state.binding(window.label())?;
+        if parent.project != project {
+            return Err("다른 폴더의 문서입니다.".into());
+        }
+        origin.extend(parent.origin);
     }
     let (name, kind) = {
         let guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
@@ -1067,7 +1208,7 @@ pub async fn open_article(
         .readers
         .lock()
         .map_err(|_| LOCK_ERROR)?
-        .insert(key.clone(), Reader { project, id, kind });
+        .insert(key.clone(), Reader { project, id, kind, origin });
     let created = crate::dev::window(
         app,
         &key,

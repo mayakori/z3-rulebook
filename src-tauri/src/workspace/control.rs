@@ -368,6 +368,9 @@ impl Service {
                                         | "app.state"
                                         | "window.get"
                                         | "folder.open"
+                                        | "settings.open"
+                                        | "help.open"
+                                        | "dialog.close"
                                         | "plan.apply"
                                         | "request.get"
                                         | "window.close"
@@ -397,6 +400,9 @@ impl Service {
         }
         if cmd == "window.get" {
             let id = q["windowId"].as_str().unwrap_or("main");
+            if id == "settings" {
+                return Ok(json!({"windowId":id,"project":project,"dialog":"settings"}));
+            }
             if id == "main" {
                 return Ok(snapshot);
             }
@@ -527,8 +533,16 @@ impl Service {
             ui.call("flush", &json!({}), project)?;
             let change =
                 serde_json::from_value(a["change"].clone()).map_err(|_| "INVALID_REQUEST")?;
+            use crate::personal::Change;
+            let mut reload = json!({"personal":true});
+            match &change {
+                Change::Workspace(_) => reload["replaceSheet"] = json!(true),
+                Change::Pins(_) => reload["replacePins"] = json!(true),
+                Change::Visits(_) => reload["replaceVisits"] = json!(true),
+                Change::AppZoom(_) | Change::Appearance(_) | Change::Keybindings(_) => {}
+            }
             let result = ws.save(project.ok_or("TARGET_CHANGED")?, change)?;
-            ui.call("sync", &json!({"personal":true}), project)?;
+            ui.call("sync", &reload, project)?;
             return Ok(result);
         }
         let mut result = with_folder(ws, project, |f| data::execute(f, &self.base, state, cmd, a))?;

@@ -116,6 +116,13 @@ fn window_title(label: &str, title: &str, task: &str, suffix: &str) -> String {
     }
 }
 
+pub fn reader_title<R: Runtime>(app: &impl Manager<R>, title: &str) -> String {
+    match app.try_state::<Profile>() {
+        Some(p) => format!("{title} [{} · {}]", p.title, p.port),
+        None => title.to_owned(),
+    }
+}
+
 pub fn window<'a, R: Runtime, M: Manager<R>>(
     app: &'a M,
     label: impl Into<String>,
@@ -124,6 +131,12 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
 ) -> WebviewWindowBuilder<'a, R, M> {
     let label = label.into();
     let builder = WebviewWindowBuilder::new(app, &label, url)
+        .decorations(false)
+        .shadow(true)
+        .initialization_script(format!(
+            "window.__RULEGRAPH_CAPTION__ = {};",
+            serde_json::Value::String(title.into())
+        ))
         .initialization_script("window.__RULEGRAPH_CONTROL__ = 2;");
     #[cfg(all(windows, feature = "desktop", not(test)))]
     if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {

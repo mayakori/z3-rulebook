@@ -4,6 +4,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { single, example } = require("./windows.cjs");
+const openSettings = require("./settings.cjs");
 const { replaceFile, meta } = require("./checks.cjs");
 const { finishPicker } = require("./picker.cjs");
 const {
@@ -21,7 +22,8 @@ async function view(s) {
   );
 }
 
-async function workspaceControls(page, dir) {
+async function workspaceControls(s, dir) {
+  const page = s.page;
   const pathLabel = page.locator("#folder-path");
   assert.ok(await pathLabel.isVisible());
   assert.ok(await page.locator("#folder-parent").isVisible());
@@ -42,10 +44,13 @@ async function workspaceControls(page, dir) {
   const size = await icon("#settings");
   assert.deepEqual(size, await icon("#help"));
   assert.ok(size.every((n) => n > 0));
-  await page.locator("#settings").click();
-  await page.locator("#settings-sheet[open]").waitFor();
-  await page.keyboard.press("Escape");
-  await page.locator("#settings-sheet").waitFor({ state: "hidden" });
+  const { page: editor, win } = await openSettings(s);
+  assert.ok(await editor.locator("#settings-sheet[open]").isVisible());
+  await Promise.all([editor.waitForEvent("close"), editor.keyboard.down("Escape")]);
+  assert.ok(editor.isClosed());
+  await page.waitForFunction(() => document.activeElement.id === "settings");
+  await page.keyboard.up("Escape");
+  await wait("settings HWND closed", () => !children(s.pid).some(w=>fmt(w.h)===fmt(win.h)));
   const board = page.locator("#rg-board");
   const ratio = page.locator(".rg-ratio");
   const background = () => board.evaluate((el) => getComputedStyle(el).backgroundImage);
@@ -65,7 +70,7 @@ async function workspaceControls(page, dir) {
 
 async function libraryGestures(s, other) {
   const page = s.page;
-  const dir = fixture("발전 설비 예시");
+  const dir = fixture("발전 설비 목록 예시");
   const source = path.join(dir, "요소", "증기터빈.md");
   const bytes = fs.readFileSync(source);
   await selectFolder(s, dir);
@@ -156,7 +161,7 @@ async function libraryGestures(s, other) {
   assert.deepEqual(sections, ["강화", "자원", "설비"]);
   assert.deepEqual(entries, ["f", "t", "s"]);
   assert.deepEqual(await centre(page.locator("[data-el=t].rg-active")), actual);
-  const controls = await workspaceControls(page, dir);
+  const controls = await workspaceControls(s, dir);
   assert.deepEqual(fs.readFileSync(source), bytes);
   return { appZoom, target, actual, sections, entries, controls, sourceUnchanged: true };
 }

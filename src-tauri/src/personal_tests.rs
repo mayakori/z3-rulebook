@@ -46,6 +46,221 @@ fn personal(view: &View) -> Value {
     serde_json::to_value(view).unwrap()["personal"].clone()
 }
 
+#[test]
+fn q15_visits_survive_reopen_without_sharing_or_mutating_pin_files() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    let history = json!({"version":1,"paused":true,"items":[{"id":"t","at":151}]});
+    save(&app, &view, json!({"visits":history})).unwrap();
+    let dir = f.data().join(f.id.to_string());
+    let file = dir.join("visit-history.json");
+    let bytes = fs::read(&file).unwrap();
+    let pins = json!({"version":1,"folders":[],"items":[{"kind":"node","id":"t","name":"터빈","folder":""}]});
+    save(&app, &view, json!({"pins":pins})).unwrap();
+    assert_eq!(fs::read(&file).unwrap(),bytes);
+    let pins_before = fs::read(dir.join("favorites.json")).unwrap();
+    let next = f.open(&app);
+    assert_eq!(personal(&next)["visits"],history);
+    assert!(save(&app,&view,json!({"visits":history})).is_err());
+    let mut invalid=history.clone();
+    invalid["items"][0]["line"]=json!(1);
+    assert!(save(&app,&next,json!({"visits":invalid})).is_err());
+    invalid["items"]=json!(vec![json!({"id":"t","at":1});201]);
+    assert!(save(&app,&next,json!({"visits":invalid})).is_err());
+    let cleared=json!({"version":1,"paused":false,"items":[]});
+    save(&app,&next,json!({"visits":cleared})).unwrap();
+    assert_eq!(fs::read(dir.join("favorites.json")).unwrap(),pins_before);
+    fs::write(&file,"broken").unwrap();
+    let damaged=f.open(&app);
+    assert_eq!(personal(&damaged)["visitsReadOnly"],true);
+    assert!(save(&app,&damaged,json!({"visits":cleared})).is_err());
+    save(&app,&damaged,json!({"pins":pins})).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(),"broken");
+}
+
+#[test]
+fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
+    let f=Fixture::new();
+    for id in ["a","b"] {
+        fs::write(f.root.join(format!("{id}.md")),format!("---\n종류: 노드\n이름: {id}\nID: {id}\n---\n[연결](rulegraph:b) [외부](https://example.org)")).unwrap();
+    }
+    let app=Workspace::default();
+    let view=f.open(&app);
+    app.readers.lock().unwrap().insert("reader-a".into(), Reader{
+        project:view.project.clone(),id:"a".into(),kind:Kind::Node,origin:vec!["main".into()]
+    });
+    let browse=|project:&str,from:&str,id:&str|app.navigate("reader-a",project,from,id);
+    assert!(browse("other","a","b").is_err());
+    assert!(browse(&view.project,"a","gone").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"a");
+    let path = f.root.join("b.md");
+    let original = fs::read(&path).unwrap();
+    let notify = || app.current.lock().unwrap().as_ref().unwrap()
+        .dirty.store(true,Ordering::Release);
+    fs::remove_file(&path).unwrap();
+    notify();
+    assert!(browse(&view.project,"a","b").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"a");
+    fs::write(&path,&original).unwrap();
+    {
+        let mut guard=app.current.lock().unwrap();
+        let folder=guard.as_mut().unwrap();
+        folder.update().unwrap();
+        // Delay notifications: the watcher still holds the old flag.
+        folder.dirty=Arc::new(AtomicBool::new(false));
+    }
+    fs::write(f.root.join("duplicate.md"), &original).unwrap();
+    assert!(browse(&view.project,"a","b").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"a");
+    fs::remove_file(f.root.join("duplicate.md")).unwrap();
+    notify();
+    let d=browse(&view.project,"a","b").unwrap();
+    assert_eq!(view.document_versions.get("b"),Some(&d.content_version));
+    assert!(d.html.contains("data-doc-link=\"b\""));
+    assert!(!d.html.contains("https://"));
+    assert!(browse(&view.project,"a","b").is_err());
+    assert_eq!(app.binding("reader-a").unwrap().id,"b");
+    f.open(&app);
+    assert!(browse(&view.project,"b","a").is_err());
+}
+
+#[test]
+fn q15_sheet_path_rejects_invalid_parents_and_keeps_legacy_shape() {
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    let mut value=sheet(5);
+    value["navigation"]=json!({"version":1,"active":0,"tabs":[[
+        {"center":null,"view":sheet(2)},{"center":"t","view":sheet(5)}
+    ]]});
+    save(&app,&view,json!({"workspace":value})).unwrap();
+    let next=f.open(&app);
+    assert_eq!(personal(&next)["workspace"],value);
+    value["navigation"]["active"]=json!(7);
+    assert!(save(&app,&next,json!({"workspace":value})).is_err());
+}
+
+#[test]
+fn q14_pins_survive_switch_and_reject_cycles_and_stale_projects() {
+    let f = Fixture::new();
+    let workspace = Workspace::default();
+    let view = f.open(&workspace);
+    let data = json!({"version":1,"folders":[{"id":"f","parent":"","name":"설비","collapsed":false}],
+        "items":[{"kind":"relation","id":"c","name":"상한","folder":"f"},
+        {"kind":"node","id":"t","name":"증기터빈","folder":""}]});
+    save(&workspace,&view,json!({"pins":data})).unwrap();
+    let dir = f.data().join(f.id.to_string());
+    assert!(dir.join("favorites.json").is_file() && dir.join("bookmarks.json").is_file());
+    let next = f.open(&workspace);
+    assert_eq!(personal(&next)["pins"],data);
+    let mut invalid = data.clone();
+    invalid["folders"][0]["parent"] = json!("f");
+    assert!(save(&workspace,&next,json!({"pins":invalid})).is_err());
+    assert!(save(&workspace,&view,json!({"pins":data})).is_err());
+    assert_eq!(personal(&f.open(&workspace))["pins"],data);
+}
+
+#[test]
+fn q14_damaged_favorites_are_preserved_and_do_not_block_sheet_edits() {
+    let f = Fixture::new();
+    let workspace = Workspace::default();
+    let view = f.open(&workspace);
+    let pins = json!({"version":1,"folders":[],"items":[{"id":"n","kind":"node","name":"설비","folder":""}]});
+    save(&workspace,&view,json!({"pins":pins})).unwrap();
+    let file = f.data().join(f.id.to_string()).join("favorites.json");
+    fs::write(&file,"broken").unwrap();
+    let second = f.open(&workspace);
+    assert!(personal(&second)["notice"].as_str().unwrap().contains("favorites.json"));
+    assert_eq!(personal(&second)["pinsReadOnly"],true);
+    assert!(save(&workspace,&second,json!({"pins":pins})).is_err());
+    save(&workspace,&second,json!({"workspace":sheet(5)})).unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(),"broken");
+}
+
+#[test]
+fn q14_reader_reports_original_lines_and_unicode_columns_for_emphasis() {
+    let f=Fixture::new();
+    fs::write(f.root.join("t.md"),"---\r\n종류: 노드\r\nID: t\r\n이름: 터빈\r\n---\r\n\r\n기존 **증기터빈**").unwrap();
+    let folder=Folder::new(f.root).unwrap();
+    let detail=serde_json::to_value(folder.detail("t").unwrap()).unwrap();
+    assert_eq!(detail["runs"][1],json!({"line":7,"column":6,"text":"증기터빈"}));
+}
+
+fn pin_data(name:&str)->Value{
+    json!({"version":1,"folders":[],"items":[{"id":"t","kind":"node","name":name,"folder":""}]})
+}
+
+#[test]
+fn q14_interrupted_first_pc_migration_keeps_the_portable_list(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    save(&app,&view,json!({"pins":pin_data("old")})).unwrap();
+    fs::write(f.root.join(".gitignore"),"!/.gamerules/personal/\n").unwrap();
+    personal::transaction::interrupt("replaced");
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||{
+        save(&app,&view,json!({"pins":pin_data("new")}))
+    }));
+    assert!(result.is_err());
+    assert_eq!(personal(&f.open(&Workspace::default()))["pins"],pin_data("old"));
+}
+
+#[test]
+fn q14_retry_never_overwrites_a_repaired_pin_file(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let first=f.open(&app);
+    save(&app,&first,json!({"pins":pin_data("old")})).unwrap();
+    let file=f.data().join(f.id.to_string()).join("favorites.json");
+    let original=fs::read(&file).unwrap();
+    fs::write(&file,"corrupt").unwrap();
+    let second=f.open(&app);
+    fs::write(&file,&original).unwrap();
+    assert!(save(&app,&second,json!({"pins":pin_data("new")})).is_err());
+    assert_eq!(fs::read(file).unwrap(),original);
+}
+
+#[test]
+fn q14_profile_leaf_is_never_written_through_a_nested_git_boundary(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    let dir=folder(&f.data(),&f.id.to_string());
+    fs::write(dir.join(".git"),"gitdir: elsewhere").unwrap();
+    let _=save(&app,&view,json!({"pins":pin_data("only")}));
+    assert!(!dir.join("favorites.json").exists());
+    assert!(!dir.join(".profile.json").exists());
+}
+
+#[test]
+fn q14_pins_follow_pc_fallback_and_protect_the_last_portable_copy(){
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    save(&app,&view,json!({"pins":pin_data("old")})).unwrap();
+    let file=f.data().join(f.id.to_string()).join("favorites.json");
+    let original=fs::read(&file).unwrap();
+    fs::write(f.root.join(".gitignore"),"!/.gamerules/personal/\n").unwrap();
+    save(&app,&view,json!({"workspace":sheet(1)})).unwrap();
+    let second=f.open(&app);
+    assert_eq!(personal(&second)["pins"],pin_data("old"));
+    save(&app,&second,json!({"pins":pin_data("local")})).unwrap();
+    assert_eq!(original,fs::read(file).unwrap());
+    assert_eq!(personal(&f.open(&app))["pins"],pin_data("local"));
+}
+
+#[test]
+fn q14_source_runs_skip_decoded_boundaries_and_count_blank_header_lines(){
+    let f=Fixture::new();
+    fs::write(f.root.join("t.md"),"---\n종류: 노드\nID: t\n이름: 터빈\n\n---\n기존 &amp; **증기터빈**").unwrap();
+    let folder=Folder::new(f.root).unwrap();
+    let detail=serde_json::to_value(folder.detail("t").unwrap()).unwrap();
+    let runs=detail["runs"].as_array().unwrap();
+    assert_eq!(runs.last().unwrap(),&json!({"line":7,"column":12,"text":"증기터빈"}));
+    assert!(runs.iter().any(|r|r["text"]=="&"&&r["unmapped"]==true));
+}
+
 fn git(root: &Path, args: &[&str]) -> Vec<u8> {
     let mut cmd = Command::new("git");
     #[cfg(windows)]
@@ -908,4 +1123,31 @@ fn picker_restart_first_use_of_a_native_app_local_directory() {
     let fresh = Workspace::default();
     assert_eq!(fresh.picker_location(None, Some(&local)), Some(root));
     assert!(fresh.current.lock().unwrap().is_none());
+}
+
+#[test]
+fn f13_appearance_roundtrip_and_validation_preserve_other_settings() {
+    let f = Fixture::new();
+    let dev = folder(f._temp.path(), "A/.harness/dev/appdata");
+    let app = Workspace::default();
+    let view = app.select_development(f.root.clone(), &dev).unwrap();
+    let appearance = json!({"theme":"dark","font":"Gulim","size":18,"snapDistance":45});
+    assert_eq!(personal(&view)["appearance"]["snapDistance"], 12);
+    save(&app, &view, json!({"appearance":appearance})).unwrap();
+    for (field, bad) in [("theme",json!("custom")), ("font",json!("path")), ("size",json!(15)),
+        ("size",json!(40)),("snapDistance",json!(0)),("snapDistance",json!(101))] {
+        let mut invalid = appearance.clone();
+        invalid[field] = bad;
+        assert!(save(&app, &view, json!({"appearance":invalid})).is_err());
+    }
+    let reopened = app.select_development(f.root.clone(), &dev).unwrap();
+    assert_eq!(personal(&reopened)["appearance"], appearance);
+    assert!(!f.data().exists());
+    let installed = f.open(&app);
+    save(&app, &installed, json!({"appZoom":130})).unwrap();
+    save(&app, &installed, json!({"appearance":appearance})).unwrap();
+    assert_eq!(personal(&f.open(&app))["appZoom"], 130);
+    let again = f.open(&app);
+    save(&app, &again, json!({"appZoom":140})).unwrap();
+    assert_eq!(personal(&f.open(&app))["appearance"], appearance);
 }

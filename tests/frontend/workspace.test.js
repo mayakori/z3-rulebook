@@ -65,15 +65,25 @@ async function start(doc = data()) {
 }
 const count = (q) => document.querySelectorAll(q).length;
 
+function expectIdleFooter() {
+  expect(find("footer").hidden).toBe(false);
+  expect(find("footer #status").textContent).toBe("");
+  expect(find("footer #warnings").hidden).toBe(true);
+  expect(find("footer #retry-save").hidden).toBe(true);
+}
+
 test("quiet footer and a single help button until warnings need attention", async () => {
   expect(find("#choose").textContent.trim()).toBe("폴더 열기");
   expect(find("#folder").hidden).toBe(true);
-  expect(find("footer").hidden).toBe(true);
+  expectIdleFooter();
   expect(count(".shortcuts, #placed")).toBe(0);
   expect(count("#refresh, #remove, .rg-header #help")).toBe(0);
-  expect(count(".rg-window > #help.corner-help")).toBe(1);
+  expect(count(".rg-window #help")).toBe(1);
+  expect(count(".rg-window > footer > #help.corner-help")).toBe(1);
   expect(count(".rg-header #settings")).toBe(0);
   expect(find("#help").nextElementSibling).toBe(find("#settings"));
+  expect(count('button[aria-label="설정"]')).toBe(1);
+  expect(count(".rg-window > footer > #help + #settings.corner-help")).toBe(1);
   expect(find("#settings").textContent.trim()).toBe("");
   expect(find("#settings").getAttribute("aria-label")).toBe("설정");
   expect(find("#settings svg")).toBeTruthy();
@@ -101,12 +111,12 @@ test("quiet footer and a single help button until warnings need attention", asyn
         force: true,
       }),
     );
-    await vi.waitFor(() => expect(find("footer").hidden).toBe(true));
+    await vi.waitFor(expectIdleFooter);
   } finally {
     now.mockRestore();
   }
   await start();
-  expect(find("footer").hidden).toBe(true);
+  expectIdleFooter();
 });
 
 test("the header shows just the parent and folder and replaces both on a switch", async () => {
@@ -128,6 +138,12 @@ test("switching folders keeps the current view until another folder opens", asyn
   await start({ ...data(), project: "first" });
   const change = find("#choose");
   expect(change.textContent.trim()).toBe("폴더 변경");
+  expect(change.parentElement).toBe(find("#folder-path").parentElement);
+  expect(find("#folder-path").contains(find("#folder"))).toBe(true);
+  expect(change.getAttribute("aria-label")).toBe("폴더 변경");
+  expect(change.querySelector("span").classList.contains("rg-sr")).toBe(true);
+  expect(change.querySelector("svg")).not.toBeNull();
+  expect(change.title).toContain("발전 설비");
   expect(find("#folder").hidden).toBe(false);
   expect(find("#folder").textContent).toBe("발전 설비");
   find("[data-list=a]").click();
@@ -169,7 +185,7 @@ test("switching folders keeps the current view until another folder opens", asyn
   expect(filter.value).toBe("");
   expect(count(".rg-vertex, .rg-mark, .rg-active")).toBe(0);
   expect(find("#summary").textContent).toBe("결과 없음");
-  expect(find("footer").hidden).toBe(true);
+  expectIdleFooter();
 });
 
 test("search, direct neighbours, one hub for a three-way rule, and navigation", async () => {
@@ -199,7 +215,7 @@ test("search, direct neighbours, one hub for a three-way rule, and navigation", 
   expect(count("#rg-wires circle")).toBe(0);
   expect(find("[data-mark=c]").textContent).toContain("+1");
   expect(find("#summary").textContent).toBe("문제 1건");
-  expect(find("footer").hidden).toBe(true);
+  expectIdleFooter();
 });
 
 test("refresh removes stale highlights, retains selection, and never remaps a deleted ID", async () => {

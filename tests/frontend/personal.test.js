@@ -150,7 +150,9 @@ test("F03 serializes edits and retries the newest failed snapshot before switchi
   next = folder("after");
   await choose();
   expect(active()).toBeUndefined();
-  expect(find("footer").hidden).toBe(true);
+  expect(find("footer").hidden).toBe(false);
+  expect(find("footer #status").textContent).toBe("");
+  expect(find("#retry-save").hidden).toBe(true);
 });
 
 test("F03 an unregistered picker stays usable without issuing writes", async () => {
