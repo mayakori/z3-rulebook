@@ -361,24 +361,35 @@
     else field.focus();
   });
 
-  // Keep the removal hint outside the scroll clip, including on the last row.
+  // Keep action hints out of the scroll clip and point to the active button.
   const keyTip = $("#key-tip");
   function hideKeyTip() {
     if (keyTip.matches(":popover-open")) keyTip.hidePopover();
   }
   $("#shortcut-list").addEventListener("pointerover", ev => {
-    const button = ev.target.closest("[data-clear-key]");
-    if (!button || button.contains(ev.relatedTarget)) return;
+    const button = ev.target.closest("[data-tip]");
+    if (!button || button.contains(ev.relatedTarget) || button.dataset.capturing === "true") return;
     const rect = button.getBoundingClientRect();
-    keyTip.style.fontSize = 12 * appearance.zoom / 100 + "px";
+    const bounds = frame.getBoundingClientRect();
+    const scale = appearance.zoom / 100;
+    const action = !button.hasAttribute("data-clear-key");
+    keyTip.textContent = button.dataset.tip;
+    keyTip.toggleAttribute("data-action", action);
+    keyTip.style.colorScheme = frame.style.colorScheme;
+    keyTip.style.fontSize = 12 * scale + "px";
     keyTip.showPopover();
-    const x = rect.left + (rect.width - keyTip.offsetWidth) / 2;
-    const y = rect.bottom + 5;
-    keyTip.style.left = Math.max(4, Math.min(x, innerWidth - keyTip.offsetWidth - 4)) + "px";
-    keyTip.style.top = (y + keyTip.offsetHeight < innerHeight ? y : rect.top - keyTip.offsetHeight - 5) + "px";
+    const center = rect.left + rect.width / 2;
+    const row = button.closest("li").getBoundingClientRect();
+    const x = Math.max(row.left + 4, Math.min(center - keyTip.offsetWidth / 2, row.right - keyTip.offsetWidth - 4));
+    const gap = action ? 8 * scale : 5;
+    const above = rect.bottom + gap + keyTip.offsetHeight > Math.min(innerHeight, bounds.bottom);
+    keyTip.toggleAttribute("data-above", above);
+    keyTip.style.setProperty("--anchor", center - x + "px");
+    keyTip.style.left = x + "px";
+    keyTip.style.top = (above ? rect.top - keyTip.offsetHeight - gap : rect.bottom + gap) + "px";
   });
   $("#shortcut-list").addEventListener("pointerout", ev => {
-    const button = ev.target.closest("[data-clear-key]");
+    const button = ev.target.closest("[data-tip]");
     if (button && !button.contains(ev.relatedTarget)) hideKeyTip();
   });
   document.addEventListener("pointerdown", hideKeyTip, true);

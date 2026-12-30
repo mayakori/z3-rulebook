@@ -27,7 +27,7 @@ function createCombinationEditor({ e, ic, resetIcon, normKey }) {
     return '<span class="ks-chip' + (conflict ? ' collision' : '') + '">' +
       '<button data-bind="' + index + '" data-capturing="false" title="단축키 변경" aria-label="' +
       e(title) + ' ' + label + ' 단축키 변경">' + label + '</button>' +
-      '<button data-clear-key="' + index + '" aria-label="' + e(title) + ' ' + label +
+      '<button data-clear-key="' + index + '" data-tip="단축키 제거" aria-label="' + e(title) + ' ' + label +
       ' 단축키 제거">' + ic("close") + '</button></span>';
   }
 
@@ -43,9 +43,9 @@ function createCombinationEditor({ e, ic, resetIcon, normKey }) {
       (conflict ? '<span class="ks-error">' + ic("warn") + '키 충돌</span>' : '') +
       '</div>' + scope + '<div class="ks-controls">' + chips +
       '<span class="ks-actions">' +
-      (customized ? '<button data-restore-key title="기본값으로 복원" aria-label="' +
+      (customized ? '<button data-restore-key data-tip="기본값으로 복원" aria-label="' +
         e(title) + ' 기본값으로 복원">' + resetIcon + '</button>' : '') +
-      '<button data-add-key data-capturing="false" title="단축키 추가" aria-label="' +
+      '<button data-add-key data-capturing="false" data-tip="단축키 추가" aria-label="' +
       e(title) + ' 단축키 추가">' + ic("plus") + '</button></span></div></li>';
   }
 
