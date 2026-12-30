@@ -20,6 +20,14 @@ let project = "",
   busy = false;
 const body = $("#body"),
   status = $("#article-state");
+const header = status.parentElement;
+const compact = window.matchMedia?.("(max-width: 280px)");
+function placeStatus() {
+  // Keep one live status node when navigation replaces the document.
+  const target = (compact?.matches && body.querySelector(".facts")) || header;
+  if (status.parentElement !== target) target.append(status);
+}
+compact?.addEventListener("change", placeStatus);
 
 const link = (id,name) => '<a href="#document" data-doc-link="'+e(id)+'">'+e(name)+'</a>';
 
@@ -195,6 +203,7 @@ function display(data, position) {
       )
       .join("") +
     "</div>";
+  placeStatus();
   if (project !== data.project || Object.hasOwn(data, "keybindings"))
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
@@ -227,6 +236,7 @@ async function reload() {
     bindFavorites(null);
     status.title = status.textContent = "원본 확인 불가";
     body.textContent = String(err);
+    placeStatus();
     revision = 0;
   } finally {
     busy = false;

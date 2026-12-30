@@ -133,8 +133,7 @@ html.rg-framed body { height: 100dvh; overflow: hidden; }
   #rg-workbench.settings-window #settings-sheet [role=tab] .rg-i { display: none; }
 }
 @container rg (max-width: 340px) {
-  /* At 200% the reader can be just 210 CSS pixels wide. Leave the title
-     four shares of the remaining drag area and one for the file name. */
+  /* At 200% the reader can be just 210 CSS pixels wide. */
   #rg-workbench.article .titlebar { padding-left: 4px; }
   #rg-workbench.article .titlebar > .strip:has(#article-nav) { gap: 2px; padding-inline: 0 2px; }
   #rg-workbench .titlebar #article-nav { gap: 0; }
@@ -146,7 +145,6 @@ html.rg-framed body { height: 100dvh; overflow: hidden; }
 @container rg (max-width: 220px) {
   #rg-workbench.article .titlebar { padding-left: 0; }
   #rg-workbench.article .titlebar > .strip:has(#article-nav) { gap: 0; padding-inline: 0; }
-  #rg-workbench.article .titlebar #document-title { flex-grow: 6; }
 }
 @media (forced-colors: active) {
   .rg-framed .titlebar::after { background: CanvasText; }

@@ -113,7 +113,7 @@ decisions = ["Q15-009","Q15-013"]
 given = "서로 연결된 문서와 누락된 대상"
 keep = "창별 독립 경로와 읽던 위치"
 cases = [
-  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="초기 배율 적용 지연, 명제 끝에서 링크를 거쳐 복귀하고 실패 후 재이동, 출발 창 복귀 실패", expected="배율 적용 후 본문 표시, 하단 도구를 포함한 문서 끝 위치·선택 복원, 실패 시 앞뒤 경로 유지, 제목과 상태의 도구 설명이 현재 문서와 일치" },
+  { key="LINK", test="Q15 readers follow document links in place and preserve position and the forward path on failure", input="초기 배율 적용 지연, 좁은 창에서 명제 끝의 링크를 거쳐 복귀하고 실패 후 재이동, 출발 창 복귀 실패", expected="배율 적용 후 본문 표시, 하단 도구를 포함한 문서 끝 위치·선택 복원, 실패 시 앞뒤 경로 유지, 좁은 창은 문서 정보에서 파일명을 표시하고 너비 복구 시 제목 옆으로 복귀" },
 ]
 
 [[behavior]]
@@ -667,7 +667,7 @@ decisions = ["B00-007","B00-009","Q28-002","Q28-046"]
 given = "비활성 Win32 데스크톱의 실제 메인·상세·설정 HWND와 WebView2"
 keep = "전역 입력 없이 소유 창만 측정하며 운영체제 스냅 메뉴 육안 확인과 구분한다."
 cases = [
-  { key="CAPTION", test="F15.CAPTION", input="앱 200·100·50%, 상세 창 외부 폭 500 DIP, 내부 폭 420 DIP 및 강제 축소 384 DIP, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="상세 창 문서 이동·즐겨찾기 4개 버튼과 제목 드래그 영역을 분리하고 세 좁은 창에서 제목 영역 38·20·20px 이상 유지. 한 줄 높이 41, 버튼 기본 44×41(좁은 폭 24~44), 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 앱 로고·작업명 없이 상위 폴더에 구분자를 붙이고 프로젝트명 칸 오른쪽에 폴더 아이콘, 위반은 왼쪽 세로선. 좌하단 도움말과 설정은 각 28×28에 아이콘 17, 간격 4. OS 창 제목·구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
+  { key="CAPTION", test="F15.CAPTION", input="앱 200·100·50%, 상세 창 외부 폭 500 DIP, 내부 폭 420 DIP 및 강제 축소 384 DIP, 노드 줌·본문 글꼴·테마 변경, 창 제어, WM_NCHITTEST", expected="상세 창 문서 이동·즐겨찾기 4개 버튼과 제목 드래그 영역을 분리하고 세 좁은 창에서 제목 영역 38·20·20px 이상 유지. 280px 이하는 파일명을 문서 정보에 표시. 한 줄 높이 41, 버튼 기본 44×41(좁은 폭 24~44), 선 아이콘 15에 앱 배율과 모니터 DPI 반영. 앱 로고·작업명 없이 상위 폴더에 구분자를 붙이고 프로젝트명 칸 오른쪽에 폴더 아이콘, 위반은 왼쪽 세로선. 좌하단 도움말과 설정은 각 28×28에 아이콘 17, 간격 4. OS 창 제목·구분선 색 외곽선·HTMAXBUTTON·창 재사용과 정상 종료 유지" },
 ]
 
 [[behavior]]

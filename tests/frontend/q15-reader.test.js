@@ -54,6 +54,9 @@ test("Q15 readers follow document links in place and preserve position and the f
     },
   );
   vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [Q15]");
+  const compact = new EventTarget();
+  compact.matches = false;
+  vi.stubGlobal("matchMedia", () => compact);
   const zoom = Promise.withResolvers();
   ipc.mockImplementation(async (cmd, args) => {
     if (cmd === "dev_zoom") return 200;
@@ -70,6 +73,12 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(find(".reading")).toBeNull();
   zoom.resolve();
   await vi.waitFor(() => expect(find(".reading")).toBeTruthy());
+  const status = find("#article-state");
+  expect(find("header #article-state")).toBe(status);
+  compact.matches = true;
+  compact.dispatchEvent(new Event("change"));
+  expect(find(".facts #article-state")).toBe(status);
+  expect(status.textContent).toBe("c.md");
   const shown = async (id) => {
     await vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
     expect(find("#document-title").title).toBe(id);
@@ -111,6 +120,11 @@ test("Q15 readers follow document links in place and preserve position and the f
   document.getSelection().addRange(range);
   find("[data-doc-link=sim]").click();
   await shown("sim");
+  expect(find(".facts #article-state")).toBe(status);
+  expect(status.textContent).toBe("sim.md");
+  compact.matches = false;
+  compact.dispatchEvent(new Event("change"));
+  expect(find("header #article-state")).toBe(status);
   expect(find("#article-star").disabled).toBe(true);
   sync(3);
   expect(find("#article-star").disabled).toBe(false);

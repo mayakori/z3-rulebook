@@ -207,6 +207,12 @@ async function measure(app, view, percent, minTitle = 38) {
   }
   if (name==="reader") {
     assert.ok(await page.locator("#article-state").isVisible());
+    const file = await page.locator("#article-state").evaluate(el => ({
+      inFacts: !!el.closest(".facts"), width:el.clientWidth,
+      matches: el.title === el.textContent && !!el.title,
+    }));
+    assert.ok(file.matches && file.width > 12);
+    assert.equal(file.inFacts,width/ratio <= 280);
     assert.equal(data.tools.length,4); // Back, forward, return to opener and favorite.
     assert.equal(await page.locator("#document-title").getAttribute("title"),data.heading);
     assert.ok(data.titleWidth >= minTitle*ratio, "document title needs space to drag");
