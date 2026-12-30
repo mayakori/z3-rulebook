@@ -55,6 +55,24 @@ afterEach(async () => {
   await flushPersonal();
   window.dispatchEvent(new Event("blur"));
 });
+test("Q15 recent Ctrl+A cannot select hidden nodes for a later Ctrl+D", async () => {
+  await open({ visits: { version: 1, paused: false, items: [visit("c", 100)] } });
+  find("[data-list=t]").click();
+  find("#recent-tab").click();
+  const recent = find("[data-visit-id=c]");
+  recent.focus();
+  const unconsumed = press(recent, "a", { ctrlKey: true });
+  press(recent, "b", { ctrlKey: true });
+  expect(document.activeElement).toBe(board);
+  press(board, "b", { ctrlKey: true });
+  expect(find("#recent-tab").getAttribute("aria-selected")).toBe("true");
+  press(board, "d", { ctrlKey: true });
+  find("#favorites-tab").click();
+  expect(all("[data-pin-id]").map(el => el.dataset.pinId)).toEqual(["t"]);
+  expect(unconsumed).toBe(true);
+  expect(find("#list-select").getAttribute("aria-pressed")).toBe("false");
+});
+
 test("Q15 recent visits share tabs without mutating favorites or the graph", async () => {
   await open({
     pins: {
@@ -75,11 +93,19 @@ test("Q15 recent visits share tabs without mutating favorites or the graph", asy
   expect(list()).toEqual(["c"]);
   press(find("#recent-tab"), "F10", {shiftKey:true});
   expect(document.activeElement).toBe(find("#recent-pause"));
+  press(find("#recent-pause"), "b", {ctrlKey:true});
+  expect(find("#library").hidden).toBe(false);
   find("#recent-pause").click();
   await flushPersonal();
   expect(saves("visits").at(-1)).toEqual({ version: 1, paused: true, items: [visit("c", 100)] });
   expect(saves("pins")).toEqual([]);
   expect(all("[data-el]")).toHaveLength(0);
+  press(find("#recent-tab"), "b", {ctrlKey:true});
+  expect(find("#library").hidden).toBe(true);
+  press(board, "b", {ctrlKey:true});
+  expect(find("#library").hidden).toBe(false);
+  expect(find("#recent-tab").getAttribute("aria-selected")).toBe("true");
+  expect(list()).toEqual(["c"]);
   find("#favorites-tab").click();
   expect(find("[data-pin-id=t]")).toBeTruthy();
   press(find("#favorites-tab"), "Home");

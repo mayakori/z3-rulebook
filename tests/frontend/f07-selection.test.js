@@ -936,13 +936,23 @@ test("F08 both delete keys unplace the group without adding any hidden nodes", a
   }
 });
 
-test("F07 explicit hide affects selected cards together and leaves source and other sheets intact", async () => {
+test("F07 keyboard hide affects selected cards together and leaves source and other sheets intact", async () => {
   const call = await start();
+  const {shortcuts} = await import("../../src/common.js");
+  const previous = shortcuts.keymap().overrides;
+  shortcuts.applyKeybindings([
+    {command:"node.unplace",key:"Delete",aliases:[]},
+    {command:"node.hide",key:"Backspace"},
+  ]);
   click(card("o"), shift);
   board.focus();
   key("Delete", ctrl);
   expect(active()).toEqual(["t","o"]);
-  await call("node.hide",{ids:["o","t"]});
+  try {
+    key("Backspace");
+  } finally {
+    shortcuts.applyKeybindings(previous);
+  }
   expect((await call()).hidden.sort()).toEqual(["o","t"]);
   expect(active()).toEqual([]);
   expect((await call()).placed).toEqual(["u","s"]);

@@ -49,6 +49,7 @@ export function installFavoriteReader(history, editing) {
     channel,
     waiting = false,
     deadline,
+    pinRevision,
     synced = false,
     readOnly = false,
     retry,
@@ -89,29 +90,36 @@ export function installFavoriteReader(history, editing) {
   const selected = () => !document.getSelection()?.isCollapsed;
   function paint() {
     if (!data) return;
-    title.disabled = !writable() || !!repair;
-    title.setAttribute("aria-pressed", String(stars.has(pinKey(data.doc))));
-    title.title = title.ariaPressed === "true" ? "문서 전체 고정 해제" : "문서 전체 고정";
+    const whole = stars.has(pinKey(data.doc));
+    title.hidden = !whole;
+    title.disabled = !writable() || !!repair || !whole;
+    title.setAttribute("aria-pressed", String(whole));
+    title.title = "문서 전체 고정 해제";
     const pinned = !!active && stars.has(pinKey(active));
-    button.disabled = !writable() || !active || (repair && pinned);
+    button.hidden = !pinned && !repair;
+    button.disabled = !writable() || !active || (repair ? pinned : !pinned);
     button.setAttribute("aria-pressed", String(pinned));
     margin.setAttribute("aria-pressed", String(pinned));
     margin.disabled = button.disabled;
-    const text = repair ? "여기로 지정" : pinned ? "위치 해제" : "위치 고정";
+    const text = repair ? "여기로 지정" : "위치 해제";
     button.querySelector("span").textContent = margin.title = text;
     margin.setAttribute("aria-label", text);
     if (!synced) return speak("즐겨찾기 확인 중…");
     if (readOnly) return speak("저장 파일 복구 필요 · 읽기 전용");
+    const key = shortcuts.keymap().effective.find((b) => b.command === "favorites.toggle")?.key;
+    if (!key && !repair) return speak("설정에서 즐겨찾기 단축키를 지정하세요.");
     speak(
       active
         ? active.point.line +
             "행 " +
             active.point.column +
             "열 · " +
-            (repair ? "체크할 위치를 확인하세요." : "Ctrl+D")
+            (repair ? "새 위치를 확인하세요." : key + " · Esc로 커서 해제")
         : repair
           ? "위치 유실 · 본문에서 새 위치를 클릭하세요."
-          : "본문을 클릭하고 별 또는 Ctrl+D로 고정하세요.",
+          : key +
+            (whole ? "로 문서 전체 고정 해제" : "로 문서 전체 고정") +
+            " · 본문을 클릭해 위치 선택",
     );
   }
   function layout() {
@@ -164,7 +172,7 @@ export function installFavoriteReader(history, editing) {
       star.style.top = top + loc.height / 2 + "px";
       star.onclick = () => {
         choose(doc, entry, at);
-        if (!repair) request(active);
+        if (!repair) request(active, true);
       };
       markers.append(star);
     }
@@ -180,7 +188,8 @@ export function installFavoriteReader(history, editing) {
       rect.height +
       "px";
     margin.style.top = y + rect.height / 2 + "px";
-    caret.hidden = margin.hidden = false;
+    caret.hidden = false;
+    margin.hidden = !!repair || !stars.has(pinKey(active));
   }
   function choose(doc, entry, offset, reveal = false) {
     const { node, start, run } = entry;
@@ -251,6 +260,14 @@ export function installFavoriteReader(history, editing) {
     speak("원본 위치를 확인할 수 없습니다.");
   }
   $("#body").addEventListener("click", pick);
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || !active || repair || selected())
+      return;
+    ev.preventDefault();
+    active = range = null;
+    paint();
+    layout();
+  });
   $("#body").addEventListener("keydown", (ev) => {
     if (
       editing() || !active ||
@@ -281,12 +298,14 @@ export function installFavoriteReader(history, editing) {
           : Math.max(0, active.point.column - entry.run.column + (ev.key === "ArrowRight" ? 1 : -1));
     choose(doc, entry, chars.slice(0, i).join("").length, true);
   });
-  function request(item) {
+  function request(item, removeOnly = false) {
     if (!data || !item || !writable() || editing()) return;
     if (repair && (item.id !== repair.id || item.kind !== "position")) {
       speak("같은 문서의 새 위치를 지정하세요.");
       return;
     }
+    const expected = stars.has(pinKey(item));
+    if (!repair && removeOnly && !expected) return;
     waiting=true;
     paint();
     deadline=setTimeout(()=>{
@@ -298,12 +317,12 @@ export function installFavoriteReader(history, editing) {
       connect();
     },5000);
     send(repair ? {type:"repair",item,key:pinKey(repair)} :
-      {type:"toggle",item,expected:stars.has(pinKey(item))});
+      expected ? {type:"unpin",item,pinRevision} : {type:"toggle",item,expected:false});
   }
   title.onclick = () => {
-    if (!repair && data) request(shortcut(data.doc));
+    if (!repair && data) request(shortcut(data.doc), true);
   };
-  button.onclick = margin.onclick = () => request(active);
+  button.onclick = margin.onclick = () => request(active, true);
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
@@ -354,6 +373,7 @@ export function installFavoriteReader(history, editing) {
       clearTimeout(retry);
       synced = true;
       readOnly = msg.readOnly;
+      pinRevision = msg.pinRevision;
       stars = new Set(msg.keys);
       paint();
       layout();
@@ -392,6 +412,7 @@ export function installFavoriteReader(history, editing) {
     active = range = null;
     observer.disconnect();
     tools.hidden = !next;
+    title.hidden = true;
     title.disabled = true;
     if (!next) return;
     reading = $("#body .reading");

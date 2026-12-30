@@ -1,14 +1,14 @@
 {
   "task_id": "F08",
-  "objective": "Implement window-local undo and redo in the Rulegraph data-folder main window and individual document readers. Keep changes off main.",
+  "objective": "Implement window-local undo and redo in the Rulegraph data-folder main window and individual document readers. Integrate the approved changes with current main through the local Jenkins gate.",
   "scope": {
-    "allowed_paths": ["src/", "src-tauri/src/", "tests/frontend/", "tests/ci/", "docs/F08-task.json", "docs/F08.md", "docs/history-and-checks.md", "docs/DECISIONS.md", "docs/Q14.md", "docs/mockups/index.html"]
+    "allowed_paths": ["src/", "src-tauri/src/", "tests/frontend/", "tests/ci/", "docs/F08-task.json", "docs/F08.md", "docs/history-and-checks.md", "docs/DECISIONS.md", "docs/Q14.md", "docs/mockups/index.html", "docs/mockups/F08/", "docs/mockups/F08 · 실행 취소·다시 실행 구체화.html", "docs/Q15.md", "docs/F13-settings.md", "docs/desktop-system.md", "docs/node-view.md", "README.md"]
   },
   "acceptance_criteria": [
     "Keep 256 steps per window, independent redo branches, existing shortcuts and native text, IME and menu guards. Preserve grouped moves, canvas pan and zoom, placements, hidden cards, deletions and visits.",
     "Track shared favorites and Markdown changes only where initiated. Preserve unrelated changes and reject conflicting writes or stale targets. Store only the editable body under the current reader binding and preserve metadata.",
     "Show one fading bottom-center notification with direction and a short plain-text command. Exercise worktree-isolated native main and reader cases and all required CI checks.",
-    "Manual feedback covers editing ergonomics, toast visibility and command names. No merge or deployment."
+    "Manual feedback covers editing ergonomics, toast visibility and command names. Merge only after all required CI checks pass on the integration candidate. No deployment."
   ],
   "required_checks": ["tests","lint","rust","frontend"],
   "max_retries": 0,

@@ -8,6 +8,7 @@ export const DEFAULT_KEYBINDINGS = [
     aliases: ["Backspace"],
     when: "rulesView && boardFocused && hasSelection && !inputFocused",
   },
+  { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
   { command: "settings.open", key: "Ctrl+,", fallback: true },
   { command: "graph.fit", key: "F", fallback: true },
   { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },

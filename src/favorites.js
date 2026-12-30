@@ -1,4 +1,4 @@
-import { $, $$, e, ic, root, shortcuts } from "./common.js";
+import { $, $$, root, shortcuts } from "./common.js";
 import { selectedItems, orderedClaims, isClaim } from "./selection.js";
 import {
   emptyPins,
@@ -7,6 +7,7 @@ import {
   status,
   placement,
   reconcilePins,
+  removePins,
   togglePins,
 } from "./favorite-model.js";
 import { installFavoriteList } from "./favorite-list.js";
@@ -46,6 +47,7 @@ export function installFavorites({
   blocked,
 }) {
   let model = emptyPins(),
+    pinRevision,
     project,
     readOnly = false,
     channel,
@@ -82,27 +84,7 @@ export function installFavorites({
   function matches(item) {
     return model.items.some((p) => pinKey(p) === pinKey(item));
   }
-  function star(doc) {
-    return (
-      '<button class="pin-star" data-star="' +
-      e(doc.id) +
-      '" aria-pressed="' +
-      matches(doc) +
-      '" title="' +
-      e(doc.name) +
-      ' 즐겨찾기" aria-label="' +
-      e(doc.name) +
-      ' 즐겨찾기">' +
-      ic("star") +
-      "</button>"
-    );
-  }
   function paint() {
-    for (const b of $$("[data-star]")) {
-      const d = byId().get(b.dataset.star);
-      b.disabled = readOnly;
-      b.setAttribute("aria-pressed", String(!!d && matches(d)));
-    }
     panel.render();
   }
   function sync(label) {
@@ -110,12 +92,14 @@ export function installFavorites({
       type: "state",
       label,
       revision: current().catalog.revision,
+      pinRevision,
       readOnly,
       keys: model.items.filter((p) => !p.lost).map(pinKey),
     });
   }
   function publish(next) {
     model = next;
+    pinRevision = crypto.randomUUID();
     if (!readOnly) current().writer?.edit("pins", model);
     paint();
     sync();
@@ -141,17 +125,31 @@ export function installFavorites({
     publish(next);
     if (message) report(message);
   }
-  function command(items, reader) {
+  function toggle(items, reader) {
     const missing = items.filter((p) => !matches(p));
     const action = missing.length ? "추가" : "해제";
     const label = "즐겨찾기 " + action + " " + (missing.length || items.length) + "개";
-    return ["favorite", label, () => change(togglePins(model, items), label, reader)];
+    change(togglePins(model, items), label, reader);
+  }
+  const changedNotice = "즐겨찾기가 변경됐습니다. 해제할 항목을 다시 선택하세요.";
+  function unpinAction(items = selected(true), action = "favorite") {
+    if (readOnly || !items.length || !items.every(matches)) return null;
+    const label = "즐겨찾기 해제 " + items.length + "개";
+    const seen = pinRevision;
+    return [
+      action,
+      label,
+      () => {
+        if (pinRevision !== seen) return report(changedNotice);
+        change(removePins(model, items), label);
+      },
+    ];
   }
   function selected(graphOnly = false) {
     const { state, index, problems } = current();
-    const picks = graphOnly
+    const picks = graphOnly || $("#library").hidden
       ? null
-      : (panel.selection() ?? (!$("#favorite-panel").hidden ? null : list.picked()));
+      : (panel.selection() ?? ($("#elements-tab").getAttribute("aria-selected") === "true" ? list.picked() : null));
     if (picks) return picks.map((p) => (typeof p === "string" ? shortcut(index.byId.get(p)) : p));
     const { nodes, claims } = selectedItems(state);
     const ids = index.listOrder.filter((id) => nodes.has(id));
@@ -189,6 +187,7 @@ export function installFavorites({
   const panel = installFavoriteList({
     get: () => ({ model, readOnly, ...current() }),
     change,
+    unpinAction,
     menu,
     list,
     graph,
@@ -209,12 +208,6 @@ export function installFavorites({
     },
     true,
   );
-  root.addEventListener("click", (ev) => {
-    const button = ev.target.closest("[data-star]");
-    if (!button || !active()) return;
-    const doc = byId().get(button.dataset.star);
-    if (doc) command([shortcut(doc)])[2]();
-  });
   root.addEventListener("contextmenu", (ev) => {
     const button = ev.target.closest("[data-list],[data-rule]");
     if (!button || button.disabled || !active()) return;
@@ -222,16 +215,15 @@ export function installFavorites({
     const id = button.dataset.list || button.dataset.rule;
     const picks = selected(),
       item = byId().get(id);
-    if (item)
-      menu.open({ x: ev.clientX, y: ev.clientY, previous: button }, item.name, [
-        command(picks.some((p) => p.id === id && !p.point) ? picks : [shortcut(item)]),
-      ]);
+    if (!item) return;
+    const action = unpinAction(picks.some((p) => p.id === id && !p.point) ? picks : [shortcut(item)]);
+    if (action) menu.open({ x: ev.clientX, y: ev.clientY, previous: button }, item.name, [action]);
   });
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
     enabled: (ctx) => ctx.rulesView && !ctx.recentFocused && !readOnly && !ctx.menuOpen && active() && selected().length > 0,
-    run: () => command(selected())[2](),
+    run: () => toggle(selected()),
   });
 
   // A reader may resolve an off-budget anchor during a dialog or drag.
@@ -318,7 +310,7 @@ export function installFavorites({
       }
       return;
     }
-    if (data.type !== "toggle" && data.type !== "repair") return;
+    if (!["toggle", "repair", "unpin"].includes(data.type)) return;
     const { item } = data,
       doc = byId().get(item?.id);
     // Require Q14's synchronized revision and the document versions captured
@@ -388,7 +380,15 @@ export function installFavorites({
         label: data.label,
         message: "위치 유실 항목을 열어 새 위치를 지정하세요.",
       });
-    } else command([target],data.label)[2]();
+    } else if (data.type === "unpin") {
+      // A document revision can stay unchanged across an unpin and re-pin.
+      if (data.pinRevision !== pinRevision) {
+        sync(data.label);
+        channel.postMessage({ type: "error", label: data.label, message: changedNotice });
+        return;
+      }
+      change(removePins(model, [target]), "즐겨찾기 해제 1개", data.label);
+    } else toggle([target], data.label);
     if (!current().writer)
       channel.postMessage({ type: "error", label: data.label, message: "이번 창에서만 유지됩니다." });
   }
@@ -403,6 +403,7 @@ export function installFavorites({
       clearTimeout(wake);
       project = data.project;
       model = data.personal?.pins || emptyPins();
+      pinRevision = crypto.randomUUID();
       readOnly = !!data.personal?.pinsReadOnly;
       if (readOnly)
         model = { ...model, folders: model.folders.map((f) => ({ ...f, collapsed: false })) };
@@ -430,9 +431,8 @@ export function installFavorites({
   return {
     bind,
     paint,
-    star,
     report,
-    command: () => command(selected(true)),
+    unpinAction,
     cancel: panel.cancel,
     dragging: panel.dragging,
   };

@@ -1,20 +1,13 @@
 import { $, $$, e, ic, root, shortcuts } from "./common.js";
-import { art } from "./project.js";
+import { art, problemFlag } from "./project.js";
 import { installLibraryTabs } from "./library-tabs.js";
 import { selectedItems } from "./selection.js";
-import {
-  pinKey,
-  folderEdit,
-  folderItems,
-  moveItem,
-  placement,
-  status,
-  togglePins,
-} from "./favorite-model.js";
+import { pinKey, folderEdit, folderItems, moveItem, placement, status } from "./favorite-model.js";
 
 export function installFavoriteList({
   get,
   change,
+  unpinAction,
   menu,
   list,
   graph,
@@ -58,10 +51,8 @@ export function installFavoriteList({
   });
 
   function render() {
-    const { model, index, state, writer, readOnly } = get();
+    const { model, index, state, writer, readOnly, listProblems } = get();
     if (!index) return;
-    $("#favorite-count").textContent = model.items.length;
-    $("#favorites-tab").title = "즐겨찾기 " + model.items.length + "개";
     if (panel.hidden) {
       tree.replaceChildren();
       return;
@@ -75,10 +66,10 @@ export function installFavoriteList({
     };
     for (const f of model.folders) bucket(f.parent).folders.push(f);
     model.items.forEach((p, i) => bucket(p.folder).rows.push([p, i]));
-    const count = (id) => bucket(id).folders.reduce((n, f) => n + count(f.id), bucket(id).rows.length);
     function row([p, i]) {
       const doc = index.byId.get(p.id),
         issue = status(p, index.byId);
+      const problem = !issue && listProblems.get(p.point ? p.origin || p.id : p.id);
       const name = doc?.name || p.name;
       const context = p.point && p.origin !== p.id ? index.byId.get(p.origin)?.name : "";
       const label = context ? context + " · " + name : name;
@@ -114,21 +105,17 @@ export function installFavoriteList({
         'aria-pressed="' +
         active +
         '" aria-label="' +
-        e([label,note].filter(Boolean).join(" · ")) +
+        e([label, note, problem].filter(Boolean).join(" · ")) +
         '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="' +
-        e([label, note, hint].filter(Boolean).join(" · ")) +
+        e([label, note, problem, hint].filter(Boolean).join(" · ")) +
         '">' +
         icon +
-        '<span class="entry-name">' +
+        '<span class="entry-name"><span class="entry-title">' +
         e(label) +
+        "</span>" +
         (note ? "<small>" + e(note) + "</small>" : "") +
-        "</span></button>" +
-        '<button class="pin-star" aria-pressed="true" data-unpin="' +
-        i +
-        '" title="즐겨찾기 해제" aria-label="' +
-        e(label) +
-        ' 즐겨찾기 해제">' +
-        ic("star") +
+        "</span>" +
+        problemFlag(problem) +
         "</button></div>"
       );
     }
@@ -154,8 +141,6 @@ export function installFavoriteList({
         ic("right") +
         "<span>" +
         e(name) +
-        '</span><span class="rg-qty">' +
-        (id ? count(id) : content.rows.length) +
         "</span></button>" +
         (id
           ? '<button data-manage="' +
@@ -170,16 +155,39 @@ export function installFavoriteList({
       );
     }
     const top = bucket("");
+    const key = shortcuts.keymap().effective.find((b) => b.command === "favorites.toggle")?.key;
+    const hint = key ? key + "로 즐겨찾기에 추가하세요." : "설정에서 즐겨찾기 단축키를 지정하세요.";
     tree.innerHTML = top.folders.length
       ? top.folders.map(group).join("") + group({ id: "", name: "미분류", collapsed: rootFolded })
-      : top.rows.map(row).join("") ||
-        '<p class="hint">목록의 ☆ 또는 Ctrl+D로 즐겨찾기에 추가하세요.</p>';
-    if (readOnly) for (const b of $$("[data-unpin],[data-manage]")) b.disabled = true;
+      : top.rows.map(row).join("") || '<p class="hint">' + e(hint) + "</p>";
+    if (readOnly) for (const b of $$("[data-manage]")) b.disabled = true;
     const note = $("#favorite-note");
-    note.textContent = readOnly ? "저장 파일 복구 필요 · 읽기 전용" : writer ? "" : "이번 창에서만 유지됩니다.";
+    note.textContent = readOnly
+      ? "저장 파일 복구 필요 · 읽기 전용"
+      : writer
+        ? ""
+        : "이번 창에서만 유지됩니다.";
     note.title = writer ? "" : "개인 저장소가 연결되지 않아 이번 창에서만 유지됩니다.";
   }
   let rootFolded = false;
+  const tab = $("#favorites-tab");
+  function folderMenu(ev) {
+    ev.preventDefault();
+    if (blocked() || drag || get().readOnly) return;
+    if (panel.hidden) tab.click();
+    const box = tab.getBoundingClientRect();
+    const keyboard = ev.type === "keydown";
+    menu.open({
+      x: keyboard ? box.left : ev.clientX,
+      y: keyboard ? box.bottom : ev.clientY,
+      previous: tab,
+    }, "즐겨찾기", [["new-folder", "새 폴더 만들기", () => edit()]]);
+  }
+  tab.addEventListener("contextmenu", folderMenu);
+  tab.addEventListener("keydown", (ev) => {
+    if (!shortcuts.widgetBlocked(ev) && (ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey)))
+      folderMenu(ev);
+  });
   function edit(id = "", parent = "") {
     editing = { id, parent };
     title.value = folder(id)?.name || "";
@@ -262,6 +270,7 @@ export function installFavoriteList({
     if (dest !== undefined) move(p, dest, dir < 0 ? Infinity : 0);
   }
   function options(btn, ev) {
+    if (get().readOnly) return;
     const id = btn.dataset.pinFolder;
     if (id === "") return;
     const rect = btn.getBoundingClientRect();
@@ -284,11 +293,8 @@ export function installFavoriteList({
     else {
       const p = item(btn),
         batch = picks?.has(pinKey(p)) ? keys() : [p];
-      actions.push([
-        "unpin",
-        "즐겨찾기 해제 " + batch.length + "개",
-        () => change(togglePins(get().model, batch), "고정 해제"),
-      ]);
+      const action = unpinAction(batch, "unpin");
+      if (action) actions.push(action);
     }
     menu.open(
       { x: ev?.clientX ?? rect.left, y: ev?.clientY ?? rect.bottom, previous: btn },
@@ -298,6 +304,7 @@ export function installFavoriteList({
   }
   tree.addEventListener("contextmenu", (ev) => {
     const b = ev.target.closest("[data-pin-folder],[data-pin-index]");
+    if (!b && !ev.target.closest("button")) return folderMenu(ev);
     if (b && !blocked()) {
       ev.preventDefault();
       options(b, ev);
@@ -309,8 +316,6 @@ export function installFavoriteList({
     const d = b.dataset;
     if (d.manage) return options(b.previousElementSibling);
     if (d.pinFolder !== undefined) return fold(d.pinFolder);
-    if (d.unpin !== undefined)
-      return change(togglePins(get().model, [get().model.items[+d.unpin]]), "고정 해제");
     const p = item(b),
       key = pinKey(p);
     if (ev.ctrlKey || ev.shiftKey) {
@@ -495,7 +500,12 @@ export function installFavoriteList({
     render,
     cancel,
     dragging: () => !!drag,
-    selection: () => (panel.hidden || !picks ? null : keys()),
+    selection() {
+      if (panel.hidden) return null;
+      if (picks) return keys();
+      const focused = document.activeElement?.closest("[data-pin-index]");
+      return focused && tree.contains(focused) ? [item(focused)] : null;
+    },
     clearPicks() {
       if (picks) {
         picks = anchor = null;

@@ -28,6 +28,13 @@ const open = async () => {
   };
   return {toggle, send, sent, data};
 };
+const pinNode = id => {
+  find("#list-select").click();
+  const row=find("[data-list="+id+"]");
+  row.click();
+  press("d",row);
+  find("#list-select").click();
+};
 const pins=()=>Array.from(document.querySelectorAll("[data-pin-id]"),b=>b.dataset.pinId);
 afterEach(async ()=>{
   await flushPersonal();
@@ -39,10 +46,10 @@ test("F08 reader pinning leaves main undo and redo independent",async()=>{
   find("[data-list=t]").click();
   const token=toggle("reader-one","o");
   send("reader-two","toggle",{item:node("o"),expected:false});
-  expect(find("[data-star=o]").getAttribute("aria-pressed")).toBe("true");
+  find("#favorites-tab").click();
+  expect(pins()).toEqual(["o"]);
   press("z");
   expect(card("t")).toBeNull();
-  find("#favorites-tab").click();
   expect(pins()).toEqual(["o"]);
   expect(token).toBeTruthy();
   toggle("reader-two","s");
@@ -56,9 +63,31 @@ test("F08 reader pinning leaves main undo and redo independent",async()=>{
   expect(pins()).toEqual(["o","s"]);
 });
 
+test("F08 removing a pin in the reader records only the confirmed removal in that window",async()=>{
+  const {toggle,send,sent}=await open();
+  find("#favorites-tab").click();
+  toggle("reader-a","o");
+  const request={item:node("o"),pinRevision:sent.findLast(m=>m.type==="state").pinRevision};
+  send("reader-b","unpin",request);
+  const records=()=>sent.filter(m=>m.type==="record" && m.label==="reader-b");
+  expect(records()).toHaveLength(1);
+  const {token,command}=records()[0];
+  expect(command).toBe("고정 해제");
+  expect(pins()).toEqual([]);
+  press("z");
+  expect(pins()).toEqual([]);
+  send("reader-b","undo",{token});
+  expect(pins()).toEqual(["o"]);
+  send("reader-b","unpin",request);
+  expect(records()).toHaveLength(1);
+  expect(pins()).toEqual(["o"]);
+  send("reader-b","redo",{token});
+  expect(pins()).toEqual([]);
+});
+
 test("F08 pin undo merges different keys and defers later changes of the same key",async()=>{
   const {toggle,send}=await open();
-  find("[data-star=t]").click();
+  pinNode("t");
   toggle("reader-a","o");
   find("#favorites-tab").click();
   press("z"); expect(pins()).toEqual(["o"]);
@@ -172,7 +201,7 @@ test("F08 fades the current command before hiding and cancels obsolete completio
 
 test("F08 closing a tab retires only its layout and leaves global pins",async()=>{
   await open();
-  find("[data-star=o]").click();
+  pinNode("o");
   find("[data-list=t]").click();
   find("#sheet-new").click();
   find("[data-work-tab='0']").click();
@@ -188,7 +217,7 @@ test("F08 closing a tab retires only its layout and leaves global pins",async()=
 test("F08 a new sheet branch discards operations on unreachable forward sheets",async()=>{
   await open();
   find("[data-list=t]").click();
-  find("[data-star=o]").click();
+  pinNode("o");
   const enter = () => find("[data-el=t] button").dispatchEvent(new MouseEvent("dblclick",{bubbles:true,button:0}));
   enter();
   find("[data-list=s]").click();

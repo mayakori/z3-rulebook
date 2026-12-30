@@ -8,6 +8,7 @@ import {
   togglePlacement,
   art,
   evidence,
+  problemLabels,
   badge,
   tint,
 } from "./project.js";
@@ -35,7 +36,7 @@ const side = $("#rg-inspect-body"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
-  layoutPanes = installPanes($("#work"), shortcuts.widgetBlocked);
+  panes = installPanes($("#work"), shortcuts.widgetBlocked);
 export const shortcutSettings = installShortcutSettings(dropdown.close, message => {
   if (settingsError === message) return;
   settingsError = message;
@@ -46,7 +47,7 @@ export const shortcutSettings = installShortcutSettings(dropdown.close, message 
 let catalog,
   index,
   problems,
-  problemNodes,
+  listProblems,
   busy = false,
   queuedChoose = false,
   nextScan = 0,
@@ -122,7 +123,6 @@ const graph = createBoard({
 });
 const list = installLibrary({
   graph, remember, settled: finishGestures, history: () => history,
-  star: doc => favorites.star(doc),
   blocked: (foldOnly = false) => stale || $("#choose").disabled ||
     (!foldOnly && graph.dragging()) || !!$("dialog[open]"),
   place(ids, drop) {
@@ -162,7 +162,7 @@ const menu = graphMenu(graph.focusBoard);
 const history = graphHistory({ commands, graph, list, current: () => ({ state, index, page:sheets.page() }), render: draw, remember,
   controls: true, extraDrag: () => favorites.dragging() });
 const favorites = installFavorites({
-  current: () => ({ state,index,writer,problems,catalog }),
+  current: () => ({ state,index,writer,problems,listProblems,catalog }),
   graph, list, history, menu, openNode: openListNode, settled: finishGestures,
   blocked: () => stale || $("#choose").disabled || !!$("dialog[open]"),
   place({nodes,explicit,claims,skipped,duplicates},drop,folder) {
@@ -222,12 +222,20 @@ shortcuts.setContext((target) => ({
   boardFocused: !!target?.closest?.("#rg-board"),
   listFocused: !!target?.closest?.("#library"),
   recentFocused: !!target?.closest?.("#recent-panel, #recent-tab"),
-  menuOpen: !panel.hidden || menu.visible(),
+  menuOpen: !panel.hidden || menu.visible() || !$("#recent-menu").hidden,
   // The native folder dialog is outside the WebView. Its entire transaction
   // owns the input until the new writer is installed or the user cancels.
   dialogOpen: $("#choose").disabled,
   busy,
 }));
+commands.register({
+  id: "library.toggle",
+  title: "노드 리스트 접기·펼치기",
+  enabled: (ctx) => ctx.rulesView && !ctx.menuOpen && !ctx.dialogOpen &&
+    !panes.dragging() && !graph.dragging() && !list.dragging() && !favorites.dragging(),
+  run: panes.toggleLibrary,
+});
+$("#library-toggle").onclick = () => commands.run("library.toggle");
 for (const [id, title, hide] of [
   ["node.unplace", "선택 노드 배치 삭제", false],
   ["node.hide", "선택한 노드를 화면에서 숨기기", true],
@@ -254,7 +262,7 @@ registerArticleCommand({
 });
 
 function library() {
-  list.render(state, index, problemNodes);
+  list.render(state, index, listProblems);
 }
 
 function row(r) {
@@ -317,7 +325,7 @@ function row(r) {
     ' 상세 창 열기" title="새 상세 창에서 열기">' +
     ic("pop") +
     "</button>" +
-    favorites.star(r) + restore +
+    restore +
     "</div>"
   );
 }
@@ -502,9 +510,8 @@ function openMenu(gesture) {
     }]);
   if (index.byId.has(node || claim)) actions.push(["detail", "세부 설명 열기",
     () => commands.run("document.open", { id: node || claim, node: !!node })]);
-  if ([...nodes,...claims].some(id=>index.byId.has(id))) {
-    actions.push(favorites.command());
-  }
+  const unpin = favorites.unpinAction();
+  if (unpin) actions.push(unpin);
   menu.open(gesture, "노드 " + nodes.size + "개 · 명제 " + claims.size + "개", actions);
 }
 function warningContent() {
@@ -618,13 +625,11 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   nextScan = Date.now() + 5000;
   stale = false;
   problems = new Set(data.report.issues.flatMap((issue) => issue.targets));
+  listProblems = problemLabels(data.report.issues, index.byId);
   // Warning and path changes must not replace a live list or navigation button.
   if (recentChanged || replaceVisits) recent.bind(data, reset || replaceVisits);
   favorites.bind(data, projectChanged || replacePins);
   if (!sameView) sheets.paint();
-  problemNodes = new Set(
-    [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
-  );
   $("#folder-parent").textContent = data.folderParent || "";
   $("#folder-separator").textContent = data.folderParent ? "\\" : "";
   $("#folder").textContent = data.folder;
@@ -649,8 +654,8 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   $("#warnings").hidden = !data.warnings.length;
   $("#warnings").textContent = "데이터 확인 " + data.warnings.length + "건";
   $("#welcome").hidden = true;
-  $("#work").hidden = false;
-  if (reset) layoutPanes();
+  $("#library-toggle").hidden = $("#work").hidden = false;
+  if (reset) panes.layout();
   if (!sameView) draw(false, reset, reset ? sheet?.board : graph.snapshot());
   if (!sameView) {
     if (!panel.hidden) reportContent();
@@ -755,7 +760,7 @@ async function load(action) {
       dropdown.close();
       $("#entries").replaceChildren();
       if (warnings.open) warnings.close();
-      $("#work").hidden = true;
+      $("#library-toggle").hidden = $("#work").hidden = true;
       $("#welcome").hidden = false;
       $("#summary").textContent = "원본 확인 불가";
       $("#issues").title = "원본 확인 불가";

@@ -30,7 +30,12 @@ single("F08.UNDO", async (app,row)=>{
     await page.waitForFunction(text=>document.querySelector("#work-notice")?.textContent.trim()===text,expected);
     assert.equal(await page.locator("#work-notice strong").count(),1);
   };
-  const pinned=(r,on)=>r.page.locator('#article-star:enabled[aria-pressed="'+on+'"]').waitFor();
+  const pinned=async(r,on)=>{
+    await r.page.locator(on ? '#article-star:enabled[aria-pressed="true"]' :
+      '#article-star[hidden]:disabled[aria-pressed="false"]').waitFor({state:"attached"});
+    assert.equal(await r.page.locator("#article-star").isVisible(),on);
+    await r.page.waitForFunction(()=>document.querySelector("#position-state")?.textContent.includes("문서 전체 고정"));
+  };
   await pinned(b,false);
   await a.page.locator("#body-edit").click();
   const input=a.page.locator("#body-source");
@@ -39,7 +44,7 @@ single("F08.UNDO", async (app,row)=>{
   await b.page.locator(".markdown strong").filter({hasText:"F08 확인"}).waitFor();
   assert.ok(fs.readFileSync(doc,"utf8").includes("**F08 확인**"));
   await pinned(b,false);
-  await b.page.locator("#article-star").click();
+  await b.page.keyboard.press("Control+d");
   await pinned(a,true);
   await p.locator("#work-undo").click();
   await note(p,"실행 취소 배치");
@@ -63,6 +68,14 @@ single("F08.UNDO", async (app,row)=>{
   await b.page.keyboard.press("Control+Shift+z");
   await note(b.page,"다시 실행 고정 추가");
   await pinned(a,true);
+  await pinned(b,true);
+  await b.page.keyboard.press("Control+d");
+  await pinned(a,false);
+  await pinned(b,false);
+  await b.page.keyboard.press("Control+z");
+  await note(b.page,"실행 취소 고정 해제");
+  await pinned(a,true);
+  await pinned(b,true);
   await a.page.locator("#work-undo").click();
   await note(a.page,"실행 취소 본문 수정");
   row.original=fs.readFileSync(doc,"utf8")===original;

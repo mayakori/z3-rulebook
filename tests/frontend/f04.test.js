@@ -38,7 +38,9 @@ test("F04 restore reads native selection then changes the same window", async ()
   await vi.waitFor(() => expect(find("#folder").textContent).toBe("발전 설비"));
   expect(find("#choose").textContent).toContain("폴더 변경");
   expect(find("#work").hidden).toBe(false);
-  expect(find("#count").textContent).toBe("0");
+  expect(find("#rg-lib [data-list]")).toBeNull();
+  expect(find("#rg-lib .hint").textContent).toContain("등록된 노드가 없습니다.");
+  expect(find("#elements-tab").textContent).toBe("요소");
   expect(ipc.mock.calls[0]).toEqual(["refresh_folder", { project: "", revision: 0, force: false }]);
   const run = window.__RULEGRAPH_SESSION_ID__;
   find("#choose").click();

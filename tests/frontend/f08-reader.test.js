@@ -35,7 +35,8 @@ test("F08 the reader alternates body edits and pin changes, retaining failed und
   await vi.waitFor(()=>expect(find(".markdown").textContent).toContain("수정"));
   expect(ipc.mock.calls.find(c=>c[0]==="save_article_body")[1]).toMatchObject({project:"F08",id:"c",version:"v1",body:"수정"});
   receive({type:"state",keys:[],revision:2});
-  find("#article-star").click();
+  expect(find("#article-star").hidden).toBe(true);
+  key("d");
   key("z");
   find("#body-edit").click();
   expect(find("#body-source")).toBeNull();

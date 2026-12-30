@@ -47,18 +47,15 @@ test("Q14 reader separates the title from a text position and never toggles duri
   expect(sent.at(-1)).toMatchObject({ type: "ready", label: "reader-q14", revision: 1 });
   expect(find("#article-star").disabled).toBe(true);
   const state = (revision, keys = [], readOnly = false) =>
-    channel.onmessage({ data: { type: "state", revision, keys, readOnly } });
+    channel.onmessage({ data: { type: "state", revision, keys, readOnly, pinRevision: "session-42" } });
   state(0);
   find("#article-star").click();
   expect(sent.some((m) => m.type === "toggle")).toBe(false);
   state(1);
+  expect(find("#article-star").hidden).toBe(true);
   find("#article-star").click();
-  expect(sent.at(-1).item).toMatchObject({ id: "r", kind: "relation" });
+  expect(sent.some((m) => m.type === "toggle")).toBe(false);
   const acknowledge = () => channel.onmessage({data:{type:"record", label:"reader-q14",token:crypto.randomUUID(),command:"고정 추가"}});
-  acknowledge();
-  const text = find(".markdown strong").firstChild;
-  document.getSelection().collapse(text, 1);
-  find(".markdown strong").dispatchEvent(new MouseEvent("click", { bubbles: true }));
   const send = (opts = {}) =>
     document.body.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -69,6 +66,13 @@ test("Q14 reader separates the title from a text position and never toggles duri
         ...opts,
       }),
     );
+  send();
+  expect(sent.at(-1).item).toMatchObject({ id: "r", kind: "relation" });
+  acknowledge();
+  const text = find(".markdown strong").firstChild;
+  document.getSelection().collapse(text, 1);
+  find(".markdown strong").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(find("#position-star").hidden).toBe(true);
   send();
   expect(sent.at(-1).item).toMatchObject({
     kind: "position",
@@ -107,7 +111,26 @@ test("Q14 reader separates the title from a text position and never toggles duri
   send();
   expect(sent).toHaveLength(last);
   state(1);
-  expect(find("#position-star").disabled).toBe(false);
+  expect(find("#position-star").disabled).toBe(true);
   find("#position-star").click();
+  expect(sent).toHaveLength(last);
+  send();
   expect(sent.at(-1)).toMatchObject({ type: "toggle", item: restored, revision: 1 });
+  acknowledge();
+  state(1, [JSON.stringify(["position", "guide", 12, 3])]);
+  expect(find("#position-star").hidden).toBe(false);
+  send();
+  expect(sent.at(-1)).toMatchObject({ type: "unpin", item: restored, pinRevision: "session-42" });
+  acknowledge();
+  state(1, [JSON.stringify(["position", "guide", 12, 3])]);
+  find("#position-star").click();
+  expect(sent.at(-1)).toMatchObject({ type: "unpin", item: restored, pinRevision: "session-42" });
+  acknowledge();
+  find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  send();
+  expect(sent.at(-1)).toMatchObject({ type: "toggle", item: { id: "r", kind: "relation" } });
+  acknowledge();
+  state(1, [JSON.stringify(["relation", "r", null, null])]);
+  send();
+  expect(sent.at(-1)).toMatchObject({ type: "unpin", pinRevision: "session-42", item: { id: "r" } });
 });

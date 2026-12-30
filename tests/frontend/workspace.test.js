@@ -282,7 +282,9 @@ test("new cards occupy empty space and never displace previous nodes", () => {
   expect(vacant({ x: 1, y: -2 }, positions)).toBe(false);
 });
 
-test("plain wheel zooms the canvas and Ctrl wheel changes only app zoom", async () => {
+// WORKSPACE.WHEEL keeps its original CI selector. F08-007 routes the Ctrl
+// gesture through the app and leaves plain wheel zoom inside the canvas.
+test("wheel zoom belongs to the canvas, with or without Ctrl", async () => {
   await start({ ...data(), project: "zoom" });
   const board = find("#rg-board");
   const ratio = () => find(".rg-ratio").textContent;
@@ -305,6 +307,7 @@ test("plain wheel zooms the canvas and Ctrl wheel changes only app zoom", async 
   expect(wheel(find("#rg-lib"), 120)).toBe(false);
   expect(wheel(board, 0)).toBe(false);
   expect(ratio()).toBe("110%");
+  expect(ipc.mock.calls.some(([cmd]) => cmd === "set_app_zoom")).toBe(false);
   expect(wheel(board, 120, true)).toBe(true);
   expect(ratio()).toBe("110%");
   expect(wheel(find("#rg-inspect"), -120, true)).toBe(true);

@@ -105,6 +105,57 @@ test("F07 help shows only the active fit and history shortcuts after collisions"
   }
 });
 
+test("Q14 Ctrl+B and the footer toggle fully hide the library while preserving the active tab and filter", async () => {
+  const library = find("#library"), divider = find("#library-divider"), button = find("#library-toggle");
+  const toggle = (target = board, opts = {}) => press(target, "b", { ctrlKey: true, ...opts });
+  await load("sidebar");
+  expect(button.hidden).toBe(false);
+  expect(button.getAttribute("aria-controls")).toBe("library");
+  expect(button.closest("#library")).toBeNull();
+  filter.value = "터빈";
+  filter.dispatchEvent(new Event("input"));
+  filter.focus();
+  expect(toggle(filter)).toBe(false);
+  find("#favorites-tab").click();
+  expect(toggle(find("#favorites-tab"), { isComposing: true })).toBe(false);
+  expect(library.hidden).toBe(false);
+  expect(toggle(find("#favorites-tab"))).toBe(true);
+  expect(document.activeElement).toBe(board);
+  expect(library.hidden && divider.hidden).toBe(true);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(toggle(board, { repeat: true })).toBe(true);
+  expect(library.hidden).toBe(true);
+  button.click();
+  expect(library.hidden || divider.hidden).toBe(false);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
+  find("#elements-tab").click();
+  expect(filter.value).toBe("터빈");
+  expect(find("[data-list=t]")).toBeTruthy();
+  expect(find("[data-list=o]")).toBeNull();
+  expect(find("[data-el=t].rg-active")).toBeTruthy();
+  expect(toggle()).toBe(true);
+  expect(toggle()).toBe(true);
+  expect(library.hidden).toBe(false);
+});
+
+test("Q14 library toggle respects modal and menu ownership and the configured binding", async () => {
+  await load("sidebar-custom", [{ command: "library.toggle", key: "F8" }]);
+  const library = find("#library");
+  expect(press(board, "b", { ctrlKey: true })).toBe(false);
+  find("#issues").click();
+  press(board, "F8");
+  expect(library.hidden).toBe(false);
+  find("#issues").click();
+  find("#help-sheet").setAttribute("open", "");
+  expect(press(board, "F8")).toBe(false);
+  find("#help-sheet").removeAttribute("open");
+  expect(press(board, "F8")).toBe(true);
+  expect(library.hidden).toBe(true);
+  find("#library-toggle").click();
+  expect(library.hidden).toBe(false);
+});
+
 test("F05 board Delete respects IME modifiers consumption repeat and selection", async () => {
   await load("guards");
   for (const opts of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true },
