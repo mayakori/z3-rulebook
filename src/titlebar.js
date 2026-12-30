@@ -74,10 +74,11 @@ export function installTitlebar(icon) {
   document.title = window.__RULEGRAPH_DEV_TITLE__ || window.__RULEGRAPH_CAPTION__;
   // The workspace tab describes the selected folder, while the caption
   // and taskbar keep the original application or development task name.
-  title.textContent = document.title;
+  const syncTitle = () => { title.title = title.textContent = document.title; };
+  syncTitle();
   let observer;
   if (window.__RULEGRAPH_SETTINGS__) {
-    observer = new MutationObserver(() => { title.textContent = document.title; });
+    observer = new MutationObserver(syncTitle);
     observer.observe(document.querySelector("title"), { childList:true, subtree:true, characterData:true });
   }
   toolbar.replaceWith(bar);

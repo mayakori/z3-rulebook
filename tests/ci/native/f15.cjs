@@ -77,7 +77,8 @@ async function measure(app, view, percent) {
     const tools = [...toolbar.querySelectorAll("button")].filter(b=>b.offsetWidth).map(b => {
       const [x,y,w,h] = box(b);
       if (y < 0 || y+h > box(el)[3]+1 || x+w > box(buttons[0])[0]+1)
-        throw Error("toolbar overlaps caption controls");
+        throw Error("toolbar overlaps caption controls " +
+          JSON.stringify({id:b.id,tool:box(b),bar:box(el),minimize:box(buttons[0])}));
       return x+w/2;
     });
     return {
