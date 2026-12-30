@@ -407,7 +407,6 @@
     tool.innerHTML=ic(draft ? "terminal" : find ? "search" : "right");
     tool.title=find || draft ? "커맨드 팔레트로 전환 · Ctrl+P" : "고급 검색으로 전환 · Ctrl+F";
     tool.setAttribute("aria-label",tool.title);
-    $("#tool-state").innerHTML = draft ? 'Codex<span class="pending-label"> · 미구현</span>' : find ? "검색 중" : "";
     $("#findScope").hidden = !find;
     if (find) {
       $("#findScope span").textContent = palette.win ? `고급 검색 · ${rule(palette.win.dataset.docId).name}` : "고급 검색 · 메인 윈도우";
@@ -791,7 +790,7 @@
     if (drafting()) {
       if (key==="Enter") {
         ev.preventDefault();
-        note("Codex 전송 미구현 · 초안만 유지합니다.");
+        note("요청을 보내지 않고 초안만 유지합니다.");
       }
       return;
     }

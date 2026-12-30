@@ -98,13 +98,10 @@ html[data-theme=light] { color-scheme: light; }
 #rg-workbench .title-field .switcher button { width: 36px; height: 100%; color: var(--soft); padding: 0; transition: none; }
 #rg-workbench .title-field .switcher button:hover { color: var(--ink); background: var(--subtle); }
 #rg-workbench .title-field .switcher .rg-i { width: 17px; height: 17px; stroke-width: 1.9; }
-#rg-workbench #tool-state { position: absolute; right: calc(36px + var(--cap-space,0px)); color: var(--accent); font-size: 11.5px; font-weight: 630; white-space: nowrap; min-width: 38px; text-align: center; pointer-events: none; }
 #rg-workbench .idle-copy { font-size: 12px; }
 #rg-workbench .idle-copy .rg-i { margin: 0 8px; }
-#rg-workbench #tool-state:empty { display: none; }
 #rg-workbench #query { flex: 1; padding-right: 10px; outline: 0; color: var(--ink); height: 100%; font-size: 13.5px; }
-#rg-workbench [data-tool-active=find] #query { padding-right: 76px; }
-#rg-workbench [data-tool-active=codex] #query { padding-right: 134px; }
+#rg-workbench .bar:has(#cancel:not([hidden])) #query { padding-right: 40px; }
 #rg-workbench #query::placeholder { color: var(--soft); }
 #rg-workbench #cancel { position: absolute; right: var(--cap-space,0px); width: 36px; height: 100%; padding: 0; color: var(--soft); }
 #rg-workbench #hint { margin-inline: 8px; }
@@ -201,8 +198,6 @@ html[data-theme=light] { color-scheme: light; }
   #rg-workbench .detail-head .title-field .switcher button { width: 28px; }
 }
 @container detail (max-width: 450px) {
-  #rg-workbench [data-tool-active=codex] #query { padding-right: 84px; }
-  #rg-workbench [data-tool-active=codex] #tool-state .pending-label { display: none; }
   #rg-workbench .detail-head .title-field { inset-inline: 65px; }
   #rg-workbench .detail-head h2 { max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -268,16 +263,12 @@ html[data-theme=light] { color-scheme: light; }
 @container rg (max-width: 435px) {
   #rg-workbench #actions button { font-size: 11px; padding-inline: 4px; }
   #rg-workbench .steps b { display: none; }
-  #rg-workbench [data-tool-active=codex] #query { padding-right: 84px; }
-  #rg-workbench [data-tool-active=codex] #tool-state .pending-label { display: none; }
   #rg-workbench .group-label { font-size: 11px; }
   #rg-workbench .cmd-name span { min-width: 52px; margin-right: 6px; }
   #rg-workbench .title-field .switcher button { width: 28px; }
   #rg-workbench .steps button { padding-inline: 6px; font-size: 12px; }
 }
 @container rg (max-width: 355px) {
-  #rg-workbench #tool-state { display: none; }
-  #rg-workbench :is([data-tool-active=find],[data-tool-active=codex]) #query { padding-right: 40px; }
   #rg-workbench #path { min-width: 40px; }
 }
 @media (max-height: 750px) {
