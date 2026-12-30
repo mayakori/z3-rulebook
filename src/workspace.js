@@ -440,6 +440,11 @@ async function load(action) {
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
+    // A watcher notification can advance the revision without changing any
+    // documents. Rebuilding the list would release its pointer capture. Keep
+    // the old revision so the next poll still receives any pending updates.
+    if (!choosing && data && list.dragging() && catalog?.project === data.project &&
+        JSON.stringify(catalog.docs) === JSON.stringify(data.docs)) return;
     if (data) apply(data);
     else if (choosing) catalog ? normalNotice() : notice();
   } catch (err) {

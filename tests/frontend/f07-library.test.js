@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { find, mount } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
-const { flushPersonal } = await import("../../src/workspace.js");
+const { control, flushPersonal } = await import("../../src/workspace.js");
 const lib = find("#rg-lib"), board = find("#rg-board");
 const all = (selector, el = document) => [...el.querySelectorAll(selector)];
 const item = (id) => all("[data-list]").find((b) => b.dataset.list === id);
@@ -261,6 +261,41 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   end(900, 513);
   expect(position("s")).toEqual([130, 130]);
   expect(cards()).toEqual(["o", "s", "t", "u"]);
+});
+
+test("F07 a late unchanged scan keeps the current drag but a removed source cancels it", async () => {
+  const scan = Promise.withResolvers();
+  ipc.mockImplementation(async (cmd, args) =>
+    cmd === "refresh_folder" && args.revision === 1 ? scan.promise : null);
+  window.dispatchEvent(new Event("focus"));
+  start(item("t"));
+  move(660, 240);
+  expect(captured.has(7)).toBe(true);
+  scan.resolve({ ...structuredClone(folder), revision: 2, report: { ...folder.report, message: "갱신 완료" } });
+  const snapshot = () => control({ command: "state", args: {}, project: folder.project });
+  expect((await snapshot()).dragging).toBe(true);
+  expect(find(".rg-ghost").hidden).toBe(false);
+  expect(captured.has(7)).toBe(true);
+  end(660, 240);
+  expect(position("t")).toEqual([100, -33]);
+  await flushPersonal();
+  expect(saves()).toHaveLength(1);
+  window.dispatchEvent(new Event("focus"));
+  await snapshot();
+  expect(find("#summary").textContent).toBe("갱신 완료");
+  expect(position("t")).toEqual([100, -33]);
+
+  start(item("u"));
+  move(500, 300);
+  ipc.mockImplementation(async (cmd) => cmd === "refresh_folder"
+    ? { ...folder, docs: docs.filter((d) => d.id !== "u"), revision: 3 } : null);
+  window.dispatchEvent(new Event("focus"));
+  expect((await snapshot()).dragging).toBe(false);
+  expect(captured.size).toBe(0);
+  expect(item("u")).toBeUndefined();
+  end(500, 300);
+  expect(cards()).toEqual(["o", "s", "t"]);
+  expect(saves()).toHaveLength(1);
 });
 
 test("F07 cancel blur lost capture outside drops and project changes leave no edits", async () => {

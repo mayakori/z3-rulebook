@@ -105,7 +105,21 @@ async function libraryGestures(s, other) {
     await page.mouse.move(...to, { steps: 6 });
     assert.ok(await page.locator(".rg-ghost").isVisible());
     assert.ok(await page.locator(marker).isVisible(), marker);
-    if (marker === ".rg-dropzone") assert.equal(await page.locator(marker).innerText(), "");
+    if (marker === ".rg-dropzone") {
+      assert.equal(await page.locator(marker).innerText(), "");
+      // Deliver an unchanged rescan while the pointer is still held.
+      const dragging = await page.evaluate(async () => {
+        const { control } = await import(new URL("workspace.js", location.href).href);
+        const { project } = await window.__TAURI__.core.invoke("refresh_folder", {
+          project: "", revision: 0, force: true,
+        });
+        window.dispatchEvent(new Event("focus"));
+        return (await control({ command: "state", args: {}, project })).dragging;
+      });
+      assert.equal(dragging, true);
+      assert.ok(await page.locator(".rg-ghost").isVisible());
+      assert.ok(await page.locator(marker).isVisible());
+    }
     await page.mouse.up();
     assert.ok(await page.locator(".rg-ghost").isHidden());
   };
