@@ -307,18 +307,23 @@
   gap: 4px;
   justify-content: flex-start;
 }
-#rg-workbench .rg-folder span:nth-child(2) {
+#rg-workbench.workspace .rg-library :is(.entry-title, .entry-name small, .rg-kind, .rg-folder span:nth-child(2)) {
+  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#rg-workbench .entry-title {
+  display: block;
+}
 #rg-workbench .rg-folder .rg-qty {
+  flex: none;
   margin-left: auto;
 }
 #rg-workbench.workspace .rg-lib-item {
   justify-content: flex-start;
-  white-space: normal;
+  min-width: 0;
   width: 100%;
-  word-break: keep-all;
 }
 #rg-workbench.workspace .rg-lib-item:disabled,
 #rg-workbench.workspace .rg-folder:disabled {
@@ -326,7 +331,6 @@
 }
 #rg-workbench.workspace .rg-lib-item .rg-kind {
   max-width: 40%;
-  overflow-wrap: anywhere;
 }
 #rg-workbench.workspace .rg-ghost {
   max-width: calc(100% - 12px);
@@ -342,7 +346,6 @@
 }
 #rg-workbench .entry-name {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 #rg-workbench .entry-name small {
   display: block;
@@ -350,6 +353,7 @@
   color: var(--soft);
 }
 #rg-workbench .flag {
+  flex: none;
   margin-left: auto;
   display: flex;
 }

@@ -136,8 +136,9 @@ export function installFavoriteList({
         e([label, note, hint].filter(Boolean).join(" · ")) +
         '">' +
         icon +
-        '<span class="entry-name">' +
+        '<span class="entry-name"><span class="entry-title">' +
         e(label) +
+        "</span>" +
         (note ? "<small>" + e(note) + "</small>" : "") +
         "</span></button>" +
         '<button class="pin-star" aria-pressed="true" data-unpin="' +

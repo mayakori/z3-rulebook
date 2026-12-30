@@ -154,6 +154,28 @@ afterEach(async () => {
   await flushPersonal();
 });
 
+test("Q14 narrow list labels keep full names and separate file paths in both tabs", async () => {
+  const name = '석유 발전기 "증설" <예비> · 2호기';
+  const category = "발전과 저장 설비";
+  const source = ["a", "b"].map((id) => ({
+    ...doc(id, name), category, file: id + "/시설/세부 원문.md",
+  }));
+  await open(pinData([basic("a")]), source);
+  const checkLabel = (el) => {
+    expect(el.querySelector(".entry-title")?.textContent).toBe(name);
+    expect(el.querySelector(".entry-name small")?.textContent).toBe(source[0].file);
+  };
+  checkLabel(button("a"));
+  expect(button("a").title).toBe(source[0].file);
+  expect(button("a").querySelector(".entry-title").title).toContain(name);
+  expect(find("[data-group]").title).toBe(category);
+  fav();
+  checkLabel(pin("a"));
+  expect(pin("a").title).toContain(name);
+  expect(pin("a").title).toContain(source[0].file);
+  expect(ids()).toEqual(["a"]);
+});
+
 test("Q14 the same footer survives pinning, saving, unpinning and feedback expiry", async () => {
   const bar = find("footer");
   const feedback = find("#favorite-status");

@@ -152,9 +152,9 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
       '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' +
       ' aria-description="목록에서 끌어 순서와 분류를 바꾸거나 노드 뷰에 놓으세요."' +
       (doc.conflict ? " disabled" : "") + ">" + art(doc) +
-      '<span class="entry-name">' + e(doc.name) +
+      '<span class="entry-name"><span class="entry-title" title="' + e(doc.name) + '">' + e(doc.name) + "</span>" +
       (sameName ? "<small>" + e(doc.file) + "</small>" : "") + "</span>" +
-      (key === category(doc) ? "" : '<span class="rg-kind">' + e(category(doc)) + "</span>") +
+      (key === category(doc) ? "" : '<span class="rg-kind" title="' + e(category(doc)) + '">' + e(category(doc)) + "</span>") +
       warning + "</button>" + (doc.conflict ? "" : star?.(doc) || "") + "</div>"
     );
   }
@@ -187,7 +187,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
       const current = docs.some((doc) => !doc.conflict && doc.id === state.selected);
       return (
         '<section class="rg-group"><h3><button class="rg-folder' + (current ? " is-current" : "") +
-        '" data-group="' + e(key) + '" aria-expanded="' + !closed +
+        '" data-group="' + e(key) + '" title="' + e(key) + '" aria-expanded="' + !closed +
         '" aria-controls="rg-entries-' + i + '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' +
         ' aria-description="클릭으로 접거나 펼치고, 제목을 끌어 순서를 바꿉니다."' +
         (q ? " disabled" : "") + ">" + ic("right") +

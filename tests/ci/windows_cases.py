@@ -217,9 +217,14 @@ def validate(name, row):
             "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
             "position": True, "restored": True, "folder": True, "remaining": 0,
             "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+            "listEllipsis": True, "clicks": 1, "readerZoom": 200,
         }
-        if not expected.keys() <= row.keys():
+        footer = row.get("footer", {})
+        bounds = {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0}
+        if not isinstance(footer, dict) or not bounds.keys() <= footer.keys() or not expected.keys() <= row.keys():
             return "BLOCKED"
+        if any(footer[k] != v for k, v in bounds.items()):
+            return "FAIL"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
     if name == "WIN.F07.MULTI":
         expected = {

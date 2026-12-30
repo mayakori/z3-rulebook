@@ -66,6 +66,7 @@ single(
     });
     await p.keyboard.press("Control+d");
     assert.equal(await p.locator("footer #favorite-status").textContent(), "즐겨찾기 추가 1개");
+    assert.ok(await p.locator("footer #favorite-status").isVisible());
     await shot(p, "footer");
     await p.waitForFunction(() => !document.querySelector("#favorite-status").textContent);
     row.footer = await watch.evaluate((finish) => finish());
@@ -179,6 +180,41 @@ single(
     row.placed = await p.locator("[data-el=t]").count();
     assert.equal(row.placed, 1);
     assert.deepEqual(await ids(), ["t", "c"]);
+
+    const divider = p.locator("#library-divider");
+    async function measureLabel(selector, key) {
+      await divider.press(key);
+      const label = p.locator(selector);
+      await label.scrollIntoViewIfNeeded();
+      return label.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const row = el.closest(".rg-lib-row");
+        const star = row.querySelector(".pin-star").getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return {
+          pane: document.querySelector("#library").clientWidth,
+          height: row.getBoundingClientRect().height,
+          oneLine: box.height <= parseFloat(style.lineHeight) + 1 && box.height > 0,
+          ellipsis: style.whiteSpace === "nowrap" && style.textOverflow === "ellipsis" &&
+            style.overflowX === "hidden" && el.scrollWidth > el.clientWidth,
+          inside: box.width > 0 && box.right <= star.left && star.width > 0,
+        };
+      });
+    }
+    for (const [tab, selector] of [
+      ["favorites", '[data-pin-kind="position"] small'],
+      ["elements", '[data-list="o"] .entry-title'],
+    ]) {
+      if (tab === "elements") await p.locator("#elements-tab").click();
+      const narrow = await measureLabel(selector, "Home");
+      await shot(p, tab + "-narrow");
+      const wide = await measureLabel(selector, "End");
+      row[tab + "Label"] = { narrow, wide };
+      assert.ok(narrow.pane < wide.pane && narrow.ellipsis && !wide.ellipsis);
+      assert.ok(narrow.oneLine && wide.oneLine && narrow.inside && wide.inside);
+      assert.equal(narrow.height, wide.height);
+    }
+    row.listEllipsis = true;
     assert.deepEqual(errors, []);
   },
   3,
