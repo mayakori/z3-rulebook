@@ -718,6 +718,19 @@ cases = [
 ]
 
 [[behavior]]
+id = "WIN.F09B"
+scope = "F09B"
+runner = "windows"
+source = "tests/ci/native/f09b.cjs"
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs"]
+decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
+given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
+keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
+cases = [
+  { key="PALETTE", test="F09B.PALETTE", input="공급망 한 행씩 이동·Tab 순환·상세에서 Ctrl+P 취소·한 건 추가·실행 취소", expected="두 공급 관계 교체, 명령·검색·초안 분리, 원래 상세 창 복귀, 석유 쌍만 선택·취소" },
+]
+
+[[behavior]]
 id = "WIN.F15"
 scope = "F15"
 runner = "windows"
@@ -1427,7 +1440,7 @@ cases = [
   { key = "FOLDER", test = "F05 switches folder bindings without leaking aliases or reinstalling zoom", input = "서로 다른 설정의 폴더 3개에서 재배정·해제·복원", expected = "기존 키와 별칭 해제, 앱 110%와 그래프 115% 독립, 기본 키 복원" },
   { key = "DISPOSE", test = "F05 modal and IME zoom never reach IPC and pagehide detaches the store", input = "대화상자·조합·소비된 확대와 종료 후 키·저장소 이벤트", expected = "배율 IPC 0회" },
   { key = "TYPING", test = "F05 typing wins over custom zoom letters without losing standard zoom chords", input = "검색란에 사용자 배율 키 J·Backspace 및 Ctrl+Minus, 노드 뷰에서 J", expected = "편집 키 유지, 기본 축소로 90%, 노드 뷰에서 100%" },
-  { key = "FIT", test = "F05 plain F fits the sheet without intercepting typing and respects remapping", input = "확대 후 F, 검색창과 조합 입력·보조키, J 재지정과 해제", expected = "기본 F만 화면에 맞추고 선택과 앱 배율 유지, 문자 입력·개인 설정 우선, 도움말에 현재 키 반영" },
+  { key = "FIT", test = "F05 plain F fits the sheet without intercepting typing and respects remapping", input = "확대 후 F, 검색창과 조합 입력·보조키, J 재지정과 해제", expected = "기본 F만 화면에 맞추고 Ctrl+F는 고급 검색만 실행, 선택과 앱 배율 유지, 문자 입력·개인 설정 우선, 도움말에 현재 키 반영" },
   { key = "F07_ACTIVE_KEYS", test = "F07 help shows only the active fit and history shortcuts after collisions", input = "앱 배율에 Ctrl+Z, Ctrl+Y, F를 지정하고 Ctrl+Z 입력과 도움말 확인", expected = "앱 확대 실행, 화면 맞춤과 취소는 미지정, 다시 실행에는 Ctrl+Shift+Z만 표시" },
   { key = "TOGGLE", test = "F05 toolbar command shares one toggle with the keyboard and skips repeats", input = "검증 결과 버튼 클릭 뒤 F8과 반복, Esc", expected = "토글 3회, 메뉴에서 닫은 뒤 버튼으로 복귀, 문서 열기 0회" },
 ]
@@ -1515,7 +1528,7 @@ cases = [
   { key = "TWO_TABS", test = "F13 opens appearance and shortcut tabs before folder selection and filters live commands", input = "시작 화면의 도움말 옆 설정 아이콘으로 열기, 두 탭을 왕복하며 설정 열기 검색", expected = "설정 버튼 한 개, 외형·단축키 탭 두 개, 처음 외형에 포커스, 단축키 탭에서 설정 명령 검색" },
   { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
   { key = "OPEN", test = "F13 Ctrl comma opens settings and respects capture, replacement and removal", input = "Ctrl+쉼표로 열기, 검색, F4 재지정과 해제", expected = "조합 중에는 열지 않고 지정된 키만 실행하며 검색 중에는 캡처" },
-  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 설정 열기·실행 취소·다시 실행·즐겨찾기만 표시, Z·Y 바인딩 확인, 명령 실행 없음" },
+  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 설정 열기·실행 취소·다시 실행·즐겨찾기·팔레트·고급 검색 표시, Z·Y 바인딩 확인, 명령 실행 없음" },
   { key = "CAPTURE", test = "F13 captures one full chord cancels with Escape and runs only after closing", input = "앱 확대 키 취소·한글 조합·F8 편집 후 닫고 재열기", expected = "Esc는 입력만 취소, 닫은 뒤 F8에 110% 한 번, 행 복원 가능" },
   { key = "CONFLICT", test = "F13 shows both conflicting commands and supports clearing and restoring a binding", input = "화면에 맞추기의 F를 Ctrl+0으로 지정하고 해제 후 복원", expected = "충돌 1건·두 명령·키보드 배지 2, 해제 기록과 기본 F 복원 반영" },
   { key = "RESET", test = "F13 resets only registered rows after a continuous 900 ms hold", input = "899ms 포인터 취소, 900ms 키보드 유지", expected = "중단하면 유지, 성공 시 미등록 두 항목 보존" },

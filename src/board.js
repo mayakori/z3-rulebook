@@ -596,6 +596,13 @@ export function createBoard({
     if (drag.id !== ev.pointerId) return;
     const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (projection && drag.kind === "area") {
+      // Q07: switch back before hit testing the original rectangle.
+      const gesture = drag;
+      drag = null;
+      projection.dismiss();
+      drag = gesture;
+    }
     drag.moved = true;
     const { before, kind } = drag;
     if (kind === "area") {
@@ -632,6 +639,7 @@ export function createBoard({
   function cancel(ev) {
     if (!drag || (ev?.pointerId != null && ev.pointerId !== drag.id)) return;
     const { before } = finish();
+    if (projection) return;
     camera = before.camera;
     fitted = before.fitted;
     positions.clear();
@@ -651,7 +659,7 @@ export function createBoard({
     const claim = ev.target.closest("[data-mark]")?.dataset.mark;
     const mode = modeOf(ev);
     const rect = viewport();
-    const start = graphPoint(ev.clientX, ev.clientY, rect, camera);
+    const start = graphPoint(ev.clientX, ev.clientY, rect, projection?.saved.camera ?? camera);
     const kind = ev.button === 2 ? "pan" : mode !== "replace" ? "area" :
       node ? "node" : claim ? "label" : "area";
     const initial = selectedItems(state);
@@ -680,6 +688,7 @@ export function createBoard({
     move(ev);
     const gesture = finish();
     const { kind, node, claim, before, mode, initial } = gesture;
+    if (projection && kind === "area") projection.dismiss();
     released = !gesture.moved && kind === "node"
       ? { node, state, mark: state.mark, selection: selectionSnapshot(state) } : null;
     if (!gesture.moved) {
@@ -798,10 +807,77 @@ export function createBoard({
   }
   const labelObserver = new ResizeObserver(resize);
   new ResizeObserver(resize).observe(board);
+  // The drawing may include a projected candidate. Neither personal storage,
+  // CLI reads nor undo history may observe that drawing as committed data.
+  let projection;
+  function clearPreview() {
+    if (!projection) return;
+    const { source, index, saved } = projection;
+    projection = null;
+    render(source, index, issues, true, saved);
+    camera = {...saved.camera};
+    fitted = saved.fitted;
+    cameraView();
+  }
+  function preview(source, index, ids, relation, dismiss, inset=0, readOnly=false) {
+    const saved = snapshot();
+    const view = {...camera};
+    const points = new Map(saved.positions);
+    const { w,h } = limits();
+    const space = Math.min(h*.55, inset);
+    const visible = readOnly ? ids.filter(id => source.placed.has(id)) : ids;
+    const centre = {x:-view.x/view.z, y:(space/2-view.y)/view.z};
+    for (const id of visible) {
+      if (points.has(id)) continue;
+      const adjacent = new Set((index.links.get(id)||[]).flatMap(r=>r.nodes));
+      const near = [...adjacent].map(k=>points.get(k)).filter(Boolean);
+      const mean = axis => near.reduce((sum,p)=>sum+p[axis],0)/near.length;
+      const base = near.length ? {x:mean("x"), y:mean("y")} : centre;
+      points.set(id, locate(base,[...points.values()],w<560));
+    }
+    projection = {source,index,saved,dismiss};
+    const s = {...source,placed:new Set([...source.placed,...visible])};
+    render(s,index,issues,true,{...saved,positions:[...points],camera:view,fitted:false});
+    const targets = visible.map(id=>points.get(id)).filter(Boolean);
+    if (relation && marks.has(relation)) targets.push(marks.get(relation));
+    if (targets.length) {
+      const xs = targets.map(p=>p.x), ys=targets.map(p=>p.y);
+      const l=Math.min(...xs), r=Math.max(...xs), t=Math.min(...ys), b=Math.max(...ys);
+      const z=view.z;
+      const fits = (l-width/2)*z+view.x >= -w/2 && (r+width/2)*z+view.x <= w/2 &&
+        (t-height/2)*z+view.y >= space-(h-34)/2 && (b+height/2)*z+view.y <= (h-34)/2;
+      if (!fits) {
+        const scale = Math.max(.04, Math.min(1,(w-26)/(r-l+width),(h-space-68)/(b-t+height)));
+        camera = {x:-scale*(l+r)/2, y:space/2-scale*(t+b)/2, z:scale};
+        cameraView();
+      }
+    }
+    if (!readOnly) for (const id of visible) {
+      const card = cards.get(id);
+      card?.classList.add("palette-preview");
+      if (card && !source.placed.has(id)) card.dataset.temporary = "true";
+    }
+    if (relation) {
+      const edge = edges.find(e=>e.id===relation);
+      edge?.label.classList.add("palette-preview");
+      edge?.paths[0]?.parentElement.classList.add("palette-preview");
+    }
+  }
+  function previewPoint(id, label, point) {
+    if (!projection) return;
+    if (point) {
+      (label ? labels : positions).set(id,point);
+      updatePositions();
+    }
+    return (label ? marks : positions).get(id);
+  }
+  function previewSnapshot() {
+    return {positions:[...positions],labels:[...labels],bounds,camera:{...camera},fitted};
+  }
   function snapshot() {
     // A folder write or reload may happen before pointerup. Persist only
     // committed state. The renderer can still show the temporary placement.
-    return drag?.before ?? { positions: [...positions], labels: [...labels], bounds, camera: { ...camera }, fitted };
+    return projection?.saved ?? drag?.before ?? previewSnapshot();
   }
   function moveNode(id, x, y) {
     if (!positions.has(id) || drag || ![x,y].every(n => Number.isFinite(n) && Math.abs(n) <= 1e8))
@@ -814,5 +890,6 @@ export function createBoard({
     fitted = false;
     cameraView();
   }
-  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, restoreCamera, listDrop, cancel, dragging: () => !!drag };
+  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, restoreCamera, listDrop, cancel, dragging: () => !!drag,
+    preview, clearPreview, previewPoint, previewSnapshot };
 }

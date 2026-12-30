@@ -388,6 +388,7 @@ export function installFavorites({
     star,
     report,
     command: () => command(selected(true)),
+    nodeCommand: doc => command([shortcut(doc)]),
     cancel: panel.cancel,
     dragging: panel.dragging,
   };

@@ -1,6 +1,26 @@
 //! Validate Q15 records without reading any path supplied by the frontend.
 use super::*;
 
+// Only committed queries and known command identifiers cross the profile boundary.
+pub(super) fn valid_search(v: &Value) -> bool {
+    fn entries(v: &Value, key: &str, limit: usize) -> bool {
+        let mut seen = HashSet::new();
+        v.as_array().is_some_and(|rows| rows.len() <= limit && rows.iter().all(|row| {
+            row.as_object().is_some_and(|o| o.len() == 2)
+                && row["at"].as_u64().is_some_and(|t| t <= 8_640_000_000_000_000)
+                && row[key].as_str().is_some_and(|s| {
+                    !s.trim().is_empty() && s.len() <= 4096 && seen.insert(s)
+                        && (key == "text" || matches!(s, "add" | "remove" | "fit" | "normal"
+                            | "find" | "report" | "settings" | "help" | "pause" | "clear"))
+                })
+        }))
+    }
+    v.as_object().is_some_and(|o| o.len() == 4)
+        && v["version"] == 1 && v["paused"].is_boolean()
+        && entries(&v["items"], "text", 100)
+        && entries(&v["commands"], "id", 16)
+}
+
 pub(super) fn valid_visits(v: &Value) -> bool {
     let mut ids = HashSet::new();
     v.as_object().is_some_and(|o| o.len() == 3)

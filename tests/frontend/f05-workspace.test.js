@@ -63,7 +63,13 @@ test("F05 plain F fits the sheet without intercepting typing and respects remapp
   filter.focus();
   expect(press(filter, "f")).toBe(false);
   board.focus();
-  for (const opts of [{ ctrlKey: true }, { shiftKey: true }, { altKey: true }, { isComposing: true }])
+  // F09-B consumes Ctrl+F for read-only search. It must never fit the graph.
+  expect(press(board, "f", { ctrlKey: true })).toBe(true);
+  expect(document.activeElement).toBe(find("#palette-query"));
+  expect(transform()).toBe(enlarged);
+  press(document.activeElement,"Escape");
+  expect(document.activeElement).toBe(board);
+  for (const opts of [{ shiftKey: true }, { altKey: true }, { isComposing: true }])
     expect(press(board, "f", opts)).toBe(false);
   expect(transform()).toBe(enlarged);
   expect(press(board, "f")).toBe(true);

@@ -1,0 +1,80 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {single, example, openReader, closeReader} = require("./windows.cjs");
+
+async function capture(page,name) {
+  const cdp=await page.context().newCDPSession(page);
+  try {
+    const {data}=await cdp.send("Page.captureScreenshot",{format:"png"});
+    fs.writeFileSync(path.join(global.runFolder,name+".png"),Buffer.from(data,"base64"));
+  } finally {await cdp.detach();}
+}
+
+single("F09B.PALETTE",async(app,row)=>{
+  await example(app,"팔레트");
+  const page=app.page;
+  const reader=await openReader(app);
+  const q=page.locator("#palette-query");
+  const focus=async p=>p.waitForFunction(()=>document.activeElement?.id==="palette-query");
+  const mode=()=>page.locator("#command-palette").getAttribute("data-mode");
+  const selected=()=>page.locator(".rg-active[data-el]").evaluateAll(a=>a.map(x=>x.dataset.el).sort());
+  const visible=()=>page.locator("[data-el]").evaluateAll(a=>a.map(x=>x.dataset.el).sort());
+  await page.locator("#sheet-new").click();
+  assert.deepEqual(await visible(),[]);
+  await q.click();
+  await focus(page);
+  await page.locator("#palette-results [data-operation=add]").waitFor();
+  const rect=await page.locator(".rg-scene").boundingBox();
+  const bar=await page.locator("#command-palette").boundingBox();
+  row.aligned=Math.abs(rect.x-bar.x)<1 && Math.abs(rect.width-bar.width)<1;
+  await capture(page,"commands");
+  await q.fill("공급망");
+  row.matches=await page.locator("[data-result]").evaluateAll(a=>a.map(x=>x.dataset.result));
+  row.first=await visible();
+  assert.deepEqual(await selected(),[]);
+  await capture(page,"supply");
+  await q.press("ArrowDown");
+  row.second=await visible();
+  await q.press("Shift+Enter");
+  assert.equal(await q.inputValue(),"공급망");
+  await q.press("Tab");
+  row.modes=[await mode()];
+  assert.deepEqual(await visible(),[]);
+  assert.equal(await page.locator("[data-result]").count(),2);
+  await q.press("Tab");
+  row.modes.push(await mode());
+  assert.equal(await q.inputValue(),"");
+  await q.press("Tab");
+  row.modes.push(await mode());
+  assert.equal(await q.inputValue(),"공급망");
+  await q.press("Escape");
+  row.cancel=await visible();
+  const other=reader.page;
+  await other.locator(".reading").focus();
+  await other.keyboard.press("Control+f");
+  await focus(other);
+  const local=other.locator("#palette-query");
+  await local.fill("공급망");
+  assert.equal(await other.locator("[data-result]").count(),0);
+  await local.fill("130kW");
+  await other.locator("[data-result=c]").waitFor();
+  await local.press("Escape");
+  await other.evaluate(()=>{
+    window.addEventListener("rulegraph-palette-return",()=>{document.body.dataset.returned="true";},{once:true});
+  });
+  await other.keyboard.press("Control+p");
+  await focus(page);
+  await q.fill("공급망");await q.press("Escape");
+  await other.locator("body[data-returned=true]").waitFor();
+  row.restored=await other.locator(".reading").evaluate(el=>el===document.activeElement);
+  await page.keyboard.press("Control+p");
+  await focus(page);
+  await q.fill("공급망");await q.press("Enter");
+  row.committed=await selected();
+  await capture(page,"confirmed");
+  await page.keyboard.press("Control+z");
+  row.undone=await visible();
+  await closeReader(app,reader);
+});

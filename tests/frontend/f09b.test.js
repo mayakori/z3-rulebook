@@ -95,7 +95,7 @@ test("F09B scopes hidden results and changes only the active sheet",async()=>{
   expect(resultIds()).toEqual(["oil","steam"]);
   find("[data-result=oil]").click();
   expect((await snapshot()).placed.sort()).toEqual(["f","o"]);
-  all("[data-sheet-index]")[0].click();
+  all("[data-work-tab]")[0].click();
   expect((await snapshot()).placed).toEqual([]);
   expect((await snapshot()).hidden).toEqual(["o"]);
 });
