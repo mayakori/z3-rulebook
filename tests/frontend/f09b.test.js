@@ -67,6 +67,14 @@ test("F09B favorites a temporary card by shortcut without committing the preview
   expect((await snapshot()).placed).toEqual([]);
   expect(stateKeys()).not.toContain("search");
   context();
+  ipc.mockImplementation(async cmd=>cmd==="refresh_folder" ? {
+    ...structuredClone(data),revision:2,report:{...data.report,message:"보고서 갱신"},
+  } : null);
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find(".rg-graph-menu")).toBeNull());
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe("공급망");
+  context();
   press("d",{ctrlKey:true});
   expect(document.activeElement).toBe(field());
   expect(all("[data-pin-id]").map(el=>el.dataset.pinId)).toEqual(["f"]);
@@ -194,16 +202,33 @@ test("F09B unplaced find results show the original sentence once and leave the s
 
 test("F09B shows unplaced search evidence while the library stays folded",async()=>{
   await open();
-  press("b",{ctrlKey:true});
-  try {
-    expect(find("#library").hidden).toBe(true);
-    expect(find("[data-list=o]")).toBeTruthy();
+  const search=async()=>{
     press("f",{ctrlKey:true});input("석유 발전기");press("Enter");
     await vi.waitFor(()=>expect(find("#palette-popup").hidden).toBe(true));
     expect(find("#library .palette-hit")).toBeNull();
     expect(find("#palette-evidence strong").textContent).toBe("석유 발전기");
-    expect(find("#library").hidden).toBe(true);
     expect((await snapshot()).placed).toEqual([]);
+    press("Escape");
+  };
+  for (const id of ["#favorites-tab","#recent-tab"]) {
+    find(id).click();
+    await search();
+    expect(find(id).getAttribute("aria-selected")).toBe("true");
+  }
+  find("#elements-tab").click();
+  find("#rg-board").focus();
+  press("b",{ctrlKey:true});
+  try {
+    expect(find("#library").hidden).toBe(true);
+    expect(find("[data-list=o]")).toBeTruthy();
+    await search();
+    expect(find("#library").hidden).toBe(true);
+    vi.spyOn(find(".rg-window"),"getBoundingClientRect").mockReturnValue({left:0,width:1200,right:1200});
+    vi.spyOn(find(".project-slot"),"getBoundingClientRect").mockReturnValue({right:180});
+    vi.spyOn(find(".rg-scene"),"getBoundingClientRect").mockReturnValue({left:0,right:240,height:580});
+    press("p",{ctrlKey:true});
+    expect(find("#command-palette").style.left).toBe("180px");
+    expect(parseFloat(find("#command-palette").style.width)).toBeGreaterThanOrEqual(90);
   } finally {
     press("Escape");
     if (find("#library").hidden) find("#library-toggle").click();

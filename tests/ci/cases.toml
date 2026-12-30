@@ -92,12 +92,12 @@ decisions = ["Q02-026","Q07-022","Q07-029","Q07-033","Q07-052","Q08-003","Q07-04
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
-  { key="PREVIEW_PIN", test="F09B favorites a temporary card by shortcut without committing the preview", input="임시 석유 카드 우클릭·취소, Ctrl+D 추가와 우클릭 해제", expected="추가 메뉴 없음, 석유만 고정·해제하고 미리보기·입력 포커스 유지, 시트 배치 없음" },
+  { key="PREVIEW_PIN", test="F09B favorites a temporary card by shortcut without committing the preview", input="임시 카드 메뉴에서 Esc·바깥 클릭·보고서 갱신, Ctrl+D 추가와 우클릭 해제", expected="추가 메뉴 없음, 석유만 고정·해제하고 미리보기·입력 포커스 유지, 시트 배치 없음" },
   { key="PAIR", test="F09B previews just one relation without writing and undoes the committed pair", input="한 관계 이동·확정·취소", expected="임시 저장 없음, 두 카드 한 단계" },
   { key="CAPTION", test="F09B drags a closed prompt as a caption and opens only on click", input="닫힌 입력줄·모드 버튼에서 클릭, 5px 드래그, 캡처 취소, 열린 입력란 선택", expected="드래그는 창 이동 한 번, 클릭은 입력, 취소는 복귀, 편집 중에는 텍스트 선택" },
   { key="SHORT", test="F09B fits two new cards above the zoom tools on a short stacked canvas", input="폭 480 높이 146과 결과 목록", expected="양쪽 카드를 가로로 묶고 배율 90% 이상 유지" },
   { key="EXCERPT", test="F09B unplaced find results show the original sentence once and leave the sheet alone", input="빈 시트에서 명제 제목 검색", expected="제목과 원문, 상세 창 열기, 배치 변화 없음" },
-  { key="FOLDED", test="F09B shows unplaced search evidence while the library stays folded", input="Ctrl+B로 목록을 접고 Ctrl+F로 석유 발전기 검색 후 Enter", expected="목록을 열거나 노드를 배치하지 않고 설명 패널에 일치 위치 표시" },
+  { key="FOLDED", test="F09B shows unplaced search evidence while the library stays folded", input="즐겨찾기·최근 방문 탭과 Ctrl+B로 접은 목록에서 석유 발전기 검색, 설명 패널 최대 폭", expected="탭·접힘·배치를 유지하고 설명 패널에 일치 위치 표시, 폴더 버튼 유지" },
   { key="MODE", test="F09B cycles one input and never records IME or Codex drafts", input="조합·Tab·Enter", expected="초안과 검색 분리, 전송 없음" },
   { key="SHEET", test="F09B scopes hidden results and changes only the active sheet", input="숨김과 새 탭 전환", expected="현재 시트에만 확정" },
   { key="CALLER", test="F09B Esc restores the caller and a no-op does not steal focus", input="상세에서 호출·취소·무변화", expected="호출 창에만 복귀" },

@@ -52,10 +52,11 @@ export function mountPalette(reader) {
       // Ctrl+B hides the library, but its folder picker stays in the title bar.
       start=Math.max(canvas.left,project?.getBoundingClientRect().right ?? rect.left);
       end=canvas.right;
+      // A wide inspector can leave the canvas narrower than the folder header.
+      if (end-start<90) end=Math.max(end,Math.min(right,start+320));
       host.style.setProperty("--caption-reserve",Math.max(0,end-right)+"px");
       host.style.setProperty("--palette-limit",Math.max(32,canvas.height-118)+"px");
       host.classList.toggle("short-board",canvas.height<250);
-      if (end-start<90 && host.hasAttribute("data-open")) start=rect.left+1;
     }
     host.classList.toggle("keys-only",end-start<30);
     host.style.left=Math.max(0,start-rect.left)+"px";
@@ -188,7 +189,8 @@ export function highlightResult(row,reader,scroll) {
   if (reader) {
     destinations.push($("#document-title"),$(".facts"));
   } else if (doc.kind==="node") {
-    destinations.push(target("[data-el]","el") || target("[data-list]","list"));
+    const elements=$("#elements-tab")?.getAttribute("aria-selected")==="true";
+    destinations.push(target("[data-el]","el") || (elements && target("[data-list]","list")));
   } else {
     destinations.push(target("[data-wire]","wire"),target("[data-mark]","mark"),
       target("[data-rule]","rule"));

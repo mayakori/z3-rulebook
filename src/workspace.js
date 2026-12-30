@@ -592,7 +592,9 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   const menuChanged = menu.visible() && !reset &&
     [...selectedItems(state).nodes, ...selectedItems(state).claims]
       .some((id) => index.byId.get(id)?.kind !== next.byId.get(id)?.kind);
-  if (!preserveGesture) menu.close(true);
+  // The temporary card's menu is bound to the old index, even on a
+  // report-only refresh. Return focus to the query before repainting it.
+  if (!preserveGesture || (!sameView && menu.previewNode())) menu.close(true);
   if (!preserveGesture) favorites.cancel();
   if (changedIds) history.clear();
   else if (replacePins) history.clearPins();
