@@ -1,13 +1,14 @@
 /* Keep review controls outside the preview's window and share its color tokens. */
-.dashboard #rg-workbench {
+.f18 #rg-workbench {
   min-height: 100dvh;
   height: 100dvh;
   grid-template-rows: auto minmax(432px, 1fr) auto;
   background: var(--surface);
   --border: 1px solid var(--stroke);
 }
-.dashboard #rg-workbench > .rg-window {
+.f18 #rg-workbench > .rg-window {
   grid-area: 2/1;
+  height: auto;
   min-height: 0;
   align-self: stretch;
   --minimum: 0px;
@@ -65,26 +66,51 @@
 #rg-workbench #questions button[aria-pressed=true] { border-color: var(--main) }
 #questions small { font: 550 11px var(--font) }
 #rg-workbench #questions p { max-width: 154px; word-break: keep-all }
-#rg-workbench .rg-window .rg-read { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--soft) }
-#rg-workbench .rg-tools #explore[aria-expanded=true] { color: var(--main); background: var(--wash) }
-#rg-workbench .rg-tools #save { color: var(--main); font-weight: 650 }
-#rg-workbench .rg-tools #save .rg-i,#rg-workbench .rg-tools #explore .rg-i { display: block }
-#rg-workbench #library { flex: 1; display: flex; flex-direction: column }
-#rg-workbench :is(#rg-lib,.rg-side,#tree) { overflow: auto }
+#rg-workbench #folder-path { flex: 0 1 auto }
+#rg-workbench .canvas-tools {
+  display: flex;
+  flex: none;
+  height: 100%;
+  margin-left: auto;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 4px;
+}
+#rg-workbench .canvas-tools .rg-tool {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+}
+#rg-workbench .canvas-tools .rg-i { width: 17px; height: 17px }
+#rg-workbench #explore[aria-expanded=true] { color: var(--main); background: var(--wash) }
+#rg-workbench #right-pane { overflow: hidden }
+#rg-workbench #rg-inspect { height: 100%; overflow-y: auto }
 #rg-workbench .rg-library :is(.rg-lib-item,.rg-folder) { cursor: pointer }
 #rg-workbench #explorer {
-  flex: none;
   display: flex;
   flex-direction: column;
+  height: 100%;
   background: var(--paper);
-  max-height: 45%;
-  min-height: min(38%, 202px);
-  border-top: var(--hair);
 }
-#rg-workbench #explorer h2 { padding: 0 4px 0 8px; gap: 4px; font-size: 12.5px }
-#rg-workbench #explorer h2 button { width: 21px; height: 24px; color: var(--soft) }
+#rg-workbench #explorer h2 {
+  flex: none;
+  display: flex;
+  height: 40px;
+  align-items: center;
+  padding: 0 6px 0 10px;
+  gap: 4px;
+  font-size: 14px;
+  border-bottom: var(--hair);
+}
+#rg-workbench #explorer h2 > .rg-i { color: var(--main); margin-right: 3px }
+#rg-workbench #explorer h2 button { width: 26px; height: 26px; color: var(--soft); border-radius: 3px }
 #rg-workbench #explorer h2 button:hover { color: var(--main); background: var(--wash) }
 #rg-workbench #explorer #add-folder { margin-left: auto }
+#rg-workbench #tree { min-height: 0; flex: 1; overflow: auto }
+#rg-workbench #tree .rg-lib-item { white-space: nowrap; min-width: 0; cursor: pointer }
+#rg-workbench #tree .rg-folder { cursor: pointer }
 #rg-workbench #tree .rg-folder { padding-inline: 6px; justify-content: flex-start }
 #rg-workbench #tree .rg-folder .rg-i:nth-child(2) { width: 14px }
 #rg-workbench #tree .rg-lib-item { padding: 0 7px 0 23px; gap: 6px; justify-content: flex-start; font-size: 12.5px }
@@ -118,8 +144,8 @@
   flex: none;
   color: var(--soft);
 }
-#rg-workbench .canvas-tab { position: relative; display: flex; flex: none; border-right: var(--hair) }
-#rg-workbench #sheet-tabs [data-tab] { padding: 0 30px 0 10px; max-width: 175px }
+#rg-workbench .canvas-tab { position: relative; display: flex; flex: none; max-width: 100%; border-right: var(--hair) }
+#rg-workbench #sheet-tabs [data-tab] { padding: 0 30px 0 10px; flex-shrink: 1; min-width: 0; max-width: 175px }
 #rg-workbench .canvas-tabs button:hover { background: var(--subtle); color: var(--ink) }
 #rg-workbench #sheet-tabs [aria-selected=true] {
   color: var(--main);
@@ -166,14 +192,10 @@
 #rg-workbench #sheet-path button:not([aria-current]):hover { color: var(--main) }
 #rg-workbench #sheet-path [aria-current] { cursor: default }
 #rg-workbench #unhide { width: auto; color: var(--main); font-size: 11.5px }
+#rg-workbench .rg-align:has(#unhide[hidden]) { display: none }
 #rg-workbench .rg-world { touch-action: none }
-#rg-workbench .rg-vertex { width: max-content }
-#rg-workbench .rg-node { cursor: grab; min-width: 120px }
-#rg-workbench .rg-mark[aria-pressed=true] { box-shadow: 0 0 0 1px var(--main) }
-#rg-workbench .rg-rule-readout { color: var(--hot) }
-#rg-workbench .rg-identity .rg-definition { cursor: default }
-#rg-workbench .quiet { font-size: 12px; color: var(--soft); padding: 12px; word-break: keep-all }
-#rg-workbench .draft-note { font-size: 11.5px; color: var(--soft); padding-right: 10px }
+#rg-workbench .rg-node { cursor: grab }
+#rg-workbench #paper button { padding: 6px; color: var(--main); background: var(--wash) }
 #rg-workbench .floating {
   position: absolute;
   z-index: 14;
@@ -211,34 +233,18 @@
 #rg-workbench #detail .end { padding: 0 12px 12px }
 #rg-workbench #paper strong { color: var(--hot) }
 @container board (width <= 435px) {
-  #rg-workbench .rg-node { min-width: 100px }
   #rg-workbench #sheet-path { left: 9px; max-width: calc(100% - 18px); gap: 5px; font-size: 12px }
   #rg-workbench #unhide { padding-inline: 5px }
 }
 @container rg (width < 961px) {
   #questions { gap: 10px }
   .aside { display: none }
-  #rg-workbench #questions p,#explore span,#rg-workbench #explorer h2 > .rg-i { display: none }
-  #rg-workbench #explorer h2 { font-size: 12px; gap: 2px }
+  #rg-workbench #questions p { display: none }
 }
 @container rg (width <= 715px) {
-  .aside,#rg-workbench #steps > .rg-i,#rg-workbench #explorer h2 > .rg-i { display: none }
+  .aside,#rg-workbench #steps > .rg-i { display: none }
   .route,#steps,.cue,.topline { gap: 4px }
   #rg-workbench #guide #steps button { padding-inline: 5px }
-  #rg-workbench #explorer {
-    position: absolute;
-    left: 0;
-    top: 64px;
-    z-index: 8;
-    width: min(206px, 78%);
-    min-height: 0;
-    max-height: calc(50% - 32px);
-    border: var(--hair);
-    box-shadow: 0 3px 9px var(--shadow);
-  }
-  #rg-workbench #library-tabs { flex-direction: column }
-  #rg-workbench #library-tabs button { height: 28px }
-  #rg-workbench .rg-project .demo-flag,#rg-workbench #save .rg-i { display: none }
   #rg-workbench #tree .rg-qty { display: inline }
   #rg-workbench #questions { flex-wrap: wrap }
   #questions .question { min-width: 240px }
@@ -246,21 +252,21 @@
   #rg-workbench #guide .cue { padding-inline: 9px; font-size: 12px }
   #rg-workbench .topline h1 { font-size: 13px }
 }
-@container rg (width <= 605px) {
-  #rg-workbench .rg-window .rg-read,#rg-workbench #theme,#rg-workbench #guide #reset .rg-i { display: none }
-  #rg-workbench .rg-tools #explore .rg-i { display: block }
+@container rg (width <= 645px) {
+  #rg-workbench.workspace .rg-header { grid-template-columns: minmax(0, 1fr) min(33%, 156px) }
+  #rg-workbench.workspace .rg-header .rg-worktop { grid-column: 1 }
+  #rg-workbench .canvas-tools .rg-tool { width: 28px }
+  #rg-workbench #folder-parent,#rg-workbench #folder-separator { display: none }
+  #rg-workbench #theme,#rg-workbench #guide #reset .rg-i { display: none }
   .cue { flex-wrap: wrap }
   #outcome { flex: 1 1 175px }
   #rg-workbench #guide #play { min-width: 0; flex: none; padding-inline: 6px }
   #rg-workbench #guide #play .rg-i { display: none }
   #rg-workbench .route,#rg-workbench .topline { padding-inline: 8px }
   #rg-workbench #steps { gap: 0 }
-  #rg-workbench .draft-note { font-size: 11px }
   #rg-workbench #guide #reset { padding-inline: 3px }
-  #rg-workbench #explorer h2 { justify-content: flex-start }
 }
 @container rg (width <= 370px) {
   #rg-workbench .topline { flex-wrap: wrap }
   #rg-workbench #guide #steps button { font-size: 11.5px }
-  #rg-workbench #explorer { width: 168px }
 }

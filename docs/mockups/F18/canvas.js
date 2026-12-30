@@ -5,18 +5,23 @@
   const all = selector => [...document.querySelectorAll(selector)];
   const board = $("#rg-board");
   const trail = $("#sheet-path");
-  const narrow = () => $("#rg-workbench").clientWidth <= 715;
+  const filter = $("#find");
+  const definitions = Object.entries(nodes).map(([id,n]) =>
+    ({id:"def-"+id, name:n.name+" 정의", body:n.definition, a:id}));
+  const claims = [...rules, ...definitions];
+  const documentById = id => nodes[id] || claims.find(r => r.id === id);
   const escape = value => value.replaceAll("&","&amp;").replaceAll("<","&lt;")
     .replaceAll(">","&gt;").replaceAll('"',"&quot;");
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
   const related = id => rules.filter(r => r.a === id || r.b === id);
   const art = id => `<svg class="rg-art" aria-hidden="true"><use href="#rg-${nodes[id].art}"/></svg>`;
-  const point = {o:[.20,.54], t:[.67,.45], s:[.77,.14], u:[.78,.79], f:[.18,.84]};
+  const point = {o:[.20,.54], t:[.75,.46], s:[.81,.16], u:[.78,.79], f:[.18,.84]};
   const compareName = "출력 비교";
   const folderName = "밸런스";
   const choices = {1:"A", 2:"A"};
   let tabs, tab, sequence, folders, library, recent, folded, selectedFolder, selectedCanvas;
-  let panel, anchor, follow, timer, drag;
+  let panel, anchor, follow, timer, drag, picks, pinned, sort;
+  const resetSizes = installMockPanes($("#work"), () => !!panel);
 
   // A tab keeps references to its actual visits. Equal node IDs can start distinct sheets.
   function sheet(center = null) {
@@ -100,7 +105,7 @@
     addTab(parent, record);
     tab.savedPages = path();
     selectedCanvas = record;
-    if (narrow()) explorer(false);
+    explorer(false);
   }
   function openSaved(folder, record) {
     selectedFolder = folder;
@@ -127,8 +132,25 @@
     cue("현재 시트", `${pathText()} · 표시 ${visible(tab.page).length}개 · 그래프 배율 ${tab.page.zoom}% · 뒤로 ${tab.back.length}단계`);
   }
   function explorer(open) {
+    const returnFocus = $("#explorer").contains(document.activeElement);
     $("#explorer").hidden = !open;
+    $("#rg-inspect").hidden = open;
     $("#explore").setAttribute("aria-expanded",open);
+    if (returnFocus && !open) $("#explore").focus({preventScroll:true});
+    if (open) renderTree();
+  }
+  function review(open) {
+    $("#review").hidden = !open;
+    $("#issues").setAttribute("aria-expanded",open);
+    if (!open) return;
+    $("#review").innerHTML = `<div class="incident"><div class="issue-brief"><strong class="bad">제약 위반</strong>
+      <p>${issue.message}</p></div><ul>${[...issue.targets,...issue.related].map(id => {
+        const r = documentById(id), target = issue.targets.includes(id);
+        return `<li><button class="rg-issue" data-doc="${id}" ${target ? "" : 'data-related="true"'}>
+          ${ic(target ? "warn" : "link")}<strong>${r.name}</strong>
+          <span class="rg-pill ${target ? "rg-fail" : ""}">${target ? "대상" : "근거"}</span>
+          <span class="rg-comparison">${r.body}</span>${ic("pop")}</button></li>`;
+      }).join("")}</ul></div>`;
   }
   function cue(label, summary, action, run) {
     $("#focus-label").textContent = label;
@@ -151,7 +173,7 @@
     $("#editor-title").textContent = folder ? "새 캔버스 폴더" : "캔버스 저장";
     $("#name-label").textContent = folder ? "폴더 이름" : "캔버스 이름";
     $("#choose-folder").hidden = folder;
-    $("#folder").replaceChildren(...folders.map((f,i) => new Option(f.name, i, false, f === selectedFolder)));
+    $("#canvas-folder").replaceChildren(...folders.map((f,i) => new Option(f.name, i, false, f === selectedFolder)));
     input.value = folder || selectedFolder.items.some(r => r.name === compareName) ? "" : compareName;
     input.placeholder = folder ? "예시  효율 검토" : "예시  출력 비교";
     const pages = included();
@@ -165,7 +187,7 @@
   $("#save-form").onsubmit = event => {
     event.preventDefault();
     const name = $("#name").value.trim();
-    const folder = folders[Number($("#folder").value)];
+    const folder = folders[Number($("#canvas-folder").value)];
     const list = panel === "folder" ? folders : folder.items;
     if (!name || list.some(entry => entry.name === name)) {
       $("#validation").textContent = name ? "시연에서는 새 이름을 입력해 주세요." : "이름을 입력해 주세요.";
@@ -189,21 +211,23 @@
   };
   function findCue() {
     const folder = selectedFolder, record = selectedCanvas;
-    cue("폴더에서 찾기", `왼쪽 캔버스 탐색기에서 ‘${folder.name} › ${record.name}’를 누르면 저장한 배치가 새 탭에 열립니다.`,
+    cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${folder.name} › ${record.name}’를 누르면 저장한 배치가 새 탭에 열립니다.`,
       "새 탭에서 열기", () => openSaved(folder, record));
   }
-  function documentView(id) {
-    const r = rules.find(rule => rule.id === id);
-    const item = r || nodes[id];
-    recent = [id, ...recent.filter(key => key !== id)];
+  function showPanel(heading, body) {
     anchor = document.activeElement;
     panel = "detail";
-    $("#document-title").textContent = item.name + " · 세부 문서 예시";
-    $("#paper").innerHTML = `<p>${r ? r.body : item.definition}</p>` +
-      (id === "c" ? `<strong>${issue.message}</strong><p>${issue.evidence}</p>
-        <p>석유 공급망에 투자할 이유를 남기기 위해 두 발전 방식의 출력 차이를 제한합니다.</p>` : "");
+    $("#document-title").textContent = heading;
+    $("#paper").innerHTML = body;
     $("#detail").hidden = false;
     $("#detail button").focus();
+  }
+  function documentView(id) {
+    const item = documentById(id);
+    recent = [id, ...recent.filter(key => key !== id)];
+    showPanel(item.name + " · 세부 문서 예시", `<p>${item.body || item.definition}</p>` +
+      (id === "c" ? `<strong>${issue.message}</strong><p>${issue.evidence}</p>
+        <p>석유 공급망에 투자할 이유를 남기기 위해 두 발전 방식의 출력 차이를 제한합니다.</p>` : ""));
     renderLibrary();
   }
 
@@ -253,69 +277,122 @@
       if (row.top < area.top) tree.scrollTop -= area.top - row.top;
     }
   }
+  function star(id) {
+    const action = pinned.has(id) ? "즐겨찾기 해제" : "즐겨찾기에 추가";
+    return `<button class="pin-star" data-pin="${id}" aria-pressed="${pinned.has(id)}"
+      aria-label="${documentById(id).name} ${action}" title="${action}">${ic("star")}</button>`;
+  }
   function renderLibrary() {
     for (const b of all("[data-list]")) b.setAttribute("aria-selected", b.dataset.list === library);
-    const row = id => `<div class="rg-lib-row ${tab.page.selected === id ? "is-active" : ""}">
-      <button class="rg-lib-item" data-add="${id}" aria-label="${nodes[id].name}" title="${nodes[id].name}">
-        ${art(id)}<span class="rg-railword">${nodes[id].name}</span></button></div>`;
-    const link = id => {
-      const label = (rules.find(r => r.id===id) || nodes[id]).name;
-      return `<div class="rg-lib-row"><button class="rg-lib-item" data-doc="${id}" title="${label}">${ic("link")}<span class="rg-railword">${label}</span></button></div>`;
+    const selectMode = library === "elements" && !!picks;
+    $(".filter").hidden = library !== "elements";
+    $("#list-select").setAttribute("aria-pressed",selectMode);
+    $("#list-select").textContent = selectMode ? "취소" : "선택";
+    $("#list-place").hidden = !selectMode;
+    $("#list-place").disabled = !picks?.size;
+    $("#list-place").textContent = (picks?.size || 0) + "개 배치";
+    $("#rg-lib").classList.toggle("is-picking",selectMode);
+    const row = id => {
+      const doc = documentById(id), node = !!nodes[id] && library !== "recent";
+      const selected = selectMode ? picks.has(id) : tab.page.selected === id;
+      const warn = ["t","o"].includes(id) && library === "elements";
+      return `<div class="rg-lib-row ${selected ? "is-active" : ""} ${selectMode && selected ? "is-picked" : ""}">
+        <button class="rg-lib-item" ${node ? "data-add" : "data-doc"}="${id}" aria-label="${doc.name}" title="${doc.name}">
+          ${node ? art(id) : ic("page")}<span class="entry-name">${doc.name}</span>
+          ${warn ? '<span class="flag bad" aria-label="문제 명제와 연결">'+ic("warn")+"</span>" : ""}
+        </button>${library === "recent" ? "" : star(id)}</div>`;
     };
-    const group = (name, ids) => section(name,ids.length,!folded.has(name),`data-group="${name}"`,
-      ids.map(id => nodes[id] ? row(id) : link(id)).join(""));
-    if (library === "elements") $("#rg-lib").innerHTML = group("설비",["t","o"]) + group("자원",["s","f"]) + group("강화",["u"]);
-    if (library === "favorites") $("#rg-lib").innerHTML = group("고정",["t","c"]);
-    if (library === "recent") $("#rg-lib").innerHTML = recent.map(link).join("") ||
-      '<p class="quiet">직접 연 세부 문서가 여기에 표시됩니다.</p>';
+    const group = (name, ids) => section(name,ids.length,!folded.has(name),`data-group="${name}"`,ids.map(row).join(""));
+    const items = $("#rg-lib");
+    if (library === "elements") {
+      const query = filter.value.trim().replaceAll(" ","");
+      const groups = new Map();
+      for (const [id,n] of Object.entries(nodes)) {
+        if (!n.name.replaceAll(" ","").includes(query)) continue;
+        if (!groups.has(n.kind)) groups.set(n.kind,[]);
+        groups.get(n.kind).push(id);
+      }
+      items.innerHTML = [...groups.keys()].sort((a,b) => a.localeCompare(b,"ko"))
+        .map(name => group(name,groups.get(name).sort((a,b) => nodes[a].name.localeCompare(nodes[b].name,"ko"))))
+        .join("") || '<p class="hint">일치하는 노드가 없습니다.</p>';
+    }
+    if (library === "favorites") items.innerHTML = pinned.size ? group("고정",[...pinned]) :
+      '<p class="hint">노드나 명제 옆의 별로 즐겨찾기에 추가하세요.</p>';
+    if (library === "recent") items.innerHTML = recent.map(row).join("") ||
+      '<p class="hint">직접 연 세부 문서가 여기에 표시됩니다.</p>';
   }
+  filter.oninput = () => { stop(); renderLibrary(); };
+  filter.onkeydown = event => {
+    if (event.key === "Enter" && !event.isComposing) $("#rg-lib [data-add]")?.click();
+  };
   function renderSide() {
-    const {selected,mark} = tab.page, n = nodes[selected];
+    const {selected,mark} = tab.page, n = nodes[selected], side = $("#rg-inspect");
+    if (side.dataset.selected !== (selected || "")) side.scrollTop = 0;
+    side.dataset.selected = selected || "";
     if (!n) {
-      $("#rg-inspect").innerHTML = '<p class="quiet">노드를 선택하면 정의와 관련 명제가 보입니다.</p>';
+      side.innerHTML = '<div class="rg-aside-heading"><h2>설명 패널</h2></div><p class="hint">노드를 선택하면 정의와 관련 명제가 표시됩니다.</p>';
       return;
     }
-    const list = related(selected);
-    $("#rg-inspect").innerHTML = `
-      <section class="rg-section rg-rule-pair rg-identity">
+    const placed = visible(tab.page);
+    const obscured = r => r.b && (!placed.includes(r.a) || !placed.includes(r.b));
+    const list = related(selected).sort((a,b) =>
+      Number(obscured(a))-Number(obscured(b)) ||
+      (sort==="status" && Number(b.id==="c")-Number(a.id==="c")) ||
+      a.name.localeCompare(b.name,"ko"));
+    function row(r) {
+      const bad = issue.targets.includes(r.id), related = issue.related.includes(r.id);
+      const badge = bad ? "제약 위반" : related ? "관련 근거" : "양립 확인";
+      return `<div class="rg-rule-pair ${obscured(r) ? "obscured" : ""}">
+        <button class="rg-rule ${bad ? "rg-bad" : ""}" data-rule="${r.id}" aria-pressed="${r.id===mark}" style="--rg-state:var(--${bad ? "hot" : "soft"})">
+          <span class="rg-rule-line">${ic(bad ? "warn" : "page")}${r.name}
+            <span class="badge ${bad ? "bad" : related ? "quiet" : "ok"}">${badge}</span>
+          </span>
+          <span class="rg-rule-caption">${r.body}</span>
+          ${bad ? '<span class="rg-rule-readout bad">'+issue.message+"</span>" : ""}
+        </button>
+        <button class="rg-open-doc" data-doc="${r.id}" aria-label="${r.name} 근거 보기">${ic("pop")}</button>
+        ${star(r.id)}
+      </div>`;
+    }
+    side.innerHTML = `
+      <section class="rg-section rg-identity">
         <div class="rg-aside-heading">
-          <span class="rg-avatar" style="--rg-hue:var(--${n.hue})">${ic(n.glyph)}</span>
-          <div class="rg-grow"><div class="rg-kicker">${n.kind}</div><h2>${n.name}</h2></div>
+          ${art(selected)}
+          <div class="rg-grow"><h2>${n.name}</h2><div class="rg-kicker">${n.kind} · ${n.value}</div></div>
+          <button class="rg-open-doc node-open" data-doc="${selected}">설명 ${ic("pop")}</button>
         </div>
-        <div class="rg-rule rg-definition"><span class="rg-rule-caption">${n.definition}</span></div>
-        <button class="rg-open-doc" data-doc="${selected}">정의${ic("pop")}</button>
+        ${row(documentById("def-"+selected))}
       </section>
       <section class="rg-rule-section">
-        <div class="rg-between rg-rule-heading"><h3>관련 명제 <span class="rg-tally">${list.length}</span></h3></div>
-        <div class="rg-rules">${list.map(r => {
-          const bad = r.id === "c", boost = r.id === "b";
-          const color = bad ? "hot" : boost ? "lilac" : "teal";
-          return `<div class="rg-rule-pair">
-            <button class="rg-rule ${bad ? "rg-bad" : ""}" data-rule="${r.id}" aria-pressed="${r.id===mark}" style="--rg-state:var(--${color})">
-              <span class="rg-rule-line">${ic(bad ? "warn" : boost ? "bolt" : "check")}${r.name}
-              ${bad ? '<span class="rg-pill rg-fail">위반</span>' : ""}</span>
-              <span class="rg-rule-caption">${r.body}</span>
-              ${bad ? '<span class="rg-rule-readout">130 kW &gt; 125 kW　·　5 kW 초과</span>' : ""}</button>
-            <button class="rg-open-doc" data-doc="${r.id}" aria-label="${r.name} 근거 보기">${ic("pop")}</button>
-          </div>`;
-        }).join("")}</div>
+        <div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">${list.length}</span></h3>
+          <select id="claim-sort" aria-label="관련 명제 정렬">
+            <option value="status">상태순</option><option value="name">이름순</option>
+            <option value="modified">최근 수정순</option><option value="created">추가순</option>
+          </select>
+        </div>
+        <div class="rg-rules">${list.map(row).join("")}</div>
       </section>`;
+    $("#claim-sort").value = sort;
+    $("#claim-sort").onchange = event => {
+      sort = event.target.value;
+      renderSide();
+      $("#claim-sort").focus();
+    };
   }
-
   // Fractional coordinates belong to the example, independent of browser size.
   function view() {
     const p = tab.page, w = board.clientWidth, h = board.clientHeight - 25;
     const scale = p.zoom/100;
-    const z = scale * Math.min(1, w/382, h/305);
+    const z = scale * Math.min(1, w/510, h/350);
     return {w,h,z,scale};
   }
   function renderBoard() {
     const p = tab.page, ids = visible(p);
-    $("#rg-empty").hidden = !!ids.length;
+    $("#empty-graph").hidden = !!ids.length;
     $(".rg-ratio").textContent = p.zoom+"%";
     $("#rg-vertices").innerHTML = ids.map(id => {
       const n = nodes[id], active = p.selected === id;
-      return `<div data-node="${id}" class="rg-vertex ${active ? "rg-active" : ""} ${id==="u" ? "rg-boost" : ""}">
+      return `<div data-node="${id}" class="rg-vertex ${active ? "rg-active" : ""}">
         <button class="rg-node" aria-label="${n.name} ${n.value}" aria-pressed="${active}" title="끌어서 배치 · 더블클릭으로 하위 시트 열기 · Delete로 숨기기">
           ${art(id)}<span class="rg-nodecopy"><span class="rg-node-name">${n.name}</span>
           <span class="rg-node-data">${n.value}</span></span></button></div>`;
@@ -332,31 +409,23 @@
       const x = w * (.5 + (a + p.dx - .5) * scale);
       const y = h * (.5 + (b + p.dy - .5) * scale);
       element.style.cssText = `left:${x}px;top:${y}px;--rg-z:${z}`;
-      element.querySelectorAll(".rg-port").forEach(port => port.remove());
-      vertices[id] = {x,y,element,rx:element.offsetWidth*z/2,ry:element.offsetHeight*z/2};
-    }
-    function port(node, dx, dy, color) {
-      node.element.insertAdjacentHTML("beforeend",`<span class="rg-port"
-        style="--rg-port:var(--${color});left:${50+dx*50}%;top:${50+dy*50}%"></span>`);
-      return [node.x + node.rx*dx, node.y + node.ry*dy];
+      vertices[id] = {x,y,rx:element.offsetWidth*z/2,ry:element.offsetHeight*z/2};
     }
     for (const r of rules) {
       const a = vertices[r.a], b = vertices[r.b];
       if (!a || !b) continue;
-      const bad = r.id === "c", boost = r.id === "b", color = bad ? "hot" : boost ? "lilac" : "edge";
+      const bad = r.id === "c", color = bad ? "hotline" : p.mark === r.id ? "main" : "edge";
       const along = Math.abs(a.x-b.x) > Math.abs(a.y-b.y)*1.35;
       const dx = along ? Math.sign(b.x-a.x) : 0, dy = along ? 0 : Math.sign(b.y-a.y);
-      const [x,y] = port(a,dx,dy,color), [u,v] = port(b,-dx,-dy,color);
+      const x = a.x + a.rx*dx, y = a.y + a.ry*dy, u = b.x - b.rx*dx, v = b.y - b.ry*dy;
       const midX = (x+u)/2, midY = (y+v)/2;
-      const width = p.mark === r.id ? 3 : 1.6;
+      const width = bad || p.mark === r.id ? 2.5 : 1.6;
       const route = along ? `${midX} ${y} ${midX} ${v}` : `${x} ${midY} ${u} ${midY}`;
       arrows.push(`<path d="M${x} ${y}C${route} ${u} ${v}" stroke="var(--${color})" fill="none" stroke-width="${width}"
-        stroke-dasharray="${bad||boost ? "5 4" : "none"}" stroke-linecap="round"/>
-        <path d="M0 0L-7 -3V3Z" fill="var(--${color})" transform="translate(${u-dx*4} ${v-dy*4}) rotate(${Math.atan2(dy,dx)*180/Math.PI})"/>`);
-      const small = w < 490 && bad;
-      labels.push(`<button class="rg-mark ${bad ? "rg-err" : boost ? "rg-fx" : ""}" data-rule="${r.id}" title="${r.name} · ${r.label}"
-        aria-pressed="${r.id===p.mark}" style="left:${midX}px;top:${midY}px;transform:translate(-50%,-50%) scale(${Math.min(1,z)})">
-        ${bad ? ic("warn") : ""}${small ? "+5 kW" : r.label}</button>`);
+        stroke-dasharray="${bad ? "6 4" : "none"}" stroke-linecap="round"/>`);
+      labels.push(`<button class="rg-mark ${bad ? "rg-err" : ""}" data-rule="${r.id}" title="${r.name} · ${r.label}"
+        aria-pressed="${r.id===p.mark}" style="left:${midX}px;top:${midY}px;transform:translate(-50%,-50%) scale(${Math.min(1, z)})">
+        ${bad ? ic("warn") : ""}<span>${r.label}</span></button>`);
     }
     $("#rg-wires").innerHTML = arrows.join("");
     $("#rg-marks").innerHTML = labels.join("");
@@ -383,7 +452,12 @@
   }
   function start() {
     dismiss(false);
-    $(".rg-main").classList.remove("rg-show");
+    review(false);
+    filter.value = "";
+    picks = null;
+    pinned = new Set(["t","c"]);
+    sort = "status";
+    $("#status").textContent = "";
     tabs = [];
     sequence = 0;
     library = "elements";
@@ -398,7 +472,7 @@
     selectedFolder = folders[0];
     selectedCanvas = null;
     addTab();
-    explorer(!narrow());
+    explorer(false);
   }
   function prepare() {
     place(tab.page,"t");
@@ -507,6 +581,7 @@
 
   $("#rg-workbench").addEventListener("click", event => {
     const button = event.target.closest("button");
+    if (button?.id !== "issues") review(false);
     if (!button || button.disabled) return;
     if (button.id === "play") {
       if (timer) stop();
@@ -516,14 +591,17 @@
     stop();
     const d = button.dataset;
     const p = tab.page;
-    if (button.id === "theme") {
+    if (button.id === "theme" || button.id === "theme-demo") {
       const html = document.documentElement;
       const dark = html.style.colorScheme ? html.style.colorScheme==="dark" : matchMedia("(prefers-color-scheme: dark)").matches;
       html.style.colorScheme = dark ? "light" : "dark";
     } else if (button.id === "reset") {
       choices[1] = choices[2] = "A";
-      $("#rg-input").value = "";
+      resetSizes();
       scene(4);
+    } else if (button.id === "reset-sizes") {
+      resetSizes();
+      dismiss();
     } else if (d.step) scene(+d.step);
     else if (d.choice) compare(d.choice);
     else if ("dismiss" in d) {
@@ -532,14 +610,19 @@
     } else if (panel) {
       if (!button.closest(".floating")) dismiss();
     } else if (button.id === "follow") follow?.();
+    else if (button.id === "issues") review($("#review").hidden);
+    else if (button.id === "choose") showPanel("데이터 폴더", "<p>이 목업은 발전 설비 예시로 동작합니다. 실제 폴더나 원본 파일은 변경하지 않습니다.</p>");
+    else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
+      <p>${ic("save")} 캔버스 저장으로 이름과 폴더를 정합니다.</p>
+      <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>`);
+    else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
     else if (button.id === "save") {
       stage(3);
       edit("canvas");
-      cue("저장 범위 시험", "이름과 폴더를 정하면 왼쪽 캔버스 탐색기에 한 건이 생깁니다.");
+      cue("저장 범위 시험", "이름과 폴더를 정하면 캔버스 탐색기에 한 건이 생깁니다.");
     } else if (button.id === "add-folder") edit("folder");
     else if (button.id === "explore" || button.id === "hide-explorer") {
       explorer($("#explorer").hidden);
-      renderTree();
     } else if (d.branch !== undefined) {
       selectedFolder = folders[+d.branch];
       selectedFolder.open = !selectedFolder.open;
@@ -552,7 +635,9 @@
       addTab();
       stage(1);
       library = "elements";
-      if (narrow()) explorer(false);
+      explorer(false);
+      picks = null;
+      filter.value = "";
       render();
       cue("새 작업 탭", "왼쪽에서 증기터빈을 눌러 배치한 뒤, 카드를 더블클릭해 하위 시트로 들어가 보세요.");
     } else if (d.closeTab && tabs.length > 1) {
@@ -567,37 +652,55 @@
     } else if (d.depth !== undefined) travel(path()[+d.depth]);
     else if (d.list) {
       library = d.list;
+      picks = null;
       renderLibrary();
+    } else if (button.id === "list-select") {
+      picks = picks ? null : new Set();
+      renderLibrary();
+    } else if (button.id === "list-place") {
+      for (const id of picks) place(p,id,true);
+      picks = null;
+      stage(2);
+      render();
+      cue("배치","고른 노드를 현재 시트에 놓았습니다.");
+    } else if (d.pin) {
+      if (pinned.has(d.pin)) pinned.delete(d.pin);
+      else pinned.add(d.pin);
+      $("#status").textContent = pinned.has(d.pin) ? "즐겨찾기 추가 1개" : "즐겨찾기 해제 1개";
+      renderLibrary();
+      renderSide();
     } else if (d.group) {
       if (folded.has(d.group)) folded.delete(d.group);
       else folded.add(d.group);
       renderLibrary();
     } else if (d.add) {
+      if (library === "elements" && (picks || event.ctrlKey)) {
+        picks ??= new Set();
+        if (picks.has(d.add)) picks.delete(d.add);
+        else picks.add(d.add);
+        renderLibrary();
+        return;
+      }
       place(p,d.add,event.altKey);
-      if (narrow()) explorer(false);
       stage(2);
       render();
       cue("배치", `${nodes[d.add].name} 선택 · ${visible(p).length}개 표시. 카드를 끌어 옮기거나 더블클릭해 하위 시트로 들어가세요.`);
     } else if (button.closest("[data-node]")) {
       pick(button.closest("[data-node]").dataset.node);
     } else if (d.zoom) zoom(d.zoom);
-    else if (button.id === "arrange") {
-      for (const id of visible(p)) p.layout.points[id] = [...point[id]];
-      zoom("fit");
-    } else if (button.id === "unhide") {
+    else if (button.id === "unhide") {
       p.layout.hidden = [];
       render();
       cue("다시 표시", "숨긴 노드를 기존 위치에 표시합니다.");
     } else if (d.doc) documentView(d.doc);
     else if (d.rule) {
-      const r = rules.find(r => r.id===d.rule);
+      const r = documentById(d.rule);
       if (![r.a,r.b].includes(p.selected)) p.selected = r.a;
       p.mark = p.mark === r.id ? null : r.id;
       render();
-    } else if (button.id === "inspect-toggle") $(".rg-main").classList.toggle("rg-show");
+    }
   });
 
-  $(".rg-backdrop").onclick = () => $(".rg-main").classList.remove("rg-show");
   board.addEventListener("dblclick", event => {
     const id = event.target.closest("[data-node]")?.dataset.node;
     if (id && !panel) travel(child(id));
@@ -647,8 +750,9 @@
     if (event.key === "Escape") {
       stop();
       if (panel) dismiss();
-      else if ($(".rg-main").classList.contains("rg-show")) $(".rg-main").classList.remove("rg-show");
-      else explorer(false);
+      else if (!$("#review").hidden) review(false);
+      else if (!$("#explorer").hidden) $("#hide-explorer").click();
+      else if (picks) { picks = null; renderLibrary(); }
       return;
     }
     if (panel || event.target.closest("input,textarea,select")) return;
