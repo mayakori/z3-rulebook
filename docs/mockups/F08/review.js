@@ -84,7 +84,7 @@
     report() === '위반 1건' ? '130 kW > 125 kW · 5 kW 초과' : '원본 변경 · 새 검증 결과 대기';
   const from = (redo, win = owner()) => redo ? win.future : win.past;
   const verb = redo => redo ? '다시 실행' : '실행 취소';
-  const title = entry => entry ? entry.origin + ' · ' + entry.title : '없음';
+  const title = entry => entry?.title || '없음';
   const endWheel = () => { s.wheel = null; };
 
   function start() {
@@ -143,7 +143,7 @@
       const group = time === null ? null : {
         time, future:[...win.future], evicted:win.past.length === 256 ? win.past[0] : null
       };
-      record({ kind:'camera', tab:s.active, origin:active(), title:before.z === next.z ? '화면 이동' : '그래프 배율', before, after:next });
+      record({ kind:'camera', tab:s.active, title:before.z === next.z ? '화면 이동' : '그래프 배율', before, after:next });
       s.wheel = group;
     }
   }
@@ -167,8 +167,7 @@
     const changed = remove ? ids : Object.keys({...nodes,...claims}).filter(id=>add.includes(id));
     if (!changed.length) return;
     const changes = changed.map(id=>change('pin:'+id,remove ? null : s.nextRank++));
-    const title = (changed.length > 1 ? changed.length + '개' : name(changed[0])) + ' 고정 ' + (remove ? '해제' : '추가');
-    record({kind:'pins',origin:active(),title,changes});
+    record({kind:'pins',title:remove ? '고정 해제' : '고정 추가',changes});
     if (!s.detail) {
       s.status = '즐겨찾기 ' + (remove ? '해제 ' : '추가 ') + changed.length + '개';
       clearTimeout(pinTimer);
@@ -178,7 +177,7 @@
   function attach(ids, remove = false) {
     const before = s.attached;
     s.attached = remove ? before.filter(id => !ids.includes(id)) : [...new Set([...before, ...ids.filter(id => !invalid(id))])];
-    record({ kind:'attached', origin:'메인', title:remove ? '첨부 해제' : '선택 첨부', before, after:s.attached });
+    record({ kind:'attached', title:remove ? '첨부 해제' : '선택 첨부', before, after:s.attached });
   }
 
   // Use F07's actual collision and grid-preview routines for scripted and manual moves.
@@ -197,9 +196,7 @@
     const ids = Object.keys(before).filter(id => !same(before[id],after[id]));
     if (!ids.length) return;
     const only = points => Object.fromEntries(ids.map(id => [id,points[id]]));
-    const pushed = ids.filter(id => !moving.includes(id));
-    const what = moving.length > 1 ? moving.length + '개 묶음 이동' : name(moving[0]) + ' 이동';
-    record({ kind:'move', tab:page.id, origin:active(), title:what + (pushed.length ? ' + ' + pushed.map(name).join('·') + ' 밀기' : ''),
+    record({ kind:'move', tab:page.id, title:moving.length > 1 ? '묶음 이동' : '이동',
       ids, before:only(before), after:only(after), prior, next:selection(page) });
   }
   function pairMove() {
@@ -234,8 +231,7 @@
       page.pick=[...ids];
       page.mark='';
     }
-    const subject=ids.length===1 ? name(ids[0]) : '노드 '+ids.length+'개';
-    record({kind:'layout',origin:active(),title:subject+' '+captions[act],tab:page.id,ids,before,after:snapshot()});
+    record({kind:'layout',title:captions[act],tab:page.id,ids,before,after:snapshot()});
   }
   function selectWindow(reader) {
     endWheel();
@@ -295,17 +291,24 @@
     clearTimeout(fadeTimer);
     $('#toast').hidden = true;
   }
-  function inform(text, link = '', direction = '') {
+  function inform(text, command = '', direction = '') {
     dismiss();
-    owner().note = text;
+    owner().note = command ? text+' · '+command : text;
     const toast = $('#toast');
     const windowEl = s.detail ? $('#detail') : $('#main-window');
     if (toast.parentElement !== windowEl) windowEl.append(toast);
     const message = document.createElement('span');
     message.textContent = text;
+    toast.dataset.direction = direction;
     toast.innerHTML = icon(direction || 'warn');
     toast.append(message);
-    if (link) toast.insertAdjacentHTML('beforeend', `<button data-act="go">${link}${icon('right')}</button>`);
+    if (command) {
+      const highlight = document.createElement('strong');
+      highlight.textContent = command;
+      toast.append(highlight);
+      if (!s.detail && s.target) toast.insertAdjacentHTML('beforeend',
+        `<button data-act="go" aria-label="작업 위치 보기" title="작업 위치 보기">${icon('right')}</button>`);
+    }
     toast.hidden = false;
     toast.classList.remove('fade');
     toastTimer = setTimeout(() => {
@@ -316,17 +319,17 @@
   function skip(redo) {
     const entry = from(redo).pop();
     if (!s.detail) s.target = null;
-    inform(`${entry.origin} · ${entry.title} 한 건 제외. 다음 작업은 그대로입니다.`);
+    inform(entry.title+' 기록 제외');
   }
   function travel(redo, reopen = false) {
     const stack = from(redo), entry = stack.at(-1);
     if (drag || s.pending) return;
-    if (!entry) return inform((s.detail ? active() : '메인 윈도우')+' · '+verb(redo)+'할 작업이 없습니다.');
+    if (!entry) return inform(verb(redo)+'할 작업이 없습니다.');
     endWheel();
     if (s.detail) s.detail.batch=null;
     const page = s.tabs[entry.tab], value = redo ? entry.after : entry.before;
     const action = verb(redo);
-    let applied = entry, partial = false, jump = '';
+    let applied = entry;
     if (entry.changes?.some(item=>s.shared.get(item.key)!==item[redo?'before':'after'])) {
       dismiss();
       return ask('conflict',redo,action+' 보류 · 다른 창에서 변경됨',
@@ -338,11 +341,10 @@
       const allowed = entry.ids.filter(id => !invalid(id));
       if (absent.length) {
         if (entry.kind==='move' && s.source === 'missing' && scene === 'lost' && option === 1 && allowed.length) {
-          partial = true;
           // Even if the missing ID returns later, redo only the coordinates actually reversed.
           const subset = points => Object.fromEntries(allowed.map(id => [id,points[id]]));
           applied = {...entry, partial:true, ids:allowed, before:subset(entry.before), after:subset(entry.after),
-            title:allowed.map(name).join('·') + ' 부분 이동'};
+            title:'부분 이동'};
         } else {
           const missing = s.source === 'missing';
           dismiss();
@@ -381,23 +383,19 @@
         if (version) s.shared.set(item.key,version);
         else s.shared.delete(item.key);
       }
-      if (!s.detail) {
-        s.status = '';
-        clearTimeout(pinTimer);
-      }
     } else s.attached = value;
     stack.pop();
     from(!redo).push(applied);
-    if (!s.detail) s.target = null;
+    if (!s.detail) {
+      s.target = null;
+      s.status = '';
+      clearTimeout(pinTimer);
+    }
     if (page && page.id !== s.active) {
       if (scene === 'tabs' && option === 1) go(entry);
-      else {
-        s.target = entry;
-        jump = '탭 ' + page.id + ' 보기';
-      }
+      else s.target = entry;
     }
-    const extra = partial ? ' · ' + applied.ids.length + '/' + entry.ids.length + '개 복원' : '';
-    inform(`${action} · ${title(applied)}${extra}`, jump, redo ? 'redo' : 'undo');
+    inform(action, applied.title, redo ? 'redo' : 'undo');
   }
   function resolve(act) {
     const {redo} = s.pending;
@@ -442,7 +440,7 @@
         win.batch=null;
       } else item.after = change(key,text).after;
     } else {
-      const entry={kind:'markdown',origin:active(),title:name(win.doc)+' 본문 수정',changes:[change(key,text)]};
+      const entry={kind:'markdown',title:'본문 수정',changes:[change(key,text)]};
       win.batch={entry,original:before,future:[...win.future],evicted:win.past.length===256?win.past[0]:null};
       record(entry);
     }
@@ -809,11 +807,11 @@
       }
     }
     $('#status').textContent=s.status || s.main.note || '오른쪽 드래그로 화면 이동 · 휠로 확대/축소';
-    $('#target').innerHTML=s.target ? `<button data-act="go">탭 ${s.target.tab} 보기 ${icon('right')}</button>` : '';
+    $('#target').innerHTML=s.target ? `<button data-act="go">위치 보기 ${icon('right')}</button>` : '';
     $('#pin-readout').innerHTML=`<span class="${s.pins.includes('c')?'pinned':''}">${s.pins.includes('c')?'★':'☆'}</span> 출력 상한 · ${s.pins.includes('c')?'고정됨':'고정 안 됨'}`;
     $('#history').innerHTML=windows.map(win=>{
       const next=redo=>from(redo,win).at(-1);
-      const nameOf=redo=>win===s.main ? title(next(redo)) : next(redo)?.title || '없음';
+      const nameOf=redo=>title(next(redo));
       return `<div class="log" data-log="${win.id||'main'}" aria-current="${owner()===win}">
         <b>${win===s.main?'메인 윈도우':'문서 창 '+win.id}　${win.past.length}/256</b>
         <span>${icon('undo')} 취소　<strong>${nameOf(false)}</strong></span>
