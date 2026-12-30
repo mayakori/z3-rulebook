@@ -3,6 +3,7 @@ import { mount, find } from "./fixture.js";
 
 const ipc = mount("workspace.html", "main");
 await import("../../src/workspace.js");
+const {shortcuts}=await import("../../src/common.js");
 const board = find("#rg-board");
 board.setPointerCapture = vi.fn();
 board.hasPointerCapture = () => false;
@@ -40,7 +41,8 @@ test("F03 reopens a moved turbine and hidden oil generator by ID with independen
   find("[data-list=t]").click();
   drag(find("[data-el=t]"), 44, 100);
   find("[data-list=o]").click();
-  board.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+  board.focus();
+  expect(await shortcuts.commands.run("node.hide")).toBe(true);
   find("[data-list=t]").click();
   find("[data-rule=c]").click();
   find("[data-camera=in]").click();

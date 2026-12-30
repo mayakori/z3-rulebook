@@ -150,10 +150,10 @@ test("F13 map retains the selected main key and filters exact modifier sets", ()
   mod("ctrl").click();
   expect(ids()).toContain("graph.fit");
   key("backspace").click();
-  expect(ids()).toEqual(["node.hide"]);
+  expect(ids()).toEqual(["node.unplace"]);
   expect(key("delete").dataset.state).toBe("bound");
   key("delete").click();
-  expect(ids()).toEqual(["node.hide"]);
+  expect(ids()).toEqual(["node.unplace"]);
 });
 
 test("F13 key search synchronizes physical presses releases and focus without invoking commands", () => {
@@ -171,7 +171,7 @@ test("F13 key search synchronizes physical presses releases and focus without in
   expect(key("z").dataset.state).toBe("bound");
   expect(key("y").dataset.state).toBe("bound");
   press("Control", { ctrlKey: true }, "keyup");
-  expect(ids()).toContain("node.hide");
+  expect(ids()).toContain("node.unplace");
   expect(mod("ctrl").getAttribute("aria-pressed")).toBe("false");
   press("+", { code: "Equal", shiftKey: true, ctrlKey: true });
   press("Control", {}, "keyup");
@@ -184,7 +184,7 @@ test("F13 key search synchronizes physical presses releases and focus without in
   expect(ids()).toEqual(["app.zoomReset"]);
   find("#shortcut-key").focus();
   press("Escape");
-  expect(ids()).toContain("node.hide");
+  expect(ids()).toContain("node.unplace");
   expect(ipc).not.toHaveBeenCalled();
 });
 
@@ -273,10 +273,10 @@ test("F13 releases capture and cancels unfinished reset on close or blur", () =>
   const release = vi.spyOn(shortcuts, "capture");
   shortcuts.applyKeybindings([{ command: "graph.fit", key: "F8" }]);
   open();
-  slot("node.hide").click();
+  slot("node.unplace").click();
   window.dispatchEvent(new Event("blur"));
-  expect(slot("node.hide").dataset.capturing).toBe("false");
-  slot("node.hide").click();
+  expect(slot("node.unplace").dataset.capturing).toBe("false");
+  slot("node.unplace").click();
   cancel();
   expect(press("F4")).toBe(false);
   open();

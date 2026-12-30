@@ -75,7 +75,8 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 8)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 9)).toEqual([
+    { command: "node.unplace", key: "Delete", aliases: ["Backspace"], when: "rulesView && boardFocused && hasSelection && !inputFocused" },
     { command: "settings.open", key: "Ctrl+," },
     { command: "graph.fit", key: "F" },
     { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
@@ -249,7 +250,8 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.global)).toEqual([
     { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
   ]);
-  expect(bindings.get("node.hide")).toBe("Delete");
+  expect(bindings.get("node.unplace")).toBe("Delete");
+  expect(bindings.has("node.hide")).toBe(false);
   expect(bindings.get("favorites.toggle")).toBe("Ctrl+D");
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+D")).toHaveLength(1);
   expect(bindings.get("graph.fit")).toBe("F");

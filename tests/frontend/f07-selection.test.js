@@ -916,13 +916,33 @@ test("F07 related selection starts from one clicked element and excludes hidden 
   expect(find(".rg-rules").lastElementChild.contains(row("c"))).toBe(true);
 });
 
-test("F07 keyboard hide affects selected cards together and leaves source and other sheets intact", async () => {
+test("F08 both delete keys unplace the group without adding any hidden nodes", async () => {
+  const call=await start();
+  click(card("o"),shift);
+  board.focus();
+  for (const k of ["Delete","Backspace"]) {
+    key(k);
+    expect((await call()).hidden).toEqual([]);
+    expect((await call()).placed.sort()).toEqual(["s","u"]);
+    expect(find("[data-list=t]")).toBeTruthy();
+    key("z",ctrl);
+    expect(active()).toEqual(["t","o"]);
+    expect(find("#work-notice").textContent).toBe("실행 취소 배치 삭제");
+    expect((await call()).board.positions).toEqual(positions);
+    key("y",ctrl);
+    expect((await call()).hidden).toEqual([]);
+    expect(find("#work-notice").textContent).toBe("다시 실행 배치 삭제");
+    key("z",ctrl);
+  }
+});
+
+test("F07 explicit hide affects selected cards together and leaves source and other sheets intact", async () => {
   const call = await start();
   click(card("o"), shift);
   board.focus();
   key("Delete", ctrl);
   expect(active()).toEqual(["t","o"]);
-  key("Backspace");
+  await call("node.hide",{ids:["o","t"]});
   expect((await call()).hidden.sort()).toEqual(["o","t"]);
   expect(active()).toEqual([]);
   expect((await call()).placed).toEqual(["u","s"]);
