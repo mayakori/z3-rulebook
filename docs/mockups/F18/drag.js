@@ -105,7 +105,7 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     const node=above || below;
     return {
       node, target:node.querySelector("[data-entry]"), side:above ? "after" : "before",
-      endList:!below && row.parentElement.matches(".rg-entries") ? row.parentElement : null,
+      list:row.parentElement.matches(".rg-entries") ? row.parentElement : null,
     };
   }
 
@@ -243,15 +243,26 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     return ["move","arrowNext","이동 · "+(this.find(parent)?.name || "최상위")];
   }
 
+  // Retain the same list while moving across its gaps or its folder heading.
+  highlightList(list) {
+    if (this.dropList===list) return;
+    this.dropList?.classList.remove("drop-list");
+    this.dropList=list;
+    list?.classList.add("drop-list");
+  }
+
+  clearMarker() {
+    this.marker?.remove();
+    this.marker=null;
+    this.target?.classList.remove("ghost-blocked");
+    this.target=null;
+  }
+
   hidePreview() {
     if (!this.ghost || this.ghost.hidden) return;
     this.zone.hidden=this.ghost.hidden=true;
-    this.marker?.remove();
-    this.marker=null;
-    this.endList?.classList.remove("drop-list-end");
-    this.endList=null;
-    this.target?.classList.remove("ghost-blocked");
-    this.target=null;
+    this.clearMarker();
+    this.highlightList(null);
     this.ghost.classList.remove("tour-art");
     this.classList.remove("dragging-entries");
   }
@@ -264,13 +275,18 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
       side=gap.side;
     }
     if (ghost.hidden || target!==this.target || side!==this.side) {
-      this.hidePreview();
+      this.clearMarker();
       this.target=target;
       this.side=side;
       const [kind,icon,hint]=this.hint(items,target,gap);
+      // A gap belongs to its parent list. A direct drop on a folder belongs
+      // to the child list of that folder, even when the folder is nested.
+      let list=gap?.list;
+      if (!gap && target?.matches("[data-branch]")) {
+        list=target.closest(".tree-node").querySelector(":scope > .rg-entries:not([hidden]):not(:empty)");
+      }
+      this.highlightList(kind==="blocked" ? null : list);
       if (kind==="insert") {
-        this.endList=gap.endList;
-        this.endList?.classList.add("drop-list-end");
         this.marker=document.createElement("div");
         this.marker.className="canvas-insertion";
         this.marker.dataset.side=side;

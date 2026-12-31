@@ -623,8 +623,8 @@
     tree.chosen.add(item.id);
     explorer(true);
     render();
-    if (atEnd) return cue("목록 맨 아래","‘새 캔버스 (2)’를 ‘새 캔버스 (3)’ 아래쪽으로 끌면 ‘공급 조건’의 하위 목록이 강조됩니다.",
-      "맨 아래로 이동 재생",()=>play("end"));
+    if (atEnd) return cue("목록 강조","‘새 캔버스 (2)’를 ‘공급 조건’의 폴더 이름이나 하위 목록 위로 끌어 보세요.",
+      "목록 강조 재생",()=>play("list"));
     cue("순서 변경","‘연료 공급’ 아래쪽과 ‘새 캔버스’ 위쪽은 같은 자리입니다. ‘새 캔버스 (3)’을 그 사이로 끌어 보세요.",
       "순서 변경 재생",()=>play("order"));
   }
@@ -761,7 +761,7 @@
       return {x:r.left+r.width*(el===board ? .32 : .42),y:r.top+r.height*ratio};
     };
     const {x,y}=point(target);
-    tree.preview(items,target,x,y,point(source),side);
+    tree.preview(items,target,x,y,source && point(source),side);
   }
   function tick() {
     clearEffects();
@@ -918,7 +918,36 @@
       [0,()=>cue("폴더 이동","‘새 캔버스 (2)’가 ‘공급 조건’의 마지막 항목이 되었습니다.",
         "직접 조작하기",()=>scene(9,true))],
     ];
-    const frames={end,order,drag:dragging,organize:folders,folder,demo:[...opening,...folders]}[mode];
+    const list=[
+      [1000,()=>{
+        scene(9,true);
+        record=tree.find(tree.current);
+        dest=tree.find("group1");
+        pair=tree.model.items.filter(item=>item.parent===dest.id);
+        mark(tree.row(record.id));
+      }],
+      [1900,()=>{
+        showDrop([record],tree.row(pair[0].id),tree.row(record.id),"before");
+        cue("맨 위","‘공급 조건’ 목록이 강조되고 첫 항목 위에 선이 나타납니다.");
+      }],
+      [1500,()=>{
+        showDrop([record],tree.row(pair[0].id),null,"after");
+        cue("항목 사이","목록은 그대로 강조되고 선만 ‘연료 공급’과 ‘새 캔버스’ 사이로 옮겨갑니다.");
+      }],
+      [1500,()=>{
+        showDrop([record],tree.row(pair.at(-1).id),null,"after");
+        cue("맨 아래","마지막 항목 아래에 선이 표시됩니다.");
+      }],
+      [2000,()=>{
+        showDrop([record],tree.row(dest.id),null);
+        cue("폴더에 직접 놓기","폴더 행과 그 안의 목록이 함께 강조됩니다.");
+      }],
+      [0,()=>{
+        tree.move([record],dest.id);
+        cue("폴더 이동","‘새 캔버스 (2)’를 ‘공급 조건’으로 옮겼습니다.","직접 조작하기",()=>scene(9,true));
+      }],
+    ];
+    const frames={list,end,order,drag:dragging,organize:folders,folder,demo:[...opening,...folders]}[mode];
     tour={frames,index:0};
     $("#guide").dataset.playing="running";
     $("#play").innerHTML=ic("pause")+"일시정지";
@@ -1182,7 +1211,7 @@
     const code = location.hash.slice(1);
     comparisons(/^[12][AB]$/.test(code));
     if (!$("#questions").hidden) compare(code);
-    else if (["demo","organize","drag","folder","order","end"].includes(code)) play(code);
+    else if (["demo","organize","drag","folder","order","end","list"].includes(code)) play(code);
     else if (code==="gap") scene(9,true);
     else {
       scene(code==="keys" ? 7 : /^[1-9]$/.test(code) ? Number(code) : 6);

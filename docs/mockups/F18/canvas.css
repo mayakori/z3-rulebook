@@ -169,42 +169,33 @@
 #rg-workbench #tree .rg-folder.is-active:not(.drop-target,.ghost-blocked) {
   box-shadow: inset 2px 0 var(--main);
 }
-/* Enclose exactly the receiving list, excluding its heading and outer peers.
-   The overlay never moves a row or intercepts the pointer. */
-#rg-workbench #tree .rg-entries.drop-list-end { position: relative }
-#rg-workbench #tree .rg-entries.drop-list-end::after {
+/* Keep the receiving list behind the precise insert line. Neither moves a row
+   or intercepts a pointer. The folder button retains its own inside outline. */
+#rg-workbench #tree .rg-folder:is(.drop-target,.tour-focus):not(.ghost-blocked) {
+  background: var(--wash);
+  color: var(--main);
+}
+#rg-workbench #tree .rg-entries.drop-list { position: relative }
+#rg-workbench #tree .rg-entries.drop-list::after {
   content: "";
   position: absolute;
-  inset: 0 2px 0 -7px;
+  inset: 0;
   z-index: 3;
   pointer-events: none;
   background: color-mix(in srgb,var(--main) 9%,transparent);
-  border: 1px solid var(--main);
-  border-radius: 2px;
+  border: 1px solid color-mix(in srgb,var(--main) 55%,transparent);
 }
+/* Match the full-width 2px insert edge in the app's favorites tree. */
 #rg-workbench #tree .canvas-insertion {
   position: absolute;
-  left: 6px;
-  right: 4px;
+  inset-inline: 0;
   height: 2px;
   z-index: 4;
   pointer-events: none;
   background: var(--main);
-  box-shadow: 0 0 0 1px var(--paper);
 }
 #rg-workbench #tree .canvas-insertion[data-side=before] { top: 0 }
 #rg-workbench #tree .canvas-insertion[data-side=after] { bottom: 0 }
-#rg-workbench #tree .canvas-insertion::before {
-  content: "";
-  position: absolute;
-  top: -2px;
-  left: -3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--main);
-  box-shadow: 0 0 0 1px var(--paper);
-}
 
 /* Playback points at the actual controls and leaves them available for use. */
 #rg-workbench .tour-focus {
