@@ -171,7 +171,7 @@ cases = [
   { key="PARTIAL", test="F16 autosave keeps confirmed versions through partial responses and external changes", input="새 버전만 돌아온 저장, 외부 교체 뒤 원복, 병합과 링크 목록 갱신", expected="저장한 버전을 기준으로 다음 입력을 처리하고 외부 변경을 덮지 않으며 새 링크 대상을 반영한다." },
   { key="FLUSH", test="F16 closing drains in-flight changes without a save dialog", input="입력 직후 또는 저장 중 닫기", expected="최신 입력까지 저장을 확인한 뒤 대화상자 없이 닫는다. 실패하면 초안을 보존한다." },
   { key="SAVE", test="F16 save protects late edits and pending confirmation before close", input="저장 도중 추가 입력·쓰기 뒤 재조회 지연", expected="늦은 입력은 유지하고 확인 전 닫기를 보류한다." },
-  { key="RECOVER", test="F16 conflicts retain inactive drafts with explicit recovery and discard", input="원본 버전 충돌과 초안 복구", expected="다른 사람의 편집을 덮지 않고 사용자가 초안 보존 여부를 결정한다." },
+  { key="RECOVER", test="F16 conflicts retain inactive drafts with explicit recovery and discard", input="원본 버전 충돌, Ctrl+S 직후 창 복귀와 삭제 확인, 초안 복구", expected="다른 사람의 편집을 덮지 않고, 저장을 건너뛰어도 복귀 즉시 원본을 다시 읽고 초안을 복구할 수 있다." },
   { key="RESIZE", test="F16 widths commit only one preference and leave Ctrl wheel to zoom", input="두 폭의 드래그·휠·취소와 Ctrl+휠", expected="문서 폭은 25px씩, 패널은 기존 단위로 움직인다. 변경한 항목만 저장하고 Ctrl+휠 배율은 유지한다." },
   { key="FOCUS", test="F16 reader styling hides only the reading caret and keeps keyboard links visible", input="열람 중 타이핑, 버튼의 키보드 포커스", expected="열람 중 입력 커서와 검은 외곽선이 나타나지 않는다. 버튼 포커스와 위치 선택은 유지한다." },
 ]

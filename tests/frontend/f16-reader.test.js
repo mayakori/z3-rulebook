@@ -43,10 +43,15 @@ function publish({id,body}){
 }
 const paste=async text=>{
   await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
-  clipboard.readText.mockResolvedValueOnce(text);
+  const pasted=Promise.withResolvers();
+  clipboard.readText.mockReturnValueOnce(pasted.promise);
   context(find(".cm-content"));
   find("#reader-menu [data-menu=paste]").click();
-  await vi.waitFor(()=>expect(find(".cm-content").textContent).toContain(text));
+  // The menu awaits this same read first. Assert its edit in the same turn,
+  // without racing the autosave timer while polling for the pasted text.
+  pasted.resolve(text);
+  await pasted.promise;
+  expect(find(".cm-content").textContent).toContain(text);
 };
 const title=()=>find("#document-title").textContent;
 const query=text=>{
@@ -706,7 +711,7 @@ test("F16 conflicts retain inactive drafts with explicit recovery and discard",a
   await vi.waitFor(()=>expect(select("sim").getAttribute("aria-label")).toContain("원본 변경"));
   select("sim").click();
   expect(find(".cm-content").textContent).toContain("보존");
-  key("s");
+  expect(key("s")).toBe(false);
   expect(command("save_article_body")).toHaveLength(0);
   find("#body-compare").click();
   expect(find("#reader-conflict").textContent).toContain("다른 창");
@@ -714,7 +719,10 @@ test("F16 conflicts retain inactive drafts with explicit recovery and discard",a
   find("#compare-cancel").click();
   select("c").click();
   data={...data,revision:3,extras:[],documents:data.documents.filter(x=>x.id!=="sim")};
+  // Ctrl+S on a conflicted draft must not suppress the next focus read.
+  const reads=command("read_article").length;
   refresh();
+  expect(command("read_article").slice(reads)).toEqual([{revision:2}]);
   await vi.waitFor(()=>expect(select("sim").getAttribute("aria-label")).toContain("확인 불가"));
   close();
   await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:false}]));

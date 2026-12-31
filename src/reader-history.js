@@ -231,14 +231,17 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   function flush(retryDraft){
     clearTimeout(timer);
     timer=null;
-    if(retryDraft && !retryDraft.saving){
+    if(retryDraft && !retryDraft.saving && !retryDraft.latest && !retryDraft.missing){
       retryDraft.error=null;
       retryDraft.retry=true;
     }
-    return writer??=drain().finally(()=>{
+    // A no-op Ctrl+S on a conflict must leave same-turn focus reads enabled.
+    if(writer || ![...drafts.values()].some(ready))return writer;
+    writer=drain().finally(()=>{
       writer=null;
       schedule();
     });
+    return writer;
   }
   async function copy(d){
     if(!d)return;
