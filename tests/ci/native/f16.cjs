@@ -183,6 +183,49 @@ async function expectUninterruptedSearch(page) {
   await selected(page, "c");
 }
 
+// Compare the displayed pixels with the two endpoints at exactly the same
+// coordinates. Neither opacity nor a mask changes layout or hit testing.
+async function verifyOverlap(page) {
+  const { PNG } = require(path.resolve("A/tests/frontend/node_modules/playwright-core/lib/utilsBundle.js"));
+  const host = page.locator("#command-palette");
+  const hit = page.locator("#statement .palette-hit").first();
+  const box = await hit.boundingBox();
+  const mid = await hit.evaluate(el => {
+    const r=el.getBoundingClientRect();
+    return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)?.closest("#palette-popup") != null;
+  });
+  assert.ok(mid, "statement must be under the interactive popup");
+  const client = await page.context().newCDPSession(page);
+  const pixels = async () => PNG.sync.read(Buffer.from((await client.send("Page.captureScreenshot")).data, "base64"));
+  const style = await host.getAttribute("style");
+  try {
+    const visible = await pixels();
+    await host.evaluate(el => el.style.setProperty("mask-image", "none", "important"));
+    const opaque = await pixels();
+    await host.evaluate(el => el.style.opacity="0");
+    const underneath = await pixels();
+    const scale = visible.width / await page.evaluate(() => innerWidth);
+    function delta(left, width) {
+      let change=0, distance=0;
+      for (let y=Math.ceil((box.y+2)*scale); y<(box.y+box.height-2)*scale; y++)
+        for (let x=Math.ceil(left*scale); x<(left+width)*scale; x++)
+          for (let c=0; c<3; c++) {
+            const i=4*(y*visible.width+x)+c;
+            change += Math.abs(visible.data[i]-opaque.data[i]);
+            distance += Math.abs(underneath.data[i]-opaque.data[i]);
+          }
+      assert.ok(distance>500, "sample must contain contrasting text");
+      return change/distance;
+    }
+    const through = delta(box.x+2,box.width-4);
+    assert.ok(through>0.55 && through<0.97, "limited transparency at the match: "+through);
+    assert.ok(delta(box.x+box.width+5,22)<0.05, "neighboring popup content must stay opaque");
+  } finally {
+    await host.evaluate((el,style) => el.setAttribute("style",style), style);
+    await client.detach();
+  }
+}
+
 async function expectStatementSearch(page) {
   const query = page.locator("#palette-query");
   const popup = page.locator("#palette-popup");
@@ -199,7 +242,9 @@ async function expectStatementSearch(page) {
   const initial = await popup.boundingBox();
   await statement.hover();
   await page.waitForFunction(() => document.querySelector('#palette-results [aria-selected="true"]')?.textContent.includes("대당 최대"));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#command-palette")).maskImage !== "none");
   await screenshot(page, "statement-hover");
+  await verifyOverlap(page);
   assert.deepEqual(await metrics(), normal, "hover must leave the statement height and the body in place");
   assert.deepEqual(await popup.boundingBox(), initial);
   assert.equal(await row.locator(".palette-hit").first().textContent(), "석유");
@@ -212,6 +257,7 @@ async function expectStatementSearch(page) {
   await page.keyboard.press("Escape");
   assert.deepEqual(await metrics(), normal);
   assert.equal(await row.locator(".palette-hit").count(), 0);
+  assert.equal(await page.locator("#command-palette").evaluate(el => getComputedStyle(el).maskImage), "none");
   await selected(page, "c");
 }
 
@@ -235,6 +281,33 @@ async function expectAllTabs(page, row) {
   await selected(page, "c");
   await page.keyboard.press("Control+f");
   const query = page.locator("#palette-query");
+  // Markdown headings, a table and ordinary prose span three open tabs.
+  // A name hit is a separate result from each matching body occurrence.
+  for (const term of ["ㅈㄱㅌㅂ", "wrxq"]) {
+    await query.fill(term);
+    const results = page.locator("#palette-results [data-result]:has(.palette-snippet)");
+    const ids = await results.evaluateAll(rows => rows.filter(row =>
+      [...row.querySelectorAll(".palette-snippet mark")].map(m => m.textContent).join("") === "증기터빈"
+    ).map(row => row.dataset.result).sort());
+    assert.deepEqual(ids, ["c","simulation","supply"]);
+    for(const id of ["supply","simulation","c"]){
+      const result=page.locator('#palette-results [data-result="'+id+'"] .palette-snippet').filter({hasText:"증기터빈"}).first();
+      await page.mouse.move(12,12);
+      await result.hover();
+      await selected(page,id);
+      await page.waitForFunction(() => [...(CSS.highlights.get("rulegraph-reader-find") || [])]
+        .filter(r => r.startContainer.parentElement.closest(".markdown-host"))
+        .map(r => r.toString()).join("").includes("증기터빈"));
+      assert.ok(await query.evaluate(el => el === document.activeElement));
+      assert.equal(await query.inputValue(),term);
+    }
+  }
+  // The new query can put another result directly under the old pointer.
+  await page.mouse.move(12,12);
+  await query.fill("ㅅㅇㅂㅈㄱ");
+  await page.locator("#palette-results [data-result=simulation] .palette-snippet").hover();
+  await selected(page,"simulation");
+  await screenshot(page, "body-initials");
   for (const spelling of ["ㅊㄽㅎ", "ㅊㄹㅅㅎ", "cftg"]) {
     await query.fill(spelling);
     // One row per occurrence. A Latin subsequence can also occur in the
@@ -247,6 +320,7 @@ async function expectAllTabs(page, row) {
     assert.equal((await title.locator("mark").allTextContents()).join(""), "출력상한");
     assert.equal(await query.inputValue(), spelling);
   }
+  await page.mouse.move(12,12);
   await query.fill("공급망");
   const target = page.locator("#palette-results [data-result=supply]:has(.palette-snippet)");
   await target.waitFor();
