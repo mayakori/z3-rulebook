@@ -614,23 +614,25 @@
     const error=tree.move(items,dest.id);
     if (error) cue("이동 확인",error);
   }
-  function arrangeExample() {
+  function arrangeExample(atEnd) {
     tree.add(snapshot([child("t")]),compareName,"group0");
     tree.find("group0").collapsed=true;
     tree.add(snapshot([sheet()]),"새 캔버스","group1");
-    tree.add(snapshot([sheet()]),"새 캔버스","group1");
+    tree.add(snapshot([sheet()]),atEnd ? "새 캔버스 (3)" : "새 캔버스","group1");
     const item=saveCanvas("","새 캔버스");
     tree.chosen.add(item.id);
     explorer(true);
     render();
-    cue("순서 변경","‘새 캔버스 (3)’을 ‘연료 공급’ 아래쪽에 놓으세요. 가로선이 새 위치를 보여 줍니다.",
+    if (atEnd) return cue("목록 맨 아래","‘새 캔버스 (2)’를 ‘새 캔버스 (3)’ 아래쪽으로 끌면 ‘공급 조건’의 하위 목록이 강조됩니다.",
+      "맨 아래로 이동 재생",()=>play("end"));
+    cue("순서 변경","‘연료 공급’ 아래쪽과 ‘새 캔버스’ 위쪽은 같은 자리입니다. ‘새 캔버스 (3)’을 그 사이로 끌어 보세요.",
       "순서 변경 재생",()=>play("order"));
   }
-  function scene(number) {
+  function scene(number,atEnd=false) {
     start();
     stage(number);
     if (number >= 2) prepare();
-    if (number===9) return arrangeExample();
+    if (number===9) return arrangeExample(atEnd);
     if (number === 1) {
       cue("새 작업 탭", "＋로 빈 탭을 열었습니다. 왼쪽에서 증기터빈을 누르면 석유 발전기와 직접 이웃이 함께 놓입니다.",
         "예시 배치 보기", () => scene(2));
@@ -897,7 +899,7 @@
           cue("놓을 위치",message);
         }],
         [1450,()=>{
-          tree.insert(tree.insertion([source],target,side));
+          tree.insert(tree.insertion([source],tree.gap(target,side)));
           mark(tree.row(source.id));
         }],
       ];
@@ -910,7 +912,13 @@
       [0,()=>cue("순서 변경","Ctrl+Z로 폴더 순서, 캔버스 순서, 폴더 이동을 차례로 되돌릴 수 있습니다.",
         "다시 조작하기",()=>scene(9))],
     ];
-    const frames={order,drag:dragging,organize:folders,folder,demo:[...opening,...folders]}[mode];
+    const end=[
+      [1200,()=>{scene(9,true);mark(tree.row(tree.current));}],
+      ...positionFrames("새 캔버스 (2)","새 캔버스 (3)","after","강조된 ‘공급 조건’ 목록 맨 아래에 들어갑니다."),
+      [0,()=>cue("폴더 이동","‘새 캔버스 (2)’가 ‘공급 조건’의 마지막 항목이 되었습니다.",
+        "직접 조작하기",()=>scene(9,true))],
+    ];
+    const frames={end,order,drag:dragging,organize:folders,folder,demo:[...opening,...folders]}[mode];
     tour={frames,index:0};
     $("#guide").dataset.playing="running";
     $("#play").innerHTML=ic("pause")+"일시정지";
@@ -1174,7 +1182,8 @@
     const code = location.hash.slice(1);
     comparisons(/^[12][AB]$/.test(code));
     if (!$("#questions").hidden) compare(code);
-    else if (["demo","organize","drag","folder","order"].includes(code)) play(code);
+    else if (["demo","organize","drag","folder","order","end"].includes(code)) play(code);
+    else if (code==="gap") scene(9,true);
     else {
       scene(code==="keys" ? 7 : /^[1-9]$/.test(code) ? Number(code) : 6);
       if (code==="keys") {

@@ -96,24 +96,44 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     return {target,side:ratio<.5 ? "before" : "after"};
   }
 
-  insertion(items,target,side) {
-    const anchor=this.find(target.dataset.entry);
+  // Both halves bordering a gap resolve to the same element, line and label.
+  // DOM siblings stop at the list boundary even when two depths share a y.
+  gap(target,side) {
+    const row=target.closest(".tree-node");
+    const above=side==="after" ? row : row.previousElementSibling;
+    const below=side==="before" ? row : row.nextElementSibling;
+    const node=above || below;
+    return {
+      node, target:node.querySelector("[data-entry]"), side:above ? "after" : "before",
+      endList:!below && row.parentElement.matches(".rg-entries") ? row.parentElement : null,
+    };
+  }
+
+  insertion(items,gap) {
+    const anchor=this.find(gap.target.dataset.entry);
     const parent=anchor.parent;
     const error=this.checkMove(items,parent);
     if (error) return {error};
     const selected=new Set(items.map(item=>item.id));
-    if (selected.has(anchor.id)) return null;
     const roots=items.filter(item=>!this.ancestors(item.parent).some(f=>selected.has(f.id)));
     const moved=new Set(roots);
     const across=roots.some(item=>item.parent!==parent);
+    // Count only stationary siblings before the cut. A moving item may itself
+    // border this gap, and folders and canvases have separate backing arrays.
+    const siblings=this.entries().filter(item=>item.parent===parent);
+    const cut=siblings.indexOf(anchor)+Number(gap.side==="after");
+    const left=siblings.slice(0,cut).filter(item=>!moved.has(item));
+    const right=siblings.slice(cut).filter(item=>!moved.has(item));
     const order={};
     for (const key of ["folders","items"]) {
       const list=this.model[key];
       const group=roots.filter(item=>this.isFolder(item)===(key==="folders"));
       if (!group.length) continue;
       const rest=list.filter(item=>!moved.has(item));
-      const index=rest.indexOf(anchor);
-      rest.splice(index<0 ? rest.length : index+Number(side==="after"),0,...group);
+      const sameKind=item=>this.isFolder(item)===(key==="folders");
+      const next=right.find(sameKind), previous=left.findLast(sameKind);
+      const index=next ? rest.indexOf(next) : previous ? rest.indexOf(previous)+1 : rest.length;
+      rest.splice(index,0,...group);
       // Ignore changes to global indexes that leave all siblings in place.
       const before=list.filter(item=>item.parent===parent);
       const after=rest.filter(item=>item.parent===parent || moved.has(item));
@@ -121,8 +141,7 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     }
     if (!Object.keys(order).length) return null;
     const folder=this.find(parent)?.name || "최상위";
-    const where=anchor.view && roots.every(item=>this.isFolder(item)) ? "폴더 맨 뒤"
-      : anchor.name+(side==="before" ? " 앞" : " 뒤");
+    const where=!right.length ? "맨 아래" : !left.length ? "맨 위" : `${left.length+1}번째 위치`;
     return {roots,parent,order,kind:across ? "이동" : "순서 변경",hint:folder+" · "+where};
   }
 
@@ -156,7 +175,7 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     const {target,side}=this.spot(items,x,y);
     if (side) {
       event.preventDefault();
-      const plan=this.insertion(items,target,side);
+      const plan=this.insertion(items,this.gap(target,side));
       this.cancelDrag(!!plan && !plan.error);
       if (plan) this.error.textContent=plan.error || this.insert(plan);
       return;
@@ -202,10 +221,10 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     return probe.move(items.map(item=>probe.find(item.id)),parent);
   }
 
-  hint(items,target,side) {
+  hint(items,target,gap) {
     if (!target) return ["idle"];
-    if (side) {
-      const plan=this.insertion(items,target,side);
+    if (gap) {
+      const plan=this.insertion(items,gap);
       if (!plan) return ["idle"];
       if (plan.error) return ["blocked","warn",plan.error];
       return ["insert","arrowNext",plan.hint];
@@ -229,6 +248,8 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     this.zone.hidden=this.ghost.hidden=true;
     this.marker?.remove();
     this.marker=null;
+    this.endList?.classList.remove("drop-list-end");
+    this.endList=null;
     this.target?.classList.remove("ghost-blocked");
     this.target=null;
     this.ghost.classList.remove("tour-art");
@@ -237,18 +258,25 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
 
   preview(items,target,x,y,from,side) {
     const ghost=this.ghost;
+    const gap=side && this.gap(target,side);
+    if (gap) {
+      target=gap.target;
+      side=gap.side;
+    }
     if (ghost.hidden || target!==this.target || side!==this.side) {
       this.hidePreview();
       this.target=target;
       this.side=side;
-      const [kind,icon,hint]=this.hint(items,target,side);
+      const [kind,icon,hint]=this.hint(items,target,gap);
       if (kind==="insert") {
+        this.endList=gap.endList;
+        this.endList?.classList.add("drop-list-end");
         this.marker=document.createElement("div");
         this.marker.className="canvas-insertion";
         this.marker.dataset.side=side;
         this.marker.setAttribute("aria-hidden","true");
         // An expanded folder and its visible descendants form a single block.
-        target.closest(".tree-node").append(this.marker);
+        gap.node.append(this.marker);
       }
       const {icon:ic,escape}=this.host;
       const rows=items.slice(0,2).map((item,index)=>{

@@ -169,6 +169,19 @@
 #rg-workbench #tree .rg-folder.is-active:not(.drop-target,.ghost-blocked) {
   box-shadow: inset 2px 0 var(--main);
 }
+/* Enclose exactly the receiving list, excluding its heading and outer peers.
+   The overlay never moves a row or intercepts the pointer. */
+#rg-workbench #tree .rg-entries.drop-list-end { position: relative }
+#rg-workbench #tree .rg-entries.drop-list-end::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px 0 -7px;
+  z-index: 3;
+  pointer-events: none;
+  background: color-mix(in srgb,var(--main) 9%,transparent);
+  border: 1px solid var(--main);
+  border-radius: 2px;
+}
 #rg-workbench #tree .canvas-insertion {
   position: absolute;
   left: 6px;
