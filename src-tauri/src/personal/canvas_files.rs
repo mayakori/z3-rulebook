@@ -317,6 +317,11 @@ fn sync(dir: &Path, owner: &str, data: &Value, entry: Option<&str>) -> io::Resul
     {
         return Err(io::Error::other(OWNERSHIP));
     }
+    // Looking at a genuinely empty root is not a save and must not
+    // reserve that data folder for a profile which has no collection.
+    if data.is_null() {
+        return Ok(root);
+    }
     let mut old = reconcile(&root, prior)?;
     old.owner = owner.into();
     let mut next = Inventory {

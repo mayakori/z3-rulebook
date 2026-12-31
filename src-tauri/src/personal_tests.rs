@@ -299,6 +299,8 @@ fn f18_retries_partial_file_updates_and_rejects_foreign_mirrors() {
     let f=Fixture::new();
     let app=Workspace::default();
     let view=f.open(&app);
+    assert_eq!(app.canvas_directory(&view.project,None).unwrap(),f.data().join("캔버스"));
+    assert!(!f.data().join(".canvas-files-v1.json").exists());
     let mut data=json!({"version":1,"folders":[{"id":"f","parent":"","name":"Power","collapsed":false}],
         "items":[{"id":"a","parent":"f","name":"A","view":sheet(1)},
                  {"id":"b","parent":"","name":"B","view":sheet(2)}]});
