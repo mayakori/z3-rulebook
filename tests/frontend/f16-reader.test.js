@@ -288,6 +288,75 @@ test("F16 search commits one visit across previews and keeps Ctrl Tab on the rea
   expect(find("#repair-cancel").hidden).toBe(true);
 });
 
+test("F16 search keeps input focus and IME selection across reading and editing previews",async()=>{
+  const input=find("#palette-query"),selection=document.getSelection();
+  const span=find(".markdown-host [data-md-from]");
+  selection.collapse(span.firstChild,1);
+  span.click();
+  selection.setBaseAndExtent(span.firstChild,2,span.firstChild,0);
+  const type=(text,kind="insertText")=>{
+    expect(document.activeElement).toBe(input);
+    const start=input.selectionStart-(kind==="deleteContentBackward"?1:0);
+    input.setRangeText(text,start,input.selectionEnd,"end");
+    input.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:kind,data:text}));
+  };
+  const compose=(phase,data)=>input.dispatchEvent(new CompositionEvent("composition"+phase,{bubbles:true,data}));
+  for(const editing of [false,true]){
+    if(editing){
+      key("e");
+      await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
+    }
+    key("f");
+    const blur=vi.fn();
+    input.addEventListener("blur",blur);
+    // jsdom keeps input selection independent of document Selection. WebView2
+    // can lose the native insertion point even if activeElement stays put.
+    const clear=vi.spyOn(selection,"removeAllRanges"),restore=vi.spyOn(selection,"setBaseAndExtent");
+    try{
+      type("기본");
+      input.setSelectionRange(0,2,"backward");
+      compose("start","");
+      compose("update","공급망");
+      expect(tab()).toBe("sim");
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      expect([input.value,input.selectionStart,input.selectionEnd,input.selectionDirection]).toEqual(["기본",0,2,"backward"]);
+      type("공급망","insertCompositionText");
+      compose("end","공급망");
+      type("과");
+      expect(find(".markdown-host").dataset.matchLine).toBe("8");
+      type("9");
+      expect(tab()).toBe("c");
+      key("Backspace",{ctrlKey:false});
+      type("","deleteContentBackward");
+      expect(tab()).toBe("sim");
+      expect([input.value,input.selectionStart,input.selectionEnd]).toEqual(["공급망과",4,4]);
+      expect(document.activeElement).toBe(input);
+      expect(blur).not.toHaveBeenCalled();
+      expect.soft(clear).not.toHaveBeenCalled();
+      expect.soft(restore).not.toHaveBeenCalled();
+      expect(events.filter(e=>["record","visit"].includes(e.type))).toEqual([]);
+    }finally{
+      input.removeEventListener("blur",blur);
+      clear.mockRestore();
+      restore.mockRestore();
+    }
+    if(editing)key("Enter",{ctrlKey:false});
+    key("Escape",{ctrlKey:false});
+    if(!editing){
+      expect(tab()).toBe("c");
+      expect.soft(selection.toString()).toBe("기본");
+      expect(document.activeElement).toBe(find(".markdown-host"));
+    }else{
+      expect(tab()).toBe("sim");
+      expect(document.activeElement).toBe(find(".cm-content"));
+      expect(find(".cm-content").textContent).toBe(data.extras[0].body);
+      expect(events.filter(e=>e.type==="record").map(e=>e.text)).toEqual(["공급망과"]);
+      expect(events.filter(e=>e.type==="visit").map(e=>e.id)).toEqual(["sim"]);
+      key("e");
+    }
+  }
+});
+
 test("F16 losing the search origin during a preview falls back to the root without a phantom visit",async()=>{
   const [original]=data.extras;
   const surviving={id:"fuel",kind:"note",title:"연료",file:"fuel.md",body:"보급 경로",bodyStart:3,contentVersion:"f1"};

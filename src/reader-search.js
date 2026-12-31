@@ -105,13 +105,16 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     restoreInset=null;
   }
   function reset(){
-    if(session?.show())position.reset(session.origin());
+    if(!session?.show())return;
+    const page=session.origin();
+    position.reset(page);
+    return page;
   }
   function cancel(){
-    reset();
+    const page=reset();
     const target=session?.focus();
     session=null;
-    return target;
+    return {target,restoreSelection:()=>position.restoreSelection(page)};
   }
   function paint(results,chosen,scroll){
     const rows=results.filter(row=>row.doc && !row.disabled);

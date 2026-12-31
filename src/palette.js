@@ -258,9 +258,10 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
   }
   function leaveFind(old) {
     if (!reader || old.mode!=="find") return;
-    const target=readerSearch.cancel();
+    const {target,restoreSelection}=readerSearch.cancel();
     if (target) old.previous=origin(target);
     sections=null;
+    return restoreSelection;
   }
   function close({restore=false,changed=false}={}) {
     if (!session) return;
@@ -271,13 +272,14 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     pending=null;
     if (dialog.open) dialog.close();
     restoreVisual();
-    leaveFind(old);
+    const restoreSelection=leaveFind(old);
     say("");
     input.value="";
     show();
     if (!changed && restore) {
       if (old.mode==="find") old.restoreScroll?.();
       focus(old.previous() || board || $(".cm-content") || $(".reading"));
+      restoreSelection?.();
       if (old.caller && project===current().data?.project) {
         void invoke("palette_window",{project,reader:old.caller}).catch(()=>focus(board));
       }

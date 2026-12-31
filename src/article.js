@@ -148,7 +148,7 @@ function mount(page={}){
     view.destroy();
     view=null;
   }
-  document.getSelection()?.removeAllRanges();
+  position.clearSelection();
   const source=visible();
   mountedId=part.id;
   mountedVersion=source.contentVersion;

@@ -46,8 +46,15 @@ export function readerPosition({part,view,active}){
     const anchor=readOffset(sel.anchorNode,sel.anchorOffset),head=readOffset(sel.focusNode,sel.focusOffset);
     if(anchor!=null && head!=null)return {anchor,head};
   }
-  function restoreSelection(saved){
-    if(!saved || view() || saved.anchor===saved.head)return;
+  // WebView2 shares the document selection with the input's native caret.
+  // A preview may replace the entire reader while the IME owns that caret.
+  const queryFocused=()=>document.activeElement===$("#palette-query");
+  function clearSelection(){
+    if(!queryFocused())document.getSelection()?.removeAllRanges();
+  }
+  function restoreSelection(position){
+    const saved=position?.selection;
+    if(!saved || view() || saved.anchor===saved.head || queryFocused() || position.version!==part().contentVersion)return;
     const a=range(saved.anchor),b=range(saved.head);
     if(a && b)document.getSelection().setBaseAndExtent(a.startContainer,a.startOffset,b.startContainer,b.startOffset);
   }
@@ -108,7 +115,7 @@ export function readerPosition({part,view,active}){
     $("#body").scrollTop=position.top || 0;
     const outer=readerScrollHost();
     if(outer)outer.scrollTop=position.windowTop || 0;
-    if(same)restoreSelection(position.selection);
+    restoreSelection(position);
     if(!position.reading && !a){scroll.scrollTop=0;return;}
     correct(()=>{
       scroll.scrollTop=position.reading || 0;
@@ -151,5 +158,5 @@ export function readerPosition({part,view,active}){
   $("#body").addEventListener("load",ev=>{
     if(ev.target.closest(".markdown-host") && !ev.target.matches(".cm-widgetBuffer"))restore?.();
   },true);
-  return {capture,ranges,reset,selection,preserve,reveal,showMatch,cancel};
+  return {capture,ranges,reset,selection,clearSelection,restoreSelection,preserve,reveal,showMatch,cancel};
 }

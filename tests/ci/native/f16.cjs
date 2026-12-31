@@ -89,6 +89,54 @@ async function expectStatement(app, page, row) {
   assert.deepEqual(row.compared, ["o", "t"]);
 }
 
+// Use the keyboard, never locator.fill/press: those can silently restore
+// focus after the preview has stolen the insertion point or ended an IME.
+async function expectUninterruptedSearch(page) {
+  const query = page.locator("#palette-query");
+  const keyboard = page.keyboard;
+  await keyboard.press("Control+f");
+  await page.waitForFunction(() => document.activeElement?.id === "palette-query");
+  await query.evaluate(el => {
+    el.dataset.focusLosses = "0";
+    el.addEventListener("blur", () => { el.dataset.focusLosses = "1"; }, { once: true });
+  });
+  const check = async text => {
+    const actual = await query.evaluate(async el => {
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return { value:el.value, focus:document.activeElement?.id, start:el.selectionStart,
+        end:el.selectionEnd, blurred:el.dataset.focusLosses };
+    });
+    assert.deepEqual(actual, { value:text, focus:"palette-query", start:text.length,
+      end:text.length, blurred:"0" }, JSON.stringify(actual) + " at " + text);
+  };
+  await keyboard.press("Control+a");
+  await keyboard.press("2");
+  await selected(page, "simulation");
+  await check("2");
+  await keyboard.press("0");
+  await check("20");
+  await keyboard.press("Backspace");
+  await check("2");
+  await keyboard.press("Control+a");
+  const ime = await page.context().newCDPSession(page);
+  try {
+    for (const text of ["공","공급","공급망"]) {
+      await ime.send("Input.imeSetComposition", {text,selectionStart:text.length,selectionEnd:text.length});
+      await check(text);
+    }
+    await ime.send("Input.insertText", {text:"공급망"});
+  } finally {
+    await ime.detach();
+  }
+  await selected(page, "supply");
+  await check("공급망");
+  await keyboard.press("Space");
+  await keyboard.insertText("설계");
+  await check("공급망 설계");
+  await keyboard.press("Escape");
+  await selected(page, "c");
+}
+
 async function expectAllTabs(page, row) {
   const tabs = page.locator("#document-tabs [role=tab]");
   row.order = await tabs.evaluateAll(all => all.map(node => node.dataset.id));
@@ -328,6 +376,13 @@ single("F16.READING", async (app, row) => {
   await expectReadingFocus(page, row);
   await expectProof(page);
   await expectStatement(app, page, row);
+  await expectUninterruptedSearch(page);
+  await page.locator("#body-edit").click();
+  await page.locator(".cm-content").waitFor();
+  await expectUninterruptedSearch(page);
+  assert.equal(await page.locator("#body-save").isVisible(), false);
+  await page.locator("#body-edit").click();
+  await page.locator(".cm-content").waitFor({state:"detached"});
   await expectAllTabs(page, row);
   await expectCommit(page, dir, row);
   const wanted = await chooseWidths(page);
