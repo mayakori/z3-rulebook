@@ -1,4 +1,5 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
+# 저장·IPC 작업은 docs/D11.md의 plan으로 기준을 받고 해당 사례에 covers를 붙인다.
 schema = 1
 [targets]
 F08 = "Rulegraph F08 / 윈도우별 실행 취소·다시 실행"
@@ -591,8 +592,9 @@ cases = [
   { key = "RETRY", test = "F03 serializes edits and retries the newest failed snapshot before switching", input = "첫 저장 응답 지연 중 선택과 확대, 다음 쓰기 실패 후 재시도", expected = "한 번에 한 요청, 최신 상태와 안내 유지, 재시도 성공 후 폴더 분리" },
   { key = "LOST_ACK", test = "D11 a lost save acknowledgement keeps only the queued newer edit for retry", input = "120% 저장 반영 → 140% 변경 대기 → 첫 응답 유실 → 두 번 재시도", expected = "저장 실패가 보이고 120%와 140%를 순서대로 한 번씩만 기록", covers = {task="D11-ACK", lesson="F03_VIEW.LOST_ACK"} },
   { key = "ACK_READ", test = "D11 confirming the same project's applied edit prevents a duplicate write", input = "120% 저장 뒤 응답 유실, 같은 프로젝트에서 적용 확인 후 재시도", expected = "120%를 한 번만 기록하고 미저장 상태 해제", covers = {task="D11-ACK", lesson="F14_CONTROL.REFRESH"} },
-  { key = "ACK_REVERT", test = "D11 an unconfirmed zoom cannot discard a return to the original value", input = "100% → 120% 저장 직후 응답 유실 → 유실 전후 100%로 복귀, 다른 프로젝트 응답도 수신", expected = "처음 값과 같아도 확인 전 완료 처리하지 않고 마지막 100%로 복구" },
+  { key = "ACK_REVERT", test = "D11 an unconfirmed zoom cannot discard a return to the original value", input = "100% → 120% 저장 직후 응답 유실 → 유실 전후 100%로 복귀, 다른 프로젝트 응답도 수신", expected = "처음 값과 같아도 확인 전 완료 처리하지 않고 마지막 100%로 복구", covers = {task="D11-ACK", lesson="F03_VIEW.ACK_REVERT"} },
   { key = "ACK_ROLLBACK", test = "D11 a confirmed rollback clears the error without rewriting the original", input = "120% 저장 실패 후 100% 복구를 확인하고 변경 취소", expected = "미저장 해제, 원래 값을 다시 쓰지 않음" },
+  { key = "ACK_ORDER", test = "D11 acknowledgement matches reordered object keys and preserves array order", input = "단축키 객체 속성 순서만 바꾼 응답과 행을 뒤집은 응답", expected = "같은 설정은 완료, 다른 순서는 미저장 유지" },
   { key = "UNBOUND", test = "F03 an unregistered picker stays usable without issuing writes", input = "미등록 설치판에서 선택 후 등록된 다른 폴더로 전환", expected = "경로 미확정 안내 유지, 저장 요청 없음, 폴더 전환 가능" },
   { key = "FLUSH", test = "F03 close hook waits for the last accepted board edit", input = "종료 연결부 호출 시 첫 저장 지연과 대기 중인 선택 변경", expected = "마지막 저장 응답 확인 후에만 성공 반환" },
 ]
@@ -647,11 +649,12 @@ scope = "F03"
 decisions = ["Q19-001","Q19-002","Q19-003","Q19-004","Q20-006","Q02-022","B00-006"]
 runner = "rust"
 source = "src-tauri/src/personal_tests.rs"
-dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs"]
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/personal.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/personal/exclusion.rs","src-tauri/src/personal/pins.rs","src-tauri/src/storage.rs","src-tauri/src/dev.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs"]
 given = "임시 데이터 폴더·로컬 프로필·워크트리와 첫 커밋 전의 임시 Git 저장소"
 keep = "실제 사용자 폴더와 저장소를 건드리지 않는다. 기록과 개인 파일을 원본에 넣지 않는다."
 cases = [
   { key = "SOURCE", test = "workspace::personal_tests::private_files_are_never_sources_or_article_images", input = "개인 폴더에 원본 후보와 참조된 이미지, 개인 폴더 직접 열기", expected = "ID 등록·이미지 읽기·직접 열기 차단" },
+  { key = "ACK_VERIFY", test = "workspace::personal_tests::personal_confirmation_rejects_stale_bytes_and_unfinished_transactions", input = "프로필 설정과 즐겨찾기 저장, 진행 중인 거래와 외부 파일 교체", expected = "같은 저장본만 확인하고 바뀐 파일은 보존" },
   { key = "DEV", test = "workspace::personal_tests::development_is_per_folder_and_worktree_and_stale_projects_cannot_write", input = "동일 폴더 두 개발 프로필, 폴더 전환과 같은 경로 재생성", expected = "이전 요청 거부, 기존 워크트리에서만 복원, 데이터 폴더 무변경" },
   { key = "EXCLUDE", test = "workspace::personal_tests::nested_repository_excludes_once_and_rechecks_before_saving", input = "상위 저장소·기존 CRLF와 주석, 반복 열기와 제외 삭제", expected = "선택 경로 규칙만 보완, 인덱스·원본 보존, 설정·키맵·시트 재열기" },
   { key = "TRACK", test = "workspace::personal_tests::tracked_before_first_commit_switches_all_values_to_pc_permanently", input = "첫 커밋 전 쓰기 사이 강제 추적 후 해제", expected = "추적 경로 안내, PC에서만 최신 값과 기존 설정 유지" },
@@ -1382,7 +1385,7 @@ scope = "D03"
 decisions = ["Q28-002","Q28-019","Q28-036","Q28-038","Q28-044","Q28-055"]
 runner = "pytest"
 source = "tests/ci/test_lessons.py"
-dependencies = ["tests/ci/lessons.py","tests/ci/lessons.toml","tests/ci/policy.py","tests/ci/run.py","docs/D11-task.json","harness.toml"]
+dependencies = ["tests/ci/lessons.py","tests/ci/lessons.toml","tests/ci/policy.py","tests/ci/run.py","docs/D11-task.json","docs/D11-ACK-task.json","harness.toml"]
 given = "현재 회귀 사례, 하네스 계약과 격리된 후속 작업 사본"
 keep = "원래 수용 기준과 필수 검사, 실패 증거를 보존한다."
 cases = [

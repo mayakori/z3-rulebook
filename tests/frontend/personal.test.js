@@ -183,6 +183,12 @@ test("D11 a lost save acknowledgement keeps only the queued newer edit for retry
   expect(status).toHaveBeenLastCalledWith("", false);
 });
 
+function confirmed(project, appZoom) {
+  const view = folder(project, null, appZoom);
+  view.personal.confirmedKey = "appZoom";
+  return view;
+}
+
 test("D11 confirming the same project's applied edit prevents a duplicate write", async () => {
   const { personalWriter } = await import("../../src/personal.js");
   const project = "committed";
@@ -192,12 +198,14 @@ test("D11 confirming the same project's applied edit prevents a duplicate write"
       stored = args.change.appZoom;
       throw new Error("lost acknowledgement");
     }
-    if (cmd === "refresh_folder") return folder(project, null, stored);
+    if (cmd === "refresh_folder") return confirmed(project, stored);
   });
   const writer = personalWriter(folder(project), vi.fn());
   writer.edit("appZoom", 120);
   expect(await writer.flush()).toBe(true);
-  expect(ipc).toHaveBeenCalledWith("refresh_folder", { project, revision: 0, force: false });
+  expect(ipc).toHaveBeenCalledWith("refresh_folder", {
+    project, revision: 0, force: false, confirmPersonal: "appZoom",
+  });
   await writer.retry();
   expect(stored).toBe(120);
   expect(saves()).toHaveLength(1);
@@ -205,14 +213,16 @@ test("D11 confirming the same project's applied edit prevents a duplicate write"
 
 test("D11 an unconfirmed zoom cannot discard a return to the original value", async () => {
   const { personalWriter } = await import("../../src/personal.js");
-  for (const when of ["queued", "after"]) {
+  for (const when of ["queued", "after", "stale"]) {
     ipc.mockReset();
     const first = Promise.withResolvers();
     const status = vi.fn();
     let stored = 100;
     ipc.mockImplementation(async (cmd, args) => {
-      if (cmd === "refresh_folder")
-        return when === "queued" ? folder(when, null, stored) : folder("other");
+      if (cmd === "refresh_folder") {
+        if (when === "stale") return folder(when);
+        return when === "queued" ? confirmed(when, stored) : confirmed("other", 100);
+      }
       if (cmd === "save_personal") {
         stored = args.change.appZoom;
         if (saves().length === 1) return first.promise;
@@ -220,7 +230,7 @@ test("D11 an unconfirmed zoom cannot discard a return to the original value", as
     });
     const writer = personalWriter(folder(when), status);
     writer.edit("appZoom", 120);
-    if (when === "queued") writer.edit("appZoom", 100);
+    if (when !== "after") writer.edit("appZoom", 100);
     first.reject(new Error("lost acknowledgement"));
     expect(await writer.flush()).toBe(false);
     if (when === "after") writer.edit("appZoom", 100);
@@ -240,7 +250,7 @@ test("D11 a confirmed rollback clears the error without rewriting the original",
   const status = vi.fn();
   ipc.mockImplementation(async (cmd) => {
     if (cmd === "save_personal") throw new Error("rollback");
-    if (cmd === "refresh_folder") return folder("rollback");
+    if (cmd === "refresh_folder") return confirmed("rollback", 100);
   });
   const writer = personalWriter(folder("rollback"), status);
   writer.edit("appZoom", 120);
@@ -249,6 +259,28 @@ test("D11 a confirmed rollback clears the error without rewriting the original",
   expect(await writer.flush()).toBe(true);
   expect(saves()).toHaveLength(1);
   expect(status).toHaveBeenLastCalledWith("", false);
+});
+
+test("D11 acknowledgement matches reordered object keys and preserves array order", async () => {
+  const { personalWriter } = await import("../../src/personal.js");
+  const data = folder("settings");
+  const first = { command: "graph.fit", key: "F" };
+  const second = { command: "graph.hide", key: "H" };
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "save_personal") throw new Error("lost acknowledgement");
+    if (cmd === "refresh_folder") return {
+      ...data,
+      personal: {
+        confirmedKey: "keybindings",
+        keybindings: [{ key: "F", command: "graph.fit" }, second],
+      },
+    };
+  });
+  const writer = personalWriter(data, vi.fn());
+  writer.edit("keybindings", [first, second]);
+  expect(await writer.flush()).toBe(true);
+  writer.edit("keybindings", [second, first]);
+  expect(await writer.flush()).toBe(false);
 });
 
 test("F03 an unregistered picker stays usable without issuing writes", async () => {

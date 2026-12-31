@@ -4,6 +4,10 @@
   "scope": {
     "allowed_paths": [
       "src/personal.js",
+      "src-tauri/src/personal.rs",
+      "src-tauri/src/personal/pins.rs",
+      "src-tauri/src/personal_tests.rs",
+      "src-tauri/src/workspace.rs",
       "tests/frontend/personal.test.js",
       "tests/ci/",
       "docs/D11-ACK-task.json",
@@ -13,8 +17,10 @@
   "acceptance_criteria": [
     "저장 도중 또는 응답 유실 뒤 원래 값으로 돌아가도 실제 저장과 일치할 때까지 미저장 표시와 최신 재시도 값을 유지한다.",
     "저장소가 거절한 편집을 취소하면 기존 저장 상태로 돌아간다. 다른 설정의 저장은 독립적으로 처리한다.",
+    "저장 완료를 복구할 때는 원본 파일과 저장소의 일치 여부를 확인한다. 같은 객체의 키 순서 차이는 재저장의 이유가 되지 않는다.",
     "[D11/loss/F14_CONTROL.REFRESH] 저장 직후 확인 응답을 유실시킨다. 첫 변경의 적용 여부를 확인하고 같은 요청을 다시 보내도 한 번만 기록한다. (근거 F14_CONTROL.REFRESH@7c4e9a0 · 작업 검사 F03_VIEW.ACK_READ)",
-    "[D11/loss/F03_VIEW.LOST_ACK] A를 기록하고 B를 대기시킨 뒤 A의 응답을 잃는다. 재시도 두 번 후에도 B가 최종값이며 A와 B는 각각 한 번만 적용된다. (근거 F18_MAIN.ACK@49d0e55 · 작업 검사 F03_VIEW.LOST_ACK)"
+    "[D11/loss/F03_VIEW.LOST_ACK] A를 기록하고 B를 대기시킨 뒤 A의 응답을 잃는다. 재시도 두 번 후에도 B가 최종값이며 A와 B는 각각 한 번만 적용된다. (근거 F18_MAIN.ACK@49d0e55 · 작업 검사 F03_VIEW.LOST_ACK)",
+    "[D11/loss/F03_VIEW.ACK_REVERT] A에서 B로 저장한 뒤 응답 유실 전후에 A로 돌아간다. 같은 대상의 저장 상태를 확인하고, 확인할 수 없으면 마지막 A를 재시도할 때까지 미저장으로 둔다. (근거 F03_VIEW.ACK_REVERT@391c549 · 작업 검사 F03_VIEW.ACK_REVERT)"
   ],
   "required_checks": [
     "tests",

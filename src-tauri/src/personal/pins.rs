@@ -163,6 +163,16 @@ pub(super) fn valid_file(slot: Slot, v: &Value) -> bool {
 }
 
 impl Store {
+    pub(super) fn confirms_profile(&self, key: &str) -> bool {
+        let slots: &[Slot] = match key {
+            "pins" if !self.pins_read_only() => &[Favorites, Bookmarks],
+            "visits" if !self.visits_read_only() => &[Visits],
+            "search" if !self.search_read_only() => &[Search],
+            _ => return false,
+        };
+        self.matches_files(&self.pin_location(self.pins.local), &self.pins.files, slots)
+    }
+
     fn pin_location(&self, local: bool) -> Location {
         let mut loc = if local {
             self.local.clone()
