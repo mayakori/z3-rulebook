@@ -147,7 +147,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     void shortcuts.commands.run("document.open",{id,...(node && {node:true}),...(anchor && {fragment:anchor})});
   }
   root.addEventListener("click",ev=>{
-    const link=ev.target.closest("[data-doc-link],[data-anchor],[role=tab][data-id]");
+    const link=ev.target.closest("[data-doc-link],[role=tab][data-id]");
     if(!link)return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -155,7 +155,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     else activate(link,ev.ctrlKey);
   },true);
   root.addEventListener("auxclick",ev=>{
-    if(ev.target.closest("[data-doc-link],[data-anchor]"))ev.preventDefault();
+    if(ev.target.closest("[data-doc-link]"))ev.preventDefault();
   });
   for(const [command,title,step] of [["reader.next","다음 탭",1],["reader.previous","이전 탭",-1]]){
     shortcuts.commands.register({id:command,title,enabled:ctx=>ctx.detailView && !ctx.menuOpen && canMove(),

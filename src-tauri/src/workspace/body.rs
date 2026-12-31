@@ -313,6 +313,13 @@ impl Workspace {
                 None
             }
         };
+        // A save or undo can change the active image set without a later
+        // read_article poll. Bind the same checked snapshot as the response.
+        if let (Some(detail), Ok(mut readers)) = (&detail, self.readers.lock()) {
+            if let Some(live) = readers.get_mut(label) {
+                live.show(detail);
+            }
+        }
         Ok(Applied {
             ticket: ticket.to_string(),
             id: id.to_owned(),

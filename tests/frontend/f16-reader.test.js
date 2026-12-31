@@ -5,9 +5,8 @@ import { mount, find } from "./fixture.js";
 
 const ipc = mount("article.html", "reader-f16");
 const events = [];
-let data, serial = 0, read, write, clipboard, bridge;
+let data, serial = 0, read, write, clipboard;
 vi.stubGlobal("BroadcastChannel",class {
-  constructor(name) { if (name.includes(".favorites.")) bridge=this; }
   postMessage(m) { events.push(m); }
   close() {}
 });
@@ -17,7 +16,6 @@ HTMLDialogElement.prototype.close ||= function () { this.open=false; };
 Range.prototype.getClientRects ||= () => [];
 Range.prototype.getBoundingClientRect ||= () => new DOMRect();
 HTMLElement.prototype.scrollIntoView ||= () => {};
-const msg=m=>bridge.onmessage({data:{label:"reader-f16",...m}});
 const key=(key,opts={})=>document.activeElement.dispatchEvent(
   new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true,ctrlKey:true,...opts}));
 const context=el=>el.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
@@ -132,9 +130,27 @@ test("F16 tab search preserves context and restores history after image layout",
   expect(find(".facts #palette-evidence")).toBeNull();
   key("Escape",{ctrlKey:false});
   expect(find(".original .palette-hit")).toBeNull();
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
+  expect(command("set_article_editing").at(-1)).toEqual({editing:true});
+  window.dispatchEvent(new CustomEvent("finish-body-edit",{detail:"folder"}));
+  await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toEqual({action:"folder",proceed:true}));
+  expect(command("set_article_editing").at(-1)).toEqual({editing:false});
+  expect(find("#reader-close").open).toBe(false);
 });
 
 test("F16 editing retains drafts during navigation and guards clipboard races",async()=>{
+  data={...data,revision:2,body:data.body+"\n\n- [ ] 확인 전"};
+  refresh();
+  await vi.waitFor(()=>expect(find(".markdown-host input[data-task]")).toBeTruthy());
+  find(".markdown-host input[data-task]").click();
+  await vi.waitFor(()=>expect(find(".markdown-host input[data-task]").checked).toBe(true));
+  expect(command("set_article_editing").at(-1)).toEqual({editing:true});
+  expect(select("c").getAttribute("aria-label")).toContain("저장 안 됨");
+  find(".markdown-host input[data-task]").click();
+  await vi.waitFor(()=>expect(find(".markdown-host input[data-task]").checked).toBe(false));
+  expect(command("set_article_editing").at(-1)).toEqual({editing:false});
+  find(".reading").focus();
   key("e");
   await paste("작성중");
   expect(select("c").getAttribute("aria-label")).toContain("저장 안 됨");
@@ -165,6 +181,7 @@ test("F16 editing retains drafts during navigation and guards clipboard races",a
   refresh();
   await vi.waitFor(()=>expect(find(".cm-content")).toBeNull());
   expect(find("#body-edit").disabled).toBe(true);
+  expect(find(".markdown-host input[data-task]")?.disabled).toBe(true);
   expect(find(".markdown-host").textContent).toContain("작성중");
   read=()=>data;
   refresh();
@@ -180,6 +197,10 @@ test("F16 save protects late edits and pending confirmation before close",async(
   key("e");
   await paste("초안");
   const saving=Promise.withResolvers();
+  // While the write is published the forced refresh cannot supply a new
+  // snapshot yet, even if the reader poll fires before the next command.
+  const available=read;
+  read=()=>null;
   write=()=>saving.promise;
   key("s");
   await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
@@ -189,6 +210,7 @@ test("F16 save protects late edits and pending confirmation before close",async(
   saving.resolve({ticket:"one",detail:null,id:"sim",contentVersion:null});
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
   data={...data,revision:2,extras:[{...data.extras[0],body:request.body,contentVersion:"s2"}]};
+  read=available;
   key("s");
   await vi.waitFor(()=>expect(find("#body-message").textContent).not.toContain("갱신 대기"));
   expect(command("save_article_body")).toHaveLength(1);
@@ -214,10 +236,12 @@ test("F16 save protects late edits and pending confirmation before close",async(
   await vi.waitFor(()=>expect(find("#body-save").hidden).toBe(true));
   await paste("!");
   expect(find(".cm-content").textContent).toBe("초안추가!공급망과 공급망");
+  read=()=>null;
   write=()=>({ticket:"third",id:"sim",detail:null,contentVersion:null});
   key("s");
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
   data={...data,revision:4,extras:[{...data.extras[0],body:"다른 창이 나중에 저장",contentVersion:"s5"}]};
+  read=available;
   key("s");
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("원본 변경"));
   expect(find(".cm-content").textContent).toContain("초안추가!");

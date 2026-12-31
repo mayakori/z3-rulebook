@@ -655,6 +655,11 @@ impl Store {
         }
         value
     }
+    pub(crate) fn save_reader_width(&mut self, field: WidthField, value: Option<u32>) -> Result<Value, String> {
+        self.save(Change::ReaderWidth(field, value))?;
+        // The full view can include megabytes of theme CSS unrelated to sizing.
+        Ok(self.value(Workspace)["readerWidths"].take())
+    }
     pub fn save(&mut self, change: Change) -> Result<Value, String> {
         self.current()?;
         let active = if self.on_pc {

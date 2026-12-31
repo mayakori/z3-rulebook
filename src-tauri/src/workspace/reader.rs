@@ -50,12 +50,14 @@ impl Reader {
             origin,
             explicit_close: false,
             fragment,
+            images: Default::default(),
         }
     }
 
     pub(super) fn show(&mut self, detail: &Detail) {
         self.id = detail.doc.id.clone();
         self.kind = detail.doc.kind;
+        self.images = Arc::clone(&detail.images);
         let tabs = detail
             .extras
             .iter()
@@ -111,7 +113,7 @@ pub(super) fn reader_size(zoom: u16, work: Option<(f64, f64)>) -> (f64, f64) {
 fn with_reader<T>(
     window: &WebviewWindow,
     project: &str,
-    op: impl FnOnce(&mut Folder) -> Result<T, String>,
+    op: impl FnOnce(&mut Folder, &Reader) -> Result<T, String>,
 ) -> Result<T, String> {
     let app = window.state::<Workspace>();
     let mut current = app.current.lock().map_err(|_| LOCK_ERROR)?;
@@ -119,14 +121,15 @@ fn with_reader<T>(
         .as_mut()
         .filter(|f| f.id == project && !f.unavailable)
         .ok_or("원래 데이터 폴더가 닫혔습니다.")?;
-    if app.binding(window.label())?.project != project {
+    let reader = app.binding(window.label())?;
+    if reader.project != project {
         return Err("다른 데이터 폴더의 상세 창입니다.".into());
     }
     let _pin = folder.binding.as_ref().map(|b| b.pin()).transpose()?;
     if let Some(store) = &folder.personal {
         store.current()?;
     }
-    op(folder)
+    op(folder, &reader)
 }
 
 #[tauri::command]
@@ -136,8 +139,9 @@ pub async fn article_embed(
     id: String,
 ) -> Result<Embed, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_reader(&window, &project, |folder| {
+        with_reader(&window, &project, |folder, reader| {
             let doc = folder.source(&id)?;
+            reader.images.lock().map_err(|_| LOCK_ERROR)?.allow(doc);
             Ok(Embed {
                 target: Target::from(doc),
                 body: doc.body.clone(),
@@ -159,9 +163,13 @@ pub async fn article_image(
     wiki: Option<bool>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_reader(&window, &project, |folder| {
+        with_reader(&window, &project, |folder, reader| {
             let doc = folder.source(&id)?;
-            markdown::reader_image(&folder.root, doc, &src, wiki.unwrap_or(false))
+            reader
+                .images
+                .lock()
+                .map_err(|_| LOCK_ERROR)?
+                .url(&folder.root, doc, &src, wiki.unwrap_or(false))
                 .ok_or_else(|| "폴더 안의 이미지 파일을 확인하세요.".into())
         })
     })
@@ -169,25 +177,22 @@ pub async fn article_image(
     .map_err(|e| e.to_string())?
 }
 
+// The caption can close this reader in the very next window message. Accept
+// and publish this single-field commit in order, while its binding is live.
 #[tauri::command]
-pub async fn save_reader_width(
+pub fn save_reader_width(
     window: WebviewWindow,
     project: String,
     field: personal::WidthField,
     value: Option<u32>,
 ) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        with_reader(&window, &project, |folder| {
-            let store = folder
-                .personal
-                .as_mut()
-                .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
-            store.save(personal::Change::ReaderWidth(field, value))?;
-            Ok(store.view()["readerWidths"].take())
-        })
+    with_reader(&window, &project, |folder, _| {
+        let store = folder
+            .personal
+            .as_mut()
+            .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
+        store.save_reader_width(field, value)
     })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Eq, PartialEq)]

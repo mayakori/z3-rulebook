@@ -32,6 +32,7 @@ function focus(){
 const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
 const editor=installReaderHistory({
   current:()=>current,selected,display,paintTabs,notify,
+  redisplay:()=>display(current,undefined,unavailable),
   forget(id){states.delete(id);carets.delete(id);},
   redraw(){
     const page=position.capture();
@@ -200,7 +201,7 @@ function lockSource(error){
   $("#reader-verdict").hidden=true;
   notify("원본 확인 불가 · "+current.doc.file+" · "+String(error));
 }
-function display(data,page){
+function display(data,page,locked=false){
   const sameProject=project===data.project;
   const same=sameProject && current?.doc.id===data.doc.id;
   if(!sameProject && editor.hasChanges()){
@@ -220,7 +221,7 @@ function display(data,page){
     stopTheme=watchReaderTheme($(".reading"),data.documentTheme);
   }
   current=data;
-  unavailable=false;
+  unavailable=locked;
   bindFolderZoom(data.project,data.appZoom);
   if(!bindAppearance(data) && (!sameProject || Object.hasOwn(data,"keybindings")))shortcuts.applyKeybindings(data.keybindings);
   project=data.project;
@@ -233,6 +234,11 @@ function display(data,page){
   renderFacts(data);
   parts=editor.bind(data);
   part=parts.find(x=>x.id===page?.id && (!x.error || x.recovery)) || parts[0];
+  if(locked){
+    editor.missing("원본 확인 불가");
+    $("#reader-verdict").hidden=true;
+    notify("원본 확인 불가 · "+doc.file);
+  }
   // A confirmed save changes the version and flushes editor history. Keep
   // the selection on the same text, including input made during publication.
   if(page && page.id===part.id && editingText!=null && editingText===visible().body)

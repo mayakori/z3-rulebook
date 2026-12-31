@@ -3,14 +3,14 @@ import { invoke } from "./project.js";
 import { workHistory } from "./work-history.js";
 
 export function articleParts(data){
-  const {doc,project,documents,body,bodyStart,contentVersion,html,runs,sourceBlocks}=data;
-  return [{...doc,project,documents,body,bodyStart,contentVersion,html,runs,sourceBlocks},
+  const {doc,project,documents,body,bodyStart,contentVersion,runs}=data;
+  return [{...doc,project,documents,body,bodyStart,contentVersion,runs},
     ...data.extras.map(item=>({...item,kind:"note",name:item.title,project,documents}))];
 }
 
 // Draft identity is independent of the claim hosting a tab. Files and
 // versions always come from a successful native read, never from a label.
-export function installReaderHistory({current,selected,display,redraw,paintTabs,navigating,notify,forget}){
+export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,notify,forget}){
   const drafts=new Map();
   const edit=$("#body-edit"),message=$("#body-message"),close=$("#reader-close"),compare=$("#reader-conflict");
   let project,editing=false,writing=false,epoch=0,registered=false,registration=Promise.resolve(true);
@@ -89,10 +89,15 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
       if(part.body===d.pending.text && part.contentVersion!==d.base.contentVersion){
         d.base=part;
         if(d.text===part.body)drafts.delete(part.id);
-      } else if(part.contentVersion===d.base.contentVersion)return;
+      }else{
+        // A second writer can revert the file to the original bytes while
+        // publication is awaiting a read. Never treat that as permission to
+        // write again without showing the two versions first.
+        d.replaced=true;
+      }
       d.pending=null;
     }
-    if(part.contentVersion!==d.base.contentVersion)d.latest=part;
+    if(d.replaced || part.contentVersion!==d.base.contentVersion)d.latest=part;
     else d.base=part;
   }
   function bind(data){
@@ -217,7 +222,7 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
       forget(base.id);
       if(apply)input(latest,merged.value);
       protect();
-      display(current());
+      redisplay();
     };
     $("#compare-apply").onclick=()=>resolve(true);
     $("#compare-discard").onclick=()=>resolve(false);
@@ -264,7 +269,7 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
     if(!writing && !finishing && drafts.delete(id)){
       forget(id);
       protect();
-      display(current());
+      redisplay();
       closeList();
     }
   };
@@ -282,7 +287,7 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
     if(writing || finishing)return;
     for(const id of drafts.keys())forget(id);
     drafts.clear();
-    display(current());
+    redisplay();
     void finish(true);
   };
   $("#save-close").onclick=async()=>{

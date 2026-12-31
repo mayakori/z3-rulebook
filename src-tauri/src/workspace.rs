@@ -96,6 +96,7 @@ struct Reader {
     origin: Vec<String>,
     explicit_close: bool,
     fragment: Option<String>,
+    images: Arc<Mutex<markdown::ReaderImages>>,
     // Only sources actually shown in this window may be saved after navigation.
     opened: HashMap<String, (Kind, Vec<String>)>,
 }
@@ -135,6 +136,8 @@ pub struct Article {
 #[derive(Serialize)]
 pub struct Detail {
     body: String,
+    #[serde(skip)]
+    images: Arc<Mutex<markdown::ReaderImages>>,
     #[serde(rename = "bodyStart")]
     body_start: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -355,8 +358,8 @@ impl Folder {
             return Err("원본 폴더를 확인할 수 없습니다.".into());
         }
         let doc = self.source(id)?;
-        let mut budget = 24 * 1024 * 1024;
-        let html = markdown::render_links(&self.root, doc, &mut budget, &self.catalog);
+        let mut images = markdown::ReaderImages::default();
+        let html = markdown::render_links(&self.root, doc, &mut images, &self.catalog);
         let extras = doc
             .notes
             .iter()
@@ -378,7 +381,7 @@ impl Folder {
                         runs: markdown::runs(note),
                         title: note.name.clone(),
                         file: note.file.clone(),
-                        html: markdown::render_links(&self.root, note, &mut budget, &self.catalog),
+                        html: markdown::render_links(&self.root, note, &mut images, &self.catalog),
                     },
                     Err(error) =>
                     Article {
@@ -435,6 +438,7 @@ impl Folder {
         let personal = self.personal();
         Ok(Detail {
             body: doc.body.clone(),
+            images: Arc::new(Mutex::new(images)),
             body_start: doc.body_start,
             fragment: None,
             documents: self.catalog.docs.iter().map(reader::Target::from).collect(),

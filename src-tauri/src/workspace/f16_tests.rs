@@ -164,6 +164,54 @@ fn reader_sources_links_and_checked_media() {
     ] {
         assert!(image(src).is_err(), "{src}");
     }
+    // The UI can ask for a later tab's image first. Its request order must
+    // not displace an earlier Markdown or wiki image from the 24 MiB budget.
+    for path in ["first.gif", "설명/second.gif"] {
+        let path = f.root.join(path);
+        fs::write(&path, gif).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(12 * 1024 * 1024)
+            .unwrap();
+    }
+    let main = f.root.join("d.md");
+    let body = fs::read_to_string(&main).unwrap();
+    fs::write(&main, format!("{body}\n![먼저](first.gif)\n")).unwrap();
+    fs::write(
+        f.root.join("설명/s.md"),
+        format!("{HEADER}![[second.gif|180]]\n![나중](../사진.gif)"),
+    )
+    .unwrap();
+    let snapshot = f.detail(&w);
+    assert!(
+        image("../사진.gif").is_err(),
+        "later tab may not claim the first slot"
+    );
+    assert!(!snapshot["html"].as_str().unwrap().contains("data:image/"));
+    assert!(!snapshot["extras"][0]["html"]
+        .as_str()
+        .unwrap()
+        .contains("data:image/"));
+    let embedded = json!({"project":f.project, "id":"t"});
+    invoke(&w, "article_embed", embedded).unwrap();
+    assert!(invoke(
+        &w,
+        "article_image",
+        json!({"project":f.project,"id":"t","src":"사진.gif"})
+    )
+    .is_err());
+    assert!(invoke(
+        &note,
+        "article_image",
+        json!({"project":f.project,"id":"s","src":"../사진.gif"})
+    )
+    .is_ok());
+    // Freeing one source slot makes room on the very next checked revision.
+    fs::write(&main, body).unwrap();
+    f.detail(&w);
+    assert!(image("../사진.gif").is_ok());
     fs::copy(f.root.join("설명/s.md"), f.root.join("duplicate.md")).unwrap();
     assert!(f.detail(&w)["extras"][0]["error"]
         .as_str()
@@ -319,6 +367,18 @@ fn reader_preferences_preserve_workspace_and_settings() {
         json!({"document":630})
     );
     assert_eq!(saved()["workspace"], snapshot);
+    // A close right after the wheel event can remove the native binding
+    // before any detached task runs. The command must already own the change.
+    let last = reader::save_reader_width(
+        window.clone(),
+        next.project.clone(),
+        personal::WidthField::Document,
+        Some(620),
+    );
+    state.forget(window.label());
+    assert_eq!(last.unwrap(), json!({"document":620}));
+    let reopened = state.select_development(f.root.clone(), &f.data).unwrap();
+    assert_eq!(reopened.personal["readerWidths"], json!({"document":620}));
 }
 
 #[test]

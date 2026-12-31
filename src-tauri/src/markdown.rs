@@ -1,8 +1,11 @@
 use crate::{catalog::Document, storage};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use percent_encoding::percent_decode_str;
-use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
-use std::path::{Component, Path};
+use pulldown_cmark::{html, Event, LinkType, Options, Parser, Tag, TagEnd};
+use std::{
+    collections::{HashMap, HashSet, hash_map::Entry},
+    path::{Component, Path, PathBuf},
+};
 
 // The inspector only needs a short plain-text preview. Do not read images or
 // send raw Markdown/HTML in the catalog. Full rendering stays in the reader.
@@ -60,22 +63,37 @@ pub(crate) fn image_path(doc: &Document, dest: &str) -> Option<std::path::PathBu
     matches!(ext.as_str(), "jpeg" | "jpg" | "png" | "gif" | "webp").then_some(rel)
 }
 
-fn image(root: &Path, doc: &Document, dest: &str, budget: &mut u64) -> Option<String> {
-    let rel = image_path(doc, dest)?;
-    image_data(root, &rel, budget)
-}
-
 fn hidden(path: &Path) -> bool {
     path.iter().any(|part| matches!(part.to_string_lossy().to_ascii_lowercase().as_str(),
         ".gamerules" | ".git" | ".obsidian" | ".lake" | "node_modules"))
 }
 
-fn image_data(root: &Path, rel: &Path, budget: &mut u64) -> Option<String> {
-    if hidden(rel) || storage::personal_path(&root.join(rel)) {
+const IMAGE_LIMIT: u64 = 12 * 1024 * 1024;
+const READER_LIMIT: u64 = 24 * 1024 * 1024;
+
+struct Raster {
+    mime: &'static str,
+    bytes: Vec<u8>,
+}
+
+impl Raster {
+    fn url(&self) -> String {
+        format!("data:image/{};base64,{}", self.mime, STANDARD.encode(&self.bytes))
+    }
+}
+
+fn image_data(root: &Path, rel: &Path, budget: &mut u64) -> Option<Raster> {
+    if *budget == 0 || hidden(rel) || storage::personal_path(&root.join(rel)) {
         return None;
     }
     let ext = rel.extension()?.to_str()?.to_ascii_lowercase();
-    let b = storage::read(root, rel, (*budget).min(12 * 1024 * 1024)).ok()?;
+    let limit = (*budget).min(IMAGE_LIMIT);
+    // Avoid reading the first 12 MiB of every oversized attachment. The
+    // guarded read still enforces the limit if it grew after the size check.
+    if storage::checked_path(root, rel).ok()?.symlink_metadata().ok()?.len() > limit {
+        return None;
+    }
+    let b = storage::read(root, rel, limit).ok()?;
     let mime = match ext.as_str() {
         "jpeg" | "jpg" if b.starts_with(b"\xff\xd8\xff") => "jpeg",
         "png" if b.starts_with(b"\x89PNG\r\n\x1a\n") => "png",
@@ -84,17 +102,16 @@ fn image_data(root: &Path, rel: &Path, budget: &mut u64) -> Option<String> {
         _ => return None,
     };
     *budget -= b.len() as u64;
-    Some(format!("data:image/{mime};base64,{}", STANDARD.encode(b)))
+    Some(Raster { mime, bytes: b })
 }
 
-pub(crate) fn reader_image(root: &Path, doc: &Document, src: &str, wiki: bool) -> Option<String> {
+fn reader_image_path(root: &Path, doc: &Document, src: &str, wiki: bool) -> Option<PathBuf> {
     if src.is_empty() || src.len() > 4096 {
         return None;
     }
     let local = image_path(doc, src)?;
-    let mut budget = 12 * 1024 * 1024;
     if !wiki || !matches!(storage::checked_path(root, &local), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-        return image_data(root, &local, &mut budget);
+        return Some(local);
     }
     // An unqualified ![[file.jpg]] may refer to a unique attachment in
     // another directory. Never fall back to a namesake for an explicit path.
@@ -118,16 +135,63 @@ pub(crate) fn reader_image(root: &Path, doc: &Document, src: &str, wiki: bool) -
             found = Some(entry.into_path());
         }
     }
-    image_data(root, found?.strip_prefix(root).ok()?, &mut budget)
+    Some(found?.strip_prefix(root).ok()?.to_owned())
+}
+
+// One checked reader snapshot owns the image budget. Reserve in Markdown
+// order, first the body then the attached tabs. Editor previews and one-level
+// embeds share what remains. Repeated hydration reuses the same raw bytes.
+pub(crate) struct ReaderImages {
+    remaining: u64,
+    files: HashMap<PathBuf, Raster>,
+    sources: HashSet<String>,
+}
+
+impl Default for ReaderImages {
+    fn default() -> Self {
+        Self { remaining: READER_LIMIT, files: HashMap::new(), sources: HashSet::new() }
+    }
+}
+
+impl ReaderImages {
+    pub(crate) fn allow(&mut self, doc: &Document) {
+        self.sources.insert(doc.id.clone());
+    }
+
+    fn load(&mut self, root: &Path, doc: &Document, src: &str, wiki: bool) -> Option<&Raster> {
+        if !self.sources.contains(&doc.id) {
+            return None;
+        }
+        let path = reader_image_path(root, doc, src, wiki)?;
+        match self.files.entry(path) {
+            Entry::Occupied(slot) => Some(slot.into_mut()),
+            Entry::Vacant(slot) => {
+                let image = image_data(root, slot.key(), &mut self.remaining)?;
+                Some(slot.insert(image))
+            }
+        }
+    }
+
+    pub(crate) fn url(&mut self, root: &Path, doc: &Document, src: &str, wiki: bool) -> Option<String> {
+        self.load(root, doc, src, wiki).map(Raster::url)
+    }
 }
 
 #[cfg(test)]
 pub fn render(root: &Path, doc: &Document, budget: &mut u64) -> String {
-    render_body(root, doc, budget, None)
+    render_body(doc, None, |src, _| {
+        image_data(root, &image_path(doc, src)?, budget).map(|image| image.url())
+    })
 }
 
-pub fn render_links(root: &Path, doc: &Document, budget: &mut u64, catalog: &crate::catalog::Catalog) -> String {
-    render_body(root, doc, budget, Some(catalog))
+pub fn render_links(root: &Path, doc: &Document, images: &mut ReaderImages, catalog: &crate::catalog::Catalog) -> String {
+    images.allow(doc);
+    render_body(doc, Some(catalog), |src, wiki| {
+        // The legacy text fallback preserves links and alt text. Only the
+        // mounted reader requests data URLs, never duplicate them in HTML.
+        images.load(root, doc, src, wiki);
+        None
+    })
 }
 
 // Only a known, unique catalog ID may be activated. This resolves a relative
@@ -153,10 +217,14 @@ fn link_id<'a>(doc: &Document, dest: &str, catalog: &'a crate::catalog::Catalog)
     catalog.docs.iter().find(|d| !d.conflict && d.path == path).map(|d| d.id.as_str())
 }
 
-fn render_body(root: &Path, doc: &Document, budget: &mut u64, catalog: Option<&crate::catalog::Catalog>) -> String {
+fn render_body(
+    doc: &Document,
+    catalog: Option<&crate::catalog::Catalog>,
+    mut image: impl FnMut(&str, bool) -> Option<String>,
+) -> String {
     let md = Parser::new_ext(
         &doc.body,
-        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_WIKILINKS,
     );
     let mut result = String::new();
     let mut images = vec![];
@@ -179,7 +247,7 @@ fn render_body(root: &Path, doc: &Document, budget: &mut u64, catalog: Option<&c
             title,
             id,
         }) => {
-            let src = image(root, doc, &dest_url, budget);
+            let src = image(&dest_url, matches!(link_type, LinkType::WikiLink { .. }));
             images.push(src.is_some());
             Some(match src {
                 Some(src) => Event::Start(Tag::Image {
@@ -188,6 +256,7 @@ fn render_body(root: &Path, doc: &Document, budget: &mut u64, catalog: Option<&c
                     title,
                     id,
                 }),
+                None if catalog.is_some() => Event::Text("[이미지] ".into()),
                 None => Event::Text("[이미지 열기 불가] ".into()),
             })
         }
