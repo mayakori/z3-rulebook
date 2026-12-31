@@ -10,8 +10,18 @@ customElements.define("rg-number-slider", class extends HTMLElement {
     this.input=input;
     this.button=button;
     this.unit=this.getAttribute("unit") || "";
+    // An interaction tick is relative to the displayed value. Native range
+    // step would round restored values to a grid anchored at the current min.
+    const requested=Number(this.getAttribute("tick"));
+    const tick=Number.isFinite(requested) && requested>0 ? requested : 0;
     const step=Number(this.getAttribute("wheel-step"));
-    const wheelStep=Number.isFinite(step) && step>0 ? step : Number(input.step)||1;
+    const wheelStep=Number.isFinite(step) && step>0 ? step : tick || Number(input.step) || 1;
+    const nudge=delta=>{
+      if (this.gesture) return;
+      const before=input.valueAsNumber;
+      input.value=before+delta;
+      if (input.valueAsNumber!==before) this.emit("commit",input.valueAsNumber);
+    };
     this.renderValue();
     input.addEventListener("pointerdown",e=>{
       if (e.isPrimary && e.button===0 && !input.disabled) this.begin(e.pointerId);
@@ -21,21 +31,31 @@ customElements.define("rg-number-slider", class extends HTMLElement {
         input.value=this.gesture.start;
         return;
       }
+      if (tick && this.gesture) {
+        const {start}=this.gesture;
+        const raw=input.valueAsNumber;
+        if (raw!==Number(input.min) && raw!==Number(input.max))
+          input.value=start+Math.round((raw-start)/tick)*tick;
+        if (input.valueAsNumber===this.preview) return;
+      }
       this.emit(this.gesture ? "preview" : "commit",input.valueAsNumber);
     });
     input.addEventListener("keydown",e=>{
       if (e.key==="Escape" && this.gesture) {
         e.preventDefault();
         this.cancel();
+        return;
       }
+      if (!tick || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || input.disabled) return;
+      const direction={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1};
+      if (!Object.hasOwn(direction,e.key)) return;
+      e.preventDefault();
+      nudge(direction[e.key]*tick);
     });
     this.addEventListener("wheel",e=>{
       if (e.defaultPrevented || !e.deltaY || e.ctrlKey || e.metaKey || e.altKey || input.disabled) return;
       e.preventDefault();
-      if (this.gesture) return;
-      const before=input.valueAsNumber;
-      input.valueAsNumber=before-Math.sign(e.deltaY)*wheelStep;
-      if (input.valueAsNumber!==before) this.emit("commit",input.valueAsNumber);
+      nudge(-Math.sign(e.deltaY)*wheelStep);
     },{passive:false});
     button.addEventListener("click",()=>{
       input.value=input.defaultValue;

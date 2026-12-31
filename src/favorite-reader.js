@@ -88,7 +88,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
             "행 " +
             active.point.column +
             "열 · " +
-            (repair ? "새 위치를 확인하세요." : key + " · Esc로 커서 해제")
+            (repair ? "새 위치를 확인하세요." : key + " · Esc로 위치 선택 해제")
         : repair
           ? "위치 유실 · 본문에서 새 위치를 클릭하세요."
           : key +

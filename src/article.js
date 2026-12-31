@@ -79,6 +79,8 @@ function setup(){
       </div>
     </section>`;
   const rail=$("#document-tabs");
+  // Live settings apply the new keymap after the appearance event.
+  window.addEventListener("reader-appearance",()=>queueMicrotask(paintTabs));
   for(const [id,sign] of [["prev-tabs",-1],["next-tabs",1]])
     $("#"+id).onclick=()=>{rail.scrollLeft+=sign*rail.clientWidth*.8;fitTabs();};
   rail.onscroll=()=>fitTabs();
@@ -119,10 +121,12 @@ function paintTabs(){
     const selected=p===part;
     const state=editor.status(p.id);
     const note=state || p.error;
+    const key=navigation.tabShortcut(i);
+    const hint=[p.file || p.name,key,"Ctrl+클릭으로 새 창에서 열기"].filter(Boolean).join(" · ");
     return `<button class="doc-tab" role="tab" data-id="${e(p.id)}" id="reader-tab-${i}"
       aria-selected="${selected}" aria-controls="reader-pane" tabindex="${selected?0:-1}"
       aria-label="${e([name,note].filter(Boolean).join(" · "))}" aria-haspopup="menu"
-      title="${e(p.file || p.name)} · Ctrl+클릭으로 새 창에서 열기">
+      ${key?`aria-keyshortcuts="${e(key.replace(/\bCtrl\b/i,"Control"))}"`:""} title="${e(hint)}">
       <span>${e(name)}</span>${state?'<i class="draft-dot"></i>':""}
       ${note && note!=="저장 안 됨"?`<small class="warn">${e(note)}</small>`:""}</button>`;
   }).join("");

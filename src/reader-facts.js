@@ -102,7 +102,7 @@ export function renderFacts(data) {
   verdict(ev);
   $("#statement").hidden=!claim;
   $("#statement .original").innerHTML=claim ? original(data) : "";
-  $(".facts").innerHTML=facts(data,report,ev)+`<section class="line source">${e(doc.file)}<br>ID · ${e(doc.id)}</section>`;
+  $(".facts").innerHTML=facts(data,report,ev);
   for (const old of $(".facts").querySelectorAll("[data-open]")){
     old.dataset.docLink=old.dataset.open;
     delete old.dataset.open;

@@ -15,8 +15,9 @@ export function mountPalette(reader) {
   host.innerHTML = `<div class="palette-line">
     <button type="button" id="palette-tool"></button>
     <input id="palette-query" type="text" maxlength="1024" autocomplete="off" spellcheck="false"
-      aria-describedby="palette-key-tip" aria-keyshortcuts="Tab">
-    <span id="palette-key-tip" class="rg-sr">Tab으로 명령, 고급 검색, Codex 입력을 순환합니다. Esc로 닫습니다.</span>
+      aria-describedby="palette-key-tip" aria-keyshortcuts="${reader ? "Tab Shift+Tab" : "Tab"}">
+    <span id="palette-key-tip" class="rg-sr">${reader ? "Tab 또는 Shift+Tab으로 고급 검색과 Codex 입력을 전환합니다."
+      : "Tab으로 명령, 고급 검색, Codex 입력을 순환합니다."} Esc로 닫습니다.</span>
     <kbd id="palette-key"></kbd>
     </div><div id="palette-popup" hidden><div id="palette-count"></div>
     <div id="palette-results" role="listbox" aria-label="후보"></div></div>
@@ -70,20 +71,21 @@ export function mountPalette(reader) {
     observer.disconnect();
     window.removeEventListener("app-zoom",layout);
   },{once:true});
-  function describe(mode, shortcut, expanded) {
-    const find = mode==="find", draft = mode==="codex";
+  function describe(mode, shortcut, expanded, toolMode) {
+    const find = mode==="find" || (!mode && reader), draft = mode==="codex";
     const name = draft ? "Codex 입력 · 초안만 작성" : find ? "고급 검색" : "커맨드 팔레트";
     host.dataset.mode=draft ? "codex" : find ? "find" : "command";
     host.toggleAttribute("data-open",!!mode);
     input.placeholder = !mode ? (reader ? "이 창에서 찾기" : "명령 또는 노드 찾기") :
       draft ? "요청 초안 입력" : find ? "현재 창에서 찾기" : mode==="remove" ? "시트에서 제거할 노드 선택" :
       mode==="add" ? "추가할 노드 또는 명제 선택" : "";
-    tool.innerHTML=ic(draft ? "terminal" : find || (!mode && reader) ? "search" : "right");
-    tool.title=find || draft || (!mode && reader) ? "커맨드 팔레트로 전환" : "고급 검색으로 전환";
+    tool.innerHTML=ic(draft ? "terminal" : find ? "search" : "right");
+    tool.title=toolMode==="codex" ? "Codex 입력으로 전환" :
+      toolMode==="find" ? "고급 검색으로 전환" : "커맨드 팔레트로 전환";
     tool.setAttribute("aria-label",tool.title);
     key.hidden=!!mode || !shortcut;
     key.textContent=shortcut;
-    input.setAttribute("aria-label",!mode && reader ? "고급 검색" : name);
+    input.setAttribute("aria-label",name);
     input.setAttribute("role",draft ? "textbox" : "combobox");
     input.removeAttribute("aria-activedescendant");
     if (draft) {

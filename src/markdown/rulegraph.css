@@ -60,7 +60,7 @@
   letter-spacing:-.032em;
   text-wrap:pretty;
 }
-#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(h2,.md-h2) {
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(h1,.md-h1) {
   padding-bottom:.48em !important;
   background:
     linear-gradient(var(--rg-title) 0 0) left bottom / 2em 2px no-repeat,

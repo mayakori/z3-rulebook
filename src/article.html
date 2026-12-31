@@ -31,7 +31,7 @@
           </div>
           <button id="body-edit" title="편집 모드로 전환 · Ctrl+E" aria-keyshortcuts="Control+e" aria-label="편집" aria-pressed="false" disabled><i data-rg-icon="pencil"></i></button>
         </header>
-        <div id="command-palette" role="group" aria-label="명령, 고급 검색, Codex 입력" hidden></div>
+        <div id="command-palette" role="group" aria-label="고급 검색, Codex 입력" hidden></div>
         <section id="statement" hidden><strong>명제 원문</strong><p class="original"></p></section>
         <div id="body" class="paper"></div>
         <footer id="pin-tools" hidden>
@@ -47,7 +47,7 @@
             <button id="work-undo" aria-label="실행 취소" disabled><i data-rg-icon="undo"></i></button>
             <button id="work-redo" aria-label="다시 실행" disabled><i data-rg-icon="redo"></i></button>
           </div>
-          <rg-number-slider id="document-width" unit="px" wheel-step="10">
+          <rg-number-slider id="document-width" unit="px" tick="25">
             <label for="reader-width">문서 폭</label>
             <input id="reader-width" type="range" aria-label="문서 폭" step="1" />
             <button title="기본 문서 폭으로 복원" aria-label="기본 문서 폭으로 복원"></button>

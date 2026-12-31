@@ -25,7 +25,11 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
   const say = text=>{ $("#palette-feedback").textContent=text; };
   const ready = ()=>!!current().data?.project && !blocked();
   const shortcut = id=>shortcuts.localKeys(id)[0] || "";
-  const next = {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
+  const defaultMode=reader ? "find" : "command";
+  const next=reader ? {find:"codex",codex:"find"} :
+    {command:"find",add:"find",remove:"find",find:"codex",codex:"command"};
+  // The main window's search icon toggles back to commands, while Tab visits Codex.
+  const toolMode=()=>!reader && mode()==="find" ? "command" : next[mode() || defaultMode];
   const dialog=document.createElement("dialog");
   dialog.id="palette-confirm";
   dialog.setAttribute("aria-labelledby","palette-prompt");
@@ -77,7 +81,7 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
     if (replace && !reader) channel?.postMessage({type:"snapshot",history});
     host.hidden=!token;
     ui.layout();
-    if (!session) ui.describe(null,shortcut(reader ? "rule.find" : "commandPalette.open"),false);
+    if (!session) show();
   }
   window.addEventListener("pagehide",()=>channel?.close(),{once:true});
 
@@ -112,7 +116,7 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
   }
   function show() {
     const expanded=!!session && !session.collapsed && mode()!=="codex";
-    ui.describe(mode(),shortcut(reader ? "rule.find" : "commandPalette.open"),expanded);
+    ui.describe(mode(),shortcut(reader ? "rule.find" : "commandPalette.open"),expanded,toolMode());
     if (expanded) {
       ui.show(session.rows,mode(),session.text,session.expanded);
       ui.select(session.index,true);
@@ -169,6 +173,7 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
     preview();
   }
   function restoreVisual() {
+    if (reader) say("");
     clearMatches();
     readerSearch?.clear();
     graph?.clearPreview();
@@ -353,7 +358,6 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
   // Delay pointer focus until a click. While the prompt is closed, its whole
   // line can start the same native move as the surrounding title bar.
   const line=host.querySelector(".palette-line");
-  const defaultMode=reader ? "find" : "command";
   let press, suppressClick=false;
   function endPress() {
     const old=press;
@@ -399,15 +403,12 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
   });
   input.onkeydown=ev=>{
     if (!session || pending) return;
-    const plain=!ev.metaKey && !ev.altKey && !ev.shiftKey && !ev.ctrlKey;
-    if (ev.key==="Tab" && plain) {
+    const modified=ev.metaKey || ev.altKey || ev.ctrlKey;
+    const plain=!modified && !ev.shiftKey;
+    if (ev.key==="Tab" && !modified && (reader || !ev.shiftKey)) {
       const ignore=shortcuts.widgetBlocked(ev) || ev.repeat || composing;
       ev.preventDefault();
-      if (!ignore) {
-        const target=next[mode()];
-        if (reader && target==="command") requestCommand();
-        else open(target);
-      }
+      if (!ignore) open(next[mode()]);
       return;
     }
     if (shortcuts.widgetBlocked(ev) || composing) return;
@@ -428,9 +429,7 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
     if (!ev.repeat) close({restore:true});
   });
   tool.onclick=()=>{
-    if (composing) return;
-    if (mode()==="find" || mode()==="codex" || (!mode() && reader)) requestCommand();
-    else open("find");
+    if (!composing) open(toolMode());
   };
   host.onmousedown=ev=>{if(ev.target!==input)ev.preventDefault();};
   document.addEventListener("pointermove",ev=>{

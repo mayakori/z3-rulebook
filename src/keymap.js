@@ -1,3 +1,5 @@
+export const READER_TAB_COMMANDS = Array.from({ length: 9 }, (_, index) => "reader.tab" + (index + 1));
+
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
@@ -5,6 +7,9 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "reader.save", key: "Ctrl+S", when: "detailView", fallback:true },
   { command: "reader.next", key: "Ctrl+Tab", when: "detailView", fallback:true },
   { command: "reader.previous", key: "Ctrl+Shift+Tab", when: "detailView", fallback:true },
+  ...READER_TAB_COMMANDS.map((command, index) => ({
+    command, key: "Ctrl+" + (index + 1), when: "detailView", fallback: true,
+  })),
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.

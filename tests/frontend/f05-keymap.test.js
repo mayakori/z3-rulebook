@@ -75,11 +75,12 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 16)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 25)).toEqual([
     { command: "reader.edit", key:"Ctrl+E", when:"detailView" },
     { command: "reader.save", key:"Ctrl+S", when:"detailView" },
     { command: "reader.next", key:"Ctrl+Tab", when:"detailView" },
     { command: "reader.previous", key:"Ctrl+Shift+Tab", when:"detailView" },
+    ...[1,2,3,4,5,6,7,8,9].map(n => ({ command: "reader.tab" + n, key: "Ctrl+" + n, when: "detailView" })),
     { command: "commandPalette.open", key: "Ctrl+P" },
     { command: "rule.find", key: "Ctrl+F" },
     { command: "node.unplace", key: "Delete", aliases: ["Backspace"], when: "rulesView && boardFocused && hasSelection && !inputFocused" },

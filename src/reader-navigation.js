@@ -1,4 +1,5 @@
 import { $, $$, root, shortcuts } from "./common.js";
+import { READER_TAB_COMMANDS } from "./keymap.js";
 import { invoke } from "./project.js";
 import { bindTravel } from "./navigation.js";
 
@@ -13,6 +14,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
   let changing=false,channel,project,generation=0;
   const pending=()=>changing;
   const canMove=()=>current() && !changing && !blocked();
+  const selectable=part=>part && (!part.error || part.recovery);
   const stack=dir=>dir==="back"?back:forward;
   const visit=id=>channel?.postMessage({type:"visit",id});
   const tabKey=(root,id)=>JSON.stringify([root,id]);
@@ -53,7 +55,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
   function tab(id,{dir,search=false,locate=false}={}){
     if(!canMove())return false;
     const part=parts().find(x=>x.id===id);
-    if(!part || part.error && !part.recovery){
+    if(!selectable(part)){
       notify(part?.error || "문서를 확인할 수 없습니다.");
       return false;
     }
@@ -157,15 +159,30 @@ export function installReaderNavigation({current, selected, parts, capture, disp
   root.addEventListener("auxclick",ev=>{
     if(ev.target.closest("[data-doc-link]"))ev.preventDefault();
   });
+  const canSwitch=ctx=>ctx.detailView && !ctx.menuOpen && canMove();
+  const allowInInput=key=>key.includes("+");
   for(const [command,title,step] of [["reader.next","다음 탭",1],["reader.previous","이전 탭",-1]]){
-    shortcuts.commands.register({id:command,title,enabled:ctx=>ctx.detailView && !ctx.menuOpen && canMove(),
-      allowInInput:key=>key.includes("+"),
+    shortcuts.commands.register({id:command,title,enabled:canSwitch,allowInInput,
       run(){
-        const list=parts().filter(x=>!x.error || x.recovery);
+        const list=parts().filter(selectable);
         if(!list.length)return;
         const index=list.findIndex(x=>x.id===selected().id);
         tab(list[(index+step+list.length)%list.length].id);
       }});
   }
-  return {bind,pending,opener,tab,activate,generation:()=>generation};
+  // An unavailable tab keeps its visible number. Only cycling skips it.
+  for(const [index,id] of READER_TAB_COMMANDS.entries()){
+    shortcuts.commands.register({id,title:(index+1)+"번째 탭으로 이동",allowInInput,
+      enabled(ctx){
+        const target=parts()[index];
+        return canSwitch(ctx) && selectable(target) && target!==selected();
+      },
+      run:()=>tab(parts()[index].id),
+    });
+  }
+  function tabShortcut(index){
+    const command=READER_TAB_COMMANDS[index];
+    if(command && selectable(parts()[index]))return shortcuts.localKeys(command)[0];
+  }
+  return {bind,pending,opener,tab,tabShortcut,activate,generation:()=>generation};
 }

@@ -9,6 +9,14 @@ const doc = {
   nodes: ["t"],
   file: "출력.md",
 };
+function expectSourceInFooterOnly(id, file) {
+  expect(find(".facts .source")).toBeNull();
+  expect(find(".facts").textContent).not.toContain(file);
+  expect(find(".facts").textContent).not.toContain("ID · " + id);
+  expect(find("#article-state").textContent).toBe(file);
+  expect(find("#reader-tab-0").dataset.id).toBe(id);
+}
+
 test("detail presents protected Markdown, AI evidence and related references separately", async () => {
   ipc.mockResolvedValue({
     project: "first",
@@ -40,6 +48,7 @@ test("detail presents protected Markdown, AI evidence and related references sep
   expect(find(".markdown-host h2").textContent).toBe("사용자 의도");
   find("[role=tab][data-id=sim]").click();
   expect(find(".markdown-host").textContent).toContain("30%");
+  expectSourceInFooterOnly(doc.id, doc.file);
   find("[data-doc-link=t]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
   expect(ipc).toHaveBeenCalledWith("open_article", {
     project: "first",
@@ -99,6 +108,7 @@ test("node details keep the original description, explanations and linked claims
   expect(find(".markdown-host h2").textContent).toBe("사용 조건");
   find("[role=tab][data-id=supply]").click();
   expect(find(".markdown-host").textContent).toContain("10 kg/s");
+  expectSourceInFooterOnly("t", "터빈.md");
   expect(find("[data-doc-link=d]").closest(".related").textContent).toContain("정의 원문");
   expect(find("[data-doc-link=c]").closest(".related").textContent).toContain("제약 위반");
   find("[data-doc-link=c]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
@@ -106,4 +116,17 @@ test("node details keep the original description, explanations and linked claims
     project: "first",
     id: "c",
   });
+});
+
+test("shared notes keep claim references without repeating the file and ID in the panel", async () => {
+  const note = {id:"sim", kind:"note", name:"추가 자료", file:"sim.md"};
+  ipc.mockResolvedValue({
+    project:"first", revision:5, doc:note, body:"30%", bodyStart:5,
+    nodes:[], extras:[], related:[doc], report:{state:"complete",checks:{},issues:[]},
+  });
+  await import("../../src/article.js");
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(() => expect(find("#document-title").textContent).toBe(note.name));
+  expect(find(".facts [data-doc-link=c]").textContent).toBe(doc.name);
+  expectSourceInFooterOnly(note.id, note.file);
 });

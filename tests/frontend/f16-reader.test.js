@@ -293,20 +293,44 @@ test("F16 conflicts retain inactive drafts with explicit recovery and discard",a
 test("F16 widths commit only one preference and leave Ctrl wheel to zoom",async()=>{
   const slider=find("rg-number-slider");
   const input=slider.querySelector("input");
-  slider.update({min:320,max:920,value:620,preferred:620});
+  slider.update({min:320,max:930,value:716});
+  expect(input.valueAsNumber).toBe(716);
+  slider.update({min:320,max:930,value:623,preferred:623});
+  expect(input.valueAsNumber).toBe(623);
   const wheel=ctrlKey=>input.dispatchEvent(new WheelEvent("wheel",{ctrlKey,deltaY:-54,cancelable:true,bubbles:true}));
   wheel(false);
-  await vi.waitFor(()=>expect(command("save_reader_width")).toEqual([{project:data.project,field:"document",value:630}]));
+  expect(command("save_reader_width")).toEqual([{project:data.project,field:"document",value:648}]);
   wheel(true);
   await vi.waitFor(()=>expect(command("set_app_zoom").at(-1)).toEqual({percent:110}));
   expect(command("save_reader_width")).toHaveLength(1);
   const pointer=type=>input.dispatchEvent(Object.assign(new Event(type,{bubbles:true}),{pointerId:3,isPrimary:true,button:0}));
-  pointer("pointerdown");
-  input.value=560;
-  input.dispatchEvent(new Event("input"));
+  const dragTo=value=>{
+    pointer("pointerdown");
+    input.value=value;
+    input.dispatchEvent(new Event("input"));
+  };
+  dragTo(560);
+  expect(input.valueAsNumber).toBe(548);
   input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
   pointer("pointerup");
   expect(command("save_reader_width")).toHaveLength(1);
+  expect(input.valueAsNumber).toBe(648);
+  const arrow=key=>input.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
+  arrow("ArrowLeft");
+  arrow("ArrowUp");
+  expect(command("save_reader_width").slice(-2).map(x=>x.value)).toEqual([623,648]);
+  dragTo(700);
+  expect(input.valueAsNumber).toBe(698);
+  expect(command("save_reader_width")).toHaveLength(3);
+  pointer("pointerup");
+  expect(command("save_reader_width").at(-1)).toMatchObject({field:"document",value:698});
+  dragTo(input.max);
+  pointer("pointerup");
+  arrow("ArrowRight");
+  dragTo(input.min);
+  pointer("pointerup");
+  arrow("ArrowDown");
+  expect(command("save_reader_width").map(x=>x.value)).toEqual([648,623,648,698,930,320]);
   find("#reader-divider").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
   await vi.waitFor(()=>expect(command("save_reader_width").at(-1)).toEqual({project:data.project,field:"panel",value:null}));
   find("#reader-divider").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
@@ -315,10 +339,61 @@ test("F16 widths commit only one preference and leave Ctrl wheel to zoom",async(
   expect(command("save_reader_width").slice(-3)).toEqual(["panel","document","document"].map(field=>({project:data.project,field,value:null})));
 });
 
-test("F16 reader focus styling keeps text caret and keyboard links visible",()=>{
+test("F16 reader styling hides only the reading caret and keeps keyboard links visible",()=>{
   const css=readFileSync(resolve(import.meta.dirname,"../../src/reader.css"),"utf8");
   expect(css).toMatch(/\.reading[^{}]*\.markdown-host[^{}]*:focus-visible[^{}]*\{[^{}]*outline:\s*none/);
   expect(css).toMatch(/\[data-doc-link\][^{}]*:focus-visible[^{}]*\{[^{}]*outline:\s*2px/);
-  expect(css).toMatch(/\.favorite-caret\s*\{[^{}]*animation:/);
-  expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
+  expect.soft(css).not.toMatch(/\.favorite-caret\s*\{[^{}]*animation:/);
+  const styles=document.createElement("style");
+  styles.textContent=["workspace.css","markdown/layout.css"].map(file=>
+    readFileSync(resolve(import.meta.dirname,"../../src",file),"utf8")).join("\n")+css+
+    "#rg-workbench{--font:Arial;--body-size:20px;--hot:red;--hotline:red;--hair:1px solid gray}";
+  const scope=document.createElement("section");
+  scope.className="line z3-scope";
+  scope.innerHTML='<div class="incident"><div class="model-wrap"></div><button class="jump doc-link"></button></div>';
+  const root=find("#rg-workbench");
+  const host=find(".markdown-host");
+  find(".proof-details").append(scope);
+  document.head.append(styles);
+  try {
+    host.focus();
+    expect.soft(getComputedStyle(find(".favorite-caret")).visibility).toBe("hidden");
+    expect.soft(getComputedStyle(host).userSelect).toBe("text");
+    expect.soft(getComputedStyle(host).caretColor).toBe("rgba(0, 0, 0, 0)");
+    expect.soft(getComputedStyle(host.querySelector("[data-row]")).cursor).toBe("default");
+    host.classList.add("live");
+    expect.soft(getComputedStyle(host).caretColor).not.toBe("rgba(0, 0, 0, 0)");
+    host.classList.remove("live");
+    // jsdom parses container rules but never performs the narrow layout.
+    const rules=Array.from(styles.sheet.cssRules).flatMap(rule=>[rule,...(rule.cssRules || [])]);
+    const nav=rules.filter(rule=>rule.selectorText?.endsWith("#article-nav"));
+    expect(nav.length).toBeGreaterThan(0);
+    for(const {style} of nav){
+      expect.soft(style.paddingLeft || "0px").toBe("0px");
+      expect.soft(style.paddingRight || "0px").toBe("0px");
+    }
+    const comparison=()=>{
+      const {fontFamily,fontSize,fontWeight,lineHeight,whiteSpace}=getComputedStyle(find(".verdict .comparison"));
+      return {fontFamily,fontSize,fontWeight,lineHeight,whiteSpace};
+    };
+    expect.soft(comparison()).toEqual({fontFamily:"Arial",fontSize:"16px",fontWeight:"400",lineHeight:"27.2px",whiteSpace:"pre-line"});
+    root.setAttribute("data-text-size","");
+    expect.soft(comparison()).toMatchObject({fontSize:"20px",lineHeight:"34px"});
+    const outer=getComputedStyle(scope);
+    const incident=getComputedStyle(scope.firstElementChild);
+    for(const side of ["Top","Left","Right"]){
+      expect.soft(parseFloat(incident["margin"+side])+parseFloat(outer["padding"+side])).toBe(0);
+    }
+    expect.soft(incident.paddingLeft).toBe(outer.paddingLeft);
+    expect.soft(incident.borderLeftWidth).toBe("0px");
+    expect.soft(incident.boxShadow).toContain("inset");
+    const table=getComputedStyle(scope.querySelector(".model-wrap"));
+    expect.soft(table.overflowX).toBe("auto");
+    expect.soft(parseFloat(table.marginBottom)).toBeGreaterThan(0);
+  } finally {
+    host.classList.remove("live");
+    root.removeAttribute("data-text-size");
+    styles.remove();
+    scope.remove();
+  }
 });
