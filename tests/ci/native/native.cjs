@@ -26,6 +26,7 @@ const getClass = lib.func("int __stdcall GetClassNameW(void*, void*, int)");
 const getText = lib.func("int __stdcall GetWindowTextW(void*, void*, int)");
 const ctrlId = lib.func("int __stdcall GetDlgCtrlID(void*)");
 const isVisible = lib.func("int __stdcall IsWindowVisible(void*)");
+const getAncestor = lib.func("void* __stdcall GetAncestor(void*, uint32)");
 const isEnabled = lib.func("int __stdcall IsWindowEnabled(void*)");
 const post = lib.func("int __stdcall PostMessageW(void*,uint32,uintptr_t,intptr_t)");
 const setText = lib.func(
@@ -60,6 +61,24 @@ function children(owner, parent = null, deep = false) {
 }
 function fmt(h) {
   return String(kof.address(h));
+}
+// During a sibling rebuild a window encountered while enumerating the desktop
+// can disappear before FindWindowExW advances from it. Inspect the exact
+// top-level window bound at launch, without reopening or switching desktops.
+function assertPeerWindow(s) {
+  assert.ok(s.handle, "recorded peer handle missing");
+  const hwnd = fmt(s.handle);
+  global.checkDesktop("peer window", s.handle, s.pid, {tag:s.tag, hwnd});
+  const root=getAncestor(s.handle,2); // GA_ROOT
+  assert.ok(root,"peer top-level window missing");
+  assert.equal(fmt(root),hwnd,"peer window is no longer top-level");
+  assert.ok(isVisible(s.handle),"peer window is hidden");
+  const buf=Buffer.alloc(1024);
+  const length = getText(s.handle, buf, 512);
+  assert.ok(length > 0 && length < 511, "peer title is absent or truncated");
+  const title = buf.toString("utf16le", 0, length * 2);
+  assert.ok(title.includes(s.tag),"peer task label changed");
+  assert.equal(title,s.title,"peer native title changed");
 }
 const hash = (f) => createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 const stamp = () => new Date().toISOString();
@@ -505,6 +524,7 @@ function fixture(n, example = "발전 설비 예시") {
 }
 module.exports = {
   base,
+  assertPeerWindow,
   boot,
   attach,
   checkedDialog,
