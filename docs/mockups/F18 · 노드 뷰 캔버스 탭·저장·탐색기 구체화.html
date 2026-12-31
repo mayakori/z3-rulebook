@@ -20,7 +20,7 @@
     <section id="guide" aria-label="목업 조작">
       <div class="topline">
         <h1>F18 · 노드 뷰 캔버스 탭·저장·탐색기 구체화</h1>
-        <span class="trial">시연 목업 · 미결 없음</span>
+        <span class="trial">시연 목업 · 드래그 열기 시험</span>
         <span class="aside">실제 파일은 바뀌지 않습니다. 장면을 바꾸면 예시가 초기화됩니다.</span>
         <div class="utility">
           <button id="compare" aria-controls="questions" aria-expanded="false">이전 비교</button>
@@ -32,6 +32,7 @@
         <div id="transport">
           <button id="play"><i data-rg-icon="play"></i>전체 재생</button>
           <button id="organize" title="새 폴더 만들기부터 파일 확인까지 재생">정리만 재생</button>
+          <button id="drag-demo" title="선택한 캔버스를 노드 뷰에 놓는 장면 재생">끌어서 열기</button>
         </div>
         <nav id="steps" aria-label="발전 설비 예시 장면">
           <button data-step="1"><b>1</b>탭 열기</button><i data-rg-icon="right"></i>
@@ -104,6 +105,7 @@
               <div id="rg-vertices"></div>
             </div>
             <div id="empty-graph" hidden>왼쪽 노드 리스트에서 항목을 선택하세요.</div>
+            <div id="canvas-drop" class="rg-dropzone" aria-hidden="true" hidden></div>
             <div class="rg-zoom">
                 <button class="rg-tool" data-zoom="out" aria-label="축소">−</button>
                 <button class="rg-tool rg-ratio" data-zoom="reset" title="100%로 복원">100%</button>
@@ -124,7 +126,7 @@
           <section class="rg-issues" id="review" data-tone="bad" aria-label="검증 결과" hidden></section>
         </div>
           <section id="rg-inspect-body"></section>
-          <rg-canvas-explorer id="explorer" aria-label="캔버스 탐색기" hidden></rg-canvas-explorer>
+          <rg-demo-explorer id="explorer" aria-label="캔버스 탐색기" hidden></rg-demo-explorer>
         </aside>
 
         <section class="floating" id="detail" role="dialog" aria-labelledby="document-title" hidden>
@@ -178,6 +180,7 @@
         <button id="file-return">캔버스로 돌아가기</button>
       </div>
     </dialog>
+    <div id="canvas-ghost" aria-hidden="true" hidden></div>
     <section id="questions" aria-label="구현 기본값과 이전 검토안 비교" hidden>
       <div class="question">
         <h2>1. 증기터빈 시트를 저장하면 상위 시트도 열릴까요?</h2>
@@ -201,6 +204,7 @@
   <script src="../../src/canvas-explorer.js"></script>
   <script src="../../src/choice.js"></script>
   <script src="F18/files.js"></script>
+  <script src="F18/drag.js"></script>
   <script src="F18/canvas.js"></script>
 </body>
 </html>

@@ -91,7 +91,7 @@
     target.savedPages = pages;
     return record;
   }
-  function openCanvas(record) {
+  function restoreTab(record) {
     const live = choices[2] === "B" && tabs.find(t => t.canvas === record);
     let parent = null;
     for (const [index, saved] of record.view.entries()) {
@@ -104,8 +104,22 @@
     }
     addTab(parent, record);
     tab.savedPages = path();
-    tree.setCurrent(record);
+  }
+  function openCanvas(...records) {
+    for (const record of records) restoreTab(record);
+    tree.setCurrent(records.at(-1));
     explorer(false);
+  }
+  function openDropped(records) {
+    const previous=tab;
+    openCanvas(...records);
+    stage(5);
+    render();
+    board.focus({preventScroll:true});
+    cue("끌어서 열기",records.length===1
+      ? "‘"+tab.canvas.name+"’의 저장된 배치를 새 탭에서 열었습니다."
+      : "목록 순서대로 새 탭을 열었습니다. 마지막 캔버스인 ‘"+tab.canvas.name+"’가 보입니다.",
+      "원래 탭 보기",()=>selectTab(previous));
   }
   function openSaved(record) {
     openCanvas(record);
@@ -262,7 +276,7 @@
   tree.setup({
     icon:ic, escape, pause:stop, blocked:()=>!!panel || confirmClose.open,
     dialog:dialog=>dialog.showModal(), close:()=>explorer(false), open:openSaved,
-    reveal:viewFiles,
+    reveal:viewFiles, openDropped, thumbnail:files.thumbnail,
     create() {
       addTab();
       picks=null;
@@ -562,7 +576,7 @@
     tree.setCurrent(record);
     if (withDestination) tree.chosen=new Set(tree.model.items.filter(i=>i.parent==="group0").map(i=>i.id));
     explorer(true);
-    cue("묶음 이동", "‘출력 비교’와 ‘강화 효과’를 ‘검토 완료’로 끌어 놓으세요. 빈 곳에서 끌면 다시 선택할 수 있습니다.",
+    cue("묶음 이동", "선택한 두 캔버스를 ‘검토 완료’에 놓으면 이동하고, 노드 뷰에 놓으면 각각 새 탭에서 열립니다.",
       "선택 항목 옮기기", () => movePair(tree.find("archive")));
   }
   function movePair(dest) {
@@ -639,6 +653,7 @@
   // direct manipulation. A user gesture hands the current scene back as-is.
   let tour, directing=false;
   function clearEffects() {
+    tree.hidePreview();
     for (const el of all(".tour-focus")) el.classList.remove("tour-focus");
     for (const el of all(".tour-art")) el.remove();
   }
@@ -672,19 +687,14 @@
     },bounds);
     box.classList.add("tour-box");
   }
-  function showDrop(items, dest) {
-    const row=tree.row(dest.id);
-    mark(row);
-    const to=row.getBoundingClientRect(), from=tree.row(items[0].id).getBoundingClientRect();
-    const ghost=document.createElement("div");
-    ghost.className="tour-art tour-drag";
-    ghost.innerHTML=ic("canvases")+items.map(item=>escape(item.name)).join(" · ");
-    $("#rg-workbench").append(ghost);
-    const left=Math.max(6, to.right-ghost.offsetWidth-12);
-    const top=to.top+to.height/2;
-    ghost.style.left=left+"px";
-    ghost.style.top=top+"px";
-    ghost.style.setProperty("--travel",Math.max(tree.viewport().top,from.top)-top+"px");
+  function showDrop(items,target,source=tree.row(items[0].id)) {
+    if (target!==board) mark(target);
+    const point=el=>{
+      const r=el.getBoundingClientRect();
+      return {x:r.left+r.width*(el===board ? .32 : .42),y:r.top+r.height*(el===board ? .2 : .5)};
+    };
+    const {x,y}=point(target);
+    tree.preview(items,target,x,y,point(source));
   }
   function tick() {
     clearEffects();
@@ -697,7 +707,7 @@
     else stop();
   }
   function togglePlay() {
-    if (!tour) return play(false);
+    if (!tour) return play();
     if (timer) {
       clearTimeout(timer);
       timer=null;
@@ -709,7 +719,7 @@
       tick();
     }
   }
-  function play(onlyFolders) {
+  function play(mode="demo") {
     stop();
     comparisons(false);
     let record, dest, pair;
@@ -733,16 +743,20 @@
         record=tab.canvas;
       }],
       [1100,()=>{ tree.edit.value=compareName;tree.edit.select(); }],
-      [1500,()=>{ tree.edit.blur();stage(4);mark(tree.row(record.id)); }],
+      [1000,()=>{ tree.edit.blur();stage(4);mark(tree.row(record.id)); }],
+      [1700,()=>{
+        showDrop([record],board);
+        cue("노드 뷰 위","‘출력 비교’의 저장된 배치를 미리 보고 노드 뷰에 놓습니다.");
+      }],
       [1600,()=>{
-        openSaved(record);
+        openDropped([record]);
         mark($('#sheet-tabs [aria-selected="true"]'));
         cue("다시 열기","‘출력 비교’를 새 탭에서 열었습니다. 처음 작업하던 탭의 배치는 따로 유지됩니다.");
       }],
     ];
     const folders = [
       [1300,()=>{
-        if (onlyFolders) { start();prepare();record=saveCanvas("group0",compareName); }
+        if (mode==="organize") { start();prepare();record=saveCanvas("group0",compareName); }
         organize(record,false);
         render();
         pair=tree.model.items.filter(item=>item.parent==="group0");
@@ -762,7 +776,7 @@
         cue("영역 선택","두 캔버스를 사각형으로 선택합니다. Ctrl이나 Shift로도 선택할 수 있습니다.");
       }],
       [1500,()=>{
-        showDrop(pair,dest);
+        showDrop(pair,tree.row(dest.id));
         cue("묶음 이동","선택한 두 항목을 함께 ‘검토 완료’ 폴더로 끌어 놓습니다.");
       }],
       [1600,()=>{ movePair(dest);mark(tree.row(dest.id)); }],
@@ -774,7 +788,25 @@
       }],
       [0,()=>{ tree.dismissMenu();viewFiles(dest); }],
     ];
-    tour={frames:onlyFolders ? folders : [...opening,...folders],index:0};
+    const dragging = [
+      [1100,()=>{
+        scene(6);
+        pair=tree.selection();
+        dest=tree.row("archive");
+        cue("끌어서 열기","‘출력 비교’와 ‘강화 효과’를 함께 잡습니다.");
+      }],
+      [2100,()=>{
+        showDrop(pair,dest);
+        cue("폴더 위","여기서 놓으면 ‘검토 완료’로 이동합니다. 마우스를 누른 채 노드 뷰로 계속 끕니다.");
+      }],
+      [2600,()=>{
+        showDrop(pair,board,dest);
+        cue("노드 뷰 위","테두리가 켜지면 놓으세요. 저장 위치는 바뀌지 않습니다.");
+      }],
+      [0,()=>openDropped(pair)],
+    ];
+    const frames=mode==="drag" ? dragging : mode==="organize" ? folders : [...opening,...folders];
+    tour={frames,index:0};
     $("#guide").dataset.playing="running";
     $("#play").innerHTML=ic("pause")+"일시정지";
     tick();
@@ -825,7 +857,8 @@
     if (button?.id !== "issues") review(false);
     if (!button || button.disabled) return;
     if (button.id === "play") return togglePlay();
-    if (button.id === "organize") return play(true);
+    if (button.id === "organize") return play("organize");
+    if (button.id === "drag-demo") return play("drag");
     stop();
     const d = button.dataset;
     const p = tab.page;
@@ -861,7 +894,8 @@
     else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
       <p>탭의 ×를 누르거나 탭을 휠 클릭하면 닫힙니다. 저장하지 않은 작업은 닫기 전에 저장할 수 있습니다.</p>
       <p>${ic("save")} 저장을 누르면 탐색기에서 이름을 바로 바꿀 수 있습니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 새 폴더를 만듭니다.</p>
-      <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>`);
+      <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>
+      <p>드래그 시험 · 캔버스 이름을 끌면 포인터 옆에 이름과 동작이 보입니다. 폴더에 놓으면 이동하고 노드 뷰에 놓으면 새 탭으로 열립니다. 폴더가 섞이면 열 수 없습니다. Esc로 끌기를 취소합니다.</p>`);
     else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
     else if (button.id === "save") saveCurrent();
     else if (button.id === "explore") explorer(tree.hidden);
@@ -983,7 +1017,7 @@
     if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
         ["b","d","t"].includes(event.key.toLowerCase())) {
       event.preventDefault();
-      if (event.repeat || drag || !tree.menu.hidden || !$("#review").hidden) return;
+      if (event.repeat || drag || tree.drag || !tree.menu.hidden || !$("#review").hidden) return;
       if (event.key.toLowerCase()==="t") return $("#sheet-new").click();
       if (event.key.toLowerCase()==="b") return toggleLibrary();
       const id = tab.page.mark || tab.page.selected;
@@ -1007,7 +1041,7 @@
     const code = location.hash.slice(1);
     comparisons(/^[12][AB]$/.test(code));
     if (!$("#questions").hidden) compare(code);
-    else if (code==="demo" || code==="organize") play(code==="organize");
+    else if (["demo","organize","drag"].includes(code)) play(code);
     else {
       scene(/^[1-6]$/.test(code) ? Number(code) : 6);
       if (code==="files") {

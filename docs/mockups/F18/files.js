@@ -84,6 +84,7 @@ function installFilePreview(tree, {ic, nodes, rules, issue}, escape) {
   });
   window.addEventListener("resize",()=>{if (dialog.open) align();});
   return {
+    thumbnail,
     close() { if (dialog.open) dialog.close(); },
     open(entry) {
       const folder = tree.isFolder(entry);
