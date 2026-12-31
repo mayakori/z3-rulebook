@@ -317,15 +317,20 @@ test("F18 repeated long names and queued saves retain Unicode and the last ackno
 
 test("F18 retries a queued rename after losing the previous save acknowledgement",async()=>{
   let revision=null, written=null, rejectFirst;
+  const applied=[], checks=[];
   await open({},change=>{
     if (!change.canvases) return {};
     const {ifMatch,checkOnly,...data}=change.canvases;
-    if (ifMatch!==revision && JSON.stringify(written)!==JSON.stringify(data))
-      throw Error("stale write");
-    if (!checkOnly) {
+    const identical=JSON.stringify(written)===JSON.stringify(data);
+    if (ifMatch!==revision && !identical) throw Error("stale write");
+    if (checkOnly) checks.push(data.items[0].name);
+    // The native store acknowledges an identical retry without a new version.
+    else if (!identical) {
       written=data;
+      applied.push(data.items[0].name);
       revision=crypto.randomUUID();
       if (!rejectFirst) return new Promise((_,reject)=>{rejectFirst=reject;});
+      if (applied.length===2) throw Error("lost rename acknowledgement");
     }
     return {canvasRevision:revision};
   });
@@ -338,8 +343,15 @@ test("F18 retries a queued rename after losing the previous save acknowledgement
   rejectFirst(Error("lost response"));
   expect(provisional).toBe("새 캔버스");
   expect(await flushPersonal()).toBe(false);
+  expect(applied).toEqual([provisional]);
+  click("#retry-save");
+  expect(await flushPersonal()).toBe(false);
+  expect(checks).toEqual([provisional]);
+  const latestRevision=revision;
   click("#retry-save");
   expect(await flushPersonal()).toBe(true);
+  expect(applied).toEqual([provisional,"새 이름"]);
+  expect(revision).toBe(latestRevision);
   expect(written.items[0].name).toBe("새 이름");
   expect(written.items).toHaveLength(1);
 });

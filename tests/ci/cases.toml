@@ -127,7 +127,7 @@ cases = [
   {key="UNDO_CONFLICT",test="F18 undo refuses a colliding folder without partial restore and keeps a later save link",input="삭제 뒤 같은 이름 생성 및 재저장",expected="충돌은 전부 보류하고 새 연결 유지"},
   {key="INPLACE_ACK",test="F18 a lost acknowledgement for an in-place save retries the same ID only once",input="작업 시트 갱신 후 저장 응답 유실",expected="같은 ID와 저장 내용만 한 번 반영",covers={task="F18",lesson="F14_CONTROL.REFRESH"}},
   {key="UNDO_ACK",test="F18 undo after an unacknowledged move is not mistaken for the old committed library",input="폴더 이동의 응답 유실 전 이동 취소",expected="이전 상태로 돌아간 변경도 확인 후 저장",covers={task="F18",lesson="F03_VIEW.ACK_REVERT"}},
-  {key="ACK",covers={task="F18",lesson="F03_VIEW.LOST_ACK"},test="F18 retries a queued rename after losing the previous save acknowledgement",input="저장 직후 응답 유실과 후속 이름 변경",expected="최초 반영 여부 확인 후 새 이름만 반영"},
+  {key="ACK",covers={task="F18",lesson="F03_VIEW.LOST_ACK"},test="F18 retries a queued rename after losing the previous save acknowledgement",input="생성과 이름 변경 응답 유실 후 두 번 재시도",expected="첫 버전을 확인하고 생성과 이름 변경을 한 번씩만 반영하며 최종 버전 유지"},
   {key="REJECT",test="F18 rejected deletion keeps stored workspace links and a failed close still allows discard",input="삭제 기록 실패와 탭 닫기 저장 거부",expected="원래 탭 연결 보존과 닫기 재선택"},
 ]
 
