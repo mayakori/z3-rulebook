@@ -17,6 +17,7 @@
   const point = {o:[.20,.54], t:[.75,.46], s:[.81,.16], u:[.78,.79], f:[.18,.84]};
   const compareName = "출력 비교";
   const folderName = "밸런스";
+  const archiveName = "검토 완료";
   const choices = {1:"A", 2:"A"};
   let tabs, tab, sequence, library, recent, folded;
   let panel, anchor, follow, timer, drag, picks, pinned, sort;
@@ -240,13 +241,28 @@
   }
   // The mockup and product share the explorer, including selection, drag and dialogs.
   const tree = $("#explorer");
+  const files = installFilePreview(tree, example, escape);
+  function viewFiles(entry) {
+    const folder = tree.isFolder(entry) ? entry : tree.find(entry?.parent);
+    cue("파일 확인", `‘${folder ? tree.path(folder) : "캔버스"}’ 폴더의 현재 파일 목록입니다.`,
+      "다시 확인", () => viewFiles(tree.find(entry?.id)));
+    files.open(entry);
+  }
+  function inspectLocation() {
+    const selected = [...tree.chosen].map(id=>tree.find(id));
+    if (tree.hidden) return viewFiles(tab.canvas);
+    if (selected.length===1) return viewFiles(selected[0]);
+    if (selected.length) {
+      const parents = tree.ancestors(selected[0].parent);
+      return viewFiles(parents.reverse().find(dir =>
+        selected.every(row=>tree.ancestors(row.parent).includes(dir))));
+    }
+    viewFiles(tree.find(tree.current) || tree.find(tree.folder));
+  }
   tree.setup({
     icon:ic, escape, pause:stop, blocked:()=>!!panel || confirmClose.open,
     dialog:dialog=>dialog.showModal(), close:()=>explorer(false), open:openSaved,
-    reveal(entry) {
-      const folder=tree.isFolder(entry) ? entry : tree.find(entry?.parent);
-      cue("파일 탐색기", "앱에서는 ‘"+(folder ? tree.path(folder) : "캔버스")+"’ 폴더를 엽니다. 목업은 파일을 만들지 않습니다.");
-    },
+    reveal:viewFiles,
     create() {
       addTab();
       picks=null;
@@ -258,7 +274,9 @@
         for (const t of tabs) if (removed.has(t.canvas?.id)) t.canvas=null;
         cue("삭제", "저장본을 지웠습니다. 열어 둔 탭은 그대로입니다.");
       } else if (tree.chosen.size) {
-        cue("폴더 이동", "선택한 항목의 위치를 변경했습니다.");
+        const dest = tree.find(tree.folder);
+        cue("폴더 이동", `선택한 항목을 ‘${dest ? tree.path(dest) : "캔버스"}’에 옮겼습니다. 열어 둔 탭은 그대로입니다.`,
+          "파일 확인", () => viewFiles(tree.find(dest?.id)));
       }
       renderTabs();
     },
@@ -492,6 +510,7 @@
   }
   function start() {
     pendingClose = null;
+    files.close();
     if (confirmClose.open) confirmClose.close();
     tree.bind({version:1,items:[],folders:[folderName,'공급 조건'].map((name,i)=>({id:'group'+i,parent:'',name,collapsed:false}))});
     dismiss(false);
@@ -524,6 +543,34 @@
     tab.back.push(tab.page);
     tab.page = next;
   }
+  function organize(record, withDestination) {
+    stage(6);
+    // Each file has a different, recognizable layout in the preview.
+    for (const [id, name, parent] of [["u","강화 효과","group0"],["s","증기 공급 조건","group1"]]) {
+      const page=sheet();
+      place(page,id);
+      page.layout.points.t=[.27,.5];
+      page.layout.points[id]=[.73,.5];
+      page.zoom=90;
+      tree.add(snapshot([page]),name,parent);
+    }
+    if (withDestination) {
+      const dest={id:"archive",name:archiveName,parent:"",collapsed:false};
+      tree.model.folders.push(dest);
+      tree.index.set(dest.id,dest);
+    }
+    tree.setCurrent(record);
+    if (withDestination) tree.chosen=new Set(tree.model.items.filter(i=>i.parent==="group0").map(i=>i.id));
+    explorer(true);
+    cue("묶음 이동", "‘출력 비교’와 ‘강화 효과’를 ‘검토 완료’로 끌어 놓으세요. 빈 곳에서 끌면 다시 선택할 수 있습니다.",
+      "선택 항목 옮기기", () => movePair(tree.find("archive")));
+  }
+  function movePair(dest) {
+    const items=tree.entries().filter(item=>tree.chosen.has(item.id));
+    if (!dest || !items.length) return cue("묶음 이동", "옮길 항목과 목적지 폴더를 확인하세요.", "장면 초기화",()=>scene(6));
+    const error=tree.move(items,dest.id);
+    if (error) cue("이동 확인",error);
+  }
   function scene(number) {
     start();
     stage(number);
@@ -541,16 +588,7 @@
     } else {
       const record = saveCanvas('group0',compareName);
       if (number === 6) {
-        const extra=structuredClone(record.view);
-        extra.at(-1).zoom=90;
-        tree.add(extra,"강화 효과","group0");
-        tree.add(structuredClone(record.view),"증기 공급 조건","group1");
-        tree.model.folders.push({id:"archive",name:"검토 완료",parent:"",collapsed:false});
-        tree.index.set("archive",tree.model.folders.at(-1));
-        tree.setCurrent(record);
-        tree.chosen=new Set(tree.model.items.filter(i=>i.parent==="group0").map(i=>i.id));
-        explorer(true);
-        cue("여러 캔버스 정리","빈 곳에서 끌거나 Ctrl·Shift로 선택하세요. 선택한 항목을 ‘검토 완료’로 끌면 함께 이동하고 더블클릭하면 새 탭에 열립니다.");
+        organize(record,true);
       } else if (number === 4) {
         explorer(true);
         findCue();
@@ -565,7 +603,7 @@
     const [q,letter] = choice;
     choices[q] = letter;
     scene(5);
-    const record = tree.find(tree.current);
+    const record = tab.canvas;
     if (q === "1") {
       showRange(record, choice + " 시험");
       return;
@@ -591,17 +629,167 @@
     }
     check(first);
   }
+  function comparisons(open) {
+    $("#questions").hidden = !open;
+    $("#compare").setAttribute("aria-expanded",open);
+    if (!open) choices[1] = choices[2] = "A";
+  }
+
+  // Timed actions use the same records, editor, drop and context menu as
+  // direct manipulation. A user gesture hands the current scene back as-is.
+  let tour, directing=false;
+  function clearEffects() {
+    for (const el of all(".tour-focus")) el.classList.remove("tour-focus");
+    for (const el of all(".tour-art")) el.remove();
+  }
   function stop() {
+    if (directing || !tour) return;
     clearTimeout(timer);
     timer = null;
+    tour = null;
+    clearEffects();
     $("#play").innerHTML = ic("play")+"전체 재생";
+    $("#guide").removeAttribute("data-playing");
   }
-  function play(index = 1) {
-    scene(index);
-    if (index === 6) return stop();
-    $("#play").innerHTML = ic("stop")+"정지";
-    timer = setTimeout(() => play(index+1), index === 1 ? 1700 : 2450);
+  function mark(el) {
+    el.scrollIntoView({block:"nearest",inline:"nearest"});
+    el.classList.add("tour-focus");
   }
+  function selectPair(items) {
+    const [first,last] = items.map(item=>tree.row(item.id));
+    last.scrollIntoView({block:"nearest"});
+    const bounds=tree.viewport(), start=first.getBoundingClientRect(), end=last.getBoundingClientRect();
+    const box=document.createElement("div");
+    box.className="canvas-marquee tour-art";
+    tree.tree.append(box);
+    const rows=all("#tree [data-entry]").map(row=>{
+      const r=row.getBoundingClientRect(), x=tree.tree.scrollLeft-bounds.left, y=tree.tree.scrollTop-bounds.top;
+      return {id:row.dataset.entry,left:r.left+x,right:r.right+x,top:r.top+y,bottom:r.bottom+y};
+    });
+    tree.marquee({
+      box, rows, x0:start.right-bounds.left+tree.tree.scrollLeft-8,
+      y0:start.top-bounds.top+tree.tree.scrollTop+4, x:start.left+20,y:end.bottom-4
+    },bounds);
+    box.classList.add("tour-box");
+  }
+  function showDrop(items, dest) {
+    const row=tree.row(dest.id);
+    mark(row);
+    const to=row.getBoundingClientRect(), from=tree.row(items[0].id).getBoundingClientRect();
+    const ghost=document.createElement("div");
+    ghost.className="tour-art tour-drag";
+    ghost.innerHTML=ic("canvases")+items.map(item=>escape(item.name)).join(" · ");
+    $("#rg-workbench").append(ghost);
+    const left=Math.max(6, to.right-ghost.offsetWidth-12);
+    const top=to.top+to.height/2;
+    ghost.style.left=left+"px";
+    ghost.style.top=top+"px";
+    ghost.style.setProperty("--travel",Math.max(tree.viewport().top,from.top)-top+"px");
+  }
+  function tick() {
+    clearEffects();
+    const frame=tour.frames[tour.index++];
+    if (!frame) return stop();
+    const [duration, run] = frame;
+    directing=true;
+    try { run(); } finally { directing=false; }
+    if (duration) timer=setTimeout(tick,duration);
+    else stop();
+  }
+  function togglePlay() {
+    if (!tour) return play(false);
+    if (timer) {
+      clearTimeout(timer);
+      timer=null;
+      $("#guide").dataset.playing="paused";
+      $("#play").innerHTML=ic("play")+"계속 재생";
+    } else {
+      $("#guide").dataset.playing="running";
+      $("#play").innerHTML=ic("pause")+"일시정지";
+      tick();
+    }
+  }
+  function play(onlyFolders) {
+    stop();
+    comparisons(false);
+    let record, dest, pair;
+    const opening = [
+      [1400,()=>{ scene(1);mark($("#sheet-new")); }],
+      [1500,()=>{
+        stage(2);
+        place(tab.page,"t");
+        render();
+        mark($('[data-add="t"]'));
+        cue("노드 배치","증기터빈과 직접 연결된 석유 발전기, 증기, 출력 강화가 보입니다.");
+      }],
+      [1600,()=>{
+        prepare();render();
+        mark($("#sheet-path"));
+        cue("하위 시트","증기터빈을 더블클릭해 같은 탭에서 하위 시트를 열었습니다.");
+      }],
+      [1100,()=>{
+        saveCurrent();
+        mark($("#save"));
+        record=tab.canvas;
+      }],
+      [1100,()=>{ tree.edit.value=compareName;tree.edit.select(); }],
+      [1500,()=>{ tree.edit.blur();stage(4);mark(tree.row(record.id)); }],
+      [1600,()=>{
+        openSaved(record);
+        mark($('#sheet-tabs [aria-selected="true"]'));
+        cue("다시 열기","‘출력 비교’를 새 탭에서 열었습니다. 처음 작업하던 탭의 배치는 따로 유지됩니다.");
+      }],
+    ];
+    const folders = [
+      [1300,()=>{
+        if (onlyFolders) { start();prepare();record=saveCanvas("group0",compareName); }
+        organize(record,false);
+        render();
+        pair=tree.model.items.filter(item=>item.parent==="group0");
+        mark($("#add-folder"));
+        cue("폴더 만들기","‘출력 비교’와 ‘강화 효과’를 보관할 폴더를 만듭니다.");
+      }],
+      [1300,()=>{
+        tree.action("folder");
+        dest=tree.find(tree.current);
+        tree.edit.value=archiveName;
+        tree.edit.select();
+        cue("이름 입력","목록에 추가된 새 폴더의 이름을 ‘검토 완료’로 정합니다.");
+      }],
+      [1800,()=>{
+        tree.edit.blur();tree.clear();
+        selectPair(pair);
+        cue("영역 선택","두 캔버스를 사각형으로 선택합니다. Ctrl이나 Shift로도 선택할 수 있습니다.");
+      }],
+      [1500,()=>{
+        showDrop(pair,dest);
+        cue("묶음 이동","선택한 두 항목을 함께 ‘검토 완료’ 폴더로 끌어 놓습니다.");
+      }],
+      [1600,()=>{ movePair(dest);mark(tree.row(dest.id)); }],
+      [1600,()=>{
+        const row=tree.row(dest.id);
+        tree.context(row);
+        mark($('[data-tree-action="reveal"]'));
+        cue("우클릭 메뉴","‘검토 완료’에서 ‘파일 탐색기에서 열기’를 선택합니다.");
+      }],
+      [0,()=>{ tree.dismissMenu();viewFiles(dest); }],
+    ];
+    tour={frames:onlyFolders ? folders : [...opening,...folders],index:0};
+    $("#guide").dataset.playing="running";
+    $("#play").innerHTML=ic("pause")+"일시정지";
+    tick();
+  }
+  document.addEventListener("pointerdown",event=>{
+    if (!tour) return;
+    if (event.target.closest("#play")) event.preventDefault();
+    else stop();
+  },true);
+  document.addEventListener("keydown",event=>{
+    if (tour && !event.target.closest("#play")) stop();
+  },true);
+  document.addEventListener("visibilitychange",()=>{
+    if (document.hidden && tour && timer) togglePlay();
+  });
   function hide() {
     const p = tab.page;
     if (!p.selected) return;
@@ -636,11 +824,8 @@
     const button = event.target.closest("button");
     if (button?.id !== "issues") review(false);
     if (!button || button.disabled) return;
-    if (button.id === "play") {
-      if (timer) stop();
-      else play();
-      return;
-    }
+    if (button.id === "play") return togglePlay();
+    if (button.id === "organize") return play(true);
     stop();
     const d = button.dataset;
     const p = tab.page;
@@ -648,8 +833,15 @@
       const html = document.documentElement;
       const dark = html.style.colorScheme ? html.style.colorScheme==="dark" : matchMedia("(prefers-color-scheme: dark)").matches;
       html.style.colorScheme = dark ? "light" : "dark";
+    } else if (button.id === "compare") {
+      const show=$("#questions").hidden;
+      comparisons(show);
+      if (!show) scene(6);
+    } else if (button.id === "files") {
+      dismiss(false);
+      inspectLocation();
     } else if (button.id === "reset") {
-      choices[1] = choices[2] = "A";
+      comparisons(false);
       resetSizes();
       scene(6);
     } else if (button.id === "reset-sizes") {
@@ -813,8 +1005,17 @@
   function loadScene() {
     stop();
     const code = location.hash.slice(1);
-    if (/^[12][AB]$/.test(code)) compare(code);
-    else scene(/^[1-6]$/.test(code) ? Number(code) : 6);
+    comparisons(/^[12][AB]$/.test(code));
+    if (!$("#questions").hidden) compare(code);
+    else if (code==="demo" || code==="organize") play(code==="organize");
+    else {
+      scene(/^[1-6]$/.test(code) ? Number(code) : 6);
+      if (code==="files") {
+        const folder=tree.find("archive");
+        movePair(folder);
+        viewFiles(folder);
+      }
+    }
   }
   window.addEventListener("hashchange",loadScene);
   loadScene();

@@ -43,6 +43,7 @@ const example = (() => {
     "theme": "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 2v20M16 4v16M19 6v12",
     "reset": "M3 5v6h6M3 11a9 9 0 1 1 2 7",
     "play": "M6 3l14 9-14 9Z",
+    "pause": "M8 5v14M16 5v14",
     "stop": "M5 5h14v14H5Z"
   };
   function ic(n) {
