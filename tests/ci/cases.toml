@@ -92,7 +92,7 @@ scope = "F18"
 runner = "vitest"
 source = "tests/frontend/f18.test.js"
 dependencies = ["docs/F18.md","src/workspace.js","src/workspace.html","src/navigation.js","src/canvas-history.js","src/graph-history.js","src/work-history.js","src/work-history.css","src/canvas-explorer.js","src/canvases.css","src/personal.js","src/board.js","src/visits.css","src/common.js","src/panes.js","src/workspace.css","src/library.js","src/favorites.css","src/palette.js","src/choice.js","src/choice.css","src/keymap.js","src/shortcuts.js"]
-decisions = ["Q01-014","Q02-014","Q02-021","Q02-022","Q15-009"]
+decisions = ["F08-001","F08-004","F13-013","Q01-014","Q02-014","Q02-021","Q02-022","Q15-009"]
 given = "발전 설비 복수 탭과 임시 개인 저장"
 keep = "원본·열린 탭·시트별 방문 기록과 선택의 독립성"
 cases = [
@@ -143,7 +143,7 @@ keep = "기존 시트와 라벨 좌표 형식, 연결선과 선택 복원, 패�
 cases = [
   {key="FOLLOW",test="F18 a manually placed warning follows the same endpoint motion as a normal relation",input="출력 상한·강화 효과 수동 배치 뒤 한쪽 카드 이동, 취소와 재열기",expected="가시 연결점 이동량에 비례하고 취소·다시 실행·CLI 이동 일치"},
   {key="SNAP",test="F18 both endpoints move a hand-placed warning by the full snapped displacement",input="수동 라벨을 둔 다음 두 노드 Ctrl 스냅 이동",expected="위반 라벨도 실제 스냅 이동량만큼 이동"},
-  {key="SORT",test="F18 wheel sorts related claims without taking focus or scrolling the inspector",input="관련 명제 정렬 위에서 정방향·역방향 휠과 Ctrl 조합",expected="양 끝에서 멈추고 반대 방향 즉시 전환, 순서 갱신, 포커스와 설명 스크롤 유지"},
+  {key="SORT",test="F18 wheel sorts related claims without taking focus or scrolling the inspector",input="관련 명제 정렬 위에서 정방향·역방향 휠과 Ctrl 조합",expected="양 끝에서 멈추고 반대 방향 즉시 전환, Ctrl+휠은 앱 배율만 조절, 순서 갱신, 포커스와 설명 스크롤 유지"},
 ]
 
 [[behavior]]
@@ -172,7 +172,7 @@ scope = "F18"
 runner = "windows"
 source = "tests/ci/native/f18.cjs"
 dependencies = ["src/workspace.html","src/workspace.js","src/navigation.js","src/canvases.css","src/canvas-history.js","src/graph-history.js","src/work-history.js","src/work-history.css","src/canvas-explorer.js","src/personal.js","src-tauri/src/personal/canvases.rs","src-tauri/src/personal/canvas_files.rs","src-tauri/src/storage.rs","src-tauri/src/personal.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.css","src/library.js","src/favorites.css","src/palette.js","src/choice.js","src/choice.css","src/keymap.js","src/shortcuts.js"]
-decisions = ["Q01-014","Q02-014","Q02-021","Q02-022"]
+decisions = ["F08-001","F08-004","F13-013","Q01-014","Q02-014","Q02-021","Q02-022"]
 given = "비활성 Win32 데스크톱과 발전 설비 사본"
 keep = "입력 데스크톱과 원본 데이터 불변"
 cases = [
@@ -1679,7 +1679,7 @@ cases = [
   { key = "LOAD", test = "F05 reads missing corrupt and mixed settings without rewriting them", input = "파일 누락, 잘못된 JSON, 배열에 정상·오류 혼합", expected = "기본값 복귀 또는 오류 항목만 제외, 원본 유지" },
   { key = "MERGE", test = "F05 patches defaults in place and respects explicit fields and unbinds", input = "기존 키 교체, 추가, 해제와 잘못된 항목", expected = "위치·생략 필드 유지, 명시한 값만 변경" },
   { key = "DELTA", test = "F05 keeps custom conditions and unknown entries through edits and reset", input = "충돌·직접 편집 when·미등록 키 및 해제, 변경과 초기화", expected = "양방향 충돌 표시, 편집 때 when 유지, 초기화 때 미등록 항목 보존" },
-  { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵, F를 확대로 바꾸거나 Ctrl+B를 즐겨찾기로 쓴 개인 설정", expected = "기본 F 화면 맞춤, 개인 확대 키 우선, Ctrl+D 즐겨찾기와 Ctrl+B 노드 리스트, Ctrl+T 새 캔버스 탭 각 한 건, 배율·배치 삭제과 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
+  { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵, F를 확대로 바꾸거나 Ctrl+B를 즐겨찾기로 쓴 개인 설정", expected = "기본 F 화면 맞춤, 개인 확대 키 우선, Ctrl+D 즐겨찾기와 Ctrl+B 노드 리스트, Ctrl+T 새 탭, Ctrl+S 저장, Ctrl+Shift+S 사본, Ctrl+Shift+E 탐색기 각 한 건, 배율·배치 삭제와 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
   { key = "SETTINGS_ORDER", test = "F13 preserves personal and alternate keys when adding settings and fit defaults", input = "다른 명령의 보조 키에 Ctrl+쉼표와 F를 지정하고 별도 명령 편집", expected = "저장 후에도 기존 개인 조합과 명시적 재지정의 우선순위 유지", decisions = ["F13-013","F13-032","Q28-046"] },
   { key = "FIT_ORDER", test = "F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", input = "화면 맞춤 Delete와 J, 확대 F 등 기존 충돌을 불러오고 다른 키를 편집 후 재적용", expected = "새 기본값으로 인해 개인 설정의 기존 승자가 바뀌지 않음" },
   { key = "Q15_PRIORITY", test = "Q15 existing history assignments win over new navigation and favorite defaults", input = "기존 실행 취소·다시 실행에 Ctrl+D와 Alt+방향키를 배정한 뒤 다른 단축키 저장", expected = "즐겨찾기·방문 기본값보다 기존 개인 배정 우선, 측면 버튼 키도 유지" },
@@ -1813,7 +1813,7 @@ cases = [
   { key = "TWO_TABS", test = "F13 opens appearance and shortcut tabs before folder selection and filters live commands", input = "시작 화면의 도움말 옆 설정 아이콘으로 열기, 두 탭을 왕복하며 설정 열기 검색", expected = "설정 버튼 한 개, 외형·단축키 탭 두 개, 처음 외형에 포커스, 단축키 탭에서 설정 명령 검색" },
   { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
   { key = "OPEN", test = "F13 Ctrl comma opens settings and respects capture, replacement and removal", input = "Ctrl+쉼표로 열기, 검색, F4 재지정과 해제", expected = "조합 중에는 열지 않고 지정된 키만 실행하며 검색 중에는 캡처" },
-  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 설정 열기·실행 취소·다시 실행·즐겨찾기·팔레트·고급 검색·노드 리스트 전환과 새 캔버스 탭 표시, B·T·Z·Y 바인딩 확인, 명령 실행 없음" },
+  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 설정 열기·실행 취소·다시 실행·즐겨찾기·팔레트·고급 검색·노드 리스트 전환·새 캔버스 탭·저장 표시, Ctrl+Shift에 사본과 탐색기 표시, B·S·T·Z·Y 바인딩 확인, 명령 실행 없음" },
   { key = "CAPTURE", test = "F13 captures one full chord cancels with Escape and runs only after closing", input = "앱 확대 키 취소·한글 조합·F8 편집 후 닫고 재열기", expected = "Esc는 입력만 취소, 닫은 뒤 F8에 110% 한 번, 행 복원 가능" },
   { key = "CONFLICT", test = "F13 shows both conflicting commands and supports clearing and restoring a binding", input = "화면에 맞추기의 F를 Ctrl+0으로 지정하고 해제 후 복원", expected = "충돌 1건·두 명령·키보드 배지 2, 해제 기록과 기본 F 복원 반영" },
   { key = "RESET", test = "F13 resets only registered rows after a continuous 900 ms hold", input = "899ms 포인터 취소, 900ms 키보드 유지", expected = "중단하면 유지, 성공 시 미등록 두 항목 보존" },
