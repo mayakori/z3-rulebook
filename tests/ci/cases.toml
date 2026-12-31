@@ -547,7 +547,7 @@ decisions = ["Q14-002","Q14-017","Q04-015","Q04-016","Q04-017","Q15-013","F16-00
 given = "한글 강조가 있는 상세 창"
 keep = "본문 위치와 명제 구분"
 cases = [
-  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="연결 전과 읽기 전용, 문서·커서 Ctrl+D, Esc, 확인한 고정 목록 버전으로 별·단축키 해제, 조합 중, 키 반복, 누락 이미지 뒤 추가 문서", expected="같은 버전에서만 고정, 명제 전체와 원문 8행 7열 각각 한 번, 추가 설명 12행 3열과 기존 표시 유지, 마우스로 추가 불가" },
+  { key="CURSOR", test="Q14 reader separates the title from a text position and never toggles during composition", input="연결 전과 읽기 전용, 문서·커서 Ctrl+D, Esc로 현재 창 닫기 요청, 여백 클릭으로 위치 선택 해제, 확인한 고정 목록 버전으로 별·단축키 해제, 조합 중, 키 반복, 누락 이미지 뒤 추가 문서", expected="같은 버전에서만 고정, 명제 전체와 원문 8행 7열 각각 한 번, 추가 설명 12행 3열과 기존 표시 유지, 마우스로 추가 불가" },
 ]
 
 [[behavior]]

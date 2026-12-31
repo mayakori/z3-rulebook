@@ -187,8 +187,11 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
     layout();
   }
   function pick(ev){
-    if(!data || editing() || view() || selected() ||
-       !ev.target.closest(".markdown-host") || ev.target.closest("button,summary,input"))return;
+    if(!data || editing() || view() || selected())return;
+    // Escape closes the window. The reading margin clears the text target
+    // so the next Ctrl+D can still refer to the whole document.
+    if(ev.target===reading && active && !repair)return clear();
+    if(!ev.target.closest(".markdown-host") || ev.target.closest("button,summary,input"))return;
     const sel=document.getSelection();
     const pos=ev.detail && document.caretPositionFromPoint?.(ev.clientX,ev.clientY);
     const r=!pos && ev.detail && document.caretRangeFromPoint?.(ev.clientX,ev.clientY);

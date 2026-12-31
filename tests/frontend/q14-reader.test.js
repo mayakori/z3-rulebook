@@ -102,7 +102,10 @@ test("Q14 reader separates the title from a text position and never toggles duri
   const restored = sent.at(-1).item;
   find("[role=tab][data-id=r]").click();
   state(1, [JSON.stringify(["position", "r", 8, 7])]);
-  find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  expect(ipc).toHaveBeenCalledWith("caption_action", { action:"close" });
+  // The mocked native close leaves this test window mounted.
+  find(".reading").click();
   expect(find(".saved-position")).toBeTruthy();
   const reveal = vi.fn();
   find(".favorite-caret").scrollIntoView = reveal;
@@ -133,7 +136,10 @@ test("Q14 reader separates the title from a text position and never toggles duri
   find("#position-star").click();
   expect(sent.at(-1)).toMatchObject({ type: "unpin", item: restored, pinRevision: "session-42" });
   acknowledge();
-  find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  // The reader now closes on Escape. Clear the passive text target in
+  // the reading margin before toggling the whole document instead.
+  find(".reading").click();
+  expect(find("#position-state").textContent).toContain("문서 전체 고정");
   send();
   expect(sent.at(-1)).toMatchObject({ type: "toggle", item: { id: "r", kind: "relation" } });
   acknowledge();
