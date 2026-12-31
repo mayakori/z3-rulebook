@@ -126,11 +126,24 @@ fn reconcile(root: &Path, prior: Inventory) -> io::Result<Inventory> {
 }
 
 fn publish_index(dir: &Path, prior: Option<&str>, index: &Inventory) -> io::Result<String> {
+    use std::io::Write;
     let encoded = serde_json::to_string(index)?;
     if encoded.len() as u64 > storage::MAX_REPORT {
         return Err(io::Error::other(CONFLICT));
     }
-    write(dir, INDEX, prior, &encoded)?;
+    // The index is private metadata, serialized by scan_guard. Never move
+    // it out of the way: after interruption either complete version is valid.
+    if let Some(before) = prior {
+        if before != encoded {
+            let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+            tmp.write_all(encoded.as_bytes())?;
+            tmp.as_file().sync_all()?;
+            drop(storage::guarded(dir, Path::new(INDEX), before.as_bytes())?);
+            tmp.persist(dir.join(INDEX)).map_err(|e| e.error)?;
+        }
+    } else {
+        transaction::publish(dir, INDEX, &encoded)?;
+    }
     Ok(encoded)
 }
 
@@ -150,6 +163,14 @@ fn remove_owned(root: &Path, rel: &Path, hash: &str) -> io::Result<()> {
     let Some(path) = checked(root, rel)? else {
         return Ok(());
     };
+    // Externally edited files are no longer ours. Reading first avoids
+    // requesting delete access on a file open in somebody else's editor.
+    if fs::metadata(&path)?.len() > MAX_FILE
+        || !std::str::from_utf8(&storage::read(root, rel, MAX_FILE)?)
+            .is_ok_and(|s| digest(s) == hash)
+    {
+        return Ok(());
+    }
     let file = fs::OpenOptions::new()
         .access_mode(FILE_GENERIC_READ.0 | DELETE.0)
         .share_mode(FILE_SHARE_READ.0)
@@ -290,6 +311,12 @@ fn sync(dir: &Path, owner: &str, data: &Value, entry: Option<&str>) -> io::Resul
     }
     .dir(true)?
     .ok_or_else(|| io::Error::other(CONFLICT))?;
+    if (raw.is_none() && fs::read_dir(&root)?.next().is_some())
+        || (data.is_null()
+            && (!prior.folders.is_empty() || !prior.files.is_empty() || !prior.pending.is_empty()))
+    {
+        return Err(io::Error::other(OWNERSHIP));
+    }
     let mut old = reconcile(&root, prior)?;
     old.owner = owner.into();
     let mut next = Inventory {
@@ -403,22 +430,6 @@ impl Store {
             return Err(
                 "저장된 캔버스 목록이 달라졌습니다. 데이터 폴더를 다시 열어 주세요.".into(),
             );
-        }
-        if !self.files.contains_key(&Canvases) {
-            let (_, index) = read_index(&dir, &self.owner).map_err(|_| OWNERSHIP)?;
-            if !index.folders.is_empty() || !index.files.is_empty() || !index.pending.is_empty() {
-                return Err(RECOVERY.into());
-            }
-            if entry.is_some() {
-                return Err("캔버스 항목이 없습니다.".into());
-            }
-            return Location {
-                base: dir,
-                relative: TREE.into(),
-            }
-            .dir(true)
-            .map_err(|_| CONFLICT)?
-            .ok_or_else(|| CONFLICT.into());
         }
         let data = self.value(Canvases);
         sync(&dir, &self.owner, &data, entry).map_err(|_| CONFLICT.into())

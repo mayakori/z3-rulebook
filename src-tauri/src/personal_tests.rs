@@ -328,6 +328,8 @@ fn f18_retries_partial_file_updates_and_rejects_foreign_mirrors() {
     let second_profile=folder(f.pc.parent().unwrap(), &second_id.to_string());
     let other=app.select_registered(f.root.clone(),second_id,&second_profile).unwrap();
     assert!(app.canvas_directory(&other.project,None).is_err());
+    fs::remove_file(f.data().join(".canvas-files-v1.json")).unwrap();
+    assert!(app.canvas_directory(&other.project,None).is_err());
     assert!(a.is_file() && b.is_file());
 }
 
@@ -348,8 +350,14 @@ fn f18_canvas_files_keep_external_data_and_support_case_only_renames() {
     let file=dir.join("build.canvas.json");
     assert_eq!(file.canonicalize().unwrap().file_name().unwrap(),"build.canvas.json");
     fs::write(&file,"external").unwrap();
+    #[cfg(windows)]
+    let _external_reader={
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new().read(true).share_mode(1).open(&file).unwrap()
+    };
     let empty=json!({"version":1,"folders":[],"items":[],"ifMatch":current["canvasRevision"]});
     save(&app,&view,json!({"canvases":empty})).unwrap();
+    assert!(app.canvas_directory(&view.project,None).is_ok());
     assert_eq!(fs::read_to_string(file).unwrap(),"external");
 }
 
