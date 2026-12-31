@@ -45,7 +45,14 @@ single("F08.UNDO", async (app,row)=>{
   // Wait for the other window to observe the actual file without Ctrl+S.
   const editing = await input.elementHandle();
   await b.page.locator(".markdown-host strong").filter({hasText:"F08 확인"}).waitFor();
-  assert.ok(fs.readFileSync(doc,"utf8").includes("**F08 확인**"));
+  const detail = await b.page.evaluate(()=>window.__TAURI__.core.invoke("read_article",{revision:0}));
+  const noteFile=path.join(folder,detail.primaryNote.file);
+  const rawNote=()=>fs.readFileSync(noteFile,"utf8");
+  const prefix=rawNote().match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/)[0];
+  const reconstructed=()=>fs.readFileSync(doc,"utf8")+rawNote().slice(prefix.length);
+  assert.ok(rawNote().includes("**F08 확인**"));
+  assert.ok(!fs.readFileSync(doc,"utf8").includes("**F08 확인**"));
+  assert.ok(rawNote().includes('기본대상: "c"'));
   assert.ok(await editing.evaluate(el => el.isConnected && el === document.activeElement));
   await a.page.keyboard.press("Control+e");
   await input.waitFor({state:"detached"});
@@ -58,7 +65,7 @@ single("F08.UNDO", async (app,row)=>{
   await pinned(a,true);
   await a.page.keyboard.press("Control+z");
   await note(a.page,"실행 취소 본문 수정");
-  assert.equal(fs.readFileSync(doc,"utf8"),original);
+  assert.equal(reconstructed(),original);
   await b.page.locator(".markdown-host strong").filter({hasText:"F08 확인"}).waitFor({state:"detached"});
   await pinned(b,true);
   await b.page.keyboard.press("Control+z");
@@ -84,7 +91,7 @@ single("F08.UNDO", async (app,row)=>{
   await pinned(b,true);
   await a.page.locator("#work-undo").click();
   await note(a.page,"실행 취소 본문 수정");
-  row.original=fs.readFileSync(doc,"utf8")===original;
+  row.original=rawNote().startsWith(prefix) && reconstructed()===original;
   row.separate=await p.locator("[data-el=t]").count()===1 && await b.page.locator("#article-star").getAttribute("aria-pressed")==="true";
   row.errors=errors.length;
   assert.deepEqual(errors,[]);

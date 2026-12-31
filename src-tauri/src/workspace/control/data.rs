@@ -733,6 +733,51 @@ fn commit(
     if d.stamp != stamp(f)? {
         return Err("STALE_STATE".into());
     }
+    let change = publish(f, &dir, d, Some((args, expected)))?;
+    prune(&dir);
+    Ok(
+        json!({"changeId":change,"batchCount":1,"documentIds":d.ids,"documentCount":d.ids.len(),"assetCount":d.assets,"verificationPending":d.verify,"runId":args["runId"]}),
+    )
+}
+
+// Moving the inline Markdown to its own note must recover as a unit after a
+// crash. Reader edits keep the verification inputs and use their own undo log.
+pub(in crate::workspace) fn detach_note(
+    f: &Folder,
+    base: &Path,
+    owner: &Document,
+    before: &str,
+    header: &str,
+    note: &Document,
+    text: &str,
+) -> Res<()> {
+    let identity = personal::identity(&f.root).map_err(err)?;
+    let dir = history(base, &identity)?;
+    let d = Draft {
+        ticket: None,
+        project: f.id.clone(),
+        identity,
+        stamp: String::new(),
+        old: Files::from([(owner.file.clone(), before.to_owned())]),
+        new: Files::from([
+            (owner.file.clone(), header.to_owned()),
+            (note.file.clone(), text.to_owned()),
+        ]),
+        ids: vec![owner.id.clone(), note.id.clone()],
+        verify: false,
+        run: V::Null,
+        reviewed: false,
+        assets: 0,
+    };
+    publish(f, &dir, &d, None).map(drop)
+}
+
+fn publish(
+    f: &Folder,
+    dir: &Path,
+    d: &Draft,
+    cli: Option<(&V, &mut Option<String>)>,
+) -> Res<String> {
     for path in paths(d) {
         if read_optional(&f.root, path)?.as_ref() != d.old.get(path) {
             return Err("STALE_STATE".into());
@@ -741,10 +786,13 @@ fn commit(
     let ticket = Uuid::new_v4();
     let change = ticket.to_string();
     let pending = dir.join("pending.json");
-    let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(err)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(err)?;
     let mut backup = d.clone();
     backup.ticket = Some(change.clone());
-    backup.run = args["runId"].clone();
+    let keep_history = cli.is_some();
+    if let Some((args, _)) = &cli {
+        backup.run = args["runId"].clone();
+    }
     serde_json::to_writer(&mut tmp, &backup).map_err(err)?;
     // Escaped Markdown and encoded image bytes count toward the *read* limit.
     if tmp.as_file().metadata().map_err(err)?.len() > MAX_JOURNAL {
@@ -753,6 +801,7 @@ fn commit(
     tmp.as_file().sync_all().map_err(err)?;
     let _publisher = if d.verify { Some(publisher(f)?) } else { None };
     if d.verify {
+        let (args, expected) = cli.ok_or("INVALID_REQUEST")?;
         begin(f, string(args, "runId")?, 2, true, &d.run, expected)?;
     }
     tmp.persist_noclobber(&pending)
@@ -770,17 +819,18 @@ fn commit(
                 return Err("STALE_STATE".into());
             }
         }
-        fs::rename(&pending, dir.join(format!("{change}.json"))).map_err(err)?;
+        if keep_history {
+            fs::rename(&pending, dir.join(format!("{change}.json"))).map_err(err)?;
+        } else {
+            fs::remove_file(&pending).map_err(err)?;
+        }
         Ok(())
     })();
     if let Err(e) = publish {
-        recover(&f.root, &dir, &d.identity)?;
+        recover(&f.root, dir, &d.identity)?;
         return Err(e);
     }
-    prune(&dir);
-    Ok(
-        json!({"changeId":change,"batchCount":1,"documentIds":d.ids,"documentCount":d.ids.len(),"assetCount":d.assets,"verificationPending":d.verify,"runId":args["runId"]}),
-    )
+    Ok(change)
 }
 
 pub(super) struct Upload {

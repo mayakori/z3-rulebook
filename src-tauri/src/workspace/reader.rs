@@ -140,10 +140,11 @@ pub async fn article_embed(
 ) -> Result<Embed, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_reader(&window, &project, |folder, reader| {
-            let doc = folder.source(&id)?;
+            let target = folder.source(&id)?;
+            let doc = folder.catalog.primary(&id)?.unwrap_or(target);
             reader.images.lock().map_err(|_| LOCK_ERROR)?.allow(doc);
             Ok(Embed {
-                target: Target::from(doc),
+                target: Target::from(target),
                 body: doc.body.clone(),
                 body_start: doc.body_start,
                 content_version: doc.source_version.clone(),
@@ -164,7 +165,8 @@ pub async fn article_image(
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_reader(&window, &project, |folder, reader| {
-            let doc = folder.source(&id)?;
+            let target = folder.source(&id)?;
+            let doc = folder.catalog.primary(&id)?.unwrap_or(target);
             reader
                 .images
                 .lock()

@@ -36,6 +36,17 @@ pub struct Document {
     pub intro: Option<NodeIntro>,
     pub nodes: Vec<String>,
     pub notes: Vec<String>,
+    // A note can belong to a tab without rewriting its owner's verified YAML.
+    #[serde(skip)]
+    pub primary_owner: Option<String>,
+    #[serde(skip)]
+    pub extra_owner: Option<String>,
+    #[serde(skip)]
+    pub tab_order: u64,
+    #[serde(rename = "primaryNoteId", skip_serializing_if = "Option::is_none")]
+    pub primary_note: Option<String>,
+    #[serde(skip)]
+    ambiguous_primary: bool,
     pub conflict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     created: Option<u64>,
@@ -161,6 +172,23 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
     if name.trim().is_empty() {
         return Err("이름이 없습니다.".into());
     }
+    let (primary_owner, extra_owner, tab_order) = if kind == Kind::Note {
+        let owner = |key: &str| match y.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) if !s.trim().is_empty() && *s != id => Ok(Some(s.clone())),
+            _ => Err(format!("잘못된 세부 문서 연결 · {key}")),
+        };
+        let primary = owner("기본대상")?;
+        let extra = owner("추가대상")?;
+        if primary.is_some() && extra.is_some() {
+            return Err("기본대상과 추가대상을 동시에 지정할 수 없습니다.".into());
+        }
+        let order = if extra.is_some() {
+            y.get("탭순서").map(|n| n.as_u64().ok_or("탭순서에는 정수가 필요합니다."))
+                .transpose()?.unwrap_or_default()
+        } else { 0 };
+        (primary, extra, order)
+    } else { (None, None, 0) };
     let mut nodes = vec![];
     let mut notes = vec![];
     let mut text = String::new();
@@ -210,6 +238,11 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         intro,
         nodes,
         notes,
+        primary_owner,
+        extra_owner,
+        tab_order,
+        primary_note: None,
+        ambiguous_primary: false,
         conflict: false,
         created: None,
         modified: None,
@@ -348,6 +381,18 @@ fn batch_registration_bounds_workers_and_preserves_order() {
 impl Catalog {
     pub fn find(&self, id: &str) -> Option<&Document> {
         self.docs.iter().find(|d| d.id == id && !d.conflict)
+    }
+
+    // Keep physical sources intact for the CLI and optimistic concurrency.
+    // Only the reader projects the primary note onto the owner's first tab.
+    pub(crate) fn primary(&self, id: &str) -> Result<Option<&Document>, String> {
+        let d = self.find(id).ok_or_else(|| format!("원본을 찾을 수 없습니다. · {id}"))?;
+        if d.ambiguous_primary {
+            return Err(format!("기본 설명이 중복됩니다. 원본과 연결 문서를 확인하세요. · {}", d.file));
+        }
+        d.primary_note.as_deref().map(|key| {
+            self.find(key).ok_or_else(|| format!("기본 설명 연결을 확인하세요. · {key}"))
+        }).transpose()
     }
 
     pub fn read(root: &Path) -> Result<Self, String> {
@@ -525,6 +570,37 @@ impl Catalog {
             }
             if d.claim() {
                 claims.insert(d.id.clone());
+            }
+        }
+        // Existing shared references retain their order. Sort reverse links
+        // by declared tab order and ID, independent of filesystem traversal.
+        let mut attached = BTreeMap::<String, Vec<(bool, u64, String, bool)>>::new();
+        for note in &docs {
+            let Some(owner) = note.primary_owner.as_ref().or(note.extra_owner.as_ref()) else { continue };
+            let primary = note.primary_owner.is_some();
+            if !types.contains_key(owner) || primary && types[owner] == Kind::Note {
+                warnings.push(format!("{} · 세부 문서 연결 대상을 확인하세요 ({owner})", note.file));
+                continue;
+            }
+            attached.entry(owner.clone()).or_default()
+                .push((!primary, note.tab_order, note.id.clone(), note.conflict));
+        }
+        for d in &mut docs {
+            let Some(mut links) = attached.remove(&d.id) else { continue };
+            links.sort();
+            for (extra, _, id, conflict) in links {
+                if !extra {
+                    if conflict || d.primary_note.is_some() || !d.body.trim().is_empty() {
+                        d.ambiguous_primary = true;
+                        warnings.push(format!("{} · 기본 설명이 중복됩니다 ({id})", d.file));
+                    } else {
+                        d.primary_note = Some(id.clone());
+                        d.notes.retain(|n| *n != id);
+                        d.notes.insert(0, id);
+                    }
+                } else if !d.notes.contains(&id) {
+                    d.notes.push(id);
+                }
             }
         }
         for d in &docs {

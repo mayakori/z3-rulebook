@@ -6,6 +6,7 @@ mod f16_tests;
 pub(crate) mod control;
 pub(crate) mod body;
 pub(crate) mod navigation;
+pub(crate) mod notes;
 pub(crate) mod reader;
 
 use crate::{
@@ -136,6 +137,10 @@ pub struct Article {
 #[derive(Serialize)]
 pub struct Detail {
     body: String,
+    #[serde(rename = "primaryNote", skip_serializing_if = "Option::is_none")]
+    primary_note: Option<reader::Target>,
+    #[serde(rename = "rootVersion")]
+    root_version: String,
     #[serde(skip)]
     images: Arc<Mutex<markdown::ReaderImages>>,
     #[serde(rename = "bodyStart")]
@@ -253,6 +258,11 @@ impl Folder {
     fn view(&self) -> View {
         let mut personal = self.personal();
         let mut pin_sources = std::collections::BTreeMap::new();
+        let sources: HashMap<_, _> = self.catalog.docs.iter().filter(|d| !d.conflict)
+            .map(|d| (d.id.as_str(), d)).collect();
+        let source_for = |doc: &Document| {
+            doc.primary_note.as_deref().and_then(|id| sources.get(id)).copied()
+        };
         if let Some(store)=&self.personal {
             personal["visits"] = store.visits();
             personal["visitsReadOnly"] = json!(store.visits_read_only());
@@ -266,9 +276,10 @@ impl Folder {
                 .filter_map(|p| p["id"].as_str()).collect();
             let mut budget = 8 * 1024 * 1024;
             for doc in &self.catalog.docs {
-                if !doc.conflict && wanted.contains(doc.id.as_str()) && doc.body.len() <= budget {
-                    budget -= doc.body.len();
-                    pin_sources.insert(doc.id.clone(),markdown::runs(doc));
+                let source = source_for(doc).unwrap_or(doc);
+                if !doc.conflict && wanted.contains(doc.id.as_str()) && source.body.len() <= budget {
+                    budget -= source.body.len();
+                    pin_sources.insert(doc.id.clone(), markdown::runs(source));
                 }
             }
         }
@@ -286,7 +297,7 @@ impl Folder {
             personal,
             pin_sources,
             document_versions: self.catalog.docs.iter().filter(|d| !d.conflict)
-                .map(|d| (d.id.clone(), navigation::content_version(d))).collect(),
+                .map(|d| (d.id.clone(), navigation::content_version(source_for(d).unwrap_or(d)))).collect(),
         }
     }
 
@@ -358,11 +369,14 @@ impl Folder {
             return Err("원본 폴더를 확인할 수 없습니다.".into());
         }
         let doc = self.source(id)?;
+        let primary = self.catalog.primary(id)?;
+        let source = primary.unwrap_or(doc);
         let mut images = markdown::ReaderImages::default();
-        let html = markdown::render_links(&self.root, doc, &mut images, &self.catalog);
+        let html = markdown::render_links(&self.root, source, &mut images, &self.catalog);
         let extras = doc
             .notes
             .iter()
+            .filter(|key| Some(*key) != doc.primary_note.as_ref())
             .map(|key| {
                 let source = self.source(key).and_then(|note| {
                     (note.kind == Kind::Note).then_some(note)
@@ -437,16 +451,18 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
-            body: doc.body.clone(),
+            body: source.body.clone(),
+            primary_note: primary.map(reader::Target::from),
+            root_version: navigation::content_version(doc),
             images: Arc::new(Mutex::new(images)),
-            body_start: doc.body_start,
+            body_start: source.body_start,
             fragment: None,
             documents: self.catalog.docs.iter().map(reader::Target::from).collect(),
             reader_widths: personal["readerWidths"].clone(),
             document_theme: personal["documentTheme"].clone(),
-            content_version: navigation::content_version(doc),
-            runs: markdown::runs(doc),
-            source_blocks: markdown::blocks(&doc.body),
+            content_version: navigation::content_version(source),
+            runs: markdown::runs(source),
+            source_blocks: markdown::blocks(&source.body),
             keybindings: personal["keybindings"].clone(),
             appearance: personal["appearance"].clone(),
             app_zoom: personal["appZoom"].clone(),

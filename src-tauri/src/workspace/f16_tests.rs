@@ -69,6 +69,7 @@ impl Fixture {
                 reader::finish_article_edit,
                 crate::caption::caption_action,
                 body::save_article_body,
+                notes::edit_article_note,
                 body::travel_article_body,
                 body::set_article_editing
             ])
@@ -104,6 +105,284 @@ impl Fixture {
     fn detail(&self, w: &WebviewWindow) -> Value {
         invoke(w, "read_article", json!({"revision":0})).unwrap()
     }
+
+    fn edit_note(
+        &self,
+        w: &WebviewWindow,
+        root: &str,
+        id: &str,
+        version: &Value,
+        name: &str,
+        create: bool,
+    ) -> Result<Value, Value> {
+        invoke(
+            w,
+            "edit_article_note",
+            json!({"project":self.project,"rootId":root,"id":id,"version":version,
+                   "name":name,"create":create}),
+        )
+    }
+}
+
+#[test]
+fn reader_note_add_and_rename() {
+    let f = Fixture::new();
+    let w = f.open(&f.main, "d", "");
+    let other = f.open(&f.main, "d", "");
+    let original = f.detail(&w);
+    let before = fs::read_to_string(f.root.join("d.md")).unwrap();
+    let report = f.root.join(".gamerules/verification.json");
+    fs::create_dir_all(report.parent().unwrap()).unwrap();
+    let checked = json!({"v":1,"state":"complete","runId":Uuid::new_v4().to_string(),
+        "sources":{"d":crate::catalog::digest(before.split("---\n").nth(1).unwrap().trim_end()),
+                   "t":crate::catalog::digest("ID: t\n종류: 노드\n이름: 터빈")},
+        "checks":{"d":{"status":"verified"}},"issues":[]})
+    .to_string();
+    fs::write(&report, &checked).unwrap();
+    assert_eq!(f.detail(&other)["report"]["state"], "complete");
+    let added = f
+        .edit_note(&w, "d", "d", &original["rootVersion"], "추가 설명", true)
+        .unwrap();
+    let id = added["id"].as_str().unwrap();
+    assert_eq!(Uuid::parse_str(id).unwrap().get_version_num(), 4);
+    let detail = &added["detail"];
+    assert_eq!(detail["doc"]["notes"], json!(["s", id]));
+    assert_eq!(detail["doc"]["id"], "d");
+    assert_eq!(detail["doc"]["text"], original["doc"]["text"]);
+    assert_eq!(detail["body"], original["body"]);
+    assert_eq!(detail["report"]["state"], "complete");
+    assert_eq!(fs::read_to_string(&report).unwrap(), checked);
+    let tab = &detail["extras"][1];
+    assert_eq!(tab["kind"], "note");
+    assert_eq!(tab["title"], "추가 설명");
+    assert_eq!(tab["body"], "");
+    let path = f.root.join(tab["file"].as_str().unwrap());
+    assert_eq!(path.extension().unwrap(), "md");
+    let after = fs::read_to_string(f.root.join("d.md")).unwrap();
+    assert_eq!(after, before);
+    let child = fs::read_to_string(&path).unwrap();
+    assert!(child.contains("추가대상: \"d\""));
+    assert!(child.contains("탭순서: 1"));
+    let second = f
+        .edit_note(
+            &other,
+            "d",
+            "d",
+            &original["rootVersion"],
+            "추가 설명",
+            true,
+        )
+        .unwrap();
+    assert_ne!(second["id"], id);
+    assert_eq!(
+        second["detail"]["doc"]["notes"],
+        json!(["s", id, second["id"]])
+    );
+    let saved = invoke(
+        &w,
+        "save_article_body",
+        json!({"project":f.project,"id":id,
+        "version":tab["contentVersion"],"body":"# 새 본문\n"}),
+    )
+    .unwrap();
+    let renamed = f
+        .edit_note(&w, "d", id, &saved["contentVersion"], "두 번째 이름", false)
+        .unwrap();
+    assert_eq!(renamed["id"], id);
+    let current = &renamed["detail"]["extras"][1];
+    assert_eq!(current["file"], tab["file"]);
+    assert_eq!(current["title"], "두 번째 이름");
+    assert_eq!(current["body"], "# 새 본문\n");
+    assert_eq!(fs::read_to_string(f.root.join("d.md")).unwrap(), after);
+    assert_eq!(f.detail(&other)["extras"][1], *current);
+    assert_eq!(f.detail(&f.open(&w, id, ""))["doc"]["name"], "두 번째 이름");
+    assert!(path.is_file());
+}
+
+#[test]
+fn reader_note_standalone_and_guards() {
+    let f = Fixture::new();
+    let w = f.open(&f.main, "s", "");
+    let host = f.open(&f.main, "d", "");
+    let doc = f.detail(&w);
+    let version = &doc["contentVersion"];
+    let parent = f.detail(&host);
+    let original = fs::read_to_string(f.root.join("d.md")).unwrap();
+    let other = f.open(&f.main, "t", "");
+    let too_early = f.open(&f.main, "d", "");
+    // An embedded or guessed note is not a tab shown to this window.
+    assert!(f
+        .edit_note(&other, "t", "s", version, "다른 문서", false)
+        .is_err());
+    assert!(f
+        .edit_note(&too_early, "d", "s", version, "다른 탭", false)
+        .is_err());
+    assert!(f
+        .edit_note(&f.main, "s", "s", version, "위조", true)
+        .is_err());
+    assert!(f
+        .edit_note(&w, "d", "s", version, "다른 창", false)
+        .is_err());
+    assert!(f
+        .edit_note(&w, "s", "d", &parent["contentVersion"], "다른 대상", true)
+        .is_err());
+    for name in [
+        " ",
+        "\n---\n종류: 노드",
+        "새\0이름",
+        "새\u{2028}이름",
+        &"문".repeat(121),
+    ] {
+        assert!(f.edit_note(&w, "s", "s", version, name, false).is_err());
+        assert!(f.edit_note(&w, "s", "s", version, name, true).is_err());
+    }
+    let created = f
+        .edit_note(&w, "s", "s", version, "../형제: #표", true)
+        .unwrap();
+    assert_eq!(created["detail"]["doc"]["id"], "s");
+    let new = f.detail(&f.open(&w, created["id"].as_str().unwrap(), ""));
+    assert_eq!(new["doc"]["name"], "../형제: #표");
+    assert_eq!(new["doc"]["kind"], "note");
+    assert!(new["doc"]["notes"].as_array().unwrap().is_empty());
+    assert_eq!(new["related"][0]["id"], "s");
+    assert_eq!(created["detail"]["extras"][0]["id"], created["id"]);
+    assert_eq!(new["documents"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        Path::new(new["doc"]["file"].as_str().unwrap())
+            .parent()
+            .unwrap(),
+        Path::new("설명")
+    );
+    assert_eq!(
+        fs::read_to_string(f.root.join("설명/s.md")).unwrap(),
+        format!("{HEADER}{TEXT}")
+    );
+    let updated = f
+        .edit_note(&w, "s", "s", version, "고급 강화", false)
+        .unwrap();
+    assert_eq!(updated["detail"]["doc"]["name"], "고급 강화");
+    assert_eq!(updated["detail"]["doc"]["file"], doc["doc"]["file"]);
+    assert_eq!(f.detail(&host)["extras"][0]["title"], "고급 강화");
+    assert_eq!(fs::read_to_string(f.root.join("d.md")).unwrap(), original);
+    let version = &updated["detail"]["contentVersion"];
+    f.app.state::<Workspace>().select(f.root.clone()).unwrap();
+    assert!(f.edit_note(&w, "s", "s", version, "닫힘", true).is_err());
+    assert!(f.edit_note(&w, "s", "s", version, "닫힘", false).is_err());
+}
+
+#[test]
+fn reader_note_detaches_first_tab_without_renaming_its_owner() {
+    let f = Fixture::new();
+    let w = f.open(&f.main, "d", "");
+    let host = f.root.join("d.md");
+    let raw = fs::read_to_string(&host).unwrap().replace("\n", "\r\n");
+    let header = raw.split_once("[강화]").unwrap().0;
+    let original = format!("\u{feff}{raw}\r\n혼합\n# 끝");
+    fs::write(&host, &original).unwrap();
+    let first = f.detail(&w);
+    let renamed = f
+        .edit_note(&w, "d", "d", &first["contentVersion"], "문서 이름", false)
+        .unwrap();
+    assert_eq!(renamed["id"], "d");
+    let detail = &renamed["detail"];
+    assert_eq!(detail["doc"]["name"], "출력 상한");
+    assert_eq!(detail["doc"]["text"], first["doc"]["text"]);
+    assert_eq!(detail["body"], first["body"]);
+    assert_eq!(detail["extras"], first["extras"]);
+    assert_eq!(detail["primaryNote"]["name"], "문서 이름");
+    let id = detail["primaryNote"]["id"].as_str().unwrap();
+    assert_ne!(id, "d");
+    let path = f.root.join(detail["primaryNote"]["file"].as_str().unwrap());
+    let note = fs::read_to_string(&path).unwrap();
+    assert!(note.contains("기본대상: \"d\""));
+    assert!(note.ends_with("[강화](설명/s.md#표)\r\n혼합\n# 끝"));
+    let remaining = fs::read_to_string(&host).unwrap();
+    assert_eq!(remaining, format!("\u{feff}{header}"));
+    assert!(f
+        .edit_note(&w, "d", "d", &first["contentVersion"], "낡은 수정", false)
+        .is_err());
+    let again = f
+        .edit_note(&w, "d", "d", &detail["contentVersion"], "다음 설명", false)
+        .unwrap();
+    assert_eq!(again["detail"]["primaryNote"]["id"], id);
+    assert_eq!(again["detail"]["primaryNote"]["name"], "다음 설명");
+    assert_eq!(fs::read_to_string(&host).unwrap(), remaining);
+    assert_eq!(f.detail(&f.open(&w, id, ""))["doc"]["name"], "다음 설명");
+    let node = f.open(&f.main, "t", "");
+    let t = f.detail(&node);
+    let named = f
+        .edit_note(&node, "t", "t", &t["contentVersion"], "노드 설명", false)
+        .unwrap();
+    assert_eq!(named["detail"]["primaryNote"]["name"], "노드 설명");
+    assert_eq!(named["detail"]["doc"]["name"], "터빈");
+}
+
+#[test]
+fn reader_note_failed_detach_restores_both_files() {
+    let f = Fixture::new();
+    // The UUID path sorts before the Korean path in the transaction. Make
+    // replacing the second file fail after the new note was published.
+    let host = f.root.join("출력 상한.md");
+    fs::rename(f.root.join("d.md"), &host).unwrap();
+    let original = fs::read(&host).unwrap();
+    let w = f.open(&f.main, "d", "");
+    let first = f.detail(&w);
+    let writable = fs::metadata(&host).unwrap().permissions();
+    let mut protected = writable.clone();
+    protected.set_readonly(true);
+    fs::set_permissions(&host, protected).unwrap();
+    let rename = || f.edit_note(&w, "d", "d", &first["contentVersion"], "새 설명", false);
+    let failed = rename();
+    fs::set_permissions(&host, writable).unwrap();
+    assert!(failed.is_err());
+    assert_eq!(fs::read(&host).unwrap(), original);
+    let scan = Catalog::read(&f.root.canonicalize().unwrap()).unwrap();
+    assert_eq!(scan.docs.len(), 3);
+    assert!(scan.warnings.is_empty());
+    assert_eq!(
+        rename().unwrap()["detail"]["primaryNote"]["name"],
+        "새 설명"
+    );
+}
+
+#[test]
+fn reader_note_preserves_yaml_and_rejects_stale_changes() {
+    let f = Fixture::new();
+    let path = f.root.join("설명/s.md");
+    let original = format!("{HEADER}{TEXT}").replace("이름: 강화율", "이름:   \"강화 #1\"  # 한글");
+    fs::write(&path, &original).unwrap();
+    let w = f.open(&f.main, "d", "");
+    let doc = f.detail(&w);
+    let version = &doc["extras"][0]["contentVersion"];
+    let name = "새: \"이름\" #1";
+    let updated = f.edit_note(&w, "d", "s", version, name, false).unwrap();
+    assert_eq!(updated["detail"]["extras"][0]["title"], name);
+    let expected = original.replace("\"강화 #1\"", &json!(name).to_string());
+    assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    assert!(f
+        .edit_note(&w, "d", "s", version, "이전 이름", false)
+        .is_err());
+    let version = &updated["detail"]["extras"][0]["contentVersion"];
+    let root = f.root.join("d.md");
+    let detached = fs::read_to_string(&root)
+        .unwrap()
+        .replace("추가문서: [s]\n", "");
+    fs::write(&root, &detached).unwrap();
+    assert!(f
+        .edit_note(&w, "d", "s", version, "연결 없음", false)
+        .is_err());
+    assert!(f
+        .edit_note(&w, "d", "d", &doc["contentVersion"], "이전 문서", true)
+        .is_err());
+    assert_eq!(fs::read_to_string(&root).unwrap(), detached);
+    assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    assert_eq!(
+        Catalog::read(&f.root.canonicalize().unwrap())
+            .unwrap()
+            .docs
+            .len(),
+        3
+    );
 }
 
 #[test]
@@ -440,6 +719,13 @@ fn reader_navigation_size_and_draft_protection() {
     assert!(save(&f.project).is_err());
     assert_eq!(fs::read(f.root.join("d.md")).unwrap(), before);
     ws.current.lock().unwrap().as_mut().unwrap().unavailable = false;
+    // A reloaded WebView shares the native HWND, but owns no old JS draft
+    // or pending callback. Only that reader's interrupted close is cancelled.
+    let stale = ws.begin_resolution(parent.label(), reader::Action::Reader).unwrap();
+    invoke(&parent, "set_article_editing", json!({"editing": false, "reset": true})).unwrap();
+    assert_eq!(stale.try_recv(), Ok(false));
+    assert!(ws.guard_close(parent.label()).is_none());
+    register(&parent, true).unwrap();
     register(&nested, true).unwrap();
     assert!(ws.select(f.root.clone()).is_err());
     let wait = ws

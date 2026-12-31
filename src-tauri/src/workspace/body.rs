@@ -58,6 +58,11 @@ pub(super) struct Edit {
     hashes: [String; 2],
     undone: bool,
 }
+enum BodyChange<'a> {
+    Save { version: &'a str, body: &'a str },
+    Travel { ticket: Uuid, redo: bool },
+}
+
 impl Edit {
     fn new(id: &str, before: &str, after: &str) -> Self {
         let (a, b) = (before.as_bytes(), after.as_bytes());
@@ -164,20 +169,7 @@ impl Workspace {
         if body.len() as u64 > storage::MAX_MD || body.contains(['\r', '\0']) {
             return Err("본문 크기나 문자 형식을 확인하세요.".into());
         }
-        self.publish_body(
-            label,
-            project,
-            id,
-            |doc, raw| {
-                if doc.source_version != version {
-                    return Err(format!("원본 변경 · {}", doc.file));
-                }
-                let next = replace_body(doc, raw, body)?;
-                let edit = Edit::new(id, raw, &next);
-                Ok((next, Some(edit)))
-            },
-            None,
-        )
+        self.publish_body(label, project, id, BodyChange::Save { version, body })
     }
 
     pub(super) fn travel_body(
@@ -197,20 +189,7 @@ impl Workspace {
             .ok_or(CHANGED)?
             .id
             .clone();
-        self.publish_body(
-            label,
-            project,
-            &id,
-            |_, raw| {
-                let edits = self.edits.lock().map_err(|_| LOCK_ERROR)?;
-                let edit = edits
-                    .get(label)
-                    .and_then(|list| list.iter().find(|e| e.ticket == token))
-                    .ok_or(CHANGED)?;
-                Ok((edit.replay(raw, redo)?, None))
-            },
-            Some(token),
-        )
+        self.publish_body(label, project, &id, BodyChange::Travel { ticket: token, redo })
     }
 
     fn publish_body(
@@ -218,8 +197,7 @@ impl Workspace {
         label: &str,
         project: &str,
         id: &str,
-        prepare: impl FnOnce(&Document, &str) -> Result<(String, Option<Edit>), String>,
-        replay: Option<Uuid>,
+        change: BodyChange<'_>,
     ) -> Result<Applied, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = state
@@ -241,56 +219,68 @@ impl Workspace {
         if fresh.incomplete_scan {
             return Err(format!("일부 원본을 읽을 수 없습니다. · {id}"));
         }
-        let doc = fresh.find(id).ok_or_else(|| {
+        let owner = fresh.find(id).ok_or_else(|| {
             if let Some(conflict) = fresh.docs.iter().find(|d| d.id == id) {
                 format!("ID 충돌 · {}", conflict.file)
             } else {
                 format!("문서 삭제됨 · {id}")
             }
         })?;
-        if !reader.may_write(doc, &fresh) {
-            return Err(format!("문서의 종류나 연결이 변경되었습니다. · {}", doc.file));
+        if !reader.may_write(owner, &fresh) {
+            return Err(format!("문서의 종류나 연결이 변경되었습니다. · {}", owner.file));
         }
+        // The window and its history keep the owner ID, while write guards
+        // and undo bytes always refer to the physical Markdown source.
+        let doc = fresh.primary(id)?.unwrap_or(owner);
         let bytes = storage::read(&folder.root, &doc.path, storage::MAX_MD).map_err(|_| CHANGED)?;
         let raw = std::str::from_utf8(&bytes).map_err(|_| CHANGED)?;
         if crate::catalog::digest(raw) != doc.source_version {
             return Err(CHANGED.into());
         }
-        let (next, new_edit) = prepare(doc, raw)?;
-        let ticket = {
-            // Keep reader binding and edit log live until the guarded publication completes.
+        let (ticket, file_id, next) = {
             let readers = self.readers.lock().map_err(|_| LOCK_ERROR)?;
             if !readers.contains_key(label) {
                 return Err(CHANGED.into());
             }
             let mut edits = self.edits.lock().map_err(|_| LOCK_ERROR)?;
             let list = edits.entry(label.to_owned()).or_default();
-            let prior = if let Some(token) = replay {
-                Some(list.iter_mut().find(|e| e.ticket == token).ok_or(CHANGED)?)
-            } else {
-                None
+            let replace = |next: &str| {
+                storage::replace_with_ticket(
+                    &folder.root, &doc.path, &bytes, next.as_bytes(), Uuid::new_v4(),
+                ).map_err(|e| e.to_string())
             };
-            folder.dirty.store(true, Ordering::Release);
-            storage::replace_with_ticket(
-                &folder.root,
-                &doc.path,
-                &bytes,
-                next.as_bytes(),
-                Uuid::new_v4(),
-            )
-            .map_err(|e| e.to_string())?;
-            if let Some(edit) = prior {
-                edit.undone = !edit.undone;
-                edit.ticket
-            } else {
-                let edit = new_edit.expect("prepared edit");
-                let ticket = edit.ticket;
-                list.retain(|item| !item.undone);
-                list.push_back(edit);
-                if list.len() > 256 {
-                    list.pop_front();
+            match change {
+                BodyChange::Save { version, body } => {
+                    if doc.source_version != version {
+                        return Err(format!("원본 변경 · {}", doc.file));
+                    }
+                    folder.dirty.store(true, Ordering::Release);
+                    let (file_id, before, next) = if doc.kind == Kind::Note {
+                        let next = replace_body(doc, raw, body)?;
+                        replace(&next)?;
+                        (doc.id.clone(), raw.to_owned(), next)
+                    } else {
+                        // Migrate only on a user write. The verified header stays
+                        // byte-identical, and undo restores the original body
+                        // inside the new note without undoing its identity.
+                        notes::detach(folder, doc, raw, "기본 설명", body)?
+                    };
+                    let edit = Edit::new(id, &before, &next);
+                    let ticket = edit.ticket;
+                    list.retain(|item| !item.undone);
+                    list.push_back(edit);
+                    if list.len() > 256 { list.pop_front(); }
+                    (ticket, file_id, next)
                 }
-                ticket
+                BodyChange::Travel { ticket, redo } => {
+                    if doc.kind != Kind::Note { return Err(CHANGED.into()); }
+                    let edit = list.iter_mut().find(|e| e.ticket == ticket).ok_or(CHANGED)?;
+                    let next = edit.replay(raw, redo)?;
+                    folder.dirty.store(true, Ordering::Release);
+                    replace(&next)?;
+                    edit.undone = !edit.undone;
+                    (ticket, doc.id.clone(), next)
+                }
             }
         };
         // A later read error must never turn a completed write into a failed
@@ -300,8 +290,8 @@ impl Workspace {
         let detail = match Catalog::read_locked(&folder.root) {
             Ok(updated) => {
                 if !updated.incomplete_scan {
-                    content_version = updated.find(id)
-                        .filter(|saved| saved.kind == doc.kind && saved.source_version == crate::catalog::digest(&next))
+                    content_version = updated.find(&file_id)
+                        .filter(|saved| saved.kind == Kind::Note && saved.source_version == crate::catalog::digest(&next))
                         .map(navigation::content_version);
                 }
                 folder.catalog = updated;
