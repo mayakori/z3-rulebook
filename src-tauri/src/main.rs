@@ -299,9 +299,13 @@ fn main() {
                 && w.state::<Workspace>().take_explicit_close(w.label());
             #[cfg(windows)]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let target = (w.label() != "main").then_some(w.label());
-                if let Some(label) = w.state::<Workspace>().draft_owner(target) {
+                if let Some((label, resume_main)) = w.state::<Workspace>().guard_close(w.label()) {
                     api.prevent_close();
+                    if resume_main {
+                        if let Some(main) = w.get_webview_window("main") {
+                            let _ = main.eval("window.dispatchEvent(new CustomEvent('workspace-close-failed',{detail:'세부 문서 편집을 확인해 주세요.'}))");
+                        }
+                    }
                     workspace::reader::request_close(w.app_handle(), w.label(), &label);
                     return;
                 }

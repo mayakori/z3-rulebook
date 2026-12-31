@@ -7,12 +7,12 @@ import { parseMarkdown, readOffset, readRange, sourceOffset, sourcePoint } from 
 // Each visit keeps a position in the source and the pixel inset of that
 // position in its pane. Raw scroll offsets are the fallback for blank space.
 export function readerPosition({part,view,active}){
-  let restore,painting=false;
+  let restore;
   const pane=()=>$(".reading"),host=()=>$(".markdown-host");
   function range(from,to=from){
     const cm=view();
     if(!cm)return readRange(host(),from,to);
-    if(from==null || from<0 || to>cm.state.doc.length)return null;
+    if(!Number.isInteger(from) || !Number.isInteger(to) || from<0 || to<from || to>cm.state.doc.length)return null;
     const a=cm.domAtPos(from),b=cm.domAtPos(to);
     const r=document.createRange();
     r.setStart(a.node,a.offset);
@@ -100,6 +100,8 @@ export function readerPosition({part,view,active}){
     }));
   }
   function reveal(from){
+    if(!Number.isInteger(from) || from<0 || from>part().body.length ||
+       view() && from>view().state.doc.length)return;
     const at=range(from);
     const element=at?.startContainer.parentElement;
     for(let node=element;node && node!==host();node=node.parentElement)
@@ -112,7 +114,7 @@ export function readerPosition({part,view,active}){
     });
   }
   function preserve(update){
-    if(painting || !part())return update();
+    if(!part())return update();
     const point=anchor();
     update();
     if(!point)return;

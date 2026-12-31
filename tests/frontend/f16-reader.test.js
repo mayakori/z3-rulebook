@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { mount, find } from "./fixture.js";
 
@@ -26,6 +27,7 @@ const command=(name)=>ipc.mock.calls.filter(([cmd])=>cmd===name).map(([,args])=>
 const refresh=()=>window.dispatchEvent(new Event("focus"));
 const close=()=>window.dispatchEvent(new CustomEvent("finish-body-edit",{detail:"reader"}));
 const paste=async text=>{
+  await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
   clipboard.readText.mockResolvedValueOnce(text);
   context(find(".cm-content"));
   find("#reader-menu [data-menu=paste]").click();
@@ -242,7 +244,7 @@ test("F16 widths commit only one preference and leave Ctrl wheel to zoom",async(
 });
 
 test("F16 reader focus styling keeps text caret and keyboard links visible",()=>{
-  const css=readFileSync(new URL("../../src/reader.css",import.meta.url),"utf8");
+  const css=readFileSync(resolve(import.meta.dirname,"../../src/reader.css"),"utf8");
   expect(css).toMatch(/\.reading[^{}]*\.markdown-host[^{}]*:focus-visible[^{}]*\{[^{}]*outline:\s*none/);
   expect(css).toMatch(/\[data-doc-link\][^{}]*:focus-visible[^{}]*\{[^{}]*outline:\s*2px/);
   expect(css).toMatch(/\.favorite-caret\s*\{[^{}]*animation:/);

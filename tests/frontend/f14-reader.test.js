@@ -5,15 +5,15 @@ test("F14 reads only the selected text from the named reader",async()=>{
   ipc.mockResolvedValue({
     project:"one",revision:5,doc:{id:"supply",name:"설계",kind:"note",file:"s.md"},
     nodes:[],extras:[],related:[],report:{state:"none",checks:{},issues:[]},
-    html:"<p>운송 비용</p><p>다른 문단</p>"
+    body:"운송 비용\n\n다른 문단",bodyStart:5
   });
   const { readerControl }=await import("../../src/article.js");
-  await vi.waitFor(()=>expect(find(".markdown p")).toBeTruthy());
+  await vi.waitFor(()=>expect(find(".markdown-host p")).toBeTruthy());
   const query={command:"selection",project:"one",args:{documentId:"supply",revision:5}};
   expect(readerControl).toBeTypeOf("function");
   await expect(readerControl(query)).rejects.toThrow("TARGET_CHANGED");
   const range=document.createRange();
-  range.selectNodeContents(find(".markdown p"));
+  range.selectNodeContents(find(".markdown-host p"));
   document.getSelection().addRange(range);
   const r=await readerControl(query);
   expect(r.content).toBe("운송 비용");

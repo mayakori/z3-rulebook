@@ -42,6 +42,8 @@ const editor=installReaderHistory({
   navigating:()=>navigation.pending() || favorites.requesting(),
 });
 const blocked=()=>editor.blocked() || favorites.requesting() || !!$("dialog[open]");
+window.addEventListener("blur",()=>root.classList.add("window-blurred"));
+window.addEventListener("focus",()=>root.classList.remove("window-blurred"));
 const navigation=installReaderNavigation({
   current:()=>current,parts:()=>parts,selected,capture:position.capture,display,notify,blocked,focus,jump,
   select(next,page,{search}){
@@ -146,7 +148,7 @@ function mount(page={}){
   $(".node-description").textContent=text || "";
   const host=$(".markdown-host");
   host.dataset.documentId=part.id;
-  const editing=editor.editing() && typeof source.body==="string";
+  const editing=editor.editing() && !unavailable && !part.error && typeof source.body==="string";
   host.tabIndex=editing?-1:0;
   if(editing){
     const caret=page.active && sourceOffset(source,page.active.point);
@@ -169,6 +171,11 @@ function mount(page={}){
   }
   editor.tools();
   favorites(current,source,page.active);
+  if(unavailable || part.error){
+    $("#body-edit").disabled=true;
+    for(const task of host.querySelectorAll("input[data-task]"))task.disabled=true;
+    if(unavailable)favorites.invalidate();
+  }
   widths(current);
   position.reset(page);
 }
@@ -177,16 +184,24 @@ function jump(anchor){
   if(offset==null)return notify("연결된 구절을 확인할 수 없습니다.");
   position.reveal(offset);
 }
+function lockSource(error){
+  const page=position.capture();
+  unavailable=true;
+  menu.close();
+  palette.close();
+  editor.missing(error);
+  mount(page);
+  $("#reader-verdict").hidden=true;
+  notify("원본 확인 불가 · "+current.doc.file+" · "+String(error));
+}
 function display(data,page){
   const sameProject=project===data.project;
   const same=sameProject && current?.doc.id===data.doc.id;
   if(!sameProject && editor.hasChanges()){
-    unavailable=true;
-    editor.missing("폴더 변경");
-    favorites.invalidate();
-    return notify("폴더 변경 · 기존 창의 초안을 복사하거나 버리세요.");
+    return lockSource("폴더 변경 · 기존 창의 초안을 복사하거나 버리세요.");
   }
   const restoreFocus=!page && same && !!document.activeElement?.closest(".reading");
+  const editingText=view?.state.doc.toString();
   if(!page && same)page={...position.capture(),id:part.id};
   if(!same || page?.root)palette.close();
   else palette.suspend();
@@ -211,6 +226,10 @@ function display(data,page){
   renderFacts(data);
   parts=editor.bind(data);
   part=parts.find(x=>x.id===page?.id && (!x.error || x.recovery)) || parts[0];
+  // A confirmed save changes the version and flushes editor history. Keep
+  // the selection on the same text, including input made during publication.
+  if(page && page.id===part.id && editingText!=null && editingText===visible().body)
+    page.version=visible().contentVersion;
   navigation.bind(data);
   palette.bind();
   mount(part.id===page?.id?page:{});
@@ -220,15 +239,20 @@ function display(data,page){
 }
 body.addEventListener("change",ev=>{
   const box=ev.target;
-  if(view || !part || !box.matches("input[data-task]") || box.closest(".note-embed"))return;
+  if(view || !part || unavailable || part.error || !box.matches("input[data-task]") || box.closest(".note-embed"))return;
   const text=visible().body,at=+box.dataset.task;
   if(!Number.isInteger(at) || at<=0 || at>=text.length)return;
   const length=String.fromCodePoint(text.codePointAt(at)).length;
   if(text[at-1]!=="[" || text[at+length]!=="]")return;
-  const page=position.capture();
-  editor.input(part,text.slice(0,at)+(box.checked?"x":" ")+text.slice(at+length));
-  mount(page);
-  palette.refresh();
+  const checked=box.checked;
+  box.checked=!checked;
+  void editor.begin(()=>{
+    if(!box.isConnected || unavailable || part.error || text!==visible().body)return;
+    const page=position.capture();
+    editor.input(part,text.slice(0,at)+(checked?"x":" ")+text.slice(at+length));
+    mount(page);
+    palette.refresh();
+  });
 });
 async function reload(){
   if(busy || navigation.pending() || blocked() || view?.composing)return;
@@ -245,14 +269,8 @@ async function reload(){
   }catch(err){
     if(changed())return;
     palette.close();
-    unavailable=true;
-    if(current){
-      favorites.invalidate();
-      editor.missing(err);
-      $("#reader-verdict").hidden=true;
-      if(!editor.hasChanges())$("#body-edit").disabled=true;
-      notify("원본 확인 불가 · "+current.doc.file+" · "+String(err));
-    }else body.textContent="원본 확인 불가 · "+String(err);
+    if(current)lockSource(err);
+    else body.textContent="원본 확인 불가 · "+String(err);
   }finally{busy=false;}
 }
 shortcuts.setContext(()=>({

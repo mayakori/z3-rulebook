@@ -29,23 +29,24 @@ test("detail presents protected Markdown, AI evidence and related references sep
         },
       ],
     },
-    html: "<h2>사용자 의도</h2><p>설명</p>",
-    extras: [{ title: "추가 자료", html: "<p>30%</p>" }],
+    body:"## 사용자 의도\n\n설명",bodyStart:9,
+    extras: [{id:"sim",title:"추가 자료",body:"30%",file:"sim.md",bodyStart:5}],
     related: [{ id: "b", name: "강화 효과" }],
   });
   await import("../../src/article.js");
   await vi.waitFor(() => expect(find(".original")?.textContent).toBe(doc.text));
   expect(find(".original img")).toBeNull();
   expect(find(".facts").textContent).toContain("<b>10 kW</b>");
-  expect(find(".markdown h2").textContent).toBe("사용자 의도");
-  expect(find(".extra").textContent).toContain("30%");
-  find("[data-node-open=t]").click();
+  expect(find(".markdown-host h2").textContent).toBe("사용자 의도");
+  find("[role=tab][data-id=sim]").click();
+  expect(find(".markdown-host").textContent).toContain("30%");
+  find("[data-doc-link=t]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
   expect(ipc).toHaveBeenCalledWith("open_article", {
     project: "first",
     id: "t",
     node: true,
   });
-  find("[data-open=b]").click();
+  find("[data-doc-link=b]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
   expect(ipc).toHaveBeenCalledWith("open_article", {
     project: "first",
     id: "b",
@@ -82,8 +83,8 @@ test("node details keep the original description, explanations and linked claims
         },
       ],
     },
-    html: "<h2>사용 조건</h2><p>증기 필요</p>",
-    extras: [{ title: "공급량", html: "<p>10 kg/s</p>" }],
+    body:"## 사용 조건\n\n증기 필요",bodyStart:9,
+    extras:[{id:"supply",title:"공급량",body:"10 kg/s",file:"supply.md",bodyStart:5}],
     related: [
       { ...doc, kind: "relation" },
       { id: "d", name: "터빈 정의", text: "정의 원문", kind: "definition" },
@@ -95,11 +96,12 @@ test("node details keep the original description, explanations and linked claims
   );
   expect(find(".reading").textContent).toContain("<img onerror=bad> 설명");
   expect(find(".reading img, .facts img")).toBeNull();
-  expect(find(".markdown h2").textContent).toBe("사용 조건");
-  expect(find(".extra").textContent).toContain("10 kg/s");
-  expect(find("[data-open=d]").textContent).toContain("정의 원문");
-  expect(find("[data-open=c]").textContent).toContain("제약 위반");
-  find("[data-open=c]").click();
+  expect(find(".markdown-host h2").textContent).toBe("사용 조건");
+  find("[role=tab][data-id=supply]").click();
+  expect(find(".markdown-host").textContent).toContain("10 kg/s");
+  expect(find("[data-doc-link=d]").closest(".related").textContent).toContain("정의 원문");
+  expect(find("[data-doc-link=c]").closest(".related").textContent).toContain("제약 위반");
+  find("[data-doc-link=c]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
   expect(ipc).toHaveBeenCalledWith("open_article", {
     project: "first",
     id: "c",

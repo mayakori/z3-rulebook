@@ -2,10 +2,11 @@ import { expect, test, vi } from "vitest";
 import { mount, find } from "./fixture.js";
 
 const ipc = mount("article.html","reader-a");
-test("F09B reader sends Ctrl P to main and searches only the displayed document", async () => {
+test("F09B reader sends Ctrl P to main and finds text in every open description", async () => {
   ipc.mockImplementation(async (cmd,args)=>cmd==="read_article" && !args.revision ? {
     revision:1, project:"abc", doc:{id:"c",file:"c.md",kind:"relation",name:"출력 상한",text:"터빈은 130 kW 이하",nodes:[],notes:[]},
-    nodes:[], related:[], extras:[], report:{state:"none",issues:[],checks:{}}, html:"<p>석유 공급망</p>", appZoom:100,
+    nodes:[], related:[], extras:[{id:"sim",title:"계산",file:"sim.md",body:"공급망 계산",bodyStart:8}],
+    report:{state:"none",issues:[],checks:{}}, body:"석유 공급망",bodyStart:6,appZoom:100,
   } : null);
   await import("../../src/article.js");
   await vi.waitFor(()=>expect(find(".reading")).toBeTruthy());
@@ -15,11 +16,13 @@ test("F09B reader sends Ctrl P to main and searches only the displayed document"
   const input=find("#palette-query");
   expect(document.activeElement).toBe(input);
   input.value="공급망";input.dispatchEvent(new Event("input"));
-  expect(find("[data-result]")).toBeNull();
+  expect(find("[data-result=c]").textContent).toContain("6행");
+  expect(find("[data-result=sim]").textContent).toContain("8행");
+  expect(document.querySelectorAll("[data-result]")).toHaveLength(2);
   input.value="130kW";input.dispatchEvent(new Event("input"));
   expect(find("[data-result=c]")).toBeTruthy();
   press("Enter");
-  expect(find(".facts .palette-hit")).toBeTruthy();
+  expect(find(".original .palette-hit")).toBeTruthy();
   press("Escape");press("p",true);
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"abc"});
 });

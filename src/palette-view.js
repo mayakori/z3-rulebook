@@ -46,6 +46,7 @@ export function mountPalette(reader) {
       } else {
         start=rect.left+rect.width/2-Math.min(room,245);
         end=rect.left+rect.width/2+Math.min(room,245);
+        bar.style.setProperty("--reader-tools-width", (start-rect.left)+"px");
       }
     } else {
       const canvas = scene.getBoundingClientRect();

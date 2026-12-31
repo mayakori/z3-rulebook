@@ -14,20 +14,19 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
   const drafts=new Map();
   const edit=$("#body-edit"),message=$("#body-message"),close=$("#reader-close"),compare=$("#reader-conflict");
   let project,editing=false,writing=false,epoch=0,registered=false,registration=Promise.resolve(true);
-  let closing,finishing=false,refreshPending=false;
+  let closing,finishing=false,refreshPending=false,arming=false;
   const history=workHistory({
     controls:true,commands:shortcuts.commands,
     allowed:ctx=>ctx.detailView && !!current() && !writing && !navigating() && !refreshPending,
   });
-  const blocked=()=>writing || history.busy() || finishing;
+  const blocked=()=>writing || history.busy() || finishing || arming;
   const dirty=id=>drafts.has(id);
   const hasChanges=()=>!!drafts.size;
   const visible=part=>{
     const draft=drafts.get(part.id);
     return draft?{...draft.base,body:draft.text,documents:part.documents}:part;
   };
-  function protect(){
-    const next=hasChanges();
+  function protect(next=hasChanges() || editing){
     if(next===registered)return registration;
     registered=next;
     registration=registration.then(()=>invoke("set_article_editing",{editing:next})).then(()=>true,error=>{
@@ -235,21 +234,39 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
     finishing=true;
     closeButtons(true);
     try{
-      if(proceed && (!await protect() || hasChanges()))throw Error("편집 상태 확인 필요");
+      if(proceed){
+        if(editing){
+          editing=false;
+          redraw();
+        }
+        if(!await protect() || hasChanges())throw Error("편집 상태 확인 필요");
+      }
       await invoke("finish_article_edit",{action:closing,proceed});
       closing=null;
       close.close();
-    }catch(error){close.querySelector("p").textContent=String(error);}
+    }catch(error){
+      close.querySelector("p").textContent=String(error);
+      if(!close.open)close.showModal();
+    }
     finally{finishing=false;closeButtons(false);}
   }
   function closeList(){
     close.querySelector("ul").innerHTML=[...drafts.values()].map(d=>
-      `<li>${e(d.base.name)} · ${e(d.base.file)} · ${state(d)} <button data-copy="${e(d.base.id)}">초안 복사</button></li>`).join("");
+      `<li>${e(d.base.name)} · ${e(d.base.file)} · ${state(d)}
+        <button data-copy="${e(d.base.id)}">초안 복사</button>
+        <button data-discard="${e(d.base.id)}">이 초안 버리기</button></li>`).join("");
     closeButtons(writing);
   }
   close.querySelector("ul").onclick=ev=>{
     const d=drafts.get(ev.target.dataset.copy);
     if(d)void copy(d);
+    const id=ev.target.dataset.discard;
+    if(!writing && !finishing && drafts.delete(id)){
+      forget(id);
+      protect();
+      display(current());
+      closeList();
+    }
   };
   window.addEventListener("finish-body-edit",ev=>{
     if(closing)return;
@@ -280,8 +297,25 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
     }
     await finish(true);
   };
+  // Arm the native close guard before exposing a writable view or applying
+  // a task checkbox from reading mode, including the first edit of a tab.
+  async function begin(action){
+    if(blocked() || closing)return;
+    arming=true;
+    try{
+      if(await protect(true) && !closing)action();
+    }finally{
+      arming=false;
+      protect();
+    }
+  }
   const commands=[
-    ["reader.edit",edit,"열람·편집 전환",()=>{editing=!editing;redraw();}],
+    ["reader.edit",edit,"열람·편집 전환",()=>{
+      if(!editing)return begin(()=>{editing=true;redraw();});
+      editing=false;
+      redraw();
+      protect();
+    }],
     ["reader.save",$("#body-save"),"본문 저장",()=>save(selected().id)],
   ];
   for(const [id,button,title,run] of commands){
@@ -289,7 +323,7 @@ export function installReaderHistory({current,selected,display,redraw,paintTabs,
       enabled:ctx=>!!selected() && !ctx.menuOpen && !ctx.dialogOpen && !blocked() && !navigating() && !button.disabled});
     button.onclick=()=>shortcuts.commands.run(id);
   }
-  return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,
+  return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,
     status:id=>state(drafts.get(id)),editing:()=>editing,epoch:()=>epoch,
     refreshing:()=>refreshPending};
 }

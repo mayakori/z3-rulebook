@@ -217,7 +217,13 @@ single("F16.READING", async (app, row) => {
   await wait("new reader uses both independent preferences", async () => {
     const actual = await sizes(second.page);
     return actual.panel === wanted.panel && actual.width === wanted.width;
-  }, 8000);
+  }, 8000).catch(async () => {
+    const onDisk = await second.page.evaluate(async () =>
+      (await window.__TAURI__.core.invoke("read_article", {revision:0})).readerWidths);
+    const actual = await sizes(second.page);
+    await screenshot(second.page, "reopened");
+    throw new Error("reader sizes " + JSON.stringify({wanted, actual, onDisk}));
+  });
   row.restored = true;
   await second.page.locator(noteSelector("simulation")).click();
   await second.page.locator(".markdown-host h2").filter({hasText:"출력 차이 재확인"}).waitFor();

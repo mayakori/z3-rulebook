@@ -112,14 +112,12 @@ impl Workspace {
 
     pub(super) fn set_editing(&self, label: &str, editing: bool) -> Result<(), String> {
         if editing {
-            let current = self.current.lock().map_err(|_| LOCK_ERROR)?;
+            // Close protection belongs to the live window, even if its folder
+            // disappears or is replaced. Only publish_body grants write access.
+            // Keep this lock until registration so forget cannot leave a stale guard.
             let readers = self.readers.lock().map_err(|_| LOCK_ERROR)?;
-            let reader = readers.get(label).ok_or(CHANGED)?;
-            if !current
-                .as_ref()
-                .is_some_and(|f| f.id == reader.project && !f.unavailable)
-            {
-                return Err(CHANGED.into());
+            if !readers.contains_key(label) {
+                return Err("등록되지 않은 상세 창입니다.".into());
             }
             self.drafts
                 .lock()
@@ -138,6 +136,16 @@ impl Workspace {
             .iter()
             .find(|key| label.is_none_or(|id| id == *key))
             .cloned()
+    }
+
+    // A reader can arm while main flushes settings. If it blocks the second
+    // close request, release the inert main UI and require a fresh flush
+    // on retry. A cancelled prompt then leaves the workspace usable.
+    pub(crate) fn guard_close(&self, target: &str) -> Option<(String, bool)> {
+        let main = target == "main";
+        let label = self.draft_owner((!main).then_some(target))?;
+        let resume_main = main && !self.flush_before_close.swap(true, Ordering::AcqRel);
+        Some((label, resume_main))
     }
 
     pub(super) fn save_body(
@@ -322,7 +330,7 @@ pub fn release_article_edit(window: WebviewWindow, ticket: String) -> Result<(),
 }
 
 #[tauri::command]
-pub async fn set_article_editing(window: WebviewWindow, editing: bool) -> Result<(), String> {
+pub fn set_article_editing(window: WebviewWindow, editing: bool) -> Result<(), String> {
     window
         .state::<Workspace>()
         .set_editing(window.label(), editing)

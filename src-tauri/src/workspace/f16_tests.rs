@@ -350,7 +350,36 @@ fn reader_navigation_size_and_draft_protection() {
     assert!(invoke(&parent, "open_article", args).is_err());
     assert_eq!(f.app.webview_windows().len(), count);
     let register = |w, editing| invoke(w, "set_article_editing", json!({"editing":editing}));
+    let version = f.detail(&parent)["contentVersion"].clone();
+    let before = fs::read(f.root.join("d.md")).unwrap();
+    let save = |project: &str| {
+        invoke(
+            &parent,
+            "save_article_body",
+            json!({"project":project,"id":"d","version":version,"body":"초안"}),
+        )
+    };
+    assert!(register(&f.main, true).is_err());
+    // The editor may already be mounted when the watcher loses the source.
+    // The first input must still arm close protection, without granting a save.
+    ws.current.lock().unwrap().as_mut().unwrap().unavailable = true;
     register(&parent, true).unwrap();
+    assert_eq!(ws.draft_owner(None).as_deref(), Some(parent.label()));
+    // An editor can arm while main is awaiting its personal-settings flush.
+    // Only an interrupted second main close should release the inert UI.
+    ws.flush_before_close.store(false, Ordering::Release);
+    assert_eq!(
+        ws.guard_close(parent.label()),
+        Some((parent.label().into(), false))
+    );
+    assert_eq!(ws.guard_close("settings"), None);
+    assert!(!ws.flush_before_close.load(Ordering::Acquire));
+    assert_eq!(ws.guard_close("main"), Some((parent.label().into(), true)));
+    assert!(ws.flush_before_close.load(Ordering::Acquire));
+    assert_eq!(ws.guard_close("main"), Some((parent.label().into(), false)));
+    assert!(save(&f.project).is_err());
+    assert_eq!(fs::read(f.root.join("d.md")).unwrap(), before);
+    ws.current.lock().unwrap().as_mut().unwrap().unavailable = false;
     register(&nested, true).unwrap();
     assert!(ws.select(f.root.clone()).is_err());
     let wait = ws
@@ -377,5 +406,14 @@ fn reader_navigation_size_and_draft_protection() {
     assert!(finish(&parent, "reader", true).is_err());
     assert_eq!(ws.draft_owner(None).as_deref(), Some(nested.label()));
     ws.forget(nested.label());
-    assert!(ws.select(f.root.clone()).is_ok());
+    let replacement = ws.select(f.root.clone()).unwrap();
+    register(&parent, true).unwrap();
+    assert_eq!(ws.draft_owner(None).as_deref(), Some(parent.label()));
+    assert!(save(&f.project).is_err());
+    assert!(save(&replacement.project).is_err());
+    assert_eq!(fs::read(f.root.join("d.md")).unwrap(), before);
+    ws.forget(parent.label());
+    assert!(ws.draft_owner(None).is_none());
+    assert!(ws.guard_close("main").is_none());
+    assert!(register(&parent, true).is_err());
 }

@@ -69,11 +69,13 @@ function facts({doc,related,nodes},report,ev) {
   if(doc.kind==="note")return heading("link","참조하는 명제")+
     (references(related,report) || '<p class="line muted">참조하는 명제가 없습니다.</p>');
   const byId=new Map([doc,...related].map(d=>[d.id,d]));
+  const basis=new Set();
   const summary=ev.target.map(issue=>{
     const q=report.z3?.queries?.[issue.queryId];
     const condition=report.z3?.bindings?.[doc.id]?.when;
     const scope=report.z3?.scopes?.[q?.scope]?.context;
     const sources=[...issue.targets,...issue.related].filter(id=>id!==doc.id).map(id=>byId.get(id)).filter(Boolean);
+    for(const source of sources)basis.add(source.id);
     return `<section class="line verdict"><strong class="bad">${e(issue.message || problemName(issue))}</strong>
       ${issue.evidence?`<p class="comparison">${e(issue.evidence)}</p>`:""}
       <p>${e([scope,condition].filter(Boolean).join(" · "))}</p>
@@ -83,12 +85,13 @@ function facts({doc,related,nodes},report,ev) {
     : `<section class="line">${e(ev.check?.detail || report.message || ev.label)}</section>`;
   const missing=(doc.nodes||[]).filter(id=>!nodes.some(n=>n.id===id))
     .map(id=>`<p class="line warn">참조 누락 · ${e(id)}</p>`).join("");
+  const rest=related.filter(doc=>!basis.has(doc.id));
   return heading("check","검증 결과")+(summary || `<section class="line"><strong class="${ev.tone}">${ev.label}</strong>
       <p>${e(ev.check?.detail || report.message || "")}</p></section>`)+
     ev.related.map(issue=>`<section class="line"><strong>관련 근거로 연결됨</strong><p>${e(issue.message)}</p></section>`).join("")+
     `<details class="proof-details"><summary>${ic("right")}검증 상세</summary>${details}
       <section class="line related-links">${nodes.filter(n=>doc.nodes?.includes(n.id)).map(n=>link({...n,kind:"node"})).join(" ")}</section>
-    </details>`+missing+(related.length?heading("link","함께 볼 명제")+references(related,report):"");
+    </details>`+missing+(rest.length?heading("link","함께 볼 명제")+references(rest,report):"");
 }
 
 export function renderFacts(data) {

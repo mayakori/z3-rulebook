@@ -3,7 +3,7 @@
   font-size: var(--body-size);
   line-height: 1.45;
 }
-#rg-workbench :is(.reading, .facts, #rg-lib, #rg-inspect-body) {
+#rg-workbench :is(.reading, #rg-lib, #rg-inspect-body) {
   scrollbar-gutter: stable;
 }
 #rg-workbench.workspace .rg-window {

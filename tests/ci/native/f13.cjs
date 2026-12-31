@@ -44,8 +44,12 @@ async function documentAppearance(settings, reader) {
   assert.equal(await colorOf(claim), ink);
   await sheet.locator("#restore-document-theme").click();
   await active("[data-reader-theme=rulegraph][data-palette=indigo]");
-  assert.equal(await colorOf(heading), initial);
+  // The appearance reset also returns the app theme to the system setting.
   await sheet.locator("#reader-theme-back").click();
+  await sheet.locator('[data-theme=system][aria-pressed=true]').waitFor();
+  await sheet.locator('[data-theme=dark]').click();
+  await active(".theme-dark");
+  assert.equal(await colorOf(heading), initial);
   await sheet.locator("#size").fill("20");
   const size = selector => reader.waitForFunction(selector => {
     const el = document.querySelector(selector);
