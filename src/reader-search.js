@@ -53,22 +53,27 @@ function titleRanges(el,hit){
 // A formatted comparison preserves source offsets on the visible parts.
 // Keep the search index and match count tied to the original report.
 function highlightComparison(el,hits,chosen){
+  const parts=[...el.querySelectorAll("[data-from]")].map(part=>{
+    const from=Number(part.dataset.from);
+    return {part,from,to:from+Number(part.dataset.length)};
+  });
+  // A hit spanning an omitted operator belongs in the full report. Never
+  // mark a partial match in the summary or count the report a second time.
+  const visible=hits.filter(hit=>hit.indices.every(i=>parts.some(p=>i>=p.from && i<p.to)));
   let destination;
-  for(const part of el.querySelectorAll("[data-from]")){
-    const from=Number(part.dataset.from),to=from+Number(part.dataset.length);
+  for(const {part,from,to} of parts){
     let selected;
     const mapped=[];
-    for(const hit of hits){
+    for(const hit of visible){
       const indices=hit.indices.filter(i=>i>=from && i<to).map(i=>i-from);
       if(!indices.length)continue;
       const local={text:part.textContent,indices};
       mapped.push(local);
-      if(hit===chosen)selected=local;
+      if(hit===chosen && hit.indices[0]>=from)selected=local;
     }
     if(mapped.length)destination=highlightText(part,mapped,selected) || destination;
   }
-  // An operator such as ">" may be present only in the original evidence.
-  if(!destination && hits.includes(chosen)){
+  if(hits.includes(chosen) && !visible.includes(chosen)){
     const raw=$$(".proof-details .incident > p").find(p=>p.textContent===chosen.text);
     if(raw)return highlightText(raw,[chosen],chosen);
   }
@@ -101,7 +106,7 @@ function paintFacts(rows,chosen){
 
 export function installReaderSearch({parts,selected,visible,navigation,position}){
   const cache=new WeakMap();
-  let session,redraw,restoreInset,bodyMatch;
+  let session,redraw,restoreInset,bodyMatch,openedProof;
   // Keep the index tied to the same source snapshot as the Markdown mapping.
   // Drafts replace only their own section, including in an inactive tab.
   function sections(){
@@ -128,6 +133,8 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
   function clear(){
     redraw=null;
     bodyMatch=false;
+    if(openedProof)openedProof.open=false;
+    openedProof=null;
     globalThis.CSS?.highlights?.delete(name);
     $(".markdown-host")?.removeAttribute("data-match-line");
     restoreInset?.();
@@ -202,7 +209,10 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
       }
     };
     redraw();
-    if(scroll && fact)restoreInset=revealReaderMatch(fact);
+    if(scroll && fact){
+      if(session)openedProof=fact.closest(".proof-details:not([open])");
+      restoreInset=revealReaderMatch(fact);
+    }
     return true;
   }
   const previewing=()=>!!session && session.origin().id!==selected().id;

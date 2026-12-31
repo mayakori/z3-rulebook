@@ -4,6 +4,7 @@ import { solverReport } from "./verification.js";
 import { excessComparison } from "./reader-verdict.js";
 
 const heading=(icon,text)=>`<h2>${ic(icon)}${e(text)}</h2>`;
+const proofLabels={relatedHeading:"이 명제를 참조한 검증",sourceLabel:""};
 function link(doc) {
   const hint=[doc.file,doc.value,"클릭은 현재 창에서, Ctrl+클릭은 새 창에서 열기"].filter(Boolean).join(" · ");
   return `<button data-doc-link="${e(doc.id)}" class="jump doc-link" title="${e(hint)}"
@@ -71,13 +72,14 @@ function facts({doc,related,nodes},report,ev) {
     (references(related,report) || '<p class="line muted">참조하는 명제가 없습니다.</p>');
   const byId=new Map([doc,...related].map(d=>[d.id,d]));
   const basis=new Set();
+  const binding=report.z3?.bindings?.[doc.id];
+  const detailed=binding?.scopes?.length && binding.scopes.every(id=>report.z3.scopes?.[id]);
   const summary=ev.target.map(issue=>{
     const q=report.z3?.queries?.[issue.queryId];
-    const binding=report.z3?.bindings?.[doc.id];
-    const scope=binding?.scopes.length>1 && report.z3.scopes[q.scope].context;
     const sources=[...issue.targets,...issue.related].filter(id=>id!==doc.id).map(id=>byId.get(id)).filter(Boolean);
     for(const source of sources)basis.add(source.id);
-    const comparison=excessComparison({doc,nodes,issue,query:q,sources,link});
+    const comparison=detailed && excessComparison({doc,nodes,issue,query:q,sources,link});
+    const scope=(!comparison || binding.scopes.length>1) && report.z3?.scopes?.[q?.scope]?.context;
     const result=comparison?.html || `<strong class="bad">${e(issue.message || problemName(issue))}</strong>
       ${issue.evidence?`<p class="comparison">${e(issue.evidence)}</p>`:""}`;
     const context=[scope,binding?.when!=="항상" && binding?.when].filter(Boolean);
@@ -86,14 +88,14 @@ function facts({doc,related,nodes},report,ev) {
       ${context.map(text=>`<p class="context">${e(text)}</p>`).join("")}
       ${links.length?`<div class="basis">${links.map(link).join(" ")}</div>`:""}</section>`;
   }).join("");
-  const details=report.z3?.bindings?.[doc.id] ? solverReport(report,byId,doc.id)
+  const details=detailed ? solverReport(report,byId,doc.id,proofLabels)
     : `<section class="line">${e(ev.check?.detail || report.message || ev.label)}</section>`;
   const missing=(doc.nodes||[]).filter(id=>!nodes.some(n=>n.id===id))
     .map(id=>`<p class="line warn">참조 누락 · ${e(id)}</p>`).join("");
   const rest=related.filter(doc=>!basis.has(doc.id));
   return heading("check","검증 결과")+(summary || `<section class="line"><strong class="${ev.tone}">${ev.label}</strong>
       <p>${e(ev.check?.detail || report.message || "")}</p></section>`)+
-    ev.related.map(issue=>`<section class="line"><strong>관련 근거로 연결됨</strong><p>${e(issue.message)}</p></section>`).join("")+
+    ev.related.map(issue=>`<section class="line"><strong>${proofLabels.relatedHeading}</strong><p>${e(issue.message)}</p></section>`).join("")+
     `<details class="proof-details"><summary>${ic("right")}검증 상세</summary>${details}
       <section class="line related-links">${nodes.filter(n=>doc.nodes?.includes(n.id)).map(n=>link({...n,kind:"node"})).join(" ")}</section>
     </details>`+missing+(rest.length?heading("link","함께 볼 명제")+references(rest,report):"");

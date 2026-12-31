@@ -76,7 +76,7 @@
 #rg-workbench.article .related p { color:var(--soft); margin-top:6px; }
 #rg-workbench.article .related-links { display:flex; flex-wrap:wrap; gap:6px; }
 #rg-workbench.article .facts .verdict { padding:14px 12px; }
-#rg-workbench.article .verdict strong { display:block; font-size:15px; font-weight:640; line-height:1.5; margin:0; }
+#rg-workbench.article .verdict strong { display:block; font-size:15px; font-weight:640; line-height:1.5; margin:0; text-wrap:balance; }
 #rg-workbench.article .verdict strong .bad { display:inline-block; max-width:100%; font-weight:730; }
 #rg-workbench.article .verdict .comparison {
   font:16px/1.7 var(--font); margin:8px 0 0;
@@ -91,9 +91,9 @@
   display:grid; grid-template-columns:minmax(0,1fr) fit-content(48%); align-items:baseline;
   column-gap:6px; font-variant-numeric:tabular-nums;
 }
-#rg-workbench.article .verdict .measure + .measure { margin-top:10px; }
+#rg-workbench.article .verdict .measure + .measure { border-top:var(--hair); margin-top:9px; padding-top:8px; }
 #rg-workbench.article .verdict dd { margin:0; text-align:right; }
-#rg-workbench.article .verdict .measure .condition { grid-column:1/-1; text-align:left; }
+#rg-workbench.article .verdict .measure .condition { grid-column:1/-1; text-align:left; text-wrap:balance; }
 #rg-workbench.article .verdict .doc-link { padding:0 4px; vertical-align:baseline; }
 #rg-workbench.article .verdict .basis { display:flex; align-items:center; gap:6px; margin-top:10px; flex-wrap:wrap; }
 #rg-workbench.article .proof-details > summary {

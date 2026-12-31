@@ -1,14 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { find, mount } from "./fixture.js";
 
-mount("article.html","reader-verdict");
+const ipc=mount("article.html","reader-verdict");
 find("#body").innerHTML='<aside class="facts"></aside><article class="markdown-host"></article>';
 const { renderFacts }=await import("../../src/reader-facts.js");
-const { installReaderSearch }=await import("../../src/reader-search.js");
-const { findTargets }=await import("../../src/palette-model.js");
-const { clearMatches }=await import("../../src/palette-view.js");
 const all=selector=>[...document.querySelectorAll(selector)];
 const texts=selector=>all(selector).map(el=>el.textContent);
 
@@ -42,14 +39,18 @@ test("F16 shows the reported excess, outputs and linked conditions above the ful
   expect(texts(".comparison .measure dt")).toEqual(["증기터빈 출력","허용 상한"]);
   expect(texts(".comparison .measure dd:first-of-type")).toEqual(["130 kW","125 kW"]);
   const [output,limit]=all(".comparison .measure .condition");
-  expect(output.textContent).toContain("기본 100 kW");
-  expect(output.textContent).toContain("30%");
+  expect(output.textContent).toBe("기본 100 kW · 강화 효과 30%");
   expect(output.querySelector("button.doc-link[data-doc-link=b]").textContent).toBe("강화 효과");
   expect(limit.textContent).toBe("석유 발전기 120 kW + 5 kW × 1대");
   expect(find(".proof-details").open).toBe(false);
   expect(find(".proof-details .incident").textContent).toContain(issue.message);
   expect(find(".proof-details .incident").textContent).toContain(issue.evidence);
+  expect(find(".proof-details [data-doc-link=b]").textContent).toBe("강화 효과");
   expect(find("#reader-verdict").getAttribute("aria-label")).toBe("위반");
+  renderFacts({...data,doc:data.related[0],related:[data.doc],nodes:[]});
+  expect(find(".facts").textContent).toContain("이 명제를 참조한 검증");
+  expect(find(".facts").textContent).not.toContain("관련 근거로 연결됨");
+  expect(find("#reader-verdict svg")).toBeNull();
 });
 
 test("F16 keeps reported counts and units and declines ambiguous comparisons",()=>{
@@ -70,12 +71,26 @@ test("F16 keeps reported counts and units and declines ambiguous comparisons",()
   expect(find(".verdict").textContent).toContain("3대");
   expect(find(".verdict").textContent).toContain("두 설비가 가동 중일 때");
   expect(find(".verdict").textContent).not.toMatch(/kW|증기터빈|석유 발전기/);
+  const [source]=data.related;
+  for(const changed of [{name:"강화 비용"},{nodes:["u","other"]},{text:"기본 출력이 130% 증가한다."}]){
+    data.related=[{...source,...changed}];
+    renderFacts(data);
+    expect(find(".verdict .condition [data-doc-link]")).toBeNull();
+    expect(find(".verdict [data-doc-link=b]").textContent).toBe(data.related[0].name);
+  }
   data.related=[];
   renderFacts(data);
   expect(find(".verdict [data-doc-link]")).toBeNull();
   expect(find(".verdict").textContent).toContain("30%");
   const model=query.model;
-  for(const mismatch of [{...model,count:{...model.count,value:"8"}},undefined]){
+  for(const mismatch of [
+    {...model,count:{...model.count,value:"8"}},
+    {...model,another:{...model.count,value:"8"}},
+    {...model,another:{...model.steam,value:"32"}},
+    {...model,steam:{...model.steam,step:1}},
+    {...model,upgraded:{...model.upgraded,value:"false"}},
+    undefined,
+  ]){
     query.model=mismatch;
     renderFacts(data);
     expect(find(".verdict .comparison").textContent).toBe(issue.evidence);
@@ -88,16 +103,18 @@ test("F16 keeps reported counts and units and declines ambiguous comparisons",()
   expect(find(".facts img")).toBeNull();
 });
 
-test("F16 highlights the visible comparison values at the original search offsets",()=>{
-  const data=sample();
-  const {doc,report}=data;
-  renderFacts(data);
-  const reader=installReaderSearch({selected:()=>doc});
-  function paint(text,count=1,index=0){
-    clearMatches();
-    const rows=findTargets({docs:[doc],report,mode:"find",sections:new Map()},text);
-    expect(rows).toHaveLength(count);
-    expect(reader.paint(rows,rows[index].hits[0],false)).toBe(true);
+test("F16 highlights the visible comparison values at the original search offsets",async()=>{
+  const data={...sample(),project:"power",revision:1,contentVersion:"c1",extras:[],body:"설명",bodyStart:3};
+  ipc.mockImplementation(async cmd=>cmd==="read_article" ? data : null);
+  await import("../../src/article.js");
+  await vi.waitFor(()=>expect(find("#document-title").textContent).toBe(data.doc.name));
+  const input=find("#palette-query");
+  const press=key=>input.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
+  input.focus();
+  function paint(text,count=1){
+    input.value=text;
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+    expect(all("#palette-results [data-result=c]")).toHaveLength(count);
     expect(find("#palette-evidence")).toBeNull();
   }
   for(const [query,cell] of [["130kW",0],["125 kW",1]]){
@@ -109,13 +126,37 @@ test("F16 highlights the visible comparison values at the original search offset
   }
   paint("30%");
   expect(find(".condition .palette-hit").textContent).toBe("30%");
-  paint("1대",2,1);
+  paint("석유");
+  expect(texts(".facts .palette-hit")).toEqual(["석유"]);
+  expect(find(".condition .palette-hit")).toBeTruthy();
+  const previous=HTMLElement.prototype.scrollIntoView;
+  let target;
+  HTMLElement.prototype.scrollIntoView=function(){target=this;};
+  try{
+    paint("1대",2);
+    expect(target).toBe(find(".count .palette-hit"));
+    press("ArrowDown");
+    expect(target).toBe(find(".condition .palette-hit"));
+  }finally{
+    if(previous)HTMLElement.prototype.scrollIntoView=previous;
+    else delete HTMLElement.prototype.scrollIntoView;
+  }
   expect(texts(".comparison .palette-hit")).toEqual(["1대","1대"]);
   expect(find(".proof-details .palette-hit")).toBeNull();
+  expect(find(".proof-details").open).toBe(false);
   paint(">");
+  expect(find(".proof-details").open).toBe(true);
   expect(find(".proof-details .incident .palette-hit").textContent).toBe(">");
-  clearMatches();
+  paint("130kW");
+  expect(find(".proof-details").open).toBe(false);
+  paint("130 kW >");
+  expect(find(".proof-details").open).toBe(true);
+  expect(texts(".proof-details .palette-hit")).toEqual(["130","kW",">"]);
+  expect(find(".comparison .palette-hit")).toBeNull();
+  press("Escape");
+  expect(find(".proof-details").open).toBe(false);
   expect(find(".facts .palette-hit")).toBeNull();
+  window.dispatchEvent(new Event("pagehide"));
 });
 
 test("F16 keeps conflicts, uncertain and outdated reports distinct from an excess",()=>{
@@ -127,6 +168,7 @@ test("F16 keeps conflicts, uncertain and outdated reports distinct from an exces
   expect(find("#reader-verdict").title).toBe("명제 간 모순");
   expect(find(".verdict strong").textContent).toBe(report.issues[0].message);
   expect(find(".verdict .comparison").textContent).toBe(report.issues[0].evidence);
+  expect(find(".verdict").textContent).toContain(report.z3.scopes.cycle.context);
   expect(texts(".verdict [data-doc-link]")).toEqual(["터빈 효율","발전기 효율"]);
   expect(find(".verdict").textContent).not.toContain("계산 근거");
   for(const [state,title] of [["stale","재검증 필요"],["pending","갱신 대기"],["none","결과 없음"]]){

@@ -232,10 +232,10 @@ export function reportMenu(report, docs) {
   return status + rows.join("");
 }
 
-function incident(issue, q, docs, focus) {
+function incident(issue, q, docs, focus, { relatedHeading = "관련 근거로 연결됨", sourceLabel = "근거" }) {
   if (issue.related.includes(focus)) {
     return (
-      '<div class="incident"><b>관련 근거로 연결됨</b><p>' +
+      '<div class="incident"><b>' + e(relatedHeading) + '</b><p>' +
       e(issue.message) +
       "</p>" +
       issue.targets.map((id) => jump(id, docs, "대상")).join("") +
@@ -259,7 +259,7 @@ function incident(issue, q, docs, focus) {
         links +
         "</details>"
       : links) +
-    issue.related.map((id) => jump(id, docs, "근거")).join("") +
+    issue.related.map((id) => jump(id, docs, sourceLabel)).join("") +
     "</div>"
   );
 }
@@ -285,7 +285,7 @@ function groupByScope(report, focus) {
 }
 
 // Separate scopes for the same claim may have different outcomes.
-export function solverReport(report, docs, focus) {
+export function solverReport(report, docs, focus, labels = {}) {
   const z = report.z3;
   const binding = z.bindings[focus];
   const issues = new Map(report.issues.map((i) => [i.queryId, i]));
@@ -318,8 +318,8 @@ export function solverReport(report, docs, focus) {
       "</p>";
     const highlighted = group.local.find(([id]) => issues.has(id));
     if (highlighted)
-      html += incident(issues.get(highlighted[0]), highlighted[1], docs, focus);
-    if (inConflict) html += incident(conflict, all, docs, focus);
+      html += incident(issues.get(highlighted[0]), highlighted[1], docs, focus, labels);
+    if (inConflict) html += incident(conflict, all, docs, focus, labels);
     else if (conflict)
       html +=
         '<p class="query-reason">다른 명제의 모순으로 이 범위의 후속 검사를 보류했습니다.</p>';
@@ -335,7 +335,7 @@ export function solverReport(report, docs, focus) {
     if (binding.role === "constraint" && all.result === "sat")
       html += '<p class="bounds">전체 검사에 제약으로 참여한 명제입니다.</p>';
     for (const issue of group.related)
-      html += incident(issue, z.queries[issue.queryId], docs, focus);
+      html += incident(issue, z.queries[issue.queryId], docs, focus, labels);
     const trace = [...global];
     if (group.local.length) {
       const entries = group.local;

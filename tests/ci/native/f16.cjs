@@ -210,10 +210,77 @@ async function expectHeadingLevel(page, heading, subheading) {
   assert.equal(await background(subheading), "none");
 }
 
+async function checkVerdict(page) {
+  const summary = page.locator(".facts .verdict").first();
+  const divider = page.locator("#reader-divider");
+  const bounds = () => summary.evaluate(el => {
+    const values = [...el.querySelectorAll(".measure dd:first-of-type")];
+    return {
+      width: el.clientWidth, scroll: el.scrollWidth,
+      within: [...el.querySelectorAll("dt, dd, button")].every(child =>
+        child.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1 &&
+        child.scrollWidth <= child.clientWidth + 1),
+      align: values.map(node => node.getBoundingClientRect().right),
+    };
+  });
+  const text = await summary.innerText();
+  assert.doesNotMatch(text, /계산 근거|· 항상/);
+  assert.equal(await summary.locator("strong .bad").innerText(), "5 kW");
+  const values = summary.locator(".measure dd:first-of-type");
+  assert.deepEqual((await values.allInnerTexts()).map(t => t.replace(/\s/g,"")), ["130kW", "125kW"]);
+  assert.equal((await summary.locator('[data-doc-link="b"]').innerText()).trim(), "강화 효과");
+  for (const term of ["100", "30%", "120", "1대"]) assert.ok(text.replace(/\s/g,"").includes(term), text);
+  const normal = await bounds();
+  assert.ok(normal.within && normal.width >= normal.scroll - 1, JSON.stringify(normal));
+  assert.ok(Math.abs(normal.align[0] - normal.align[1]) < 1);
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Emulation.setEmulatedMedia", {features:[{name:"prefers-color-scheme",value:"dark"}]});
+    await divider.press("Home");
+    const narrow = await bounds();
+    assert.ok(narrow.width <= 220 && narrow.scroll <= narrow.width + 1 && narrow.within, JSON.stringify(narrow));
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const transitions = document.getAnimations().filter(a =>
+        a.effect?.target?.closest?.(".facts") && Number.isFinite(a.effect.getTiming().iterations));
+      await Promise.all(transitions.map(a => a.finished.catch(() => {})));
+    });
+    await screenshot(page, "verdict-narrow");
+    const handle = await divider.boundingBox();
+    const x = handle.x + handle.width/2, y = handle.y + handle.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    try { await page.mouse.move(x+290,y,{steps:4}); }
+    finally { await page.mouse.up(); }
+    await page.mouse.move(30,20);
+    const wide = await bounds();
+    assert.ok(wide.width >= 500 && wide.within, JSON.stringify(wide));
+    assert.ok(Math.abs(wide.align[0] - wide.align[1]) < 1);
+    const box = await summary.boundingBox();
+    const clip = { ...box, scale:2 };
+    const {data} = await cdp.send("Page.captureScreenshot",{format:"png",clip});
+    fs.writeFileSync(path.join(global.runFolder,"verdict-dark.png"), Buffer.from(data,"base64"));
+    await divider.dblclick();
+    await wait("automatic panel width restored", async () => (await bounds()).width === normal.width);
+  } finally {
+    await cdp.send("Emulation.setEmulatedMedia",{features:[]});
+    await cdp.detach();
+  }
+  await summary.locator('[data-doc-link="b"]').click();
+  await selected(page,"b");
+  assert.equal(await page.locator("#document-title").innerText(), "강화 효과");
+  await page.locator("#article-back").click();
+  await selected(page,"c");
+  await page.waitForFunction(() =>
+    !!document.activeElement?.closest(".verdict [data-doc-link=b]"));
+}
+
 async function expectProof(page) {
   const panel = page.locator(".proof-details");
   await panel.locator(":scope > summary").click();
   await panel.locator(".incident .model").first().waitFor();
+  const reportText = await panel.locator(".incident").first().innerText();
+  assert.match(reportText, /증기터빈 130 kW > 허용 상한 125 kW/);
   const info = await page.evaluate(() => {
     const dom = selector => document.querySelector(selector);
     const style = selector => getComputedStyle(dom(selector));
@@ -387,6 +454,7 @@ single("F16.READING", async (app, row) => {
     el.getBoundingClientRect().left - document.querySelector(".markdown-host p").getBoundingClientRect().left);
   assert.ok(Math.abs(offset) < 1);
   await expectReadingFocus(page, row);
+  await checkVerdict(page);
   await expectProof(page);
   await expectStatement(app, page, row);
   await expectUninterruptedSearch(page);
