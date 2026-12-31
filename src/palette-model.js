@@ -25,7 +25,7 @@ const dubeolsik = {
   t:"ㅅ", T:"ㅆ", d:"ㅇ", w:"ㅈ", W:"ㅉ", c:"ㅊ", z:"ㅋ", x:"ㅌ", v:"ㅍ", g:"ㅎ",
 };
 
-// Translate consonant keys only for matching names. Retain the literal query
+// Translate consonant keys only for matching. Retain the literal query
 // for English names, units, the input field, and search history.
 function keyboardInitials(text) {
   if (!/[a-z]/i.test(text)) return [];
@@ -38,10 +38,10 @@ function keyboardInitials(text) {
   return [...keys];
 }
 
+const isTitle=field=>field==="name" || field==="heading";
 function fieldMatches(text, field, needle, initial, all) {
   if (!text || !needle) return [];
-  const title = field === "name" || field === "heading";
-  if (initial && !title) return [];
+  const title = isTitle(field);
   const chars = [...text];
   const offsets = [];
   let folded = "";
@@ -83,15 +83,17 @@ function fieldMatches(text, field, needle, initial, all) {
 
 // Compile once per input. Only the original spelling retains Shift for
 // Dubeolsik. The cache key keeps equivalent edits (such as a space) stable.
-export function searchQuery(text, {composing=false, all=false}={}) {
+export function searchQuery(text, {composing=false, all=false, bodyInitials=false}={}) {
   const raw = normalize(text);
   const key = initialKey(raw);
   const initial = key.length >= 2 || (composing && key.length===1);
   const needle = initial ? key : raw;
   const alternates=keyboardInitials(text);
   function match(value,field) {
+    const initialsAllowed=isTitle(field) || (bodyInitials && field==="body");
+    if (initial && !initialsAllowed) return [];
     const hits=fieldMatches(value,field,needle,initial,all);
-    if (field==="name" || field==="heading") {
+    if (initialsAllowed) {
       for (const [i,alt] of alternates.entries()) {
         for (const hit of fieldMatches(value,field,alt,true,all)) {
           // Literal matches (ranks 0–3) precede alternate keyboard spellings.
@@ -111,12 +113,12 @@ export function searchQuery(text, {composing=false, all=false}={}) {
     }
     return rows.sort(compareTargets);
   }
-  return {normalized:raw,key:JSON.stringify([needle,initial,alternates]),match,rank};
+  return {normalized:raw,key:JSON.stringify([needle,initial,alternates]),hasAlternates:alternates.length>0,match,rank};
 }
 
 export function findTargets({docs, report, mode, hidden=new Set(), placed=new Set(), composing=false, sections, nodes=[]}, text) {
   const reader=mode==="find" && !!sections;
-  const query=searchQuery(text,{composing,all:reader});
+  const query=searchQuery(text,{composing,all:reader,bodyInitials:reader});
   if (!query.normalized && !["add","remove"].includes(mode)) return [];
   const byId = new Map(docs.filter(d=>!d.conflict).map(d=>[d.id,d]));
   // The reader supplies participating nodes for labels, not as extra targets.
@@ -158,9 +160,14 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
   for (const r of rows) if(counts.get(r.key)>1) r.context=r.doc.file;
   // In a reader each location is selectable. In the main window keep one
   // result per object so a placement can still be confirmed only once.
-  return reader ? rows.flatMap(row=>row.hits.map((hit,occurrence)=>({
+  if (!reader) return rows;
+  const locations=rows.flatMap(row=>row.hits.map((hit,occurrence)=>({
     ...row, hits:[hit], occurrence, occurrences:row.hits.length,
-  }))) : rows;
+  })));
+  // A single tab can contain both the literal English spelling and Korean
+  // initials. Its alternate hits must follow literal hits in every other tab.
+  if (query.hasAlternates) locations.sort((a,b)=>a.hits[0].rank-b.hits[0].rank);
+  return locations;
 }
 
 export const emptySearch = () => ({version:1,paused:false,items:[],commands:[]});

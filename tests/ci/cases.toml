@@ -195,7 +195,7 @@ decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-01
 given = "격리한 Windows 데스크톱에서 발전 설비 사본의 ‘출력 상한’을 연다."
 keep = "다른 문서와 검증 보고서를 보존한다. 사용 중인 데스크톱, 테스트에서 열지 않은 창을 건드리지 않는다."
 cases = [
-  { key="READING", test="F16.READING", input="열람 중 키 입력, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 두 노드 비교, 번호·순환 키와 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="읽기 커서·외곽선·중복 경로 없음, 제목과 같은 원형 경고, 참조 명제에서 체크로 전환 및 복귀, 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 해당 문서만 저장, 폭 25px 조절과 복원, 종료 잔존 없음" },
+  { key="READING", test="F16.READING", input="열람 중 키 입력, 석유 검색 결과의 원문 호버·방향키 이동, 모든 탭의 본문 초성 검색, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 두 노드 비교, 번호·순환 키와 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="원문 행 고정, 목록과 강조 구절이 겹친 곳만 반투명, 다른 탭의 초성 일치 구절로 이동, 읽기 커서·외곽선·중복 경로 없음, 제목과 같은 원형 경고, 참조 명제에서 체크로 전환 및 복귀, 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 해당 문서만 저장, 폭 25px 조절과 복원, 종료 잔존 없음" },
 ]
 
 [[behavior]]
@@ -328,6 +328,9 @@ cases = [
   {key="MODES",test="F09A reader Tab and icon cycle only between find and the independent Codex draft",input="상세 창 검색과 Codex를 Tab 및 아이콘으로 왕복",expected="두 입력만 순환, 검색과 초안 보존, 메인 호출 없음"},
   {key="NOTE",test="F09A reader switches the content index when opening a standalone note",input="본문 링크로 세부 문서로 이동",expected="새 문서의 본문만 검색"},
   {key="ALL",test="F09A lists and highlights all reader occurrences across documents including overlaps",input="문단과 추가 문서의 반복 구절, 가가가에서 가가, 반복된 수치",expected="위치별 행과 동시 강조, 선택과 재검색 정확성"},
+  {key="BODY_INITIALS",test="F09A reader matches initials across formatted bodies and all open tabs",input="기본 설명과 추가 문서의 서식·표가 포함된 본문에 초성 검색",expected="현재 창의 모든 열린 탭에서 실제 구절 단위로 찾고 글자 위치와 강조 유지"},
+  {key="DRAFT_INITIALS",test="F09A reader finds initials in an inactive draft without saving it",input="비활성 탭에 저장하지 않은 본문을 초성으로 검색",expected="최근 초안에 일치하며 파일과 초안은 그대로 유지"},
+  {key="INITIAL_SCOPE",test="F09A reader ranks literal text before unique keyboard alternatives and keeps other fields scoped",input="두벌식 초성 후보와 영문 그대로 포함된 본문·원문·검증식",expected="중복 없는 일치와 영문 원문 우선, 메인 창과 링크 후보 범위 유지"},
   {key="NAMES",test="F09A reader context names the linked nodes without indexing their records",input="출력 상한의 t·o 참조와 영문 자판 초성",expected="연결 순서대로 증기터빈·석유 발전기, 검색 범위는 본문 유지"},
 ]
 

@@ -67,8 +67,12 @@ test("maps visible Markdown to Unicode source positions and skips hidden syntax"
   const heading=part("## 😀 **출력** [[강화 효과|상한]]\n\n출력 상한\n\n😀 가가가\n\n100 kW × 1.3 = 130 kW");
   for (const query of ["ㅊㄽㅎ","ㅊㄹㅅㅎ","cftg"]) {
     const hits=searchMarkdown(heading,query);
-    expect(hits).toMatchObject([{field:"heading",indices:[2,3,5,6],line:8,column:8}]);
-    expect(hits[0].segments.map(s=>heading.body.slice(s.from,s.to))).toEqual(["출력","상한"]);
+    expect(hits).toMatchObject([
+      {field:"heading",indices:[2,3,5,6],line:8,column:8},
+      {field:"body",indices:[0,1,3,4],line:10,column:1},
+    ]);
+    for(const hit of hits)
+      expect(hit.segments.map(s=>heading.body.slice(s.from,s.to))).toEqual(["출력","상한"]);
   }
   const first=heading.body.indexOf("가가");
   expect(searchMarkdown(heading,"가가")).toMatchObject([

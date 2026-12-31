@@ -21,11 +21,34 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
   const scrolled=[];
   const old=Element.prototype.scrollIntoView;
   Element.prototype.scrollIntoView=function(){scrolled.push(this);facts.scrollTop=120;statement.scrollTop=40;};
+  const palette=find("#command-palette"),popup=find("#palette-popup");
+  const hostBox=vi.spyOn(palette,"getBoundingClientRect").mockReturnValue(new DOMRect(100,0,340,240));
+  const menuBox=vi.spyOn(popup,"getBoundingClientRect").mockReturnValue(new DOMRect(100,41,340,199));
+  const rowBox=vi.spyOn(statement,"getBoundingClientRect").mockReturnValue(new DOMRect(0,41,540,40));
+  statement.style.overflow="auto";
+  const rects=Element.prototype.getClientRects;
+  let top=50;
+  const lines=vi.spyOn(Element.prototype,"getClientRects").mockImplementation(function(){
+    return this.matches("#statement mark") ? [new DOMRect(140,top,54,20)] : rects.call(this);
+  });
   try {
     press("f",true);
     const input=find("#palette-query");
     input.value="총출력";input.dispatchEvent(new Event("input"));
     expect(find("#palette-count").textContent).toContain("3건");
+    expect(statement.style.paddingTop).toBe("");
+    await vi.waitFor(()=>expect(palette.style.maskImage).toContain("url("));
+    // Still behind the menu, but scrolled out of the statement's own viewport.
+    top=96;
+    statement.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(()=>expect(palette.style.maskImage).toBe(""));
+    top=50;
+    window.dispatchEvent(new Event("app-zoom"));
+    await vi.waitFor(()=>expect(palette.style.maskImage).toContain("url("));
+    press("Tab");
+    expect(palette.style.maskImage).toBe("");
+    press("Tab");
+    await vi.waitFor(()=>expect(palette.style.maskImage).toContain("url("));
     expect(find("[data-more]")).toBeNull();
     const snippets=document.querySelectorAll(".palette-snippet");
     expect(snippets).toHaveLength(3);
@@ -37,6 +60,7 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     expect(document.activeElement).toBe(input);
     expect(find("#palette-popup").hidden).toBe(false);
     snippets[1].click();
+    expect(palette.style.maskImage).toBe("");
     const words=[...statement.querySelectorAll(".original mark")];
     expect(words.map(m=>m.textContent)).toEqual(["총출력","총출력"]);
     expect(scrolled.at(-1)).toBe(words[1]);
@@ -47,7 +71,10 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     expect(reading.scrollTop).toBe(90);
     expect(document.activeElement).toBe(reading);
     expect(find(".palette-hit")).toBeNull();
+    expect(palette.style.maskImage).toBe("");
   } finally {
+    for(const spy of [lines,rowBox,menuBox,hostBox])spy.mockRestore();
+    statement.style.removeProperty("overflow");
     if (old) Element.prototype.scrollIntoView=old;
     else delete Element.prototype.scrollIntoView;
   }

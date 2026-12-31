@@ -150,6 +150,38 @@ async function expectUninterruptedSearch(page) {
   await selected(page, "c");
 }
 
+async function expectStatementSearch(page) {
+  const query = page.locator("#palette-query");
+  const popup = page.locator("#palette-popup");
+  const row = page.locator("#statement");
+  const metrics = () => row.evaluate(el => {
+    const {top,height} = el.getBoundingClientRect();
+    return [top, height, getComputedStyle(el).paddingTop, document.querySelector("#body").getBoundingClientRect().top];
+  });
+  const normal = await metrics();
+  await page.keyboard.press("Control+f");
+  await query.fill("석유");
+  const statement = page.locator("#palette-results [data-result=c]").filter({hasText:"대당 최대"});
+  await statement.waitFor();
+  const initial = await popup.boundingBox();
+  await statement.hover();
+  await page.waitForFunction(() => document.querySelector('#palette-results [aria-selected="true"]')?.textContent.includes("대당 최대"));
+  await screenshot(page, "statement-hover");
+  assert.deepEqual(await metrics(), normal, "hover must leave the statement height and the body in place");
+  assert.deepEqual(await popup.boundingBox(), initial);
+  assert.equal(await row.locator(".palette-hit").first().textContent(), "석유");
+  assert.ok(await query.evaluate(el => document.activeElement === el));
+  await page.keyboard.press("ArrowDown");
+  assert.deepEqual(await metrics(), normal);
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await statement.getAttribute("aria-selected"), "true");
+  assert.deepEqual(await metrics(), normal);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await metrics(), normal);
+  assert.equal(await row.locator(".palette-hit").count(), 0);
+  await selected(page, "c");
+}
+
 async function expectAllTabs(page, row) {
   const tabs = page.locator("#document-tabs [role=tab]");
   row.order = await tabs.evaluateAll(all => all.map(node => node.dataset.id));
@@ -493,6 +525,7 @@ single("F16.READING", async (app, row) => {
     el.getBoundingClientRect().left - document.querySelector(".markdown-host p").getBoundingClientRect().left);
   assert.ok(Math.abs(offset) < 1);
   await expectReadingFocus(page, row);
+  await expectStatementSearch(page);
   await checkVerdict(page);
   await expectProof(page);
   await expectStatement(app, page, row);

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import CM from "../../src/markdown/vendor/codemirror.min.js";
+import { findTargets, searchQuery } from "../../src/palette-model.js";
 import { find, mount } from "./fixture.js";
 
 const ipc = mount("article.html","reader-body");
@@ -9,9 +11,11 @@ const article = {
   documents:[{id:"d",name:"연료 비용",kind:"note",file:"d.md"}],
   bodyStart:7,contentVersion:"c1",
   body:"## 경계 사례\n\n발전 부지가 부족해도 **석유 공급망**에 투자한다.\n\n"+
-    "😀 [연료 비용](d.md)을 확인한다.\n\n터빈 터빈 터빈\n\n가가가\n\n효율 130 kW와 130 kW",
+    "😀 [연료 비용](d.md)을 확인한다.\n\n터빈 터빈 터빈\n\n가가가\n\n"+
+    "😀 **출력** 상한과 출력 상한\n\n효율 130 kW와 130 kW",
   extras:[{id:"simulation",file:"sim.md",title:"강화율별 시뮬레이션",
-    bodyStart:4,contentVersion:"s1",body:"| 비율 | 출력 |\n| --- | --- |\n| 30% | 130 kW |\n\n설계 자료 · 터빈"}],
+    bodyStart:4,contentVersion:"s1",body:"| 비율 | 출력 상한 |\n| --- | --- |\n| 30% | 130 kW |\n\n설계 자료 · 터빈"},
+    {id:"limits",file:"limits.md",title:"설비 특성",bodyStart:8,contentVersion:"l1",body:"입력 [출력 상한](d.md)"}],
 };
 const field=()=>find("#palette-query");
 const press=(key,ctrlKey=false)=>document.activeElement.dispatchEvent(
@@ -257,6 +261,95 @@ test("F09A reader Tab and icon cycle only between find and the independent Codex
   expect(find("#command-palette").getAttribute("aria-label")).not.toContain("명령");
   expect(find("#palette-key-tip").textContent).not.toContain("명령");
   expect(ipc.mock.calls.some(([cmd])=>cmd==="palette_window")).toBe(false);
+});
+
+test("F09A reader matches initials across formatted bodies and all open tabs",()=>{
+  for(const spelling of ["ㅊㄽㅎ","ㅊㄹㅅㅎ","ᄎᄅᄉᄒ","cftg","CFtg","C FTG"]){
+    type(spelling);
+    expect(field().value).toBe(spelling);
+    expect(rows().filter(row=>row.querySelector(".palette-name mark"))).toHaveLength(1);
+    const bodies=rows().filter(row=>row.querySelector(".palette-snippet"));
+    expect(bodies.map(row=>row.dataset.result).sort()).toEqual(["c","c","limits","simulation"]);
+    for(const row of bodies)
+      expect([...row.querySelectorAll("mark")].map(el=>el.textContent).join("")).toBe("출력상한");
+    expect(active()).toBe("c");
+    expect(highlighted()).toBe("출력상한".repeat(2));
+  }
+  press("ArrowDown");
+  expect(find(".markdown-host").dataset.matchLine).toBe("17");
+  expect(ranges()[0].startContainer.parentElement.closest("strong")?.textContent).toBe("출력");
+  for(const [i,id,line,selector] of [[1,"simulation","4","th"],[2,"limits","8","[data-doc-link=d]"]]){
+    find(`[data-result=${id}]`).dispatchEvent(new PointerEvent("pointermove",{bubbles:true,clientX:i,clientY:15}));
+    expect(active()).toBe(id);
+    expect(find(".markdown-host").dataset.matchLine).toBe(line);
+    expect(highlighted()).toBe("출력상한");
+    expect(ranges()[0].startContainer.parentElement.closest(selector)?.textContent).toBe("출력 상한");
+    expect(document.activeElement).toBe(field());
+  }
+  press("Escape");
+  expect(active()).toBe("c");
+  expect(ranges()).toHaveLength(0);
+});
+
+test("F09A reader finds initials in an inactive draft without saving it",async()=>{
+  Range.prototype.getClientRects ||= () => [];
+  Range.prototype.getBoundingClientRect ||= () => new DOMRect();
+  press("Escape");
+  const tab=id=>find(`.doc-tab[data-id=${id}]`).click();
+  const editor=()=>CM.EditorView.findFromDOM(find(".cm-content"));
+  tab("limits");
+  find("#body-edit").click();
+  await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
+  const original=editor().state.doc.toString();
+  const replace=insert=>editor().dispatch({changes:{from:0,to:editor().state.doc.length,insert}});
+  // Edit, preview and revert in one turn, before the autosave timer can run.
+  try{
+    replace("설계 비용을 확인한다.");
+    tab("c");
+    press("f",true);
+    for(const query of ["ㅅㄱㅂㅇ","trqd"]){
+      type(query);
+      expect(rows().map(row=>row.dataset.result)).toEqual(["limits"]);
+      expect(active()).toBe("limits");
+      expect(find(".markdown-host").dataset.matchLine).toBe("8");
+      expect(highlighted()).toBe("설계비용");
+      expect(document.activeElement).toBe(field());
+    }
+    press("Escape");
+    expect(active()).toBe("c");
+    expect(find(".doc-tab[data-id=limits] .draft-dot")).toBeTruthy();
+  }finally{
+    press("Escape");
+    tab("limits");
+    replace(original);
+    find("#body-edit").click();
+    tab("c");
+  }
+  expect(find(".doc-tab[data-id=limits] .draft-dot")).toBeNull();
+  expect(ipc.mock.calls.some(([cmd])=>cmd==="save_article_body")).toBe(false);
+});
+
+test("F09A reader ranks literal text before unique keyboard alternatives and keeps other fields scoped",()=>{
+  const docs=["가","나","다"].map((name,i)=>({id:String(i),name,kind:"relation",nodes:[],text:"출력 상한"}));
+  const report={issues:[{targets:["0"],evidence:"출력 상한 > 0"}]};
+  const sections=new Map(["😀 CFTG 출력 상한 출력 상한","CFTG","까치 가치 가가가"]
+    .map((text,i)=>[String(i),{blocks:[{text,line:i+5}]}]));
+  const lookup=(query,composing=false)=>findTargets({docs,report,sections,mode:"find",composing},query);
+  const locations=query=>lookup(query).map(({id,hits:[hit]})=>[id,hit.field,hit.line,hit.indices]);
+  for(const spelling of ["cftg","CFTG","C F T G"]){
+    expect(locations(spelling)).toEqual([
+      ["0","body",5,[2,3,4,5]],["1","body",6,[0,1,2,3]],
+      ["0","body",5,[7,8,10,11]],["0","body",5,[13,14,16,17]],
+    ]);
+    expect(findTargets({docs,report,mode:"find"},spelling)).toEqual([]);
+  }
+  expect(locations("Rc")).toEqual([["2","body",7,[0,1]],["2","body",7,[3,4]]]);
+  expect(locations("ㄱㄱ")).toEqual([["2","body",7,[6,7]],["2","body",7,[7,8]]]);
+  expect(locations("ㅊㄽㅎ")).toEqual([["0","body",5,[7,8,10,11]],["0","body",5,[13,14,16,17]]]);
+  expect(lookup("ㅊ")).toEqual([]);
+  expect(lookup("ㅊ",true).filter(row=>row.id==="0")).toHaveLength(2);
+  for(const field of ["body","text","formula","file","id"])
+    expect(searchQuery("ㅊㄽㅎ").match("출력 상한",field)).toEqual([]);
 });
 
 test("F09A reader switches the content index when opening a standalone note",async()=>{

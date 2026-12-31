@@ -5,11 +5,76 @@ import { markdownBlocks, markdownHit } from "./reader-markdown.js";
 const name="rulegraph-reader-find";
 const blockSelector="p,h1,h2,h3,h4,h5,h6,li,pre,td,th,summary,.cm-line";
 
+function overlap(a,b){
+  const left=Math.max(a.left,b.left),top=Math.max(a.top,b.top);
+  const right=Math.min(a.right,b.right),bottom=Math.min(a.bottom,b.bottom);
+  if(left<right && top<bottom)return {left,top,right,bottom};
+}
+
+// The palette itself paints an opaque background behind the list. Mask both
+// in one layer so hit testing, focus and the caption stay unchanged.
+function readerMatchMask(){
+  const host=$("#command-palette"),popup=$("#palette-popup");
+  $("svg > defs").insertAdjacentHTML("beforeend",`<mask id="reader-find-mask" maskContentUnits="objectBoundingBox"
+    style="forced-color-adjust:none"><rect width="1" height="1" fill="white"/>
+    <path fill="#333" stroke="#aaa" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></mask>`);
+  const path=$("#reader-find-mask path");
+  let frame;
+  function clear(){
+    if(frame)cancelAnimationFrame(frame);
+    frame=null;
+    host.style.removeProperty("mask-image");
+  }
+  function draw(){
+    frame=null;
+    const box=host.getBoundingClientRect(),menu=popup.getBoundingClientRect();
+    if(popup.hidden || !box.width || !box.height)return clear();
+    let d="";
+    const ranges=globalThis.CSS?.highlights?.get(name) || [];
+    for(const hit of [...$$("mark.palette-hit"),...ranges]){
+      for(const line of hit.getClientRects?.() || []){
+        let area=overlap(line,menu);
+        // Client rects include scrolled-out lines and truncated tab labels.
+        for(let el=(hit.startContainer || hit).parentElement;area && el;el=el.parentElement){
+          if(/auto|scroll|hidden|clip/.test(getComputedStyle(el).overflow))
+            area=overlap(area,el.getBoundingClientRect());
+        }
+        if(!area)continue;
+        const {left,top,right,bottom}=area;
+        d+="M"+(left-box.left)+" "+(top-box.top)+"H"+(right-box.left)+"V"+(bottom-box.top)+"H"+(left-box.left)+"Z";
+      }
+    }
+    if(!d)return clear();
+    path.setAttribute("transform","scale("+1/box.width+" "+1/box.height+")");
+    path.setAttribute("d",d);
+    host.style.maskImage="url(#reader-find-mask)";
+  }
+  function schedule(){
+    if(!frame && !popup.hidden)frame=requestAnimationFrame(draw);
+  }
+  const observer=new ResizeObserver(schedule);
+  for(const el of [host,$("#statement"),$("#body"),$(".reading"),$(".markdown-host")])observer.observe(el);
+  window.addEventListener("scroll",schedule,true);
+  window.addEventListener("app-zoom",schedule);
+  window.addEventListener("pagehide",()=>{
+    clear();
+    observer.disconnect();
+    window.removeEventListener("scroll",schedule,true);
+    window.removeEventListener("app-zoom",schedule);
+  },{once:true});
+  return {schedule,clear};
+}
+
 // A matched line can be much further down than its paragraph. A short
 // document may need temporary room above its first line while the list is open.
 function revealReaderMatch(element,location=element){
   const pane=element.closest(".reading,.facts,#statement");
   if(!pane)return;
+  // The original is a fixed row. Only scroll a long statement internally.
+  if(pane.id==="statement"){
+    element.scrollIntoView?.({block:"nearest",inline:"nearest",behavior:"instant",container:"nearest"});
+    return;
+  }
   for(let node=element;node && node!==pane;node=node.parentElement)
     if(node.tagName==="DETAILS")node.open=true;
   element.scrollIntoView?.({block:"center",inline:"nearest",behavior:"instant"});
@@ -106,7 +171,7 @@ function paintFacts(rows,chosen){
 
 export function installReaderSearch({parts,selected,visible,navigation,position}){
   const cache=new WeakMap();
-  let session,redraw,restoreInset,bodyMatch,proof;
+  let session,redraw,restoreInset,bodyMatch,proof,mask;
   // Keep the index tied to the same source snapshot as the Markdown mapping.
   // Drafts replace only their own section, including in an inactive tab.
   function sections(){
@@ -132,6 +197,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
   }
   function clear(){
     redraw=null;
+    mask?.clear();
     bodyMatch=false;
     if(proof?.confirmed && session && proof.element.isConnected){
       // Pointerdown dismisses the palette before a link receives its click.
@@ -213,6 +279,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
         const el=location.startContainer.parentElement;
         restoreInset=revealReaderMatch(el.closest(blockSelector) || el,location);
       }
+      (mask??=readerMatchMask()).schedule();
     };
     redraw();
     if(scroll && fact){
