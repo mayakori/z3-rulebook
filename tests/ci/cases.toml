@@ -122,12 +122,12 @@ id = "F16_VERDICT"
 scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-verdict.test.js"
-dependencies = ["src/reader-facts.js","src/reader.css","src/reader-search.js","src/verification.js","src/project.js","src/palette-model.js","src/palette-view.js","src/article.js","src/article.html","src/reader-verdict.js","docs/examples/발전 설비 예시/.gamerules/verification.json","docs/verification-examples/energy-v2.json","docs/verification-examples/unknown-v2.json","src/palette.js","src/reader-position.js","src/reader-navigation.js","src/common.js","tests/frontend/fixture.js"]
-decisions = ["F16-003","F16-004","F16-045","F16-049","F16-056","F16-057"]
+dependencies = ["src/reader-facts.js","src/reader.css","src/reader-search.js","src/verification.js","src/project.js","src/palette-model.js","src/palette-view.js","src/article.js","src/article.html","src/reader-verdict.js","docs/examples/발전 설비 예시/.gamerules/verification.json","docs/verification-examples/energy-v2.json","docs/verification-examples/unknown-v2.json","src/palette.js","src/reader-position.js","src/reader-navigation.js","src/common.js","tests/frontend/fixture.js","src/workspace.css","docs/verification-examples/pass-v2.json"]
+decisions = ["F16-003","F16-004","F16-045","F16-049","F16-056","F16-057","F16-058"]
 given = "명제의 검증 결과에 위반 내용, 비교식과 연결된 문서가 있다."
 keep = "보고서와 원문을 보존하고 추정값을 추가하지 않는다. 상세 결과와 검색은 같은 원본을 사용한다."
 cases = [
-  { key="OUTPUT",test="F16 shows the reported excess, outputs and linked conditions above the full evidence",input="출력 상한의 위반 보고서",expected="초과량과 실제·허용 출력을 구분하고 원래 비교식과 연결 문서 유지" },
+  { key="OUTPUT",test="F16 shows the reported excess, outputs and linked conditions above the full evidence",input="출력 상한의 위반 보고서",expected="위반 명제에만 원형 느낌표를 표시하고 참조 명제에서는 체크 유지, 초과량과 실제·허용 출력을 구분하고 원래 비교식과 연결 문서 유지" },
   { key="FALLBACK",test="F16 keeps reported counts and units and declines ambiguous comparisons",input="다른 수치와 단위, 해석이 불확실한 입력",expected="보고된 값과 단위를 그대로 쓰고 요약할 수 없는 경우에도 내용을 보존" },
   { key="FIND",test="F16 highlights the visible comparison values at the original search offsets",input="검색창에서 계산식의 한 부분을 선택",expected="원문과 대응되는 요약 값을 강조하며 같은 근거를 중복 표시하지 않음" },
   { key="STATE",test="F16 keeps conflicts, uncertain and outdated reports distinct from an excess",input="모순, 미판정 또는 오래된 보고서",expected="현재 결과에 맞는 문구와 상태만 표시" },
@@ -191,11 +191,11 @@ scope = "F16"
 runner = "windows"
 source = "tests/ci/native/f16.cjs"
 dependencies = ["tests/ci/native/windows.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/article.html","src/article.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-facts.js","src/reader-markdown.js","src/reader-markdown.css","src/number-slider.js","src/number-slider.css","src/palette.js","src-tauri/src/workspace.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/reader.rs","src/reader-menu.js","src/reader-position.js","src/reader-width.js","src/reader-search.js","src/reader-theme.js","src/favorite-reader.js","src/palette-view.js","src/palette-model.js","src/common.js","src/keymap.js","src/workspace.css","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src-tauri/src/main.rs","src-tauri/src/caption.rs","src-tauri/src/catalog.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/personal.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src/shortcuts.js","src/palette.css","src/reader-verdict.js","docs/examples/발전 설비 예시/.gamerules/verification.json","src/verification.js","src/project.js"]
-decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054","F16-055","F16-056","F16-057"]
+decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054","F16-055","F16-056","F16-057","F16-058"]
 given = "격리한 Windows 데스크톱에서 발전 설비 사본의 ‘출력 상한’을 연다."
 keep = "다른 문서와 검증 보고서를 보존한다. 사용 중인 데스크톱, 테스트에서 열지 않은 창을 건드리지 않는다."
 cases = [
-  { key="READING", test="F16.READING", input="열람 중 키 입력, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 두 노드 비교, 번호·순환 키와 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="읽기 커서·외곽선·중복 경로 없음, 원형 경고와 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 해당 문서만 저장, 폭 25px 조절과 복원, 종료 잔존 없음" },
+  { key="READING", test="F16.READING", input="열람 중 키 입력, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 두 노드 비교, 번호·순환 키와 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="읽기 커서·외곽선·중복 경로 없음, 제목과 같은 원형 경고, 참조 명제에서 체크로 전환 및 복귀, 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 해당 문서만 저장, 폭 25px 조절과 복원, 종료 잔존 없음" },
 ]
 
 [[behavior]]

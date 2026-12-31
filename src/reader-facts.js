@@ -3,7 +3,8 @@ import { art, badge, evidence, problemName } from "./project.js";
 import { solverReport } from "./verification.js";
 import { excessComparison } from "./reader-verdict.js";
 
-const heading=(icon,text)=>`<h2>${ic(icon)}${e(text)}</h2>`;
+const heading=(icon,text)=>`<h2${icon==="warn"?' class="has-issue"':""}>${ic(icon)}${e(text)}</h2>`;
+const hasIssue=ev=>ev.target.length>0;
 const proofLabels={relatedHeading:"이 명제를 참조한 검증",sourceLabel:""};
 function link(doc) {
   const hint=[doc.file,doc.value,"클릭은 현재 창에서, Ctrl+클릭은 새 창에서 열기"].filter(Boolean).join(" · ");
@@ -40,7 +41,7 @@ function verdict(ev) {
   el.removeAttribute("role");
   el.removeAttribute("title");
   if(!ev)return;
-  const violation=ev.target.length>0;
+  const violation=hasIssue(ev);
   const title=violation ? (ev.target[0].kind==="violation"?"위반":problemName(ev.target[0]))
     : ev.related.length && ev.tone!=="warn" ? "관련 근거" : ev.label;
   el.className="badge "+(violation?"bad":ev.tone);
@@ -96,7 +97,7 @@ function facts({doc,related,nodes},report,ev) {
   const missing=(doc.nodes||[]).filter(id=>!nodes.some(n=>n.id===id))
     .map(id=>`<p class="line warn">참조 누락 · ${e(id)}</p>`).join("");
   const rest=related.filter(doc=>!basis.has(doc.id));
-  return heading("check","검증 결과")+(summary || `<section class="line"><strong class="${ev.tone}">${ev.label}</strong>
+  return heading(hasIssue(ev)?"warn":"check","검증 결과")+(summary || `<section class="line"><strong class="${ev.tone}">${ev.label}</strong>
       ${reason && reason!==ev.label?`<p>${e(reason)}</p>`:""}</section>`)+
     ev.related.map(issue=>`<section class="line"><strong>${proofLabels.relatedHeading}</strong><p>${e(issue.message)}</p></section>`).join("")+
     `<details class="proof-details"><summary>${ic("right")}검증 상세</summary>${details}

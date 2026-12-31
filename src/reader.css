@@ -71,6 +71,7 @@
 #rg-workbench.article .paper .facts { scrollbar-gutter:auto; }
 #rg-workbench.article .paper .facts > h2 { min-height:35px; padding-block:5px; }
 #rg-workbench.article .paper .facts > h2:first-child { position:sticky; top:0; z-index:1; }
+#rg-workbench.article .paper .facts > h2.has-issue .rg-i { color:var(--hot); stroke-width:2; }
 #rg-workbench.article .related { padding:10px 12px; border-bottom:var(--hair); font-size:12.5px; }
 #rg-workbench.article .related .badge { margin-left:6px; }
 #rg-workbench.article .related p { color:var(--soft); margin-top:6px; }

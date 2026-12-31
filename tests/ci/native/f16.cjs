@@ -212,6 +212,15 @@ async function expectHeadingLevel(page, heading, subheading) {
 
 async function checkVerdict(page) {
   const summary = page.locator(".facts .verdict").first();
+  const heading = page.locator(".facts > h2").first();
+  const icon = heading.locator("svg path");
+  const titleIcon = page.locator("#reader-verdict svg path");
+  const stroke = el => el.evaluate(path => getComputedStyle(path).stroke);
+  const warning = await titleIcon.getAttribute("d");
+  assert.equal(await heading.innerText(), "검증 결과");
+  assert.ok(warning);
+  assert.equal(await icon.getAttribute("d"), warning);
+  assert.equal(await stroke(icon), await stroke(titleIcon));
   const divider = page.locator("#reader-divider");
   const bounds = () => summary.evaluate(el => {
     const values = [...el.querySelectorAll(".measure dd:first-of-type")];
@@ -257,7 +266,8 @@ async function checkVerdict(page) {
     assert.ok(wide.width >= 500 && wide.within, JSON.stringify(wide));
     assert.ok(Math.abs(wide.align[0] - wide.align[1]) < 1);
     const box = await summary.boundingBox();
-    const clip = { ...box, scale:2 };
+    const {y:top} = await heading.boundingBox();
+    const clip = { ...box, y:top, height:box.y + box.height - top, scale:2 };
     const {data} = await cdp.send("Page.captureScreenshot",{format:"png",clip});
     fs.writeFileSync(path.join(global.runFolder,"verdict-dark.png"), Buffer.from(data,"base64"));
     await divider.dblclick();
@@ -269,8 +279,13 @@ async function checkVerdict(page) {
   await summary.locator('[data-doc-link="b"]').click();
   await selected(page,"b");
   assert.equal(await page.locator("#document-title").innerText(), "강화 효과");
+  assert.equal(await heading.innerText(), "검증 결과");
+  assert.equal(await icon.getAttribute("d"), "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12l3 3 5-6");
+  assert.equal(await titleIcon.count(), 0);
   await page.locator("#article-back").click();
   await selected(page,"c");
+  assert.equal(await icon.getAttribute("d"), warning);
+  assert.equal(await stroke(icon), await stroke(titleIcon));
   await page.waitForFunction(() =>
     !!document.activeElement?.closest(".verdict [data-doc-link=b]"));
 }

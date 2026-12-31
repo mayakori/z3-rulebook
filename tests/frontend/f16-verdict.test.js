@@ -6,8 +6,18 @@ import { find, mount } from "./fixture.js";
 const ipc=mount("article.html","reader-verdict");
 find("#body").innerHTML='<aside class="facts"></aside><article class="markdown-host"></article>';
 const { renderFacts }=await import("../../src/reader-facts.js");
+const { ic }=await import("../../src/common.js");
 const all=selector=>[...document.querySelectorAll(selector)];
 const texts=selector=>all(selector).map(el=>el.textContent);
+
+function expectVerificationIcon(name){
+  const heading=find(".facts > h2:first-child");
+  const expected=document.createElement("span");
+  expected.innerHTML=ic(name);
+  expect(heading.textContent).toBe("검증 결과");
+  expect([...heading.querySelectorAll("svg")].map(icon=>icon.outerHTML)).toEqual([expected.innerHTML]);
+  if(name==="warn")expect(heading.querySelector("svg").outerHTML).toBe(find("#reader-verdict").innerHTML);
+}
 
 // Use the unmodified sample report and the shape returned by read_article.
 function load(path){
@@ -47,6 +57,7 @@ test("F16 shows the reported excess, outputs and linked conditions above the ful
   expect(find(".proof-details .incident").textContent).toContain(issue.evidence);
   expect(find(".proof-details [data-doc-link=b]").textContent).toBe("강화 효과");
   expect(find("#reader-verdict").getAttribute("aria-label")).toBe("위반");
+  expectVerificationIcon("warn");
   data.report.message="제약 위반 1건";
   renderFacts({...data,doc:data.related[0],related:[data.doc],nodes:[]});
   expect(find(".facts > .line").textContent).toContain("양립 확인");
@@ -54,6 +65,7 @@ test("F16 shows the reported excess, outputs and linked conditions above the ful
   expect(find(".facts").textContent).toContain("이 명제를 참조한 검증");
   expect(find(".facts").textContent).not.toContain("관련 근거로 연결됨");
   expect(find("#reader-verdict svg")).toBeNull();
+  expectVerificationIcon("check");
 });
 
 test("F16 keeps reported counts and units and declines ambiguous comparisons",()=>{
@@ -193,6 +205,7 @@ test("F16 keeps conflicts, uncertain and outdated reports distinct from an exces
   const related=[{id:"eff-t",name:"터빈 효율"},{id:"eff-g",name:"발전기 효율"}];
   renderFacts({doc,related,report,nodes:[]});
   expect(find("#reader-verdict").title).toBe("명제 간 모순");
+  expectVerificationIcon("warn");
   expect(find(".verdict strong").textContent).toBe(report.issues[0].message);
   expect(find(".verdict .comparison").textContent).toBe(report.issues[0].evidence);
   expect(find(".verdict").textContent).toContain(report.z3.scopes.cycle.context);
@@ -201,14 +214,21 @@ test("F16 keeps conflicts, uncertain and outdated reports distinct from an exces
   for(const [state,title] of [["stale","재검증 필요"],["pending","갱신 대기"],["none","결과 없음"]]){
     renderFacts({...data,report:{...data.report,state,message:title}});
     expect(find("#reader-verdict").title).toBe(title);
+    expectVerificationIcon("check");
     expect(find(".facts > .line").textContent.trim()).toBe(title);
     expect(find(".verdict, .incident, #reader-verdict svg")).toBeNull();
   }
   renderFacts({...data,report:{...data.report,state:"invalid",message:"잘못된 버전"}});
+  expectVerificationIcon("check");
   expect(find(".facts > .line").textContent).toContain("잘못된 버전");
   const unknown=load("verification-examples/unknown-v2.json");
   unknown.checks.c.status="unknown";
   renderFacts({...data,report:unknown});
   expect(find("#reader-verdict").title).toBe("미판정");
+  expectVerificationIcon("check");
   expect(find(".verdict, .incident, #reader-verdict svg")).toBeNull();
+  const passed=load("verification-examples/pass-v2.json");
+  passed.checks.c.status="satisfied";
+  renderFacts({...data,report:passed});
+  expectVerificationIcon("check");
 });
