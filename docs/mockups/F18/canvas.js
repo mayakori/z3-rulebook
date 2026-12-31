@@ -105,18 +105,22 @@
     addTab(parent, record);
     tab.savedPages = path();
   }
-  function openCanvas(...records) {
+  function openRecords(records) {
     for (const record of records) restoreTab(record);
     tree.setCurrent(records.at(-1));
     explorer(false);
   }
-  function openDropped(records) {
+  function openCanvas(record) {
+    openRecords([record]);
+  }
+  function openBatch(records,label="끌어서 열기") {
+    if (!records.length) return;
     const previous=tab;
-    openCanvas(...records);
+    openRecords(records);
     stage(5);
     render();
     board.focus({preventScroll:true});
-    cue("끌어서 열기",records.length===1
+    cue(label,records.length===1
       ? "‘"+tab.canvas.name+"’의 저장된 배치를 새 탭에서 열었습니다."
       : "목록 순서대로 새 탭을 열었습니다. 마지막 캔버스인 ‘"+tab.canvas.name+"’가 보입니다.",
       "원래 탭 보기",()=>selectTab(previous));
@@ -276,7 +280,7 @@
   tree.setup({
     icon:ic, escape, pause:stop, blocked:()=>!!panel || confirmClose.open,
     dialog:dialog=>dialog.showModal(), close:()=>explorer(false), open:openSaved,
-    reveal:viewFiles, openDropped, thumbnail:files.thumbnail,
+    reveal:viewFiles, openBatch, thumbnail:files.thumbnail,
     create() {
       addTab();
       picks=null;
@@ -298,6 +302,12 @@
       if (tree.isFolder(item)) cue("캔버스 폴더","폴더를 우클릭해 새 캔버스나 하위 폴더를 만드세요.");
       else { stage(4); findCue(); }
     },
+  });
+  tree.history=new CanvasHistory(tree,()=>tabs,(label,message,forward)=>{
+    renderTabs();
+    const {past,future}=tree.history;
+    const redo=!past.length || (forward && future.length>0);
+    cue(label,message,redo ? "다시 실행" : past.at(-1).kind+" 취소",()=>tree.history.apply(redo));
   });
   function findCue() {
     const record = tree.find(tree.current);
@@ -334,6 +344,7 @@
   }
 
   function renderTabs() {
+    tree.history.checkEdits();
     tree.nameDrafts(tabs);
     $("#sheet-tabs").innerHTML = tabs.map(t => {
       const name = escape(t.canvas?.name || t.draftName);
@@ -523,6 +534,7 @@
     }
   }
   function start() {
+    tree.history.reset();
     pendingClose = null;
     files.close();
     if (confirmClose.open) confirmClose.close();
@@ -601,8 +613,27 @@
       return;
     } else {
       const record = saveCanvas('group0',compareName);
-      if (number === 6) {
+      if (number >= 6) {
         organize(record,true);
+        if (number===7) {
+          // Seed a collapsed subfolder without recording a user move.
+          const folder=tree.find("group0");
+          Object.assign(tree.find("group1"),{parent:folder.id,collapsed:true});
+          tree.setCurrent(folder);
+          tree.chosen.add(folder.id);
+          stage(7);
+          cue("폴더 열기","‘밸런스’를 노드 뷰에 놓으세요. 접힌 ‘공급 조건’ 안의 캔버스도 함께 열립니다.",
+            "폴더 열기 재생",()=>play("folder"));
+        } else if (number===8) {
+          const dest=tree.find("archive");
+          movePair(dest);
+          tree.setCurrent(dest);
+          tree.chosen.add(dest.id);
+          tree.remove([dest]);
+          stage(8);
+          cue("되돌리기","두 캔버스를 ‘검토 완료’로 옮긴 뒤 폴더를 지웠습니다. Ctrl+Z로 삭제와 이동을 차례로 취소하세요.",
+            "삭제 취소",()=>tree.history.apply(false));
+        }
       } else if (number === 4) {
         explorer(true);
         findCue();
@@ -749,7 +780,7 @@
         cue("노드 뷰 위","‘출력 비교’의 저장된 배치를 미리 보고 노드 뷰에 놓습니다.");
       }],
       [1600,()=>{
-        openDropped([record]);
+        openBatch([record]);
         mark($('#sheet-tabs [aria-selected="true"]'));
         cue("다시 열기","‘출력 비교’를 새 탭에서 열었습니다. 처음 작업하던 탭의 배치는 따로 유지됩니다.");
       }],
@@ -803,9 +834,22 @@
         showDrop(pair,board,dest);
         cue("노드 뷰 위","테두리가 켜지면 놓으세요. 저장 위치는 바뀌지 않습니다.");
       }],
-      [0,()=>openDropped(pair)],
+      [0,()=>openBatch(pair)],
     ];
-    const frames=mode==="drag" ? dragging : mode==="organize" ? folders : [...opening,...folders];
+    const folder = [
+      [1500,()=>{
+        scene(7);
+        pair=tree.selection();
+        mark(tree.row(pair[0].id));
+        cue("폴더 열기","‘밸런스’ 폴더를 잡습니다. 하위 폴더인 ‘공급 조건’은 접혀 있습니다.");
+      }],
+      [2600,()=>{
+        showDrop(pair,board);
+        cue("노드 뷰 위","‘밸런스’에 있는 두 캔버스와 ‘공급 조건’ 안의 두 캔버스를 함께 엽니다.");
+      }],
+      [0,()=>openBatch(tree.canvases(pair),"폴더 열기")],
+    ];
+    const frames={drag:dragging,organize:folders,folder,demo:[...opening,...folders]}[mode];
     tour={frames,index:0};
     $("#guide").dataset.playing="running";
     $("#play").innerHTML=ic("pause")+"일시정지";
@@ -887,6 +931,8 @@
       cue("작업 탭", `${pathText()} · 저장한 캔버스 ${tree.model.items.length}개`);
     } else if (panel) {
       if (!button.closest(".floating")) dismiss();
+    } else if (button.id === "work-undo" || button.id === "work-redo") {
+      tree.history.apply(button.id==="work-redo");
     } else if (button.id === "library-toggle") toggleLibrary();
     else if (button.id === "follow") follow?.();
     else if (button.id === "issues") review($("#review").hidden);
@@ -895,7 +941,8 @@
       <p>탭의 ×를 누르거나 탭을 휠 클릭하면 닫힙니다. 저장하지 않은 작업은 닫기 전에 저장할 수 있습니다.</p>
       <p>${ic("save")} 저장을 누르면 탐색기에서 이름을 바로 바꿀 수 있습니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 새 폴더를 만듭니다.</p>
       <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>
-      <p>드래그 시험 · 캔버스 이름을 끌면 포인터 옆에 이름과 동작이 보입니다. 폴더에 놓으면 이동하고 노드 뷰에 놓으면 새 탭으로 열립니다. 폴더가 섞이면 열 수 없습니다. Esc로 끌기를 취소합니다.</p>`);
+      <p>폴더에 놓으면 이동하고 노드 뷰에 놓으면 새 탭으로 열립니다. 폴더를 끌면 접힌 하위 폴더까지 엽니다. Esc로 끌기를 취소합니다.</p>
+      <p>Ctrl+Z로 탐색기에서 지우거나 옮긴 항목을 복원합니다. Ctrl+Shift+Z 또는 Ctrl+Y로 다시 실행합니다.</p>`);
     else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
     else if (button.id === "save") saveCurrent();
     else if (button.id === "explore") explorer(tree.hidden);
@@ -1004,7 +1051,7 @@
   };
   world.onpointercancel = world.onlostpointercapture = () => { drag = null; };
   document.onkeydown = event => {
-    if (event.isComposing || $("dialog[open]")) return;
+    if (event.isComposing || event.keyCode===229 || $("dialog[open]")) return;
     if (event.key === "Escape") {
       stop();
       if (panel) dismiss();
@@ -1014,6 +1061,14 @@
       return;
     }
     if (panel || event.target.closest("input,textarea,select")) return;
+    if (event.ctrlKey && !event.altKey && !event.metaKey && !drag) {
+      const key=event.key.toLowerCase();
+      if (key==="z" || (key==="y" && !event.shiftKey)) {
+        event.preventDefault();
+        if (!event.repeat) tree.history.apply(key==="y" || event.shiftKey);
+        return;
+      }
+    }
     if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
         ["b","d","t"].includes(event.key.toLowerCase())) {
       event.preventDefault();
@@ -1041,9 +1096,9 @@
     const code = location.hash.slice(1);
     comparisons(/^[12][AB]$/.test(code));
     if (!$("#questions").hidden) compare(code);
-    else if (["demo","organize","drag"].includes(code)) play(code);
+    else if (["demo","organize","drag","folder"].includes(code)) play(code);
     else {
-      scene(/^[1-6]$/.test(code) ? Number(code) : 6);
+      scene(/^[1-8]$/.test(code) ? Number(code) : 6);
       if (code==="files") {
         const folder=tree.find("archive");
         movePair(folder);

@@ -109,7 +109,7 @@
   #rg-workbench #sheet-path { left: 9px; max-width: calc(100% - 18px); gap: 5px; font-size: 12px }
   #rg-workbench #unhide { padding-inline: 5px }
 }
-@container rg (width < 1070px) {
+@container rg (width < 1220px) {
   #questions { gap: 10px }
   .aside { display: none }
   #rg-workbench #questions p { display: none }
@@ -117,7 +117,7 @@
   #rg-workbench #guide #steps button { padding-inline: 5px }
   #rg-workbench #steps > svg { display: none }
 }
-@container rg (width < 925px) {
+@container rg (width < 1070px) {
   .route { flex-wrap: wrap }
   #steps { order: 1; width: 100%; flex-wrap: wrap }
   .topline { flex-wrap: wrap; gap: 3px 8px }
@@ -141,11 +141,10 @@
   #rg-workbench #guide #play { min-width: 0; flex: none; padding-inline: 6px }
   #rg-workbench #guide #play .rg-i { display: none }
   #rg-workbench .route,#rg-workbench .topline { padding-inline: 8px }
-  #rg-workbench #steps { gap: 0 }
+  #rg-workbench #steps { display: grid; gap: 0; grid-template-columns: repeat(4,minmax(0,1fr)) }
   #rg-workbench #guide #reset { padding-inline: 3px }
 }
 @container rg (width <= 460px) {
-  #rg-workbench #steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) }
   #rg-workbench #guide #steps button { padding-inline: 2px; font-size: 11.5px }
   #rg-workbench #guide :is(#organize,#files,#drag-demo) { padding-inline: 5px }
   #rg-workbench #guide #files .rg-i { display: none }
@@ -153,8 +152,14 @@
 @container rg (width <= 370px) {
   #rg-workbench .topline { flex-wrap: wrap }
   #rg-workbench #guide #steps button { font-size: 11.5px }
+  #rg-workbench #guide #steps b { display: none }
 }
 
+/* Use the main window's F08 history controls, separate from sheet visits. */
+#rg-workbench .work-tools { display:flex; flex:none; align-items:center; gap:2px }
+#rg-workbench .work-tools button { width:26px; height:26px; color:var(--ink); border-radius:3px }
+#rg-workbench .work-tools button:hover:enabled { color:var(--main); background:var(--wash) }
+#rg-workbench .work-tools button:disabled { color:var(--faint) }
 #rg-workbench .titlebar { border-bottom: var(--hair) }
 #rg-workbench .titlebar [data-action]:disabled { opacity: .7 }
 #rg-workbench #canvas-menu { max-height: calc(100dvh - 10px) }

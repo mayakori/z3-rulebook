@@ -1,5 +1,5 @@
-// Only the mockup accepts saved canvases on the graph. Selection, pointer
-// capture, marquee, scrolling and committed folder moves use the app's tree.
+// Graph drops and explorer history are preview-only. Keep the app's original
+// hit testing, selection, scrolling, move validation and confirmation dialogs.
 class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
   setup(host) {
     super.setup(host);
@@ -17,6 +17,57 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
 
   selection() {
     return this.visibleRows.filter(id=>this.chosen.has(id)).map(id=>this.find(id));
+  }
+
+  // Walk in the tree's display order, including children of collapsed folders.
+  // A selected ancestor covers its entire subtree. Visit each saved ID once.
+  canvases(items) {
+    const ids=new Set(items.map(item=>item.id));
+    const children=new Map();
+    for (const item of this.entries()) {
+      if (!children.has(item.parent)) children.set(item.parent,[]);
+      children.get(item.parent).push(item);
+    }
+    const records=[];
+    function visit(parent,included) {
+      for (const item of children.get(parent) || []) {
+        const picked=included || ids.has(item.id);
+        if (item.view) {
+          if (picked) records.push(item);
+        } else visit(item.id,picked);
+      }
+    }
+    visit("",false);
+    return records;
+  }
+
+  context(target,x,y) {
+    super.context(target,x,y);
+    if (this.menu.hidden) return;
+    const open=this.menu.querySelector('[data-tree-action="open"]');
+    const batch=this.isFolder(this.menuEntry) || this.chosen.size>1;
+    open.innerHTML=this.host.icon("graph")+(batch ? "캔버스 모두 열기" : "새 탭에서 열기<kbd>Enter</kbd>");
+    if (!batch || !this.canvases(this.selection()).length) return;
+    open.hidden=false;
+    const box=this.menu.getBoundingClientRect();
+    if (box.bottom>innerHeight-5) this.menu.style.top=Math.max(4,innerHeight-box.height-5)+"px";
+    this.actions()[0]?.focus({preventScroll:true});
+  }
+
+  action(mode,entry) {
+    if (mode==="open" && (this.isFolder(entry) || this.chosen.size>1)) {
+      if (!this.host.blocked()) this.host.openBatch(this.canvases(this.selection()),"캔버스 모두 열기");
+      return;
+    }
+    return super.action(mode,entry);
+  }
+
+  move(items,parent) {
+    return this.history.record("이동",items,()=>super.move(items,parent));
+  }
+
+  remove(items) {
+    return this.history.record("삭제",items,()=>super.remove(items));
   }
 
   overBoard(x,y) {
@@ -37,9 +88,9 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     // End capture before replacing the inspector. Aborting the tree's drag
     // listeners prevents this release from also moving the selection.
     event.preventDefault();
-    const open=items.every(item=>!this.isFolder(item));
-    this.cancelDrag(open);
-    if (open) this.host.openDropped(items);
+    const records=this.canvases(items);
+    this.cancelDrag(records.length>0);
+    if (records.length) this.host.openBatch(records);
   }
 
   paintDrag(drag) {
@@ -73,7 +124,10 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
   hint(items,target) {
     if (!target) return ["idle"];
     if (target===this.board) {
-      if (items.some(item=>this.isFolder(item))) return ["blocked","warn","캔버스만 열 수 있습니다"];
+      if (items.some(item=>this.isFolder(item))) {
+        const count=this.canvases(items).length;
+        return count ? ["open","pop",`캔버스 ${count}개 새 탭에서 열기`] : ["blocked","warn","열 캔버스가 없습니다"];
+      }
       return ["open","pop",items.length===1 ? "새 탭에서 열기" : "각각 새 탭에서 열기"];
     }
     const parent=target.dataset.branch || "";

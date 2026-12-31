@@ -19,6 +19,8 @@ const example = (() => {
     "arrowBack": "M20 12H4m7-7-7 7 7 7",
     "clock": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2",
     "arrowNext": "M4 12h16m-7-7 7 7-7 7",
+    "undo": "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4",
+    "redo": "m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v4",
     "right": "M9 5l7 7-7 7",
     "left": "m15 5-7 7 7 7",
     "down": "m5 9 7 7 7-7",
