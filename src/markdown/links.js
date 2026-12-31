@@ -31,22 +31,26 @@ export function targets(part, input, wiki = true) {
       parts.pop();
     } else if (dir && dir !== ".") parts.push(dir);
   }
-  const relative = docs.filter(d=>stem(d.file)===parts.join("/"));
-  return relative.length ? relative : docs.filter(d=>stem(d.file)===name);
+  // Markdown references are relative to this document. A missing sibling
+  // must never redirect to a same-named file in the project root.
+  const relative = parts.join("/");
+  return docs.filter(d=>stem(d.file)===relative);
 }
 
-function linkHtml(part, raw, alias, at, labelFrom, wiki, embed, depth) {
+function linkHtml(part, raw, alias, node, sourceLabel, labelStart, depth) {
+  const {from:at,to,name} = node;
+  const wiki = name!=="Link", embed = name==="Embed";
   const [file,...fragments] = raw.split("#");
   const path = wiki ? file : decode(file);
   const anchor = wiki ? fragments.join("#") : decode(fragments.join("#"));
   const matches = path==null || anchor==null ? [] : targets(part,path,wiki);
   const doc = matches.length === 1 ? matches[0] : null;
   const title = alias || (anchor ? raw.replace(/^#/,"") : doc?.name || doc?.title || raw);
-  if (labelFrom == null) {
-    const pos = raw.indexOf(title);
-    labelFrom = pos>=0 ? at+2+pos : at;
-  }
-  const token = '<span data-md-from="'+labelFrom+'">'+esc(title)+'</span>';
+  // A catalog title can be much longer than [[id:a]]. Only literal labels
+  // have per-character offsets. Generated text maps to the whole link token.
+  const pos = sourceLabel.indexOf(title);
+  const location = pos<0 ? 'data-md-from="'+at+'" data-md-to="'+to+'"' : 'data-md-from="'+(labelStart+pos)+'"';
+  const token = '<span '+location+'>'+esc(title)+'</span>';
   if (!doc) {
     const reason = matches.length ? "동명 문서 · 폴더 경로를 포함해 주세요." : "연결된 문서를 찾을 수 없습니다.";
     return '<span class="unresolved" title="'+reason+'">'+token+'</span>';
@@ -79,8 +83,8 @@ export function inlineContent(part, text, node, depth = 0) {
     const [target,...fields] = raw.replaceAll("\\|","|").split("|");
     const alias = fields.join("|").trim(), ref = target.trim();
     if (embed && /\.(?:png|jpe?g|webp|gif)$/i.test(decode(ref) || "")) return imageHtml(ref,alias,undefined,true);
-    const labelFrom = alias ? begin+raw.indexOf(alias,raw.indexOf("|")+1) : undefined;
-    return linkHtml(part,ref,alias,from,labelFrom,true,embed,depth);
+    const offset = alias ? raw.indexOf("|")+1 : 0;
+    return linkHtml(part,ref,alias,node,raw.slice(offset),begin+offset,depth);
   }
   if (name==="Link" || name==="Image") {
     const url = node.getChild("URL"), [open,close]=node.getChildren("LinkMark");
@@ -91,7 +95,7 @@ export function inlineContent(part, text, node, depth = 0) {
       const [alt,size] = label.split("|");
       return imageHtml(target,size,alt);
     }
-    return linkHtml(part,target,label,from,open.to,false,false,depth);
+    return linkHtml(part,target,label,node,label,open.to,depth);
   }
   return null;
 }
@@ -123,7 +127,7 @@ export function mountAssets(part, renderEmbed, measure) {
         const embedded = {...data, documents:part.documents};
         el.innerHTML = renderEmbed(embedded,el.dataset.anchor);
         for (const child of el.querySelectorAll("[data-md-from],[data-k],input")) {
-          for (const key of ["mdFrom","k","row","col","task"]) delete child.dataset[key];
+          for (const key of ["mdFrom","mdTo","k","row","col","task"]) delete child.dataset[key];
           if (child.matches("input")) child.disabled = true;
         }
         hydrate(el,embedded);

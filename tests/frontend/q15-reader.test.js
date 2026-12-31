@@ -131,8 +131,10 @@ test("Q15 readers follow document links in place and preserve position and the f
     set: value => { top = Math.min(value, find("#pin-tools").hidden ? 110 : 144); },
   });
   const range = document.createRange();
+  document.getSelection().removeAllRanges();
   range.selectNodeContents(find(".markdown-host p [data-row]").firstChild);
   document.getSelection().addRange(range);
+  expect(document.getSelection().toString()).toBe("설명 ");
   find("[data-doc-link=sim]").click();
   await shown("sim");
   expect(find("footer #article-state")).toBe(status);

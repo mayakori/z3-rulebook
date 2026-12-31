@@ -184,3 +184,17 @@
   #rg-workbench.article #reader-verdict { max-width:22%; }
   #rg-workbench.article #pin-tools .work-tools { display:none; }
 }
+@container rg (max-width:270px) {
+  #rg-workbench.article .titlebar > .strip:has(#article-nav) { gap:0; padding-inline:0; }
+  #rg-workbench.article .strip #article-nav { border:0; margin:0; padding:0; }
+  #rg-workbench.article .strip :is(#article-nav button,#body-edit,#article-star) { width:22px; min-width:0; }
+  #rg-workbench.article .reader-id { gap:0; max-width:calc(100% - 22px); }
+  #rg-workbench.article #reader-verdict.bad { width:18px; }
+}
+@container rg (max-width:220px) {
+  #rg-workbench.article .strip :is(#article-nav button,#body-edit,#article-star) { width:19px; min-width:0; }
+  #rg-workbench.article .reader-id { max-width:calc(100% - 19px); }
+  #rg-workbench.article #reader-verdict { max-width:18px; }
+  #rg-workbench.article #reader-verdict.bad { width:16px; }
+  #rg-workbench.article #reader-verdict .rg-i { width:15px; height:15px; }
+}

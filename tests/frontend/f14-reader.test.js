@@ -19,4 +19,9 @@ test("F14 reads only the selected text from the named reader",async()=>{
   expect(r.content).toBe("운송 비용");
   await expect(readerControl({...query,project:"two"})).rejects.toThrow("TARGET_CHANGED");
   await expect(readerControl({...query,args:{...query.args,revision:4}})).rejects.toThrow("TARGET_CHANGED");
+  HTMLElement.prototype.scrollIntoView ||= ()=>{};
+  const locate={...query,command:"locate",args:{...query.args,line:7,bodyLine:3}};
+  await expect(readerControl(locate)).resolves.toEqual({documentId:"supply",line:7,highlighted:true});
+  expect(find(".cli-location").textContent).toBe("다른 문단");
+  await expect(readerControl({...locate,args:{...locate.args,line:42}})).rejects.toThrow("APPLY_UNCONFIRMED");
 });

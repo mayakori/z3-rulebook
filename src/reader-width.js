@@ -7,11 +7,13 @@ import "./number-slider.js";
 export function installReaderWidths({preserve,notify,fitTabs}){
   const paper=$("#body"), handle=$("#reader-divider"), slider=$("#document-width");
   const pane=$(".reading"), column=$(".reader-column");
-  let drag,project,preferred={},writing=Promise.resolve();
+  let drag,project,preferred={};
   function remember(field,value){
     preferred[field]=value;
     const args={project,field,value};
-    writing=writing.then(()=>invoke("save_reader_width",args)).catch(error=>{
+    // Dispatch in this input event. Deferring behind a prior panel write can
+    // strand a wheel change if WM_CLOSE follows immediately.
+    void invoke("save_reader_width",args).catch(error=>{
       if(args.project===project)notify("폭 저장 실패 · "+String(error));
     });
   }

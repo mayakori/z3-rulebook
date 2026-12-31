@@ -51,6 +51,20 @@ test("maps visible Markdown to Unicode source positions and skips hidden syntax"
   expect(searchMarkdown(doc,"130kW")[0].text).toBe("130 kW");
   expect(searchMarkdown(doc,"13kW")[0].segments.map(s=>doc.body.slice(s.from,s.to))).toEqual(["13","kW"]);
   expect(parseMarkdown(doc).runs.find(r=>r.from===at)).toMatchObject({line:10,column:5,text:"출력"});
+
+  const named = {id:"a", name:"A very very long title", file:"a.md"};
+  for (const token of ["[[id:a]]", "[](rulegraph:a)"]) {
+    const linked = part("앞\n😀 "+token+" 다음",{documents:[...documents,named]});
+    const from=linked.body.indexOf(token), to=from+token.length;
+    renderMarkdown(linked,host);
+    const hit=searchMarkdown(linked,"title")[0];
+    expect(hit).toMatchObject({line:9,column:3,from,to,text:"title",segments:[{from,to}]});
+    expect(readRange(host,from,to).toString()).toBe(named.name);
+    const label=host.querySelector("[data-doc-link=a] span").firstChild;
+    expect(readOffset(label,label.length)).toBe(to);
+    expect(searchMarkdown(linked,"다음")[0].from).toBe(linked.body.indexOf("다음"));
+    expect(parseMarkdown(linked).runs.every(r=>linked.body.slice(r.from,r.from+r.text.length)===r.text)).toBe(true);
+  }
 });
 
 test("resolves unique project links and limits embeds to local content", async () => {
@@ -71,6 +85,11 @@ test("resolves unique project links and limits embeds to local content", async (
   const ambiguous = part("[[강화 효과]]",{documents:[...documents,{...documents[1],id:"s",file:"설비/강화 효과.md"}]});
   renderMarkdown(ambiguous,host);
   expect(host.querySelector("[data-doc-link]")).toBeNull();
+  const root = {...documents[1],id:"root",file:"강화 효과.md"};
+  const missing=part("[강화 효과](강화%20효과.md) [루트](../강화%20효과.md)",{documents:[...documents,root]});
+  renderMarkdown(missing,host);
+  expect(host.querySelector(".unresolved")?.textContent).toBe("강화 효과");
+  expect([...host.querySelectorAll("[data-doc-link]")].map(n=>n.textContent)).toEqual(["루트"]);
 });
 
 test("formats drafts and navigates editable table cells", () => {

@@ -191,7 +191,17 @@ single(
         rect.height > 0 && rect.top >= document.querySelector(".reading").getBoundingClientRect().top && rect.bottom < document.querySelector("#pin-tools").getBoundingClientRect().top
       );
     });
-    row.caret = await again.page.locator(".favorite-caret").isVisible();
+    const marker = again.page.locator(".favorite-caret");
+    await marker.waitFor({state:"visible",timeout:2500}).catch(async () => {
+      const evidence = await marker.evaluate(el => ({
+        hidden: el.hidden, visibility: getComputedStyle(el).visibility,
+        active: document.activeElement?.className, owner: document.querySelector("#rg-workbench").className,
+        focus: document.hasFocus(), rect: el.getBoundingClientRect().toJSON(),
+      }));
+      await shot(again.page, "restored-point");
+      throw Error("Saved caret not visible: " + JSON.stringify(evidence));
+    });
+    row.caret = await marker.isVisible();
     assert.ok(row.caret);
     await shot(again.page, "cursor");
     await closeReader(app, again);

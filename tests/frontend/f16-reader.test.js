@@ -39,7 +39,7 @@ beforeEach(async()=>{
   Object.defineProperty(navigator,"clipboard",{value:clipboard,configurable:true});
   data={
     project:"f16-"+ ++serial, revision:1, appZoom:100,
-    doc:{id:"c",kind:"relation",file:"c.md",name:"출력 상한 "+serial,text:"증기터빈의 증기",nodes:["s","t"]},
+    doc:{id:"c",kind:"relation",file:"c.md",name:"출력 상한 "+serial,text:"증기터빈의 총출력과 증기의 총출력",nodes:["s","t"]},
     body:"기본 **공급망**", bodyStart:9, contentVersion:"c1", runs:[{line:9,column:1,text:"기본 "}],
     nodes:[{id:"s",name:"증기",kind:"node"},{id:"t",name:"증기터빈",kind:"node",value:"130 kW"}],
     report:{state:"complete",issues:[{targets:["c"],kind:"violation",related:[],message:"초과",evidence:"130 kW > 125 kW"}],
@@ -121,6 +121,17 @@ test("F16 tab search preserves context and restores history after image layout",
   expect(tab()).toBe("c");
   expect(events.filter(x=>x.type==="visit").map(x=>x.id)).toEqual(["sim","sim","c"]);
   expect(command("navigate_article")).toHaveLength(0);
+  key("f");
+  input.value="총출력";
+  input.dispatchEvent(new Event("input"));
+  find("[data-result=c] [data-more]").click();
+  find("[data-result=c] [data-spot='1']").click();
+  expect(find(".original .palette-hit").textContent).toBe("총출력");
+  expect(find(".original .palette-hit").previousSibling.textContent).toBe(" ");
+  expect(find(".original .palette-hit").previousElementSibling.textContent).toBe("증기의");
+  expect(find(".facts #palette-evidence")).toBeNull();
+  key("Escape",{ctrlKey:false});
+  expect(find(".original .palette-hit")).toBeNull();
 });
 
 test("F16 editing retains drafts during navigation and guards clipboard races",async()=>{
@@ -148,6 +159,16 @@ test("F16 editing retains drafts during navigation and guards clipboard races",a
   expect(find(".markdown-host").textContent).toContain("작성중");
   expect(find(".markdown-host").textContent).not.toContain("버리기");
   expect(command("save_article_body")).toHaveLength(0);
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
+  read=()=>{throw Error("폴더 오류");};
+  refresh();
+  await vi.waitFor(()=>expect(find(".cm-content")).toBeNull());
+  expect(find("#body-edit").disabled).toBe(true);
+  expect(find(".markdown-host").textContent).toContain("작성중");
+  read=()=>data;
+  refresh();
+  await vi.waitFor(()=>expect(find(".cm-content")?.textContent).toContain("작성중"));
   close();
   expect(find("#reader-close").textContent).toContain(data.doc.name);
   find("#discard-close").click();
@@ -184,6 +205,26 @@ test("F16 save protects late edits and pending confirmation before close",async(
   find("#keep-editing").click();
   await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:false}));
   await vi.waitFor(()=>expect(find("#reader-close").open).toBe(false));
+  write=args=>{
+    data={...data,revision:3,extras:[{...data.extras[0],body:args.body,contentVersion:"s3"}]};
+    return {ticket:"second",id:"sim",detail:data,contentVersion:"s3"};
+  };
+  find(".cm-content").focus();
+  key("s");
+  await vi.waitFor(()=>expect(find("#body-save").hidden).toBe(true));
+  await paste("!");
+  expect(find(".cm-content").textContent).toBe("초안추가!공급망과 공급망");
+  write=()=>({ticket:"third",id:"sim",detail:null,contentVersion:null});
+  key("s");
+  await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
+  data={...data,revision:4,extras:[{...data.extras[0],body:"다른 창이 나중에 저장",contentVersion:"s5"}]};
+  key("s");
+  await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("원본 변경"));
+  expect(find(".cm-content").textContent).toContain("초안추가!");
+  expect(command("save_article_body")).toHaveLength(5);
+  find("#body-compare").click();
+  expect(find("#reader-conflict").textContent).toContain("다른 창이 나중에 저장");
+  find("#compare-cancel").click();
   close();
   find("#discard-close").click();
   await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:true}));
@@ -217,6 +258,9 @@ test("F16 conflicts retain inactive drafts with explicit recovery and discard",a
   find("#copy-draft").click();
   await vi.waitFor(()=>expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("보존")));
   close();
+  find("[data-discard=sim]").click();
+  expect(select("sim")).toBeNull();
+  expect(find("#reader-close").open).toBe(true);
   find("#discard-close").click();
   await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:true}));
   expect(command("save_article_body")).toHaveLength(0);
@@ -241,6 +285,10 @@ test("F16 widths commit only one preference and leave Ctrl wheel to zoom",async(
   expect(command("save_reader_width")).toHaveLength(1);
   find("#reader-divider").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
   await vi.waitFor(()=>expect(command("save_reader_width").at(-1)).toEqual({project:data.project,field:"panel",value:null}));
+  find("#reader-divider").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
+  slider.querySelector("button").click();
+  slider.querySelector("button").click();
+  expect(command("save_reader_width").slice(-3)).toEqual(["panel","document","document"].map(field=>({project:data.project,field,value:null})));
 });
 
 test("F16 reader focus styling keeps text caret and keyboard links visible",()=>{

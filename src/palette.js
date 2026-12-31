@@ -143,7 +143,7 @@ export function installPalette({reader=false, readerSearch, current, blocked, gr
       }
     }
     if (mode()==="find") {
-      if(!readerSearch?.preview(item,scroll,spot))highlightResult(item,reader,scroll);
+      if(!readerSearch?.preview(item,scroll,spot))highlightResult(item,reader,scroll,spot);
     }
     say(item.doc.name);
   }

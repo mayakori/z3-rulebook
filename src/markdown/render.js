@@ -230,7 +230,10 @@ function indexMarkup(part, parsed) {
     const from=+el.dataset.mdFrom, text=el.textContent;
     const point = sourcePoint(part,from);
     if (!point || !text) continue;
-    runs.push({from,text,...point});
+    // Generated display names remain searchable, but must not become
+    // literal bookmark text or advance past the actual source token.
+    const token = el.hasAttribute("data-md-to") ? {from,to:+el.dataset.mdTo} : null;
+    if (!token) runs.push({from,text,...point});
     const parent=el.closest("td,th");
     if (!field || field.line!==point.line || parent!==cell) {
       cell=parent;
@@ -240,7 +243,7 @@ function indexMarkup(part, parsed) {
     field.original+=text;
     let offset=from;
     for (const char of text) {
-      field.positions.push({from:offset,to:offset+char.length});
+      field.positions.push(token || {from:offset,to:offset+char.length});
       offset+=char.length;
     }
   }
@@ -273,7 +276,7 @@ export function searchMarkdown(part, query) {
       const segments=[];
       for (const i of indices) {
         const pos=positions[i], previous=segments.at(-1);
-        if (previous?.to===pos.from) previous.to=pos.to;
+        if (previous && pos.from<=previous.to) previous.to=Math.max(previous.to,pos.to);
         else segments.push({...pos});
       }
       const from=segments[0].from;
@@ -299,6 +302,8 @@ export function readOffset(node, offset) {
   const span = el?.closest?.("[data-md-from]");
   if (!span || span.closest(".note-embed")) return null;
   const within = node.nodeType===Node.TEXT_NODE ? offset : offset ? span.textContent.length : 0;
+  if (span.hasAttribute("data-md-to"))
+    return within===span.textContent.length ? +span.dataset.mdTo : +span.dataset.mdFrom;
   return +span.dataset.mdFrom+within;
 }
 
@@ -308,8 +313,11 @@ export function readRange(host, from, to=from) {
   for (const el of host.querySelectorAll("[data-md-from]")) {
     const node = el.firstChild, at=+el.dataset.mdFrom;
     if (node?.nodeType!==Node.TEXT_NODE || el.closest(".note-embed")) continue;
-    if (from>=at && from<=at+node.length) start={node,offset:from-at};
-    if (to>=at && to<=at+node.length) end={node,offset:to-at};
+    const token=el.hasAttribute("data-md-to");
+    const limit=token ? +el.dataset.mdTo : at+node.length;
+    const offset=pos=>token ? (pos===limit ? node.length : 0) : pos-at;
+    if (from>=at && from<=limit) start={node,offset:offset(from)};
+    if (to>=at && to<=limit) end={node,offset:offset(to)};
     if (start && end) break;
   }
   if (!start || !end) return null;

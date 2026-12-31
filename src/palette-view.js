@@ -157,18 +157,24 @@ export function clearMatches() {
   $("#palette-evidence")?.remove();
 }
 
-function highlightText(container,hits) {
+function highlightText(container,hits,whole=false) {
   const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT);
   const parts=[];
   while (walker.nextNode()) parts.push(walker.currentNode);
+  let before=0;
   for (const node of parts) {
     const targets=new Set();
     for (const hit of hits) {
+      if(whole){
+        for(const i of hit.indices)if(i>=before && i<before+[...node.data].length)targets.add(i-before);
+        continue;
+      }
       const at=node.data.indexOf(hit.text);
       if (at<0) continue;
       const offset=[...node.data.slice(0,at)].length;
       for(const i of hit.indices) targets.add(offset+i);
     }
+    if(whole)before+=[...node.data].length;
     if (!targets.size) continue;
     const fragment=document.createDocumentFragment();
     let child;
@@ -185,11 +191,19 @@ function highlightText(container,hits) {
   }
 }
 
-export function highlightResult(row,reader,scroll) {
+export function highlightResult(row,reader,scroll,spot=0) {
   const {id,doc,hits}=row;
   const target = (selector,key)=>$$(selector).find(el=>el.dataset[key]===id);
   const destinations=[];
   if (reader) {
+    const statement=$("#statement .original");
+    const selected=hits[spot] || hits[0];
+    if(selected?.field==="text" && statement?.textContent===selected.text){
+      // Original-text offsets span the node buttons and Korean particles.
+      highlightText(statement,scroll?[selected]:hits.filter(hit=>hit.field==="text"),true);
+      if(scroll)statement.querySelector(".palette-hit")?.scrollIntoView?.({block:"nearest"});
+      return;
+    }
     destinations.push($("#document-title"),$(".facts"),$("#statement .original"));
   } else if (doc.kind==="node") {
     const elements=$("#elements-tab")?.getAttribute("aria-selected")==="true";
