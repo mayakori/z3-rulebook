@@ -243,6 +243,10 @@
   tree.setup({
     icon:ic, escape, pause:stop, blocked:()=>!!panel || confirmClose.open,
     dialog:dialog=>dialog.showModal(), close:()=>explorer(false), open:openSaved,
+    reveal(entry) {
+      const folder=tree.isFolder(entry) ? entry : tree.find(entry?.parent);
+      cue("파일 탐색기", "앱에서는 ‘"+(folder ? tree.path(folder) : "캔버스")+"’ 폴더를 엽니다. 목업은 파일을 만들지 않습니다.");
+    },
     create() {
       addTab();
       picks=null;
@@ -266,7 +270,7 @@
   function findCue() {
     const record = tree.find(tree.current);
     if (!record || tree.isFolder(record)) return;
-    cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${tree.path(record)}’를 누르면 새 탭에 열립니다.`,
+    cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${tree.path(record)}’를 더블클릭하거나 Enter를 누르면 새 탭에 열립니다.`,
       "새 탭에서 열기", () => { if (tree.find(record.id)) openSaved(record); });
   }
   function saveCurrent(suggestion = tab.canvas?.name || tab.draftName) {
@@ -405,10 +409,7 @@
       </section>
       <section class="rg-rule-section">
         <div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">${list.length}</span></h3>
-          <rg-choice><select id="claim-sort" aria-label="관련 명제 정렬" title="관련 명제 정렬 · 휠로 변경">
-            <option value="status">상태순</option><option value="name">이름순</option>
-            <option value="modified">최근 수정순</option><option value="created">추가순</option>
-          </select></rg-choice>
+          <rg-claim-sort control-id="claim-sort"></rg-claim-sort>
         </div>
         <div class="rg-rules">${list.map(row).join("")}</div>
       </section>`;
@@ -549,7 +550,7 @@
         tree.setCurrent(record);
         tree.chosen=new Set(tree.model.items.filter(i=>i.parent==="group0").map(i=>i.id));
         explorer(true);
-        cue("여러 캔버스 정리","선택한 두 항목을 ‘검토 완료’로 끌어 놓거나 우클릭해서 이동·삭제하세요. Ctrl과 Shift로 선택을 바꿉니다.");
+        cue("여러 캔버스 정리","빈 곳에서 끌거나 Ctrl·Shift로 선택하세요. 선택한 항목을 ‘검토 완료’로 끌면 함께 이동하고 더블클릭하면 새 탭에 열립니다.");
       } else if (number === 4) {
         explorer(true);
         findCue();

@@ -1,8 +1,8 @@
 /* The sort button is the trailing segment of the heading. */
-#rg-workbench.workspace .rg-rule-heading:has(> rg-choice) {
+#rg-workbench.workspace .rg-rule-heading:has(> rg-claim-sort) {
   padding-inline-end: 0;
 }
-#rg-workbench rg-choice {
+#rg-workbench :is(rg-choice, rg-claim-sort) {
   align-self: stretch;
   display: inline-flex;
   min-width: 0;
@@ -10,7 +10,7 @@
   font-size: 12.5px;
   font-weight: 550;
 }
-#rg-workbench rg-choice select {
+#rg-workbench :is(rg-choice, rg-claim-sort) select {
   box-sizing: border-box;
   width: 100%;
   align-self: stretch;
@@ -24,34 +24,34 @@
   cursor: pointer;
   transition: background-color 0.14s, color 0.14s;
 }
-#rg-workbench rg-choice select:enabled:hover {
+#rg-workbench :is(rg-choice, rg-claim-sort) select:enabled:hover {
   color: var(--main);
   background: var(--wash);
 }
-#rg-workbench rg-choice select:enabled:active {
+#rg-workbench :is(rg-choice, rg-claim-sort) select:enabled:active {
   background: var(--subtle);
 }
-#rg-workbench rg-choice select:focus-visible {
+#rg-workbench :is(rg-choice, rg-claim-sort) select:focus-visible {
   outline: 2px solid var(--main);
   outline-offset: -2px;
 }
 @supports (appearance: base-select) {
-  #rg-workbench rg-choice select,
-  #rg-workbench rg-choice select::picker(select) {
+  #rg-workbench :is(rg-choice, rg-claim-sort) select,
+  #rg-workbench :is(rg-choice, rg-claim-sort) select::picker(select) {
     appearance: base-select;
   }
-  #rg-workbench rg-choice select {
+  #rg-workbench :is(rg-choice, rg-claim-sort) select {
     align-items: center;
     justify-content: space-between;
     gap: 6px;
     white-space: nowrap;
   }
-  #rg-workbench rg-choice select:open {
+  #rg-workbench :is(rg-choice, rg-claim-sort) select:open {
     color: var(--main);
     background: var(--wash);
     box-shadow: inset 0 -2px var(--main);
   }
-  #rg-workbench rg-choice select::picker-icon {
+  #rg-workbench :is(rg-choice, rg-claim-sort) select::picker-icon {
     content: "";
     width: 6px;
     height: 6px;
@@ -60,11 +60,11 @@
     border-width: 0 1.5px 1.5px 0;
     transform: rotate(45deg);
   }
-  #rg-workbench rg-choice select:open::picker-icon {
+  #rg-workbench :is(rg-choice, rg-claim-sort) select:open::picker-icon {
     margin-top: 3px;
     transform: rotate(225deg);
   }
-  #rg-workbench rg-choice select::picker(select) {
+  #rg-workbench :is(rg-choice, rg-claim-sort) select::picker(select) {
     margin-block: 0;
     padding: 0;
     border: var(--hair);
@@ -75,7 +75,7 @@
     font: inherit;
     overscroll-behavior: contain;
   }
-  #rg-workbench rg-choice option {
+  #rg-workbench :is(rg-choice, rg-claim-sort) option {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -86,20 +86,20 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  #rg-workbench rg-choice option::checkmark {
+  #rg-workbench :is(rg-choice, rg-claim-sort) option::checkmark {
     order: 1;
     color: var(--main);
   }
-  #rg-workbench rg-choice option:checked {
+  #rg-workbench :is(rg-choice, rg-claim-sort) option:checked {
     color: var(--main);
     background: var(--wash);
     font-weight: 650;
   }
-  #rg-workbench rg-choice option:not(:checked):is(:hover,:focus-visible) {
+  #rg-workbench :is(rg-choice, rg-claim-sort) option:not(:checked):is(:hover,:focus-visible) {
     background: var(--subtle);
     color: var(--ink);
   }
-  #rg-workbench rg-choice option:focus-visible {
+  #rg-workbench :is(rg-choice, rg-claim-sort) option:focus-visible {
     outline: 1px solid var(--main);
     outline-offset: -1px;
   }

@@ -1,5 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { single, example } = require("./windows.cjs");
 const { selectFolder, fixture } = require("./native.cjs");
 
@@ -33,6 +35,10 @@ single("F18.CANVASES", async (app,row) => {
   assert.equal(await at("#rg-inspect-body").evaluate(el=>el.scrollTop),top);
   await p.mouse.wheel(0,-120);
   await p.waitForFunction(()=>document.querySelector("#claim-sort")?.value==="status");
+  await p.mouse.wheel(0,-120);
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  assert.equal(await sort.inputValue(),"status");
+  assert.equal(await at("#rg-inspect-body").evaluate(el=>el.scrollTop),top);
   const name=async text=>{
     await at("#tree-name").fill(text);
     await at("#tree-name").press("Enter");
@@ -58,13 +64,41 @@ single("F18.CANVASES", async (app,row) => {
   await at("#canvas-move-confirm").click();
   await p.waitForFunction(()=>document.querySelector("#tree [data-branch] .rg-qty")?.textContent==="2");
   await selectFolder(app,fixture("다른캔버스-"+app.pid));
+  // Only the runner's private dev profile is inspected. Never launch the
+  // Windows shell from a test desktop.
+  const personal=path.resolve("A/.harness/dev/appdata/personal");
+  const copies=fs.readdirSync(personal).map(key=>path.join(personal,key,"캔버스","보관"))
+    .filter(dir=>fs.existsSync(path.join(dir,"출력 비교.canvas.json")));
+  assert.equal(copies.length,1);
+  for (const name of ["출력 비교","발전기"]) {
+    const item=JSON.parse(fs.readFileSync(path.join(copies[0],name+".canvas.json"),"utf8"));
+    assert.equal(item.name,name);
+    assert.ok(item.view.board.positions.length);
+  }
   await at("#explore").click();
   assert.equal(await at("#tree [data-canvas]").count(),0);
   await selectFolder(app,dir);
   await at("#explore").click();
   row.restored = await folder.locator(".rg-qty").innerText();
   assert.equal(row.restored,"2");
+  await folder.click({button:"right"});
+  assert.ok(await at('[data-tree-action="reveal"]').isVisible());
+  await p.keyboard.press("Escape");
+  const tabCount=await at("[data-work-tab]").count();
+  const first=await entry("출력 비교").boundingBox(),last=await entry("발전기").boundingBox();
+  await p.mouse.move(first.x+first.width-26,first.y+9);
+  await p.mouse.down();
+  try {
+    await p.mouse.move(last.x+86,last.y+12,{steps:8});
+    assert.ok(await at("#tree .canvas-marquee").isVisible());
+  } finally { await p.mouse.up(); }
+  assert.equal(await at("#tree [data-canvas][aria-pressed=true]").count(),2);
+  await p.keyboard.press("Escape");
   await entry("출력 비교").click();
+  assert.equal(await at("[data-work-tab]").count(),tabCount);
+  await entry("발전기").click({modifiers:["Shift"]});
+  assert.equal(await at("#tree [data-canvas][aria-pressed=true]").count(),2);
+  await entry("출력 비교").dblclick();
   await at("[data-el=t].rg-active").waitFor();
   await at("[data-camera=in]").click();
   const selected = at("[data-work-tab][aria-selected=true]");
@@ -86,6 +120,7 @@ single("F18.CANVASES", async (app,row) => {
   row.detached = await at("[data-el=t].rg-active").isVisible();
   assert.ok(row.detached);
   await selectFolder(app,fixture("캔버스확인-"+app.pid));
+  assert.deepEqual(fs.readdirSync(copies[0]).filter(file=>file.endsWith(".canvas.json")),[]);
   await selectFolder(app,dir);
   await at("#explore").click();
   row.after=await at("#tree [data-canvas]").count();

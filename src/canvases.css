@@ -40,16 +40,88 @@
   font-size: 14px;
   border-bottom: var(--hair);
 }
-#rg-workbench #explorer h2 > .rg-i { color: var(--main); margin-right: 3px }
 #rg-workbench #explorer h2 button { width: 26px; height: 26px; color: var(--soft); border-radius: 3px }
 #rg-workbench #explorer h2 button:hover { color: var(--main); background: var(--wash) }
-#rg-workbench #explorer #add-folder { margin-left: auto }
-#rg-workbench #tree { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; user-select: none }
-
-
-#rg-workbench #tree .rg-folder { padding: 0 6px 0 min(32%, calc(6px + 12px * var(--depth))); justify-content: flex-start; cursor: pointer }
-#rg-workbench #tree .rg-folder .rg-i:nth-child(2) { width: 14px }
-#rg-workbench #tree .rg-lib-item { padding: 0 7px 0 min(32%, calc(11px + 12px * var(--depth))); gap: 6px; white-space: nowrap; min-width: 0; cursor: pointer; justify-content: flex-start; font-size: 12.5px }
+#rg-workbench #explorer #canvas-root {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  color: var(--ink);
+  font: inherit;
+}
+#rg-workbench #canvas-root .rg-i { color: var(--main); margin-right: 3px }
+#rg-workbench #tree {
+  --tree-step: 19px;
+  --tree-line: color-mix(in srgb, var(--line) 88%, var(--paper));
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: none;
+  touch-action: none;
+}
+#rg-workbench #tree .tree-node {
+  position: relative;
+  border: 0;
+  min-width: 106px;
+}
+#rg-workbench #tree .rg-entries { margin-left: var(--tree-step) }
+#rg-workbench #tree .rg-entries > .tree-node::before,
+#rg-workbench #tree .rg-entries > .tree-node::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  pointer-events: none;
+}
+#rg-workbench #tree .rg-entries > .tree-node::before {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--tree-line);
+}
+#rg-workbench #tree .rg-entries > .tree-node:last-child::before { bottom: auto; height: 14px }
+#rg-workbench #tree .rg-entries > .tree-node::after {
+  top: 14px;
+  width: 10px;
+  border-top: 1px solid var(--tree-line);
+}
+#rg-workbench #tree .rg-entries > .rg-lib-row::after { width: 26px }
+#rg-workbench #tree :is(.rg-folder,.rg-lib-item) {
+  min-width: 0;
+  padding: 0 9px 0 5px;
+  gap: 5px;
+  height: 28px;
+  min-height: 28px;
+  justify-content: flex-start;
+  white-space: nowrap;
+  cursor: default;
+  font-size: 12.5px;
+}
+#rg-workbench #tree .rg-group h3,
+#rg-workbench #tree .rg-lib-row { height: 28px; min-height: 28px }
+#rg-workbench #tree .rg-folder {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+#rg-workbench #tree .rg-folder:hover { background: var(--subtle) }
+#rg-workbench #tree .rg-folder .rg-i:first-child {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+}
+#rg-workbench #tree .rg-folder .rg-i:nth-child(2) { color: var(--soft) }
+#rg-workbench #tree .rg-lib-item { padding-left: 26px }
+#rg-workbench #tree :is(.rg-folder,.rg-lib-item) :is(.rg-i,span) { cursor: grab }
+#rg-workbench #tree .canvas-marquee {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--main) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--main);
+}
 #rg-workbench #tree :is(.rg-lib-item,.rg-folder) span,
 #rg-workbench .canvas-tabs button span {
   overflow: hidden;
@@ -78,6 +150,7 @@
 #rg-workbench #tree-error { color: var(--hot); font-size: 12px; padding: 4px 9px }
 #tree-error:empty { display: none }
 #rg-workbench #canvas-menu kbd { margin-left: auto; color: var(--soft); font: 11px monospace }
+#rg-workbench #canvas-menu [data-tree-action=reveal],
 #rg-workbench #canvas-menu [data-tree-action=rename] { border-top: var(--hair) }
 #rg-workbench .canvas-tabs {
   container: tab-row / inline-size;
@@ -160,7 +233,7 @@
 #rg-workbench #tree [data-entry] { touch-action: none }
 #rg-workbench #tree .rg-folder .rg-qty { display: inline; margin-left: auto }
 #rg-workbench #tree .canvas-empty { padding: 10px; color: var(--soft); font-size: 12px }
-#rg-workbench #tree :is(.drop-target),#rg-workbench #tree.drop-root { box-shadow: inset 0 0 0 2px var(--main) }
+#rg-workbench #explorer .drop-target,#rg-workbench #tree.drop-root { box-shadow: inset 0 0 0 2px var(--main) }
 #rg-workbench.workspace #canvas-menu {
   position: fixed;
   z-index: 100;
@@ -204,15 +277,20 @@
 #rg-workbench .canvas-actions button:hover { background: var(--subtle) }
 #rg-workbench .canvas-actions :is([data-answer=save],#canvas-move-confirm) { background: var(--brand); color: white }
 #rg-workbench #canvas-delete-confirm { background: var(--hotbg); color: var(--hot); border-color: var(--hotborder) }
-#rg-workbench #canvas-destination {
-  display: block;
-  appearance: auto;
-  font-size: 13px;
-  width: calc(100% - 32px);
-  padding: 5px;
+#rg-workbench #canvas-move rg-choice {
+  display: flex;
   margin: 0 16px 14px;
+  height: 32px;
+}
+#rg-workbench #canvas-destination {
   background: var(--paper);
   border: 1px solid var(--line);
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#rg-workbench #canvas-destination option {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 #rg-workbench #canvas-move-error:not(:empty) { color: var(--hot); font-size: 12px; margin: 0 16px 12px }
 @container board (width <= 435px) {

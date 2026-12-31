@@ -5,7 +5,7 @@ class CanvasExplorer extends HTMLElement {
     this.host = host;
     const {icon} = host;
     this.innerHTML = `
-      <h2>${icon("canvases")}캔버스 탐색기
+      <h2><button id="canvas-root" title="최상위 폴더 · 끌어 놓아 이동" aria-label="캔버스 탐색기 최상위 폴더">${icon("canvases")}캔버스 탐색기</button>
         <button id="add-folder" title="새 폴더" aria-label="새 폴더">${icon("folderPlus")}</button>
         <button id="hide-explorer" title="명제 패널로 돌아가기" aria-label="탐색기 닫기">${icon("close")}</button>
       </h2>
@@ -16,13 +16,15 @@ class CanvasExplorer extends HTMLElement {
       <div id="canvas-menu" role="menu" aria-label="캔버스 탐색기 메뉴" hidden>
         <button role="menuitem" data-tree-action="new" tabindex="-1">${icon("graph")}새 캔버스</button>
         <button role="menuitem" data-tree-action="folder" tabindex="-1">${icon("folderPlus")}새 폴더</button>
+        <button role="menuitem" data-tree-action="open" tabindex="-1">${icon("graph")}새 탭에서 열기<kbd>Enter</kbd></button>
+        <button role="menuitem" data-tree-action="reveal" tabindex="-1">${icon("pop")}파일 탐색기에서 열기</button>
         <button role="menuitem" data-tree-action="rename" tabindex="-1">${icon("pencil")}이름 바꾸기<kbd>F2</kbd></button>
         <button role="menuitem" data-tree-action="move" tabindex="-1">${icon("folderOpen")}폴더로 이동</button>
         <button role="menuitem" data-tree-action="delete" tabindex="-1">${icon("trash")}삭제<kbd>Del</kbd></button>
       </div>
       <dialog id="canvas-move" class="canvas-dialog" aria-labelledby="canvas-move-title">
         <h2 id="canvas-move-title"></h2>
-        <select id="canvas-destination" aria-label="이동할 폴더"></select>
+        <rg-choice><select id="canvas-destination" aria-label="이동할 폴더"></select></rg-choice>
         <p id="canvas-move-error" role="alert"></p>
         <div class="canvas-actions"><button id="canvas-move-confirm">이동</button><button id="canvas-move-cancel">취소</button></div>
       </dialog>
@@ -41,7 +43,19 @@ class CanvasExplorer extends HTMLElement {
     this.addButton = $("#add-folder");
     this.addButton.onclick = () => this.action("folder");
     $("#hide-explorer").onclick = host.close;
+    this.root = $("#canvas-root");
+    this.root.onclick = () => {
+      this.setCurrent(null);
+      this.sync();
+      this.tree.scrollTop = 0;
+      this.tree.scrollLeft = 0;
+    };
     this.tree.onclick = ev => this.clickRow(ev);
+    this.tree.ondblclick = ev => {
+      if (ev.ctrlKey || ev.metaKey || ev.shiftKey || this.dragClick || this.edit) return;
+      const button=ev.target.closest("[data-entry]");
+      if (button && !this.onArrow(button,ev.target)) this.activate(this.find(button.dataset.entry));
+    };
     this.oncontextmenu = ev => {
       if (ev.target.closest("input")) return;
       ev.preventDefault();
@@ -176,20 +190,20 @@ class CanvasExplorer extends HTMLElement {
       children.get(item.parent).push(item);
     }
     this.visibleRows = [];
-    const rows = (parent,depth) => (children.get(parent)||[]).map(item => {
+    const rows = parent => (children.get(parent)||[]).map(item => {
       this.visibleRows.push(item.id);
       const label = escape(item.name);
-      const attrs = `data-entry="${item.id}" style="--depth:${Math.min(7,depth)}"`;
+      const attrs = `data-entry="${item.id}"`;
       if (!this.isFolder(item)) {
-        return `<div class="rg-lib-row"><button class="rg-lib-item" ${attrs} data-canvas="${item.id}" data-folder="${parent}"
-          title="${label} · 새 탭에서 열기">${icon("graph")}<span>${label}</span></button></div>`;
+        return `<div class="rg-lib-row tree-node"><button class="rg-lib-item" ${attrs} data-canvas="${item.id}" data-folder="${parent}"
+          title="${label} · 더블클릭 또는 Enter로 열기">${icon("graph")}<span>${label}</span></button></div>`;
       }
       const count = children.get(item.id)?.length || 0;
-      return `<section class="rg-group"><h3><button class="rg-folder" ${attrs} data-branch="${item.id}"
+      return `<section class="rg-group tree-node"><h3><button class="rg-folder" ${attrs} data-branch="${item.id}"
         aria-expanded="${!item.collapsed}" title="${label}">${icon("right")}${icon("folderOpen")}<span>${label}</span><b class="rg-qty">${count}</b></button></h3>
-        <div class="rg-entries" ${item.collapsed?"hidden":""}>${item.collapsed?"":rows(item.id,depth+1)}</div></section>`;
+        <div class="rg-entries" ${item.collapsed?"hidden":""}>${item.collapsed?"":rows(item.id)}</div></section>`;
     }).join("");
-    this.tree.innerHTML = rows("",0) || '<p class="canvas-empty">저장한 캔버스가 없습니다.</p>';
+    this.tree.innerHTML = rows("") || '<p class="canvas-empty">저장한 캔버스가 없습니다.</p>';
     this.sync();
     if (reveal) this.row(reveal)?.scrollIntoView?.({block:"nearest",inline:"nearest"});
   }
@@ -204,43 +218,50 @@ class CanvasExplorer extends HTMLElement {
     }
   }
   clear() {
+    this.current=null;
     this.chosen.clear();
     this.anchor = null;
     this.sync();
   }
+  onArrow(button, target) {
+    return button.hasAttribute("data-branch") && button.firstElementChild?.contains(target);
+  }
+  activate(item) {
+    if (!item || this.host.blocked()) return;
+    if (!this.isFolder(item)) return this.host.open(item);
+    this.setCurrent(item);
+    item.collapsed = !item.collapsed;
+    this.render(item.id);
+    this.row(item.id)?.focus({preventScroll:true});
+    if (!this.readOnly) this.host.changed();
+  }
   clickRow(ev) {
-    if (this.dragClick) { this.dragClick = false; return; }
+    if (this.dragClick) { this.dragClick = false; if (ev.detail) return; }
     if (this.host.blocked() || this.edit || ev.target.closest("input")) return;
     this.host.pause?.();
     const button = ev.target.closest("[data-entry]");
-    if (!button) { this.current = null; this.folder = ""; this.clear(); return; }
+    if (!button) { this.folder = ""; this.clear(); return; }
     const item = this.find(button.dataset.entry);
     if (!item) return;
-    if (!this.readOnly && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
-      this.pick(item,ev);
-      return;
-    }
+    if (this.onArrow(button,ev.target)) return this.activate(item);
+    if (!this.readOnly && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) return this.pick(item,ev);
+    // One click establishes a range anchor. Opening a tab takes an explicit
+    // double-click or Enter, so a plain click can begin a multi-selection.
     this.setCurrent(item);
-    if (this.isFolder(item)) {
-      item.collapsed = !item.collapsed;
-      this.render(item.id);
-      this.row(item.id)?.focus({preventScroll:true});
-      if (!this.readOnly) this.host.changed();
-    } else {
-      this.sync();
-      this.host.open(item);
-    }
+    this.chosen.add(item.id);
+    this.sync();
   }
   pick(item, ev) {
     const id = item.id;
+    this.current = null;
     if (ev.shiftKey) {
       if (!this.visibleRows.includes(this.anchor)) this.anchor = id;
       const a=this.visibleRows.indexOf(this.anchor), b=this.visibleRows.indexOf(id);
       if (!ev.ctrlKey && !ev.metaKey) this.chosen.clear();
+      // Only a range explicitly anchored at two folders can select subtrees.
+      const folders = !!(this.isFolder(item) && this.isFolder(this.find(this.anchor)));
       for (const key of this.visibleRows.slice(Math.min(a,b),Math.max(a,b)+1)) {
-        // Folder operations include the entire subtree, even when collapsed.
-        // Require an explicit folder pick, including at the ends of a range.
-        if (!this.isFolder(this.find(key))) this.chosen.add(key);
+        if (!!this.isFolder(this.find(key))===folders) this.chosen.add(key);
       }
     } else {
       if (this.chosen.has(id)) this.chosen.delete(id); else this.chosen.add(id);
@@ -254,17 +275,29 @@ class CanvasExplorer extends HTMLElement {
     const entry = this.find(button?.dataset.entry);
     const ctrl = ev.ctrlKey || ev.metaKey;
     if (ev.key === "Escape") {
-      if (this.chosen.size) this.clear(); else this.host.close();
-    } else if (ev.key === "ContextMenu" || (ev.shiftKey && ev.key === "F10")) {
+      if (this.drag) this.cancelDrag();
+      else if (this.chosen.size) this.clear(); else this.host.close();
+    } else if (this.drag) return;
+    else if (ev.key === "ContextMenu" || (ev.shiftKey && ev.key === "F10")) {
       this.context(ev.target);
-    } else if ((ev.key==="ArrowDown" || ev.key==="ArrowUp") && this.visibleRows.length) {
+    } else if (entry && ev.key==="Enter") {
+      if (!ev.repeat) this.activate(entry);
+    } else if (entry && ["ArrowLeft","ArrowRight"].includes(ev.key)) {
+      const right=ev.key==="ArrowRight";
+      if (this.isFolder(entry) && entry.collapsed===right) this.activate(entry);
+      else if (!right && entry.parent) this.row(entry.parent)?.focus();
+      else if (right && this.isFolder(entry)) button.closest("section")?.querySelector(".rg-entries [data-entry]")?.focus();
+    } else if (["ArrowDown","ArrowUp","Home","End"].includes(ev.key) && this.visibleRows.length) {
       const i=this.visibleRows.indexOf(entry?.id);
-      const index=Math.min(this.visibleRows.length-1,Math.max(0,i+(ev.key==="ArrowUp"?-1:1)));
-      const next=this.visibleRows[index];
-      this.row(next).focus();
-      if (ev.shiftKey && !this.readOnly) { this.anchor ??= entry?.id; this.pick(this.find(next),ev); }
+      const last=this.visibleRows.length-1;
+      const index=ev.key==="Home"?0:ev.key==="End"?last:Math.min(last,Math.max(0,i+(ev.key==="ArrowUp"?-1:1)));
+      const next=this.find(this.visibleRows[index]);
+      this.row(next.id).focus();
+      if (ev.shiftKey && !this.readOnly) { this.anchor ??= entry?.id; this.pick(next,ev); }
+      else if (!ctrl) { this.setCurrent(next); this.chosen.add(next.id); this.sync(); }
     } else if (this.readOnly) return;
     else if (ctrl && ev.key.toLowerCase()==="a") {
+      this.current=null;
       this.chosen = new Set(this.visibleRows.filter(id=>!this.isFolder(this.find(id))));
       this.sync();
     } else if (entry && ev.key===" ") this.pick(entry,ev);
@@ -283,20 +316,27 @@ class CanvasExplorer extends HTMLElement {
     if (restore) button?.focus({preventScroll:true});
   }
   context(target,x,y) {
-    if (this.readOnly || this.edit || this.host.blocked()) return;
+    if (this.readOnly || this.edit || this.host.blocked() || this.drag?.active) return;
     this.host.pause?.();
     this.dismissMenu();
     const button = target.closest("[data-entry]");
     const entry = this.find(button?.dataset.entry);
-    if (!this.chosen.has(entry?.id)) this.clear();
+    if (!this.chosen.has(entry?.id)) {
+      this.setCurrent(entry);
+      if (entry) this.chosen.add(entry.id);
+      this.sync();
+    }
     this.menuEntry = entry;
     this.menuTarget = button || this.tree;
     this.menuScroll = this.tree.scrollTop;
     button?.classList.add("menu-target");
     for (const b of this.menu.querySelectorAll("button")) {
       const mode = b.dataset.treeAction;
-      b.hidden = mode==="new" || mode==="folder" ? this.chosen.size>1 :
-        !entry || (mode==="rename" && this.chosen.size>1);
+      const multi=this.chosen.size>1;
+      if (mode==="reveal") b.hidden = multi || !this.host.reveal;
+      else if (mode==="open") b.hidden = multi || !entry || this.isFolder(entry);
+      else if (mode==="new" || mode==="folder") b.hidden = multi;
+      else b.hidden = !entry || (mode==="rename" && multi);
     }
     this.menu.hidden = false;
     const rect = this.menuTarget.getBoundingClientRect();
@@ -321,12 +361,18 @@ class CanvasExplorer extends HTMLElement {
       buttons[next].focus();
     }
   }
-  action(action, entry) {
+  async action(action, entry) {
     if (this.host.blocked() || this.readOnly) return;
     this.host.pause?.();
     this.error.textContent = "";
     const parent=this.isFolder(entry)?entry.id:entry?.parent || "";
-    if (action==="new") {
+    if (action==="reveal") {
+      const model=this.model;
+      try { await this.host.reveal(entry); }
+      catch (error) { if (this.model===model) this.error.textContent=String(error.message || error); }
+    } else if (action==="open") {
+      this.activate(entry);
+    } else if (action==="new") {
       this.folder = parent;
       this.host.create();
     } else if (action==="folder") {
@@ -463,7 +509,7 @@ class CanvasExplorer extends HTMLElement {
       if (changed) entry.name=name;
       if (message && mode==="blur") this.error.textContent=message+" 원래 이름을 유지합니다.";
       button.querySelector("span").textContent=entry.name;
-      button.title=entry.name+(this.isFolder(entry)?"":" · 새 탭에서 열기");
+      button.title=entry.name+(this.isFolder(entry)?"":" · 더블클릭 또는 Enter로 열기");
       field.replaceWith(button);
       if (changed) this.host.changed();
       this.host.named?.(entry);
@@ -485,60 +531,147 @@ class CanvasExplorer extends HTMLElement {
     input.focus({preventScroll:true});
     input.select();
   }
-  cancelDrag() {
+  cancelDrag(commit=false) {
+    const drag=this.drag;
+    if (!drag) return;
     this.drag=null;
-    this.tree.querySelector(".drop-target")?.classList.remove("drop-target");
+    drag.listeners.abort();
+    if (drag.frame) cancelAnimationFrame(drag.frame);
+    if (this.tree.hasPointerCapture?.(drag.pointer)) this.tree.releasePointerCapture(drag.pointer);
+    drag.box?.remove();
+    this.querySelector(".drop-target")?.classList.remove("drop-target");
     this.tree.classList.remove("drop-root");
+    if (!drag.active) return;
+    this.dragClick=true;
+    if (!commit) {
+      this.chosen=drag.original;
+      this.current=drag.current;
+      this.anchor=drag.anchor;
+      this.sync();
+    }
+  }
+  viewport() {
+    const tree=this.tree, rect=tree.getBoundingClientRect();
+    const left=rect.left+tree.clientLeft, top=rect.top+tree.clientTop;
+    return {left,top,right:left+tree.clientWidth,bottom:top+tree.clientHeight};
+  }
+  marquee(drag, bounds) {
+    const tree=this.tree;
+    const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+    const x=clamp(drag.x,bounds.left,bounds.right)-bounds.left+tree.scrollLeft;
+    const y=clamp(drag.y,bounds.top,bounds.bottom)-bounds.top+tree.scrollTop;
+    const top=Math.min(y,drag.y0), bottom=Math.max(y,drag.y0);
+    const chosen=new Set(drag.add ? drag.original : []);
+    const hits=drag.rows.filter(row=>row.bottom>top && row.top<bottom);
+    for (const row of hits) chosen.add(row.id);
+    this.chosen=chosen;
+    this.anchor=(drag.y0<=y ? hits[0] : hits.at(-1))?.id ?? (drag.add ? drag.anchor : null);
+    this.sync();
+    const x0=clamp(drag.x0,tree.scrollLeft,tree.scrollLeft+tree.clientWidth);
+    const y0=clamp(drag.y0,tree.scrollTop,tree.scrollTop+tree.clientHeight);
+    Object.assign(drag.box.style,{
+      left:Math.min(x,x0)+"px",top:Math.min(y,y0)+"px",
+      width:Math.abs(x-x0)+"px",height:Math.abs(y-y0)+"px",
+    });
+  }
+  dropTarget(x,y) {
+    const hit=document.elementFromPoint(x,y);
+    if (this.root.contains(hit)) return this.root;
+    if (!this.tree.contains(hit)) return null;
+    if (hit===this.tree || hit.closest(".canvas-empty")) return this.tree;
+    return hit.closest("[data-branch]");
+  }
+  paintDrag(drag) {
+    const bounds=this.viewport(), tree=this.tree;
+    if (drag.id) {
+      const dest=this.dropTarget(drag.x,drag.y);
+      this.querySelector(".drop-target")?.classList.remove("drop-target");
+      tree.classList.toggle("drop-root",dest===tree);
+      if (dest && dest!==tree) dest.classList.add("drop-target");
+    } else this.marquee(drag,bounds);
+    // Continue scrolling even while the pointer pauses at a viewport edge.
+    const speed=drag.y<bounds.top+10 ? -7 : drag.y>bounds.bottom-10 ? 7 : 0;
+    if (!drag.frame && speed && (!drag.id || drag.y>=bounds.top)) {
+      drag.frame=requestAnimationFrame(()=>{
+        drag.frame=0;
+        if (this.drag!==drag) return;
+        const before=tree.scrollTop;
+        tree.scrollTop+=speed;
+        if (tree.scrollTop!==before) this.paintDrag(drag);
+      });
+    }
   }
   installDrag() {
     const tree=this.tree;
     tree.addEventListener("pointerdown",ev=>{
+      this.cancelDrag();
       this.dragClick=false;
-      this.cancelDrag();
-      if (ev.button || this.readOnly || this.host.blocked() || ev.ctrlKey || ev.shiftKey || ev.metaKey) return;
-      const id=ev.target.closest("[data-entry]")?.dataset.entry;
-      if (id) {
-        // Dragging a different row can be the gesture that finishes naming
-        // the new destination. Keep that very first pointerdown.
-        this.edit?.blur();
-        this.error.textContent="";
-        this.drag={id, pointer:ev.pointerId, x:ev.clientX, y:ev.clientY};
-      }
+      if (ev.button || ev.isPrimary===false || this.readOnly || this.host.blocked() ||
+          ev.target.closest("input,.name-row")) return;
+      const area=this.viewport();
+      if (ev.clientX>=area.right || ev.clientY>=area.bottom) return; // scrollbar
+      const button=ev.target.closest("[data-entry]");
+      if (button && this.onArrow(button,ev.target)) return;
+      this.edit?.blur();
+      this.error.textContent="";
+      const id=button?.dataset.entry;
+      const add=ev.ctrlKey || ev.metaKey || ev.shiftKey;
+      // Names/icons move a row. Unused row space starts a selection box,
+      // except on selected rows, which move as a group.
+      const move=id && !add && (this.chosen.has(id) || ev.target.closest("svg,span") ||
+        ev.clientX<=button.querySelector("span").getBoundingClientRect().right+4);
+      const drag=this.drag={
+        id:move?id:null,pointer:ev.pointerId,startX:ev.clientX,startY:ev.clientY,
+        x0:ev.clientX-area.left+tree.scrollLeft,y0:ev.clientY-area.top+tree.scrollTop,
+        original:new Set(this.chosen),anchor:this.anchor,current:this.current,
+        add,listeners:new AbortController(),
+      };
+      const options={signal:drag.listeners.signal};
+      const cancel=()=>this.cancelDrag();
+      window.addEventListener("pointercancel",cancel,options);
+      tree.addEventListener("lostpointercapture",cancel,options);
+      window.addEventListener("pointermove",e=>{
+        if (e.pointerId!==drag.pointer || !(e.buttons & 1)) return;
+        if (!drag.active) {
+          if (Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<5) return;
+          drag.active=true;
+          this.host.pause?.();
+          tree.setPointerCapture(drag.pointer);
+          this.current=null;
+          if (drag.id) {
+            if (!this.chosen.has(drag.id)) this.chosen=new Set([drag.id]);
+            this.sync();
+          } else {
+            drag.rows=Array.from(tree.querySelectorAll("[data-entry]"),el=>{
+              const r=el.getBoundingClientRect(), offset=tree.scrollTop-area.top;
+              return {id:el.dataset.entry, top:r.top+offset, bottom:r.bottom+offset};
+            });
+            drag.box=document.createElement("div");
+            drag.box.className="canvas-marquee";
+            drag.box.setAttribute("aria-hidden","true");
+            tree.append(drag.box);
+          }
+        }
+        drag.x=e.clientX;drag.y=e.clientY;
+        this.paintDrag(drag);
+      },options);
+      window.addEventListener("pointerup",e=>{
+        if (e.pointerId!==drag.pointer) return;
+        if (!drag.active || this.host.blocked()) return cancel();
+        if (!drag.id) {
+          drag.x=e.clientX;drag.y=e.clientY;
+          this.marquee(drag,this.viewport());
+          this.cancelDrag(true);
+          tree.focus({preventScroll:true});
+          return;
+        }
+        const dest=this.dropTarget(e.clientX,e.clientY);
+        if (!dest) return cancel();
+        this.cancelDrag(true);
+        const selected=this.entries().filter(row=>this.chosen.has(row.id));
+        this.error.textContent=this.move(selected,dest.dataset.branch || "");
+      },options);
     });
-    tree.addEventListener("pointermove",ev=>{
-      const drag=this.drag;
-      if (!drag || drag.pointer!==ev.pointerId || !(ev.buttons & 1)) return;
-      if (!drag.active) {
-        if (Math.hypot(ev.clientX-drag.x, ev.clientY-drag.y)<5) return;
-        drag.active=true;
-        this.host.pause?.();
-        tree.setPointerCapture(ev.pointerId);
-        if (!this.chosen.has(drag.id)) this.chosen=new Set([drag.id]);
-        this.sync();
-      }
-      const hit=document.elementFromPoint(ev.clientX,ev.clientY);
-      const folder=hit?.closest("[data-branch]");
-      const root=hit===tree || hit?.classList.contains("canvas-empty");
-      tree.querySelector(".drop-target")?.classList.remove("drop-target");
-      tree.classList.toggle("drop-root",root);
-      if (folder && tree.contains(folder)) folder.classList.add("drop-target");
-      const area=tree.getBoundingClientRect();
-      if (ev.clientY<area.top+14) tree.scrollTop-=8;
-      if (ev.clientY>area.bottom-14) tree.scrollTop+=8;
-    });
-    tree.addEventListener("pointerup",ev=>{
-      const drag=this.drag;
-      if (!drag || drag.pointer!==ev.pointerId) return;
-      this.cancelDrag();
-      if (!drag.active) return;
-      this.dragClick=true;
-      const hit=document.elementFromPoint(ev.clientX,ev.clientY);
-      if (!tree.contains(hit) || this.host.blocked()) return;
-      const parent=hit?.closest("[data-branch]")?.dataset.branch;
-      if (parent===undefined && hit!==tree) return;
-      this.error.textContent=this.move(this.entries().filter(e=>this.chosen.has(e.id)),parent || "");
-    });
-    for (const event of ["pointercancel","lostpointercapture"]) tree.addEventListener(event,()=>this.cancelDrag());
   }
 }
 

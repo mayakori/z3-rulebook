@@ -253,6 +253,97 @@ fn f18_create_replay_cannot_revive_a_deleted_canvas() {
 }
 
 #[test]
+fn f18_canvas_directories_follow_names_moves_and_deletions() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    let mut data = json!({"version":1,"folders":[
+        {"id":"a","parent":"","name":"설비","collapsed":false},
+        {"id":"b","parent":"a","name":"검토","collapsed":true},
+        {"id":"c","parent":"","name":"보관","collapsed":false}
+    ],"items":[{"id":"x","parent":"b","name":"출력 비교","view":sheet(21)}]});
+    let saved=save(&app,&view,json!({"canvases":data})).unwrap();
+    let base=f.data().join("캔버스");
+    let first=base.join("설비/검토");
+    let file=first.join("출력 비교.canvas.json");
+    assert!(base.join("보관").is_dir());
+    let copy: Value=serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(copy["view"],sheet(21));
+    assert_eq!(copy["id"],"x");
+    assert_eq!(app.canvas_directory(&view.project,Some("b")).unwrap(),first);
+    assert_eq!(app.canvas_directory(&view.project,Some("x")).unwrap(),first);
+    assert_eq!(app.canvas_directory(&view.project,None).unwrap(),base);
+    assert!(app.canvas_directory(&view.project,Some("../")).is_err());
+    fs::write(first.join("참고.txt"),"user").unwrap();
+    data["folders"][1]["parent"]=json!("c");
+    data["folders"][1]["name"]=json!("완료");
+    data["items"][0]["name"]=json!("대조");
+    data["ifMatch"]=saved["canvasRevision"].clone();
+    let next=save(&app,&view,json!({"canvases":data})).unwrap();
+    assert!(!file.exists());
+    assert_eq!(fs::read_to_string(first.join("참고.txt")).unwrap(),"user");
+    let moved=base.join("보관/완료");
+    assert!(moved.join("대조.canvas.json").is_file());
+    assert_eq!(app.canvas_directory(&view.project,Some("x")).unwrap(),moved);
+    let empty=json!({"version":1,"folders":[],"items":[],"ifMatch":next["canvasRevision"]});
+    save(&app,&view,json!({"canvases":empty})).unwrap();
+    assert!(!moved.exists());
+    assert!(first.join("참고.txt").exists());
+    assert!(app.canvas_directory(&view.project,Some("b")).is_err());
+    let _other=f.open(&app);
+    assert!(app.canvas_directory(&view.project,None).is_err());
+}
+
+#[test]
+fn f18_canvas_files_keep_external_data_and_support_case_only_renames() {
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    let mut data=json!({"version":1,"folders":[{"id":"a","parent":"","name":"Power","collapsed":false}],
+        "items":[{"id":"x","parent":"a","name":"Build","view":sheet(8)}]});
+    let first=save(&app,&view,json!({"canvases":data})).unwrap();
+    data["folders"][0]["name"]=json!("POWER");
+    data["items"][0]["name"]=json!("build");
+    data["ifMatch"]=first["canvasRevision"].clone();
+    let current=save(&app,&view,json!({"canvases":data})).unwrap();
+    let dir=app.canvas_directory(&view.project,Some("a")).unwrap();
+    assert_eq!(dir.canonicalize().unwrap().file_name().unwrap(),"POWER");
+    let file=dir.join("build.canvas.json");
+    assert_eq!(file.canonicalize().unwrap().file_name().unwrap(),"build.canvas.json");
+    fs::write(&file,"external").unwrap();
+    let empty=json!({"version":1,"folders":[],"items":[],"ifMatch":current["canvasRevision"]});
+    save(&app,&view,json!({"canvases":empty})).unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(),"external");
+}
+
+#[test]
+fn f18_materializes_old_collections_without_trusting_names_or_external_edits() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let initial = f.open(&app);
+    save(&app,&initial,json!({"workspace":sheet(1)})).unwrap();
+    let legacy=json!({"version":1,"folders":[
+        {"id":"a","parent":"","name":"../CON:..","collapsed":false}
+    ],"items":[{"id":"x","parent":"a","name":"..\\외부","view":sheet(8)}]});
+    let raw=serde_json::to_string_pretty(&legacy).unwrap();
+    let canonical=f.data().join("canvases.json");
+    fs::write(&canonical,&raw).unwrap();
+    let v=f.open(&app);
+    let base=f.data().join("캔버스");
+    let location=app.canvas_directory(&v.project,Some("x")).unwrap();
+    assert_eq!(location.parent(),Some(base.as_path()));
+    assert_eq!(fs::read_to_string(&canonical).unwrap(),raw);
+    let copy=fs::read_dir(&location).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(copy.parent(),Some(location.as_path()));
+    fs::write(&copy,b"edited elsewhere").unwrap();
+    assert!(app.canvas_directory(&v.project,Some("x")).is_err());
+    assert_eq!(fs::read(&copy).unwrap(),b"edited elsewhere");
+    fs::write(&canonical,"{}").unwrap();
+    assert!(app.canvas_directory(&v.project,None).is_err());
+    assert_eq!(fs::read_to_string(canonical).unwrap(),"{}");
+}
+
+#[test]
 fn f18_installed_sessions_keep_only_the_local_canvas_library() {
     let f = Fixture::new();
     let app = Workspace::default();
@@ -262,6 +353,9 @@ fn f18_installed_sessions_keep_only_the_local_canvas_library() {
     let view = open();
     let data = json!({"version":1,"folders":[],"items":[{"id":"t","parent":"","name":"설비","view":sheet(10)}]});
     save(&app,&view,json!({"canvases":data})).unwrap();
+    let dir=app.canvas_directory(&view.project,Some("t")).unwrap();
+    assert!(dir.starts_with(&f.pc));
+    assert!(dir.join("설비.canvas.json").is_file());
     assert!(save(&app,&view,json!({"workspace":sheet(20)})).is_err());
     let next = open();
     assert_eq!(personal(&next)["canvases"],data);

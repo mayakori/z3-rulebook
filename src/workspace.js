@@ -213,7 +213,7 @@ const listScroll = sheetScroll($("#rg-lib"),$("#library"),"listTop",() =>
   !$("#library").hidden && $("#elements-tab").getAttribute("aria-selected")==="true");
 const inspectorScroll = sheetScroll(side,side,"inspectorTop",()=>!side.hidden);
 const sheets = installSheets({
-  get: () => ({index, writer:canvasWriter}), blocked: interactionBlocked,
+  get: () => ({index, writer:canvasWriter, project:catalog?.project}), blocked: interactionBlocked,
   save: remember, capture, showContentDialog, closeIssues:dropdown.close,
   show(page) {
     palette.close();
@@ -489,10 +489,7 @@ function inspect() {
       (intro ? "" : '<p class="hint">' + fallback + "</p>")) +
     '</section><section class="rg-rule-section"><div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">' +
     links.length +
-    '</span></h3><rg-choice><select id="claim-sort" aria-label="관련 명제 정렬" title="관련 명제 정렬 · 휠로 변경">' +
-    '<option value="status">상태순</option><option value="name">이름순</option>' +
-    '<option value="modified">최근 수정순</option><option value="created">추가순</option>' +
-    '</select></rg-choice></div><div class="rg-rules">' +
+    '</span></h3><rg-claim-sort control-id="claim-sort"></rg-claim-sort></div><div class="rg-rules">' +
     links.map(row).join("") +
     "</div></section>";
   $("#claim-sort").value = state.sort;

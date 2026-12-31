@@ -633,7 +633,7 @@
 #rg-workbench.workspace .rg-rule-pair.obscured .rg-rule {
   opacity: 0.65;
 }
-#rg-workbench.workspace .rg-rule-heading rg-choice {
+#rg-workbench.workspace .rg-rule-heading rg-claim-sort {
   width: min(104px, 55%);
 }
 #rg-workbench.workspace .rg-identity h2 {

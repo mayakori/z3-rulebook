@@ -146,21 +146,26 @@ test("F18 wheel sorts related claims without taking focus or scrolling the inspe
   }));
   const order=()=>[...side.querySelectorAll("[data-rule]")].map(el=>el.dataset.rule).join("");
   expect(select.value).toBe("status");
-  for (const [value,rows] of [["name","bmc"],["modified","cbm"],["created","mcb"],["status","cbm"]]){
-    expect(wheel(100)).toBe(false);
+  const changes=[];
+  select.addEventListener("change",()=>changes.push(select.value));
+  for (const [delta,value,rows] of [
+    [-100,"status","cbm"],[100,"name","bmc"],[100,"modified","cbm"],[100,"created","mcb"],
+    [100,"created","mcb"],[100,"created","mcb"],[-100,"modified","cbm"],[-100,"name","bmc"],
+    [-100,"status","cbm"],[-100,"status","cbm"],
+  ]){
+    expect(wheel(delta)).toBe(false);
     expect(find("#claim-sort")).toBe(select);
     expect(select.value).toBe(value);
     expect(order()).toBe(rows);
     expect(document.activeElement).toBe(board);
     expect(side.scrollTop).toBe(46);
   }
-  expect(wheel(-100)).toBe(false);
-  expect(select.value).toBe("created");
+  expect(changes).toEqual(["name","modified","created","modified","name","status"]);
   expect(wheel(100,{ctrlKey:true})).toBe(true);
   expect(wheel(0,{deltaX:100})).toBe(true);
-  expect(select.value).toBe("created");
+  expect(select.value).toBe("status");
   expect(side.dispatchEvent(new WheelEvent("wheel",{deltaY:100,bubbles:true,cancelable:true}))).toBe(true);
-  expect(select.value).toBe("created");
+  expect(select.value).toBe("status");
 });
 
 test("F07 legacy sheets preserve graph travel at four percent beyond the viewport", async () => {

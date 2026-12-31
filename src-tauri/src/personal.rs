@@ -1,6 +1,7 @@
 //! Personal state is bound by native code to an already chosen folder.
 //! The webview supplies only the current project token and a typed change.
 mod canvases;
+mod canvas_files;
 mod exclusion;
 mod navigation;
 mod pins;
@@ -385,6 +386,7 @@ pub struct Store {
     // Project-scoped sequence. Recreating the same bytes does not make
     // older requests valid again.
     canvas_generation: u64,
+    canvas_files_warning: bool,
     root: PathBuf,
     identity: String,
     owner: String,
@@ -423,6 +425,7 @@ impl Store {
         let mut s = Self {
             pins: pins::PinStore::new(id),
             canvas_generation: 0,
+            canvas_files_warning: false,
             root: root.into(),
             identity: key,
             owner,
@@ -582,6 +585,9 @@ impl Store {
     }
     fn notice(&self) -> String {
         let mut notice = self.notice.trim().to_owned();
+        if self.canvas_files_warning {
+            notice = format!("{notice} 캔버스는 저장됐지만 탐색기 파일 갱신에 실패했습니다.").trim().into();
+        }
         if self.pins.visits_damaged {
             notice = format!("{notice} {RECOVERY} · visit-history.json").trim().into();
         }
@@ -773,7 +779,13 @@ impl Store {
         transaction::commit(&dir, &self.owner, old, &changes, || {
             self.verify(loc, portable)
         })?;
+        let publish_canvases = changes.contains_key(&Canvases);
         self.files.extend(changes);
+        // The committed collection is authoritative even if an exported
+        // file is locked. Opening its folder retries the synchronization.
+        if publish_canvases {
+            self.canvas_files_warning = self.canvas_directory(None).is_err();
+        }
         let mut response = json!({"notice":self.notice()});
         if key == Canvases {
             if advance_canvas {

@@ -1,4 +1,5 @@
-//! A canvas is personal view state. Names and IDs never form filesystem paths.
+//! A canvas is personal view state. Only the native Explorer adapter maps
+//! validated records to individual files in the bound personal directory.
 use super::*;
 use std::collections::HashMap;
 

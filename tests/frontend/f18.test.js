@@ -14,6 +14,8 @@ const click = (element, options={}) => (typeof element==="string" ? find(element
   .dispatchEvent(new MouseEvent("click", {button:0,bubbles:true,cancelable:true,...options}));
 const key = (element, value, options={}) => element.dispatchEvent(new KeyboardEvent("keydown",
   {key:value,bubbles:true,cancelable:true,...options}));
+const doubleClick = element => element.dispatchEvent(new MouseEvent("dblclick",{button:0,bubbles:true,cancelable:true}));
+const fold = name => click(branch(name).querySelector("svg"));
 const aux = element => element.dispatchEvent(new MouseEvent("auxclick",{button:1,bubbles:true,cancelable:true}));
 const tabs = () => all("[data-work-tab]");
 const rows = () => all("#tree [data-canvas]");
@@ -107,6 +109,78 @@ test("F18 default names distinguish drafts and saved canvases across folders",as
   click("#sheet-new");
   expect(new Set(names()).size).toBe(names().length);
   expect(names().filter(n=>["새 캔버스 (2)","새 캔버스 (4)","새 캔버스 (5)"].includes(n))).toHaveLength(2);
+});
+
+test("F18 single click selects, Ctrl toggles, Shift ranges and double click or Enter opens",async()=>{
+  await open();
+  for (const n of ["A","B","C","D"]) save(n);
+  const selected=()=>rows().filter(el=>el.getAttribute("aria-pressed")==="true").map(el=>el.textContent.trim());
+  click(row("A"));expect(selected()).toEqual(["A"]);
+  click(row("C"),{shiftKey:true});expect(selected()).toEqual(["A","B","C"]);
+  click(row("B"),{ctrlKey:true});expect(selected()).toEqual(["A","C"]);
+  click(row("D"),{ctrlKey:true,shiftKey:true});expect(selected()).toEqual(["A","B","C","D"]);
+  expect(tabs()).toHaveLength(1);
+  click(row("B"));key(row("B"),"Enter");
+  expect(tabs()).toHaveLength(2);
+  explorer();doubleClick(row("D"));
+  expect(tabs()).toHaveLength(3);
+  addFolder("1");addFolder("2");addFolder("3");
+  click(branch("1"));click(branch("3"),{shiftKey:true});
+  expect(all("#tree [data-branch][aria-pressed=true]")).toHaveLength(3);
+  expect(find("#canvas-selection")).toBeNull();
+});
+
+test("F18 rectangle selection uses visible rows, adds with Ctrl and cancels without opening tabs",async()=>{
+  await open();
+  for(const name of ["A","B","C"]) save(name);
+  const tree=find("#tree");
+  const selected=()=>rows().filter(el=>el.getAttribute("aria-pressed")==="true").map(el=>el.textContent.trim());
+  const bounds=(y,h)=>({x:10,y,left:10,right:245,width:235,top:y,height:h,bottom:y+h});
+  tree.getBoundingClientRect=()=>bounds(40,270);
+  Object.defineProperties(tree,{clientWidth:{configurable:true,value:235},clientHeight:{configurable:true,value:270}});
+  tree.setPointerCapture=vi.fn();tree.releasePointerCapture=vi.fn();tree.hasPointerCapture=()=>true;
+  rows().forEach((el,i)=>{el.getBoundingClientRect=()=>bounds(40+i*30,30);});
+  const point=(t,x,y,opts={})=>tree.dispatchEvent(new PointerEvent("pointer"+t,
+    {pointerId:2,isPrimary:true,bubbles:true,cancelable:true,button:0,buttons:t==="up"?0:1,clientX:x,clientY:y,...opts}));
+  point("down",225,168);point("move",75,80);
+  expect(selected()).toEqual(["B","C"]);
+  expect(find("#tree .canvas-marquee")).toBeTruthy();
+  point("up",75,80);
+  expect(find("#tree .canvas-marquee")).toBeNull();
+  point("down",195,48,{ctrlKey:true});point("move",55,68,{ctrlKey:true});point("up",55,68);
+  expect(selected()).toEqual(["A","B","C"]);
+  point("down",225,175);point("move",15,116);
+  expect(selected()).toEqual(["C"]);
+  key(tree,"Escape");
+  expect(selected()).toEqual(["A","B","C"]);
+  expect(find("#tree .canvas-marquee")).toBeNull();
+  expect(tabs()).toHaveLength(1);
+  expect(find("#explorer").hidden).toBe(false);
+  delete tree.getBoundingClientRect;
+  delete tree.clientWidth;delete tree.clientHeight;
+});
+
+test("F18 Explorer waits for the saved folder and sends only the project and entry IDs",async()=>{
+  let release;
+  await open({},change=>{
+    if (change.canvases && !release) return new Promise(r=>{release=r;});
+    return {};
+  });
+  addFolder("검토");
+  const folder=branch("검토");
+  menu(folder,"reveal");
+  const calls=()=>ipc.mock.calls.filter(([cmd])=>cmd==="open_canvas_folder");
+  expect(calls()).toHaveLength(0);
+  release({});
+  await vi.waitFor(()=>expect(calls()).toHaveLength(1));
+  expect(calls()[0][1]).toEqual({project:expect.any(String),entry:folder.dataset.branch});
+  save("출력");
+  menu(row("출력"),"reveal");
+  await vi.waitFor(()=>expect(calls()).toHaveLength(2));
+  expect(calls()[1][1].entry).toBe(row("출력").dataset.canvas);
+  menu(find("#canvas-root"),"reveal");
+  await vi.waitFor(()=>expect(calls()).toHaveLength(3));
+  expect(calls()[2][1].entry).toBeNull();
 });
 
 test("F18 folder moves never insert a selection row or change the node library",async()=>{
@@ -447,7 +521,7 @@ test("F18 discard restores only auto-expanded folders before settling a conflict
   click("#sheet-new");
   click("[data-list=t]");
   addFolder("보관");save("저장본");
-  click(branch("보관"));
+  fold("보관");
   expect(branch("보관").getAttribute("aria-expanded")).toBe("false");
   click("[data-list=o]");
   expect(await flushPersonal()).toBe(true);
@@ -473,14 +547,14 @@ test("F18 a confirmed copy keeps its parent open if a later folder edit fails",a
   });
   click("#sheet-new");click("[data-list=t]");
   addFolder("다른 폴더");addFolder("저장 위치");
-  save("현재 배치");click(branch("저장 위치"));
+  save("현재 배치");fold("저장 위치");
   click("[data-list=o]");
   expect(await flushPersonal()).toBe(true);
   hold=true;
   aux(tabs()[1]);click("[data-answer=save]");
   await vi.waitFor(()=>expect(resolveCopy).toBeTypeOf("function"));
   key(find("#tree-name"),"Enter");
-  click(branch("다른 폴더"));
+  fold("다른 폴더");
   resolveCopy({canvasRevision:"confirmed"});
   expect(await flushPersonal()).toBe(false);
   hold=false;
@@ -496,7 +570,7 @@ test("F18 shift range excludes folder endpoints and collapsed descendants",async
   addFolder("접힘");
   menu(branch("접힘"),"new");nameEntry("숨은 배치");
   menu(find("#tree"),"new");nameEntry("보이는 배치");
-  click(branch("접힘"));
+  fold("접힘");
   expect(row("숨은 배치")).toBeUndefined();
   click(row("보이는 배치"),{shiftKey:true});
   expect(branch("접힘").getAttribute("aria-pressed")).toBe("false");
@@ -509,7 +583,7 @@ test("F18 shift range excludes folder endpoints and collapsed descendants",async
   expect(find("#canvas-delete-title").textContent).toContain("보이는 배치");
   click("#canvas-delete-confirm");
   await expectSaved(["숨은 배치"]);
-  click(branch("접힘"));
+  fold("접힘");
   expect(row("숨은 배치")).toBeTruthy();
 });
 
@@ -524,7 +598,7 @@ test("F18 saved sheets restore by ID without copying visits or linked edits",asy
   expect(find(".rg-verification").hidden).toBe(true);
   expect(current().textContent.trim()).toBe("출력 비교");
   expect(rows()[0].textContent.trim()).toBe("출력 비교");
-  click(row("출력 비교"));
+  doubleClick(row("출력 비교"));
   expect(tabs()).toHaveLength(2);
   expect(find("#visit-back").disabled).toBe(true);
   expect(all("[data-sheet-index]")).toHaveLength(1);
@@ -540,7 +614,7 @@ test("F18 saved sheets restore by ID without copying visits or linked edits",asy
   await open({workspace,canvases});
   expect(tabs().map(t=>t.textContent.trim())).toEqual(["출력 비교","출력 비교"]);
   expect(all("[data-sheet-index]")).toHaveLength(2);
-  explorer(); click(row("출력 비교"));
+  explorer(); doubleClick(row("출력 비교"));
   expect(find("[data-el=o]")).toBeTruthy();
   expect(await latest("visits")).toBeUndefined();
   await open();

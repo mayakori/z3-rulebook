@@ -20,10 +20,11 @@ class RulegraphChoice extends HTMLElement {
       direction = step;
       if (tail) return;
       const choices = [...field.options].filter(o => !o.disabled && !o.hidden);
-      if (!choices.length) return;
       const current = choices.findIndex(o => o.selected);
-      const next = choices[(current + step + choices.length) % choices.length];
-      if (next.selected) return;
+      // At either end consume the wheel without scrolling the parent panel
+      // or emitting an input/change for a value that did not change.
+      const next = choices[current + step];
+      if (!next) return;
       field.selectedIndex = next.index;
       field.dispatchEvent(new Event("input", {bubbles:true}));
       field.dispatchEvent(new Event("change", {bubbles:true}));
@@ -31,4 +32,21 @@ class RulegraphChoice extends HTMLElement {
   }
 }
 
+// One control for the desktop inspector and the file:// preview. The host
+// supplies the current sort and owns how its rows are reordered.
+class RulegraphClaimSort extends RulegraphChoice {
+  connectedCallback() {
+    if (this.firstElementChild) return;
+    const field = document.createElement("select");
+    field.id = this.getAttribute("control-id") || "";
+    field.setAttribute("aria-label", "관련 명제 정렬");
+    field.title = "관련 명제 정렬 · 휠로 변경";
+    for (const [value, label] of [
+      ["status", "상태순"], ["name", "이름순"], ["modified", "최근 수정순"], ["created", "추가순"],
+    ]) field.add(new Option(label, value));
+    this.append(field);
+  }
+}
+
 if (!customElements.get("rg-choice")) customElements.define("rg-choice", RulegraphChoice);
+if (!customElements.get("rg-claim-sort")) customElements.define("rg-claim-sort", RulegraphClaimSort);

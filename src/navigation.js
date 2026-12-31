@@ -1,4 +1,5 @@
 import { $, e, ic, shortcuts } from "./common.js";
+import { invoke } from "./project.js";
 
 // Both navigation surfaces use the normal command dispatcher and input guards.
 export function bindTravel(prefix, canMove, move) {
@@ -109,6 +110,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     $("#rg-inspect").setAttribute("aria-label",open ? "캔버스 탐색기" : "설명 패널");
     if (open) explorer.render(explorer.current);
     else {
+      explorer.cancelDrag();
       explorer.dismissMenu();
       explorer.clear();
       if (restore) toggle.focus({preventScroll:true});
@@ -140,6 +142,15 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   explorer.setup({
     icon:ic, escape:e, blocked, dialog:showContentDialog, changed,
     open:newTab, close:()=>setExplorer(false),
+    async reveal(entry) {
+      const {writer,project}=get();
+      if (!writer) throw Error("캔버스 저장소를 사용할 수 없습니다.");
+      await writer.flush();
+      if (get().writer!==writer || get().project!==project || blocked()) return;
+      if (writer.failed("canvases")) throw Error("캔버스를 저장한 뒤 다시 시도하세요.");
+      if (entry && explorer.find(entry.id)!==entry) return;
+      await invoke("open_canvas_folder",{project,entry:entry?.id ?? null});
+    },
     create() {
       newTab();
       saveAs(active,explorer.folder);
