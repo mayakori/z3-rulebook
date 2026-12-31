@@ -589,6 +589,10 @@ cases = [
   { key = "REOPEN", test = "F03 reopens a moved turbine and hidden oil generator by ID with independent zoom", input = "증기터빈 이동, 석유 발전기 숨김, 출력 상한 선택, 확대·이동 후 B 경유 A 재열기", expected = "이름이 바뀐 t만 선택, 배치·숨김·카메라·명제 복원, 앱 확대만 별도 저장" },
   { key = "CONFLICT", test = "F03 rejects ambiguous IDs and keeps the camera on refresh", input = "중복 t로 복원 후 충돌 해소", expected = "중복 선택 보류, 고유 ID 재연결과 카메라 유지, 자동 덮어쓰기 없음" },
   { key = "RETRY", test = "F03 serializes edits and retries the newest failed snapshot before switching", input = "첫 저장 응답 지연 중 선택과 확대, 다음 쓰기 실패 후 재시도", expected = "한 번에 한 요청, 최신 상태와 안내 유지, 재시도 성공 후 폴더 분리" },
+  { key = "LOST_ACK", test = "D11 a lost save acknowledgement keeps only the queued newer edit for retry", input = "120% 저장 반영 → 140% 변경 대기 → 첫 응답 유실 → 두 번 재시도", expected = "저장 실패가 보이고 120%와 140%를 순서대로 한 번씩만 기록", covers = {task="D11-ACK", lesson="F03_VIEW.LOST_ACK"} },
+  { key = "ACK_READ", test = "D11 confirming the same project's applied edit prevents a duplicate write", input = "120% 저장 뒤 응답 유실, 같은 프로젝트에서 적용 확인 후 재시도", expected = "120%를 한 번만 기록하고 미저장 상태 해제", covers = {task="D11-ACK", lesson="F14_CONTROL.REFRESH"} },
+  { key = "ACK_REVERT", test = "D11 an unconfirmed zoom cannot discard a return to the original value", input = "100% → 120% 저장 직후 응답 유실 → 유실 전후 100%로 복귀, 다른 프로젝트 응답도 수신", expected = "처음 값과 같아도 확인 전 완료 처리하지 않고 마지막 100%로 복구" },
+  { key = "ACK_ROLLBACK", test = "D11 a confirmed rollback clears the error without rewriting the original", input = "120% 저장 실패 후 100% 복구를 확인하고 변경 취소", expected = "미저장 해제, 원래 값을 다시 쓰지 않음" },
   { key = "UNBOUND", test = "F03 an unregistered picker stays usable without issuing writes", input = "미등록 설치판에서 선택 후 등록된 다른 폴더로 전환", expected = "경로 미확정 안내 유지, 저장 요청 없음, 폴더 전환 가능" },
   { key = "FLUSH", test = "F03 close hook waits for the last accepted board edit", input = "종료 연결부 호출 시 첫 저장 지연과 대기 중인 선택 변경", expected = "마지막 저장 응답 확인 후에만 성공 반환" },
 ]
@@ -1373,6 +1377,28 @@ cases = [
 ]
 
 [[behavior]]
+id = "D11"
+scope = "D03"
+decisions = ["Q28-002","Q28-019","Q28-036","Q28-038","Q28-044","Q28-055"]
+runner = "pytest"
+source = "tests/ci/test_lessons.py"
+dependencies = ["tests/ci/lessons.py","tests/ci/lessons.toml","tests/ci/policy.py","tests/ci/run.py","docs/D11-task.json","harness.toml"]
+given = "현재 회귀 사례, 하네스 계약과 격리된 후속 작업 사본"
+keep = "원래 수용 기준과 필수 검사, 실패 증거를 보존한다."
+cases = [
+  { key="LIVE", test="test_registered_contracts_are_current", input="모든 등록 작업과 사례 대조", expected="세 유형과 F08·F14·F18 출처가 실제 자동 검사와 계약에 연결됨" },
+  { key="PLAN", test="test_sync_selects_risks_and_preserves_the_harness_contract", input="유실만 선택한 작업에 두 번 반영", expected="최신 유실 기준만 추가하고 원문 기준·권한·검사 유지, 두 번째 변경 없음" },
+  { key="RECURRENCE", test="test_recurrence_requires_a_new_criterion_and_executable_case", input="유실 재발과 신규 테스트 연결 전후", expected="기존 기준 유지, 누락과 중복 연결 검출 후 새 재현 순서와 기대 결과 반영" },
+  { key="SCOPE", test="test_unrelated_and_completed_contracts_do_not_drift", input="다른 유형과 완료 당시 고정한 작업", expected="적용 대상 밖의 계약은 수정하지 않음" },
+  { key="INVALID", test="test_invalid_records_and_contracts_fail_before_writing", input="끊어진 출처·중복·없는 검사·필수 검사 누락", expected="잘못된 갱신을 거부하고 계약 원본 보존" },
+  { key="EVIDENCE", test="test_results_distinguish_recurrence_from_missing_evidence", input="성공·실패·보류·실행 누락을 대조", expected="실제 실패만 재발 조사 대상으로 반환, 미실행은 보류이고 원본 출력 제외" },
+  { key="CLI", test="test_plan_and_record_commands_update_only_the_applicable_task", input="계약 두 건을 등록하고 같은 유실 재발을 두 번 제출한 뒤 없는 검사를 제출", expected="해당 계약만 갱신하고 새 기준은 한 건, 출처 오류는 기록 전 거부" },
+  { key="LINK", test="test_contract_cannot_be_detached_or_bound_to_a_missing_test", input="등록된 작업 제거 후 없는 검사 연결", expected="계약 유실이나 잘못된 검사 연결을 차단하고 작업 원본 보존" },
+  { key="BINDING", test="test_binding_requires_in_scope_test_and_unique_contract_id", input="파일명과 다른 작업 ID, 중복 계약과 작업 범위 밖의 검사", expected="계약 ID로 찾고 중복·범위 외 검사는 차단" },
+  { key="LOCK", test="test_competing_writer_cannot_erase_a_registration", input="동일 등록 파일에 두 작업이 겹친 뒤 재시도", expected="접근 중인 파일을 덮어쓰지 않고 잠금 해제 뒤 등록 성공" },
+]
+
+[[behavior]]
 id = "TRACE"
 scope = "D03"
 decisions = ["Q28-003","Q28-019","Q28-020","Q28-022","Q28-026","Q28-032","Q28-034","Q28-035","Q28-036","Q28-039","Q28-044","Q28-045","Q28-046","Q28-052"]
@@ -1762,6 +1788,7 @@ cases = [
   { key="REPLAY",test="control_tests::contact_is_not_resumed_after_a_folder_switch",input="다른 프로젝트에서 기존 요청 조회 및 재전송",expected="두 경우 모두 이전 내용 전달 없이 차단" },
   { key="CRASH",test="control_tests::interrupted_replacement_is_recovered_before_reading",input="원본 교체 뒤 완료 표식 전 중단된 상태",expected="다음 조회 전 원래 바이트 복원" },
   { key="REFRESH",test="control_tests::failed_screen_refresh_does_not_hide_or_repeat_a_commit",input="저장 완료 뒤 화면 응답 유실",expected="변경 ID와 부분 완료가 남고 반복 적용하지 않음" },
+  { key="REPLAY_DELETE",test="control_tests::replaying_a_create_after_deletion_cannot_revive_the_document",input="문서 생성 → 삭제 → 같은 ID와 내용으로 최초 생성 요청 재전송",expected="최초 응답을 돌려주고 삭제 상태와 현재 버전을 유지" },
   { key="PREFLIGHT",test="control_tests::invalid_followup_does_not_open_the_requested_folder_first",input="시작 묶음에 지원하지 않는 명령이나 외부 세션 지정",expected="앱 기동 전에 중단" },
   { key="HELP",test="control_tests::offline_help_examples_match_the_wire_parser",input="전체 명령의 정적 JSON 도움말",expected="각 예시 파싱·필수값 확인, 적용 근거와 영향 포함" },
   { key="SYNC",test="control_tests::snapshot_sees_sibling_edits_before_poll_and_ignores_identical_rescans",input="다른 앱이 본문을 바꾼 직후와 반복 조회",expected="최신 내용 반영 및 동일 상태 번호 유지, 이전 변경 요청 차단" },

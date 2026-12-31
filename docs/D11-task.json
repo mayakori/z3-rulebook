@@ -1,0 +1,34 @@
+{
+  "task_id": "D11",
+  "objective": "구현 중 드러난 응답 지연·유실·재전송 문제를 다음 작업의 계약과 실행 가능한 회귀 검사에 연결한다.",
+  "scope": {
+    "allowed_paths": [
+      "tests/ci/",
+      "tests/frontend/personal.test.js",
+      "src-tauri/src/control_tests.rs",
+      "docs/D11-task.json",
+      "docs/D11.md",
+      "docs/desktop-system.md",
+      "README.md"
+    ]
+  },
+  "acceptance_criteria": [
+    "F08, F14, F18 사례의 출처와 놓친 조건을 추적하고 실제 제품 코드로 재현한다.",
+    "작업에 해당하는 재현 순서와 기대 결과를 계약에 반영한다. 반복 실행 시 수동 기준과 범위, 필수 검사를 보존한다.",
+    "재발 사례가 추가되면 기존 사례와 새 사례를 모두 요구하고 오래된 계약, 누락된 연결과 실행 실패를 구별한다.",
+    "검증 중에는 계약과 기준을 수정하지 않는다. 검증 기록에는 테스트 식별자와 판정만 추가한다.",
+    "[D11/delay/F08_MAIN.UNPIN] A를 보류하고 같은 대상을 B로 바꾼 뒤 A를 전달한다. B를 보존하고 A의 이력을 추가하지 않는다. (근거 F08_MAIN.UNPIN@d39f0f6 · 작업 검사 F08_MAIN.UNPIN)",
+    "[D11/loss/F14_CONTROL.REFRESH] 저장 직후 확인 응답을 유실시킨다. 첫 변경의 적용 여부를 확인하고 같은 요청을 다시 보내도 한 번만 기록한다. (근거 F14_CONTROL.REFRESH@7c4e9a0 · 작업 검사 F14_CONTROL.REFRESH)",
+    "[D11/replay/F14_CONTROL.TARGET] 동일 요청을 두 번 전달하고 같은 ID로 내용과 대상을 각각 바꾼다. 원래 결과만 재사용하며 다른 대상에 적용하지 않는다. (근거 F14_CONTROL.TARGET@7c4e9a0 · 작업 검사 F14_CONTROL.TARGET)",
+    "[D11/loss/F03_VIEW.LOST_ACK] A를 기록하고 B를 대기시킨 뒤 A의 응답을 잃는다. 재시도 두 번 후에도 B가 최종값이며 A와 B는 각각 한 번만 적용된다. (근거 F18_MAIN.ACK@49d0e55 · 작업 검사 F03_VIEW.LOST_ACK)",
+    "[D11/replay/F14_CONTROL.REPLAY_DELETE] 생성한 항목을 삭제하고 최초 생성 요청을 재전송한다. 삭제 상태와 현재 버전을 유지한다. (근거 F18_STORE.REPLAY@49d0e55 · 작업 검사 F14_CONTROL.REPLAY_DELETE)"
+  ],
+  "required_checks": [
+    "tests",
+    "lint",
+    "rust",
+    "frontend"
+  ],
+  "max_retries": 0,
+  "review_required": true
+}

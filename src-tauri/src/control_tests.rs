@@ -231,6 +231,35 @@ fn create_move_delete_and_confine_paths() {
     );
 }
 #[test]
+fn replaying_a_create_after_deletion_cannot_revive_the_document() {
+    let f = Fixture::new();
+    let id = Uuid::new_v4().to_string();
+    let create = f.raw(
+        "change.apply",
+        json!({"operations": [{
+            "op": "create", "id": id, "path": "once.md",
+            "fields": {"종류": "세부문서", "이름": "설명"}, "body": "메모"
+        }]}),
+    );
+    let receipt = f.send(create.clone());
+    assert_eq!(receipt["exitCode"], 0, "{receipt}");
+    assert!(receipt["result"]["changeId"].is_string());
+    let path = f.root.join("once.md");
+    assert!(path.is_file());
+    f.run(
+        "change.apply",
+        json!({"operations": [{
+            "op": "delete", "id": id, "documentVersion": f.version(&id)
+        }]}),
+    );
+    assert!(!path.exists());
+    let revision = f.send(f.raw("app.state", json!({})))["revision"].clone();
+    assert_eq!(f.send(create), receipt);
+    assert!(!path.exists());
+    assert_eq!(f.send(f.raw("app.state", json!({})))["revision"], revision);
+}
+
+#[test]
 fn changed_claim_requires_pending_and_current_evidence() {
     let f = Fixture::new();
     let path = f.root.join(".gamerules/verification.json");
