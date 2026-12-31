@@ -73,6 +73,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
   const text = find(".markdown-host strong [data-row]").firstChild;
   document.getSelection().collapse(text, 1);
   find(".markdown-host strong").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(find("#position-state").textContent).not.toContain("Esc로 위치 선택 해제");
   expect(find("#position-star").hidden).toBe(true);
   send();
   expect(sent.at(-1).item).toMatchObject({

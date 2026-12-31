@@ -9,7 +9,7 @@ export function readerScrollHost() {
 
 // The native window owns the root ID. A tab visit changes only the right
 // pane. Both sorts of visit belong to the same pair of history stacks.
-export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch, pendingRepair}) {
+export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch, pendingRepair, beforeNavigate}) {
   const back=[], forward=[], tabs=new Map(), children=new Map();
   let changing=false,channel,project,generation=0;
   const pending=()=>changing;
@@ -124,6 +124,10 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     generation++;
     controls();
     try{
+      // Finish a write already using this reader's root before rebinding
+      // the native window. An ordinary tab switch stays synchronous.
+      const saving=beforeNavigate?.();
+      if(saving)await saving;
       const tabId=position?.id;
       const data=await invoke("navigate_article",{project,from:previous.root,id,...(tabId && tabId!==id && {tabId})});
       if(data?.project!==project || data?.doc?.id!==id)throw Error("문서가 변경되었습니다.");

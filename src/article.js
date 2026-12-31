@@ -32,7 +32,20 @@ function focus(){
 const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
 const editor=installReaderHistory({
   current:()=>current,selected,display,paintTabs,notify,
-  composing:()=>!!view?.composing,
+  composing:()=>!!view?.compositionStarted,
+  unavailable:()=>unavailable,
+  confirmBody({id,body,contentVersion}){
+    const target=parts.find(p=>p.id===id);
+    if(!target)return;
+    const patch={body,contentVersion,runs:[]};
+    // Search indexes are keyed by the immutable source snapshot.
+    const confirmed={...target,...patch};
+    parts=parts.map(p=>p===target?confirmed:p);
+    if(part===target)part=confirmed;
+    if(mountedId===id)mountedVersion=contentVersion;
+    if(current.doc.id===id)current={...current,...patch};
+    else current={...current,extras:current.extras.map(x=>x.id===id?{...x,...patch}:x)};
+  },
   redisplay:()=>display(current,undefined,unavailable),
   forget(id){states.delete(id);carets.delete(id);},
   redraw(){
@@ -48,6 +61,7 @@ window.addEventListener("blur",()=>root.classList.add("window-blurred"));
 window.addEventListener("focus",()=>root.classList.remove("window-blurred"));
 const navigation=installReaderNavigation({
   current:()=>current,parts:()=>parts,selected,capture:position.capture,display,notify,blocked,focus,jump,
+  beforeNavigate:editor.beforeNavigate,
   closeSearch:()=>palette.close({restore:true}),pendingRepair:()=>favorites.pendingRepair(),
   select(next,page){
     menu.close();
@@ -215,6 +229,7 @@ function display(data,page,locked=false){
   }
   const refresh=!page && same;
   const restoreFocus=refresh && !!document.activeElement?.closest(".reading");
+  const sameCatalog=refresh && view && JSON.stringify(current.documents)===JSON.stringify(data.documents);
   const editingText=view?.state.doc.toString();
   if(refresh)page={...position.capture(),id:part.id};
   if(!same || page?.root)palette.close();
@@ -248,7 +263,7 @@ function display(data,page,locked=false){
   }
   // A new source version for the text already in CodeMirror must not
   // replace its DOM, undo stack, IME session, caret or link completion.
-  const keepEditor=refresh && view && !locked && !part.error && page.id===part.id && editingText===visible().body;
+  const keepEditor=sameCatalog && !locked && !part.error && page.id===part.id && editingText===visible().body;
   navigation.bind(data);
   palette.bind();
   if(keepEditor){
@@ -280,7 +295,7 @@ body.addEventListener("change",ev=>{
   });
 });
 async function reload(){
-  if(busy || navigation.pending() || blocked() || editor.writing() || view?.composing)return;
+  if(busy || navigation.pending() || blocked() || editor.writing() || view?.compositionStarted)return;
   const generation=navigation.generation(),epoch=editor.epoch();
   const changed=()=>generation!==navigation.generation() || epoch!==editor.epoch() || blocked() || editor.writing();
   busy=true;
@@ -290,7 +305,7 @@ async function reload(){
       bindFolderZoom(data.project,data.appZoom);
       await waitForZoom();
     }
-    if(data && !changed() && !view?.composing)display(data);
+    if(data && !changed() && !view?.compositionStarted)display(data);
   }catch(err){
     if(changed())return;
     palette.close();

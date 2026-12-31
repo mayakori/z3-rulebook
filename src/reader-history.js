@@ -10,7 +10,7 @@ export function articleParts(data){
 
 // Draft identity is independent of the claim hosting a tab. Files and
 // versions always come from a successful native read, never from a label.
-export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,composing,notify,forget}){
+export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,composing,unavailable,notify,forget,confirmBody}){
   const drafts=new Map();
   const edit=$("#body-edit"),message=$("#body-message"),retry=$("#body-retry"),compare=$("#reader-conflict");
   let project,editing=false,epoch=0,registered=false,registration=Promise.resolve(true);
@@ -54,7 +54,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     edit.setAttribute("aria-pressed",String(editing));
     edit.setAttribute("aria-label",label);
     edit.title=label+" 모드로 전환 · "+(shortcuts.localKeys("reader.edit")[0] || "본문 편집");
-    edit.disabled=typeof visible(part).body!=="string" || !!part.error && !local;
+    edit.disabled=unavailable() || !!part.error || typeof visible(part).body!=="string";
     // A failed document can belong to a previously visited root. Keep its
     // recovery actions reachable even when that root is no longer available.
     const d=problem(local)?local:[...drafts.values()].find(problem);
@@ -106,7 +106,10 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
       }
       d.pending=null;
     }
-    if(d.replaced || part.contentVersion!==d.base.contentVersion)d.latest=part;
+    // Once a conflict was observed even a return to the original bytes
+    // requires the user's explicit review of this draft.
+    if(part.contentVersion!==d.base.contentVersion)d.replaced=true;
+    if(d.replaced)d.latest=part;
     else d.base=part;
   }
   function bind(data){
@@ -159,11 +162,15 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
       },
     });
   }
-  function refresh(data){
-    // Navigation can complete while a background write is in flight.
-    if(data?.project===project && data.doc.id===current().doc.id && data.revision>=current().revision)
+  function refresh(data,saved){
+    if(!composing() && data?.project===project && data.doc.id===current().doc.id && data.revision>=current().revision)
       display(data);
-    else refreshPending=true;
+    else {
+      // Acknowledged writes may lack a full snapshot. Subsequent edits and
+      // undo must use the new base even before the reader can poll again.
+      if(saved)confirmBody(saved);
+      refreshPending=true;
+    }
   }
   async function reread(d){
     const data=await invoke("read_article",{revision:0});
@@ -194,7 +201,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
         d.base={...d.base,body:text,contentVersion:version};
         if(d.text===text)drafts.delete(id);
       }else d.pending={text};
-      refresh(result.detail);
+      refresh(result.detail,version && d.base);
     }catch(error){
       d.error=String(error);
       if(!d.pending && /원본|변경|삭제|충돌|다른 창/.test(d.error)){
@@ -271,7 +278,14 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     closing=true;
     let proceed=false;
     try{
+      // A navigation can be waiting for this writer. Only the close path
+      // waits for navigation, never the writer itself.
+      const deadline=Date.now()+5500;
+      while(hasChanges() && (navigating() || history.busy()) && Date.now()<deadline)
+        await new Promise(resolve=>setTimeout(resolve,30));
       await flush();
+      if(composing())notify("입력을 마친 뒤 다시 닫으세요.");
+      else if(hasChanges() && (navigating() || history.busy()))notify("문서 작업이 끝난 뒤 다시 닫으세요.");
       if(!hasChanges() && !composing() && !compare.open){
         if(editing){
           editing=false;
@@ -319,5 +333,5 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   window.addEventListener("pagehide",()=>clearTimeout(timer),{once:true});
   return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,
     status:id=>state(drafts.get(id)),editing:()=>editing,epoch:()=>epoch,
-    writing:()=>!!writer,refreshing:()=>refreshPending};
+    writing:()=>!!writer,beforeNavigate:()=>writer,refreshing:()=>refreshPending};
 }

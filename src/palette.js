@@ -460,8 +460,14 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
       r.command ? r.command===previous.command : r.text===previous.text) : -1;
     // The report can replace an equation while the document stays identical.
     // Compare the chosen field, not a serialization of every repeated excerpt.
-    const oldHit=previous?.hits?.[session.spot], newHit=fresh[indexNow]?.hits?.[session.spot];
-    const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc) ||
+    const next=fresh[indexNow];
+    const oldHit=previous?.hits?.[session.spot], newHit=next?.hits?.[session.spot];
+    // A reader autosave can advance the version of the exact draft already
+    // being previewed. Only that field may differ for identical source text.
+    const sameBody=reader && typeof previous?.section?.part?.body==="string" &&
+      previous.section.part.body===next?.section?.part?.body;
+    const oldDoc=sameBody ? {...previous.doc,contentVersion:next.doc.contentVersion} : previous?.doc;
+    const changed=previous?.doc && (indexNow<0 || JSON.stringify(oldDoc)!==JSON.stringify(next.doc) ||
       (mode()==="find" && (oldHit?.field!==newHit?.field || oldHit?.text!==newHit?.text ||
         oldHit?.block!==newHit?.block || oldHit?.line!==newHit?.line || oldHit?.indices[0]!==newHit?.indices[0])));
     session.index=changed && !missing(previous) ? -1 : indexNow;
