@@ -23,6 +23,7 @@ SUITES = {
     "WIN-HEAP": "heap",
     "F05.KEYS": "f05",
     "F07.MULTI": "f07",
+    "F08.UNDO": "f08",
     "Q14.PINS": "q14",
     "Q15.NAV": "q15",
     "F18.CANVASES": "f18",
@@ -105,7 +106,7 @@ def validate(case, state, events, attempts):
     required.add("reader" if case["case"] == "WIN.F14.CLI" else "folder picker")
     if case["case"] == "WIN.F15.CAPTION":
         required.update({"reader", "settings", "caption"})
-    if case["case"] == "WIN.F09B.PALETTE":
+    if case["case"] in ("WIN.F08.UNDO", "WIN.F09B.PALETTE"):
         required.add("reader")
     if not required <= {
         e["role"] for e in events

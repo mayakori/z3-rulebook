@@ -52,8 +52,13 @@ test("app zoom handles main and keypad keys without changing the graph zoom", as
   const board = find("#rg-board");
   const rect = vi.spyOn(board, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
   const graphZoom = () => JSON.parse(localStorage.getItem("rulegraph.preview.view.v1")).z;
-  const wheel = new WheelEvent("wheel", { deltaY: -120, ctrlKey: true, cancelable: true });
+  const wheel = new WheelEvent("wheel", { deltaY: -120, cancelable: true });
   board.dispatchEvent(wheel);
+  for(const deltaY of [-120,120]) {
+    const zoom = new WheelEvent("wheel",{deltaY,ctrlKey:true,cancelable:true});
+    board.dispatchEvent(zoom);
+    expect(zoom.defaultPrevented).toBe(true);
+  }
   rect.mockRestore();
   expect(wheel.defaultPrevented).toBe(true);
   expect(graphZoom()).toBe(1.1);
@@ -71,7 +76,7 @@ test("app zoom handles main and keypad keys without changing the graph zoom", as
   expect(press("-", { code: "Minus" })).toBe(true);
   expect(press("0", { code: "Digit0" })).toBe(true);
   await vi.waitFor(() => expect(ipc.mock.calls).toEqual(
-    [110, 120, 130, 120, 110, 100].map(percent => ["set_app_zoom", { percent }]),
+    [110, 100, 110, 120, 130, 120, 110, 100].map(percent => ["set_app_zoom", { percent }]),
   ));
   expect(graphZoom()).toBe(1.1);
   expect(find(".rg-app-zoom").textContent).toContain("100%");

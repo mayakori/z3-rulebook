@@ -103,6 +103,19 @@ single("F13.SETTINGS", async (app, row) => {
     await view.waitForFunction(() => document.documentElement.style.colorScheme === "dark");
     row.themes.push(await view.evaluate(() => document.documentElement.style.colorScheme));
   }
+  row.zoomKeys = [];
+  for (const [origin, key, value] of [
+    [main, "Control+-", 190], [reader.page, "Control+-", 180],
+    [page, "Control+=", 190], [main, "Control+=", 200],
+  ]) {
+    await origin.keyboard.press(key);
+    for (const view of [page,main,reader.page]) {
+      await view.waitForFunction(n => Number(document.documentElement.style.getPropertyValue("--app-zoom")) === n/100, value);
+    }
+    await page.waitForFunction(n => document.querySelector("#zoom").value === String(n), value);
+    row.zoomKeys.push(Number(await sheet.locator("#zoom").inputValue()));
+  }
+  assert.deepEqual(row.zoomKeys, [190,180,190,200]);
   await closeReader(app,reader);
   await shot("appearance");
   await sheet.locator("#zoom").fill("150");

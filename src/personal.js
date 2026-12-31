@@ -45,6 +45,16 @@ export function snapshotSheet(state, board, previous, index) {
   };
 }
 
+// Native JSON may return object properties in a different order. List order matters.
+function sameValue(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
+}
+
 // One writer per open project, at most one waiting snapshot per file.
 // Changes to a failed file stay in memory until the user explicitly retries.
 export function personalWriter({ project, personal }, update) {
@@ -54,10 +64,9 @@ export function personalWriter({ project, personal }, update) {
   let unconfirmedCanvas = null;
   let retryingDiscard = false, discardNotice = "";
   let notice = personal.notice || "", running = null;
-  function matchesSaved(list) {
+  function matchesCanvasList(list) {
     const previous = saved.get("canvases") ?? {version:1,folders:[],items:[]};
-    const contents = data => JSON.stringify([data.version,data.items,data.folders]);
-    return contents(list) === contents(previous);
+    return sameValue(list, previous);
   }
   // Persist the referenced records before publishing their workspace links.
   // Keep unrelated settings and favorites writable on a canvas failure.
@@ -66,6 +75,24 @@ export function personalWriter({ project, personal }, update) {
       return ["canvases",queued.get("canvases")];
     return [...queued].find(([key])=>!failures.has(key) &&
       !(key==="workspace" && failures.has("canvases")));
+  }
+  function matchesSaved(key, value) {
+    return saved.has(key) && sameValue(saved.get(key), value);
+  }
+  async function confirmSaved(key) {
+    saved.delete(key);
+    try {
+      const view = await invoke("refresh_folder", {
+        project, revision: 0, force: false, confirmPersonal: key,
+      });
+      const current = view?.project === project ? view.personal : null;
+      if (current?.confirmedKey === key && Object.hasOwn(current, key)) {
+        saved.set(key, current[key]);
+        notice = current.notice ?? notice;
+      }
+    } catch {
+      // The original save error and latest edit remain pending for retry.
+    }
   }
   function status() {
     const error = failures.values().next().value;
@@ -103,20 +130,21 @@ export function personalWriter({ project, personal }, update) {
       } catch (err) {
         // A later edit or acknowledgement may have changed either side of
         // the comparison while this request waited for an IPC response.
-        if (discarding && matchesSaved(value) &&
-            (!queued.has(key) || matchesSaved(queued.get(key)))) {
+        if (discarding && matchesCanvasList(value) &&
+            (!queued.has(key) || matchesCanvasList(queued.get(key)))) {
           // No local library edit is left. A stale revision must not block the
           // surviving tabs or be replaced with the other window's revision.
           queued.delete(key);
           unconfirmedCanvas = null;
           discardNotice = "저장 취소를 확인하지 못했습니다. 폴더를 다시 열어 캔버스 목록을 확인하세요.";
         } else {
+          if (key !== "canvases") await confirmSaved(key);
           if (!queued.has(key)) queued.set(key, value);
           failures.set(key, String(err));
         }
       }
       if (!(key === "canvases" && unconfirmedCanvas) && queued.has(key) &&
-          JSON.stringify(queued.get(key)) === JSON.stringify(saved.get(key))) {
+          matchesSaved(key, queued.get(key))) {
         queued.delete(key);
         failures.delete(key);
       }
@@ -136,7 +164,7 @@ export function personalWriter({ project, personal }, update) {
     edit(key, value) {
       queued.set(key, value);
       if (!(key === "canvases" && unconfirmedCanvas) && failures.has(key) &&
-          JSON.stringify(saved.get(key)) === JSON.stringify(value)) {
+          matchesSaved(key, value)) {
         failures.delete(key);
         queued.delete(key);
       }

@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="workspace.css" />
     <link rel="stylesheet" href="favorites.css" />
     <link rel="stylesheet" href="visits.css" />
+    <link rel="stylesheet" href="work-history.css" />
     <link rel="stylesheet" href="palette.css" />
   </head>
   <body>
@@ -25,11 +26,16 @@
           <button id="article-star" class="pin-star" aria-label="문서 전체 고정 해제" aria-pressed="false" hidden disabled><i data-rg-icon="star"></i></button>
           <span id="article-state" role="status">읽는 중…</span>
         </header>
-        <div id="command-palette" role="group" aria-label="명령, 고급 검색, Codex 입력" hidden></div>
+        <div id="command-palette" role="group" aria-label="고급 검색, Codex 입력" hidden></div>
         <div id="body" class="paper"></div>
         <div id="pin-tools" hidden>
           <button id="position-star" aria-pressed="false" hidden disabled><i data-rg-icon="star"></i><span>위치 해제</span></button>
           <span id="position-state" role="status"></span>
+          <div class="work-tools" role="group" aria-label="세부 문서 작업">
+            <button id="body-edit" title="본문 편집 · Ctrl+E" aria-label="본문 편집" aria-pressed="false" disabled><i data-rg-icon="pencil"></i></button>
+            <button id="work-undo" aria-label="실행 취소" disabled><i data-rg-icon="undo"></i></button>
+            <button id="work-redo" aria-label="다시 실행" disabled><i data-rg-icon="redo"></i></button>
+          </div>
         </div>
       </div>
     </main>

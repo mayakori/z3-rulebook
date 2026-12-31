@@ -41,6 +41,26 @@ test("F13 settings open uses live zoom and accepts only current reader requests"
   expect(shortcutSettings.isOpen()).toBe(true);
 });
 
+test("F13 host forwards applied main and reader zoom to open settings", async()=>{
+  ipc.mockImplementation(cmd=>cmd==="choose_folder" ? catalog("zoom-sync") : true);
+  await choose();
+  await send("ready");
+  const board=find("#rg-board");
+  board.dispatchEvent(new KeyboardEvent("keydown",{key:"-",code:"Minus",ctrlKey:true,bubbles:true,cancelable:true}));
+  await waitForZoom();
+  expect(messages("zoom-value").at(-1)).toMatchObject({project:"zoom-sync",percent:190});
+  window.dispatchEvent(new StorageEvent("storage",{key:"rulegraph.preview.appZoom.v1",newValue:"200"}));
+  await waitForZoom();
+  expect(messages("zoom-value").at(-1)).toMatchObject({project:"zoom-sync",percent:200});
+  await Promise.all([-10,-10,10].map(delta=>send("zoom-step","zoom-sync",{delta})));
+  await waitForZoom();
+  expect(currentZoom()).toBe(190);
+  await send("zoom-step","old-project",{delta:0});
+  expect(currentZoom()).toBe(190);
+  await send("zoom-step","zoom-sync",{delta:10});
+  expect(currentZoom()).toBe(200);
+});
+
 test("F13 settings sync preserves F07 folded groups and undo until the sheet is replaced", async () => {
   const project = "sheet-sync";
   const data = { ...catalog(project), docs:[{id:"t",kind:"node",name:"증기",nodes:[]}] };

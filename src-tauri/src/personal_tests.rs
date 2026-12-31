@@ -47,6 +47,34 @@ fn personal(view: &View) -> Value {
 }
 
 #[test]
+fn personal_confirmation_rejects_stale_bytes_and_unfinished_transactions() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    save(&app, &view, json!({"appZoom":100})).unwrap();
+    save(&app, &view, json!({"pins":pin_data("old")})).unwrap();
+    let state = app.current.lock().unwrap();
+    let store = state.as_ref().unwrap().personal.as_ref().unwrap();
+    assert!(store.confirms("appZoom"));
+    assert!(store.confirms("pins"));
+    assert!(!store.confirms("../settings.json"));
+    let pending = f.data().join(".pending.json");
+    fs::write(&pending, "unfinished").unwrap();
+    assert!(!store.confirms("appZoom"));
+    fs::remove_file(pending).unwrap();
+    let file = f.data().join("settings.json");
+    let external = r#"{"version":1,"appZoom":120}"#;
+    fs::write(&file, external).unwrap();
+    assert_eq!(store.view()["appZoom"], 100);
+    assert!(!store.confirms("appZoom"));
+    assert_eq!(fs::read_to_string(file).unwrap(), external);
+    assert!(store.confirms("pins"));
+    let bookmarks = f.data().join(f.id.to_string()).join("bookmarks.json");
+    fs::write(bookmarks, "external").unwrap();
+    assert!(!store.confirms("pins"));
+}
+
+#[test]
 fn f09_search_history_is_profile_bound_and_rejects_invalid_data() {
     let f = Fixture::new();
     let app = Workspace::default();
@@ -99,6 +127,73 @@ fn q15_visits_survive_reopen_without_sharing_or_mutating_pin_files() {
     assert!(save(&app,&damaged,json!({"visits":cleared})).is_err());
     save(&app,&damaged,json!({"pins":pins})).unwrap();
     assert_eq!(fs::read_to_string(&file).unwrap(),"broken");
+}
+
+#[test]
+fn f08_body_save_is_bound_to_the_reader_and_exact_source_version() {
+    let f = Fixture::new();
+    let path = f.root.join("a.md");
+    let header = "\u{feff}---\r\n종류: 노드\r\n이름: 터빈\r\nID: a\r\n# 보존\r\n---\r\n";
+    fs::write(&path, format!("{header}전\r\n")).unwrap();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    for label in ["reader-a", "reader-b"] {
+        app.readers.lock().unwrap().insert(label.into(), Reader {
+            project: view.project.clone(), id: "a".into(), kind: Kind::Node, origin: vec!["main".into()]
+        });
+    }
+    let version = &view.document_versions["a"];
+    let save = |label, id, version, body| app.save_body(label, &view.project, id, version, body);
+    assert!(save("main", "a", version, "x").is_err());
+    assert!(save("reader-a", "b", version, "x").is_err());
+    let edited = save("reader-a", "a", version, "**후**\n").unwrap();
+    assert!(edited.detail.as_ref().unwrap().html.contains("<strong>후</strong>"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), format!("{header}**후**\r\n"));
+    assert!(save("reader-b", "a", version, "덮어쓰기").is_err());
+    assert!(app.travel_body("reader-b",&view.project,&edited.ticket,false).is_err());
+    let undone = app.travel_body("reader-a",&view.project,&edited.ticket,false).unwrap().detail.unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), format!("{header}전\r\n"));
+    fs::write(f.root.join("duplicate.md"), format!("{header}전\r\n")).unwrap();
+    assert!(save("reader-a", "a", &undone.content_version, "충돌").is_err());
+    fs::remove_file(f.root.join("duplicate.md")).unwrap();
+    let external = format!("{header}외부 변경\r\n");
+    fs::write(&path, &external).unwrap();
+    assert!(save("reader-a", "a", &undone.content_version, "재실행").is_err());
+    assert!(app.travel_body("reader-a",&view.project,&edited.ticket,true).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), external);
+    app.release_edit("reader-b",&edited.ticket).unwrap();
+    assert_eq!(app.edits.lock().unwrap()["reader-a"].len(),1);
+    app.release_edit("reader-a",&edited.ticket).unwrap();
+    assert!(app.edits.lock().unwrap()["reader-a"].is_empty());
+}
+
+#[test]
+fn f08_replay_after_navigation_restores_the_exact_bytes_and_original_window() {
+    for suffix in ["", "\r\n한 줄\n두 줄\r\n"] {
+        let f = Fixture::new();
+        let path = f.root.join("a.md");
+        let original = format!("---\n종류: 노드\n이름: 터빈\nID: a\n---{suffix}");
+        fs::write(&path, &original).unwrap();
+        fs::write(f.root.join("b.md"),"---\n종류: 노드\n이름: 증기\nID: b\n---\n증기").unwrap();
+        let app=Workspace::default();
+        let view=f.open(&app);
+        app.readers.lock().unwrap().insert("reader-a".into(), Reader{
+            project:view.project.clone(), id:"a".into(), kind:Kind::Node, origin:vec!["main".into()]
+        });
+        let edited=app.save_body("reader-a",&view.project,"a",&view.document_versions["a"],"내용").unwrap();
+        app.navigate("reader-a",&view.project,"a","b").unwrap();
+        let result=app.travel_body("reader-a",&view.project,&edited.ticket,false).unwrap();
+        assert_eq!(result.detail.unwrap().doc.id,"b");
+        assert_eq!(fs::read_to_string(&path).unwrap(),original);
+        assert!(app.travel_body("reader-a",&view.project,&edited.ticket,false).is_err());
+        app.travel_body("reader-a",&view.project,&edited.ticket,true).unwrap();
+        assert!(fs::read_to_string(path).unwrap().ends_with("내용"));
+        app.set_editing("reader-a",true).unwrap();
+        assert!(app.draft_owner(None).is_some());
+        assert!(app.select(f.root.clone()).is_err());
+        app.forget("reader-a");
+        assert!(app.draft_owner(None).is_none());
+    }
 }
 
 #[test]

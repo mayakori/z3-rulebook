@@ -161,7 +161,9 @@ test("F18 wheel sorts related claims without taking focus or scrolling the inspe
     expect(side.scrollTop).toBe(46);
   }
   expect(changes).toEqual(["name","modified","created","modified","name","status"]);
-  expect(wheel(100,{ctrlKey:true})).toBe(true);
+  // F08 captures Ctrl+wheel for app zoom. It never advances the sort field.
+  expect(wheel(100,{ctrlKey:true})).toBe(false);
+  expect(changes).toHaveLength(6);
   expect(wheel(0,{deltaX:100})).toBe(true);
   expect(select.value).toBe("status");
   expect(side.dispatchEvent(new WheelEvent("wheel",{deltaY:100,bubbles:true,cancelable:true}))).toBe(true);
@@ -996,13 +998,43 @@ test("F07 related selection starts from one clicked element and excludes hidden 
   expect(find(".rg-rules").lastElementChild.contains(row("c"))).toBe(true);
 });
 
+test("F08 both delete keys unplace the group without adding any hidden nodes", async () => {
+  const call=await start();
+  click(card("o"),shift);
+  board.focus();
+  for (const k of ["Delete","Backspace"]) {
+    key(k);
+    expect((await call()).hidden).toEqual([]);
+    expect((await call()).placed.sort()).toEqual(["s","u"]);
+    expect(find("[data-list=t]")).toBeTruthy();
+    key("z",ctrl);
+    expect(active()).toEqual(["t","o"]);
+    expect(find("#work-notice").textContent).toBe("실행 취소 배치 삭제");
+    expect((await call()).board.positions).toEqual(positions);
+    key("y",ctrl);
+    expect((await call()).hidden).toEqual([]);
+    expect(find("#work-notice").textContent).toBe("다시 실행 배치 삭제");
+    key("z",ctrl);
+  }
+});
+
 test("F07 keyboard hide affects selected cards together and leaves source and other sheets intact", async () => {
   const call = await start();
+  const {shortcuts} = await import("../../src/common.js");
+  const previous = shortcuts.keymap().overrides;
+  shortcuts.applyKeybindings([
+    {command:"node.unplace",key:"Delete",aliases:[]},
+    {command:"node.hide",key:"Backspace"},
+  ]);
   click(card("o"), shift);
   board.focus();
   key("Delete", ctrl);
   expect(active()).toEqual(["t","o"]);
-  key("Backspace");
+  try {
+    key("Backspace");
+  } finally {
+    shortcuts.applyKeybindings(previous);
+  }
   expect((await call()).hidden.sort()).toEqual(["o","t"]);
   expect(active()).toEqual([]);
   expect((await call()).placed).toEqual(["u","s"]);

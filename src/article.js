@@ -14,8 +14,8 @@ import { readerAppearance } from "./appearance.js";
 import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
 import { installReaderNavigation, readerScrollHost } from "./reader-navigation.js";
+import { installReaderHistory } from "./reader-history.js";
 import { installPalette } from "./palette.js";
-const bindFavorites = installFavoriteReader();
 
 let project = "",
   revision = 0,
@@ -157,10 +157,13 @@ function claimFacts({ doc, nodes, report, related }) {
 
 const bindAppearance = readerAppearance(shortcuts);
 let current;
-const navigation=installReaderNavigation({current:()=>current, display, status});
+const editor=installReaderHistory({current:()=>current,display,navigating:()=>navigation.pending() || bindFavorites.requesting()});
+const blocked=()=>editor.blocked() || bindFavorites.requesting();
+const navigation=installReaderNavigation({current:()=>current, display, status, blocked});
+const bindFavorites = installFavoriteReader(editor.history,()=>editor.blocked() || navigation.pending());
 const palette=installPalette({
   reader:true, current:()=>({data:current}),
-  blocked:()=>!revision || navigation.pending() || !!$("dialog[open]"),
+  blocked:()=>!revision || blocked() || navigation.pending() || !!$("dialog[open]"),
   notify:message=>{ status.textContent=status.title=message; },
 });
 function display(data, position) {
@@ -218,6 +221,7 @@ function display(data, position) {
     shortcuts.applyKeybindings(data.keybindings);
   project = data.project;
   revision = data.revision;
+  editor.bind(data);
   navigation.bind(data);
   palette.bind();
   palette.refresh();
@@ -233,8 +237,9 @@ function display(data, position) {
   }
 }
 async function reload() {
-  if (busy || navigation.pending()) return;
+  if (busy || navigation.pending() || blocked()) return;
   const generation=navigation.generation();
+  const epoch=editor.epoch();
   busy = true;
   try {
     const data = await invoke("read_article", { revision });
@@ -243,12 +248,14 @@ async function reload() {
       bindFolderZoom(data.project, data.appZoom);
       await waitForZoom();
     }
-    if (data && generation===navigation.generation()) display(data);
+    if (data && generation===navigation.generation() && epoch===editor.epoch() && !blocked()) display(data);
   } catch (err) {
-    if(generation!==navigation.generation())return;
+    if(generation!==navigation.generation() || epoch!==editor.epoch() || blocked())return;
     palette.close();
     $("#command-palette").hidden=true;
     bindFavorites(null);
+    current = null;
+    $("#body-edit").disabled=true;
     status.title = status.textContent = "원본 확인 불가";
     body.textContent = String(err);
     placeStatus();
@@ -271,6 +278,7 @@ root.addEventListener("click", (ev) => {
   void shortcuts.commands.run("document.open", articleTarget(btn));
 });
 export async function readerControl({ command, args, project: target }) {
+  if (editor.blocked()) throw Error("BUSY");
   if (!current || target !== project ||
       current.doc.id !== args.documentId || revision !== args.revision)
     throw Error("TARGET_CHANGED");

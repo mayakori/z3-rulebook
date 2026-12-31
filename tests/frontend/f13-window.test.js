@@ -25,7 +25,7 @@ settingsClient(installShortcutEditor);
 const channel = channels.find(c => c.name === "rulegraph.settings.f13-test");
 const commands = [
   {id:"app.zoomIn", title:"앱 확대"}, {id:"graph.fit", title:"화면에 맞추기"},
-  {id:"node.hide", title:"노드 숨기기"},
+  {id:"node.unplace", title:"노드 배치 삭제"},
 ];
 const snapshot = (data = {}) => channel.onmessage({data: {
   type:"snapshot", project:"A", sequence:0, commands, keybindings:[], folder:"발전 설비",
@@ -120,6 +120,51 @@ test("F13 theme and type preview update together only after release", () => {
   expect(messages("zoom")).toHaveLength(0);
 });
 
+test("F13 zoom shortcuts outside the stepper apply immediately and follow live changes", async () => {
+  await snapshot({zoom:110});
+  find("#appearance-tab").focus();
+  const field=find("#zoom");
+  send("-", {ctrlKey:true,code:"Minus"});
+  expect(field.value).toBe("100");
+  expect(messages("zoom-step").map(m=>m.delta)).toEqual([-10]);
+  send("+",{ctrlKey:true,shiftKey:true,code:"Equal"});
+  send("+",{ctrlKey:true,code:"NumpadAdd"});
+  expect(messages("zoom-step").map(m=>m.delta)).toEqual([-10,10,10]);
+  expect(field.value).toBe("120");
+  expect(field.getAttribute("aria-valuetext")).toBe("120%");
+  window.dispatchEvent(new Event("blur"));
+  expect(messages("zoom")).toHaveLength(0);
+  await channel.onmessage({data:{type:"zoom-value",project:"A",percent:110}});
+  send("+",{ctrlKey:true,code:"NumpadAdd"});
+  expect(messages("zoom-step").at(-1).delta).toBe(10);
+  await channel.onmessage({data:{type:"zoom-value",project:"A",percent:150}});
+  expect(field.value).toBe("150");
+  await channel.onmessage({data:{type:"zoom-value",project:"expired",percent:130}});
+  expect(field.value).toBe("150");
+  send("0",{ctrlKey:true,code:"Digit0"});
+  expect(messages("zoom-step").at(-1).delta).toBe(0);
+  field.focus();
+  field.value="140";
+  field.dispatchEvent(new Event("input"));
+  await channel.onmessage({data:{type:"zoom-value",project:"A",percent:110}});
+  expect(field.value).toBe("140");
+  field.blur();
+  expect(messages("zoom").at(-1).percent).toBe(140);
+});
+
+test("F13 Ctrl wheel routes through the owner once without changing font size", () => {
+  const size=find("#size").value;
+  for(const selector of ["#size","#zoom","#appearance-tab"]){
+    const event=new WheelEvent("wheel",{ctrlKey:true,deltaY:-120,bubbles:true,cancelable:true});
+    find(selector).dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  }
+  expect(messages("zoom-step").map(m=>m.delta)).toEqual([10,10,10]);
+  expect(find("#size").value).toBe(size);
+  expect(find("#zoom").value).toBe("130");
+  expect(messages("zoom")).toHaveLength(0);
+});
+
 test("F13 zoom commits once on leaving the group and never by timeout", () => {
   vi.useFakeTimers();
   const input = find("#zoom");
@@ -146,8 +191,8 @@ test("F13 zoom commits once on leaving the group and never by timeout", () => {
 
 test("F13 ordered shortcut alternatives survive reload and individual removal", async () => {
   click("#shortcut-tab");
-  const hide=row("node.hide");
-  expect(slots("node.hide").map(b=>b.textContent)).toEqual(["Delete","Backspace"]);
+  const hide=row("node.unplace");
+  expect(slots("node.unplace").map(b=>b.textContent)).toEqual(["Delete","Backspace"]);
   const remove = hide.querySelector("[data-clear-key='1']");
   remove.dispatchEvent(new MouseEvent("pointerover", {bubbles:true}));
   expect(remove.getAttribute("aria-label")).toContain("Backspace 단축키 제거");
@@ -155,9 +200,9 @@ test("F13 ordered shortcut alternatives survive reload and individual removal", 
   expect(find("#settings-sheet [role=tooltip]")).toBeNull();
   remove.click();
   const overrides=messages("edit").at(-1).keybindings;
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, overrides).find(b=>b.command==="node.hide").aliases).toEqual([]);
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, overrides).find(b=>b.command==="node.unplace").aliases).toEqual([]);
   await snapshot({keybindings:overrides,tab:"shortcut"});
-  expect(slots("node.hide")).toHaveLength(1);
+  expect(slots("node.unplace")).toHaveLength(1);
   expect(slots("graph.fit").map(b=>b.textContent)).toEqual(["F"]);
   row("graph.fit").querySelector("[data-clear-key='0']").click();
   expect(slots("graph.fit")).toHaveLength(0);

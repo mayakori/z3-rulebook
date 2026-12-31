@@ -752,7 +752,8 @@ export function createBoard({
         }
       }
       const single = node && !initial.nodes.has(node) ? node : null;
-      if (moved) moved(before, single);
+      if (moved) moved(before, single, kind === "label" ? "라벨 이동" :
+        !single && initial.nodes.size > 1 ? "묶음 이동" : "이동");
       else if (single) select(single);
       else changed();
     }

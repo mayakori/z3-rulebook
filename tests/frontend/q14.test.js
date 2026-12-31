@@ -105,9 +105,13 @@ test("Q14 deferred reader relocation updates the original pin without changing i
     const oldRequest = { type: "unpin", item: { ...item, point: moved }, pinRevision: latest() };
     send({ type: "toggle", item: { ...item, point: moved } });
     expect(ids()).toEqual([]);
+    const receipt = calls.findLast(m=>m.type==="record");
+    expect(receipt.label).toBe("reader-target");
     send(oldRequest);
     expect(ids()).toEqual([]);
     key(board, "z");
+    expect(ids()).toEqual([]);
+    send({ type: "undo", token: receipt.token });
     expect(pin("c").textContent).toContain("15행 4열");
     send(oldRequest);
     expect(ids()).toEqual(["c"]);

@@ -99,6 +99,8 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(find("#article-star").hidden).toBe(true);
   expect(pin()).toBe(false);
   expect(sent.at(-1)).toMatchObject({ type: "toggle", sourceVersion: "r1", originVersion: "r1" });
+  const acknowledge=()=>pins.onmessage({data:{type:"record",label:"reader-q15",token:crypto.randomUUID(),command:"고정 추가"}});
+  acknowledge();
   const extra = find(".extra .markdown p");
   document.getSelection().collapse(extra.firstChild, 1);
   extra.click();
@@ -110,6 +112,7 @@ test("Q15 readers follow document links in place and preserve position and the f
     originVersion: "r1",
     item: { id: "sim", origin: "c", kind: "position" },
   });
+  acknowledge();
   document.getSelection().removeAllRanges();
   find("#rg-workbench").scrollTop = 44;
   find(".reading").scrollTop = 76;

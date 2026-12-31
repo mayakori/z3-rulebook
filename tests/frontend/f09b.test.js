@@ -90,6 +90,42 @@ test("F09B favorites a temporary card by shortcut without committing the preview
   expect((await snapshot()).placed).toEqual([]);
 });
 
+test("F08 restores the committed camera before undo and redo from the palette tool",async()=>{
+  await open();
+  const ratio=()=>find(".rg-ratio").textContent;
+  const initial=ratio();
+  find("[data-camera=in]").click();
+  const enlarged=ratio();
+  expect(enlarged).not.toBe(initial);
+  const preview=()=>{
+    find("#rg-board").focus();
+    press("p",{ctrlKey:true});
+    input("공급망");
+    expect(find("[data-el=o]")).toBeTruthy();
+    // The query keeps its own edit history.
+    press("z",{ctrlKey:true});
+    expect(find("[data-el=o]")).toBeTruthy();
+    expect(document.activeElement).toBe(field());
+    // Shift+Tab moves focus back from the query to the preceding tool.
+    press("Tab",{shiftKey:true});
+    find("#palette-tool").focus();
+    expect(document.activeElement).toBe(find("#palette-tool"));
+  };
+  preview();
+  press("z",{ctrlKey:true});
+  press("Escape");
+  expect(ratio()).toBe(initial);
+  expect(find("#work-undo").disabled).toBe(true);
+  expect(find("#work-redo").disabled).toBe(false);
+  preview();
+  press("y",{ctrlKey:true});
+  press("Escape");
+  expect(ratio()).toBe(enlarged);
+  expect(find("#work-redo").disabled).toBe(true);
+  expect(find("#work-undo").disabled).toBe(false);
+  expect((await snapshot()).placed).toEqual([]);
+});
+
 test("F09B previews just one relation without writing and undoes the committed pair",async()=>{
   await open();
   const before = await snapshot();
@@ -113,6 +149,15 @@ test("F09B previews just one relation without writing and undoes the committed p
   expect(stateKeys()).not.toContain("visits");
   press("z",{ctrlKey:true});
   expect((await snapshot()).placed).toEqual([]);
+  expect(find("#work-notice").textContent).toBe("실행 취소 배치");
+  press("p",{ctrlKey:true});
+  input("공급망");
+  expect(find("[data-el=o]")).toBeTruthy();
+  press("Escape");
+  expect((await snapshot()).placed).toEqual([]);
+  press("y",{ctrlKey:true});
+  expect((await snapshot()).placed.sort()).toEqual(["s","t"]);
+  expect(find("#work-notice").textContent).toBe("다시 실행 배치");
 });
 
 test("F09B drags a closed prompt as a caption and opens only on click",async()=>{

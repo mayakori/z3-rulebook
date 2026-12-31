@@ -37,7 +37,7 @@ function comparable(view) {
     ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value);
 }
 
-export function installSheets({ get, show, save, capture, blocked, showContentDialog, closeIssues }) {
+export function installSheets({ get, show, save, capture, blocked, showContentDialog, closeIssues, closeTab, discardPages }) {
   let tabs = [], active;
   const path = $("#sheet-path"),
     bar = $("#sheet-tabs"),
@@ -83,7 +83,20 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   function go(target, dir = "new") {
     if (!target || target === page() || blocked()) return;
     save();
-    if (dir === "new") active.forward.length = 0;
+    if (dir === "new") {
+      if (active.forward.length) {
+        const reachable = new Set();
+        for (let p of [target, page(), ...active.back]) {
+          for (; p && !reachable.has(p); p=p.parent) reachable.add(p);
+        }
+        const abandoned = new Set();
+        for (let p of active.forward) {
+          for (; p && !reachable.has(p) && !abandoned.has(p); p=p.parent) abandoned.add(p);
+        }
+        discardPages?.(abandoned);
+      }
+      active.forward.length = 0;
+    }
     else active[dir].pop();
     active[dir === "back" ? "forward" : "back"].push(page());
     active.current = target;
@@ -217,6 +230,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   function removeTab(target,focus) {
     const i=tabs.indexOf(target);
     if (i<0 || tabs.length<2) return;
+    closeTab?.(target.current);
     tabs.splice(i,1);
     if (target===active) {
       active=tabs[Math.min(i,tabs.length-1)];
@@ -346,7 +360,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     select(tabs[(tabs.indexOf(active) + (ev.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
   });
   const pending = new Map();
-  function opener() {
+  function opener(onReader) {
     const tab = active,
       origin = page(),
       target = document.activeElement;
@@ -358,6 +372,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
         origin: new WeakRef(origin),
         target: target && new WeakRef(target),
         visit: row?.dataset.visitId,
+        resumeSearch: onReader?.(label),
       });
     };
   }
@@ -368,6 +383,10 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     if (!tabs.includes(tab)) return;
     select(tab);
     if (entry.origin.deref() !== page()) return;
+    if (entry.resumeSearch) {
+      entry.resumeSearch();
+      return;
+    }
     if (entry.visit && !$("#recent-panel").hidden) {
       const row = Array.from($("#recent-rows").querySelectorAll("[data-visit-id]:enabled")).find(
         (button) => button.dataset.visitId === entry.visit,

@@ -83,7 +83,8 @@ scenario("SHARED", async () => {
       await p.mouse.move(rect.x + rect.width / 2 + 21, rect.y + rect.height / 2 + 13);
       await p.mouse.up();
       await p.locator("[data-list=o]").click();
-      await p.keyboard.press("Delete");
+      await p.locator("[data-el=o] button").click({ button:"right" });
+      await p.locator('[data-graph-action="hide"]').click();
       await selectNode(a);
       await p.locator("[data-camera=in]").click();
       row.beforeSwitch = await state(a);

@@ -285,6 +285,8 @@ test("new cards occupy empty space and never displace previous nodes", () => {
   expect(vacant({ x: 1, y: -2 }, positions)).toBe(false);
 });
 
+// WORKSPACE.WHEEL keeps its original CI selector. F08-007 routes the Ctrl
+// gesture through the app and leaves plain wheel zoom inside the canvas.
 test("wheel zoom belongs to the canvas, with or without Ctrl", async () => {
   await start({ ...data(), project: "zoom" });
   const board = find("#rg-board");
@@ -308,9 +310,20 @@ test("wheel zoom belongs to the canvas, with or without Ctrl", async () => {
   expect(wheel(find("#rg-lib"), 120)).toBe(false);
   expect(wheel(board, 0)).toBe(false);
   expect(ratio()).toBe("110%");
-  expect(wheel(board, 120, true)).toBe(true);
-  expect(ratio()).toBe("100%");
   expect(ipc.mock.calls.some(([cmd]) => cmd === "set_app_zoom")).toBe(false);
+  expect(wheel(board, 120, true)).toBe(true);
+  expect(ratio()).toBe("110%");
+  expect(wheel(find("#rg-inspect"), -120, true)).toBe(true);
+  expect(wheel(find("#rg-lib"), -120, true)).toBe(true);
+  expect(wheel(board, 120, true)).toBe(true);
+  expect(wheel(board, 0, true)).toBe(false);
+  const {waitForZoom}=await import("../../src/app-zoom.js");
+  await waitForZoom();
+  expect(ipc.mock.calls.filter(([cmd])=>cmd==="set_app_zoom").map(([,args])=>args.percent))
+    .toEqual([90,100,110,100]);
+  expect(ratio()).toBe("110%");
+  expect(wheel(board,120)).toBe(true);
+  expect(ratio()).toBe("100%");
 });
 
 test("the node's own prose and linked definition have separate document targets", async () => {

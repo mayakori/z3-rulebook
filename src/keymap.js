@@ -4,6 +4,12 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
+  {
+    command: "node.unplace",
+    key: "Delete",
+    aliases: ["Backspace"],
+    when: "rulesView && boardFocused && hasSelection && !inputFocused",
+  },
   { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
   { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused", fallback: true },
   { command: "settings.open", key: "Ctrl+,", fallback: true },
@@ -16,12 +22,6 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },
-  {
-    command: "node.hide",
-    key: "Delete",
-    aliases: ["Backspace"],
-    when: "rulesView && boardFocused && hasSelection && !inputFocused",
-  },
   { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
 ];
 
@@ -149,6 +149,23 @@ export function readKeybindings(contents) {
   return result;
 }
 
+// Older profiles edited Delete/Backspace together with Hide. Preserve the
+// exact enabled subset on unplace, leaving personal hide chords intact.
+function placementBindings(patches) {
+  const old = patches.findLast(b=>b.command==="node.hide" || b.command==="-node.hide");
+  if (!old || patches.some(b=>b.command.replace(/^-/,"")==="node.unplace")) return patches;
+  const keys = old.key ? [old.key, ...(old.aliases ?? (normKey(old.key)==="delete" ? ["Backspace"] : []))] : [];
+  const isDelete = key => ["delete","backspace"].includes(normKey(key));
+  const move = keys.filter(isDelete), keep = keys.filter(key=>!isDelete(key));
+  return patches.flatMap(binding => {
+    if (binding !== old) return binding.command.replace(/^-/,"")==="node.hide" ? [] : [binding];
+    const unplace = move.length
+      ? {...old,command:"node.unplace",key:move[0],aliases:move.slice(1)}
+      : {command:"-node.unplace"};
+    return keep.length ? [unplace,{...old,key:keep[0],aliases:keep.slice(1)}] : [unplace];
+  });
+}
+
 export function resolveKeymap(defaults, contents) {
   const byId = new Map();
   const fallbackIds = new Set();
@@ -156,7 +173,8 @@ export function resolveKeymap(defaults, contents) {
     byId.set(binding.command, binding);
     if (fallback) fallbackIds.add(binding.command);
   }
-  for (const patch of readKeybindings(contents)) {
+  const overrides = readKeybindings(contents);
+  for (const patch of byId.has("node.unplace") ? placementBindings(overrides) : overrides) {
     const id = patch.command;
     if (id.startsWith("-")) {
       if (!byId.delete(id.slice(1))) console.warn("[shortcuts] no binding to remove", id);
@@ -238,6 +256,12 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
     if (aliases.length || def?.aliases) change.aliases = aliases;
     if (when !== undefined) change.when = when;
     out.push(change);
+  }
+  // A new explicit Hide assignment must not look like an old profile.
+  if (out.some(b=>b.command==="node.hide") && !out.some(b=>b.command.replace(/^-/,"")==="node.unplace")) {
+    const placement = defaults.find(b=>b.command==="node.unplace");
+    if (placement && registeredIds.has("node.unplace"))
+      out.push({command:placement.command,key:placement.key,aliases:placement.aliases});
   }
   return out.concat(previous.filter((p) => !registeredIds.has(p.command.replace(/^-/, ""))));
 }

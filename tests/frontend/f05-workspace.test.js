@@ -239,7 +239,7 @@ test("F05 preserves widget precedence capture and modal focus", async () => {
 
 test("F05 switches folder bindings without leaking aliases or reinstalling zoom", async () => {
   const custom = [
-    { command: "node.hide", key: "J", when: "" },
+    { command: "node.unplace", key: "J", when: "" },
     { command: "app.zoomIn", key: "F7" },
     { command: "graph.zoomIn", key: "F8" },
   ];
@@ -259,7 +259,7 @@ test("F05 switches folder bindings without leaking aliases or reinstalling zoom"
   board.focus();
   expect(press(board, "j")).toBe(true);
   expect(find("[data-el=t]")).toBeNull();
-  await load("power-b", [{ command: "-node.hide" }]);
+  await load("power-b", [{ command: "-node.unplace" }]);
   expect(press(board, "j")).toBe(false);
   expect(press(board, "F7")).toBe(false);
   expect(press(board, "Delete")).toBe(false);

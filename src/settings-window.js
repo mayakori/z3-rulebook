@@ -44,6 +44,9 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     if (open) send({type:"appearance-status", appearanceStatus});
   }
   window.addEventListener("app-zoom-save", updateStatus);
+  window.addEventListener("app-zoom-changed", ({detail:percent}) => {
+    if (connected && !locked) send({type:"zoom-value", percent});
+  });
   function show(text, failed = false) {
     saveStatus = {text, failed};
     updateStatus();
@@ -125,6 +128,16 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
       show("저장 중…");
       clearTimeout(timer);
       timer = setTimeout(flush, 300);
+    }
+    if (data.type === "zoom-step") {
+      // Serialize all shortcuts on the main WebView's queue so multiple
+      // callers never calculate a new percentage from a stale echo.
+      if (locked || ![-10,0,10].includes(data.delta)) return;
+      const id=data.delta===0 ? "app.zoomReset" : data.delta>0 ? "app.zoomIn" : "app.zoomOut";
+      const owner=project;
+      return shortcuts.commands.run(id).then(()=>{
+        if (owner===project && connected) send({type:"zoom-value",percent:currentZoom()});
+      });
     }
     if (data.type === "zoom") {
       const owner = project;
@@ -274,6 +287,7 @@ export function settingsClient(installEditor) {
       lockEditor(data.locked);
     } else if (data.project === project) {
       if (data.type === "appearance-status") ui.feedback(data.appearanceStatus);
+      if (data.type === "zoom-value") ui.zoom(data.percent);
       if (data.type === "zoom-error") {
         ui.zoom(data.percent);
         ui.feedback({text:"앱 배율을 변경하지 못했습니다.",failed:false});

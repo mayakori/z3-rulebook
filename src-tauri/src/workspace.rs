@@ -2,6 +2,7 @@
 #[path = "personal_tests.rs"]
 mod personal_tests;
 pub(crate) mod control;
+pub(crate) mod body;
 pub(crate) mod navigation;
 
 use crate::{
@@ -80,6 +81,8 @@ fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatc
 pub struct Workspace {
     current: Mutex<Option<Folder>>,
     readers: Mutex<HashMap<String, Reader>>,
+    edits: Mutex<HashMap<String, std::collections::VecDeque<body::Edit>>>,
+    drafts: Mutex<std::collections::HashSet<String>>,
     pub(crate) flush_before_close: AtomicBool,
 }
 
@@ -119,6 +122,7 @@ pub struct Article {
 
 #[derive(Serialize)]
 pub struct Detail {
+    body: String,
     #[serde(rename = "contentVersion")]
     content_version: String,
     runs: Vec<markdown::TextRun>,
@@ -402,6 +406,7 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
+            body: doc.body.clone(),
             content_version: navigation::content_version(doc),
             runs: markdown::runs(doc),
             source_blocks: markdown::blocks(&doc.body),
@@ -746,6 +751,9 @@ impl Workspace {
         session: Option<&crate::sessions::Session>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        if self.draft_owner(None).is_some() {
+            return Err("세부 문서 편집을 먼저 마쳐 주세요.".into());
+        }
         target.validate()?;
         let selected = Self::scoped_root(target.path.clone(), scope)?;
         let mut folder = Folder::open(selected, Some(target.clone()))?;
@@ -798,6 +806,9 @@ impl Workspace {
         bind: impl FnOnce(&Path) -> Option<personal::Store>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        if self.draft_owner(None).is_some() {
+            return Err("세부 문서 편집을 먼저 마쳐 주세요.".into());
+        }
         let mut folder = Folder::new(root)?;
         folder.personal = bind(&folder.root);
         if let Some(config) = config {
@@ -837,6 +848,10 @@ impl Workspace {
         if let Ok(mut readers) = self.readers.lock() {
             readers.remove(label);
         }
+        if let Ok(mut edits) = self.edits.lock() {
+            edits.remove(label);
+        }
+        let _ = self.set_editing(label, false);
     }
     fn binding(&self, label: &str) -> Result<Reader, String> {
         self.readers
@@ -1099,6 +1114,7 @@ pub async fn refresh_folder(
     force: bool,
     project: String,
     revision: u64,
+    confirm_personal: Option<String>,
 ) -> Result<Option<View>, String> {
     main_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -1124,10 +1140,16 @@ pub async fn refresh_folder(
         {
             folder.update()?
         }
-        if !force && folder.id == project && folder.revision == revision {
+        if !force && confirm_personal.is_none() && folder.id == project && folder.revision == revision {
             return Ok(None);
         }
-        Ok(Some(folder.view()))
+        let mut view = folder.view();
+        if let Some(key) = confirm_personal {
+            if folder.id == project && folder.personal.as_ref().is_some_and(|s| s.confirms(&key)) {
+                view.personal["confirmedKey"] = json!(key);
+            }
+        }
+        Ok(Some(view))
     })
     .await
     .map_err(|e| e.to_string())?

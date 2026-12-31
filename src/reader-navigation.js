@@ -8,7 +8,7 @@ export function readerScrollHost() {
 }
 
 // Document IDs, not fragment targets or scroll actions, form the two stacks.
-export function installReaderNavigation({ current, display, status }) {
+export function installReaderNavigation({ current, display, status, blocked = () => false }) {
   const back = [],
     forward = [];
   let changing = false,
@@ -95,7 +95,7 @@ export function installReaderNavigation({ current, display, status }) {
     }
   }
   async function navigate(id, dir) {
-    if (changing || !current() || !id || id === current().doc.id) return;
+    if (changing || blocked() || !current() || !id || id === current().doc.id) return;
     const previous = remember();
     changing = true;
     generation++;
@@ -124,7 +124,7 @@ export function installReaderNavigation({ current, display, status }) {
   const stack = (dir) => (dir === "back" ? back : forward);
   bindTravel(
     "article",
-    (dir) => !changing && !!stack(dir).length,
+    (dir) => !changing && !blocked() && !!stack(dir).length,
     (dir) => navigate(stack(dir).at(-1)?.id, dir),
   );
   body.addEventListener(

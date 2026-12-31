@@ -75,9 +75,10 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 12)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 13)).toEqual([
     { command: "commandPalette.open", key: "Ctrl+P" },
     { command: "rule.find", key: "Ctrl+F" },
+    { command: "node.unplace", key: "Delete", aliases: ["Backspace"], when: "rulesView && boardFocused && hasSelection && !inputFocused" },
     { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
     { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused" },
     { command: "settings.open", key: "Ctrl+," },
@@ -247,6 +248,17 @@ test("F05 keeps custom conditions and unknown entries through edits and reset", 
 });
 
 test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () => {
+  const old = bindings => resolveKeymap(DEFAULT_KEYBINDINGS, bindings);
+  const legacy = old([{command:"node.hide",key:"Delete",aliases:[]}]);
+  expect(legacy.find(b=>b.command==="node.unplace")).toMatchObject({key:"Delete",aliases:[]});
+  expect(legacy.some(b=>b.command==="node.hide")).toBe(false);
+  expect(old([{command:"-node.hide"}]).some(b=>b.command==="node.unplace")).toBe(false);
+  const custom=old([{command:"node.hide",key:"J"}]);
+  expect(custom.some(b=>b.command==="node.unplace")).toBe(false);
+  expect(custom.find(b=>b.key==="J").command).toBe("node.hide");
+  const mixed=old([{command:"node.hide",key:"K",aliases:["Backspace"]}]);
+  expect(mixed.find(b=>b.command==="node.unplace")).toMatchObject({key:"Backspace",aliases:[]});
+  expect(mixed.find(b=>b.command==="node.hide")).toMatchObject({key:"K",aliases:[]});
   const bindings = new Map(DEFAULT_KEYBINDINGS.map((b) => [b.command, b.key]));
   expect(bindings.get("app.zoomIn")).toBe("Ctrl+Plus");
   expect(bindings.get("app.zoomOut")).toBe("Ctrl+Minus");
@@ -254,7 +266,8 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.global)).toEqual([
     { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
   ]);
-  expect(bindings.get("node.hide")).toBe("Delete");
+  expect(bindings.get("node.unplace")).toBe("Delete");
+  expect(bindings.has("node.hide")).toBe(false);
   expect(bindings.get("favorites.toggle")).toBe("Ctrl+D");
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+D")).toHaveLength(1);
   expect(bindings.get("graph.fit")).toBe("F");
