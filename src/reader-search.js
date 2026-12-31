@@ -74,7 +74,7 @@ function paintFacts(rows,chosen){
 
 export function installReaderSearch({parts,selected,visible,navigation,position}){
   const cache=new WeakMap();
-  let session,redraw,restoreInset;
+  let session,redraw,restoreInset,bodyMatch;
   // Keep the index tied to the same source snapshot as the Markdown mapping.
   // Drafts replace only their own section, including in an inactive tab.
   function sections(){
@@ -98,6 +98,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
   }
   function clear(){
     redraw=null;
+    bodyMatch=false;
     globalThis.CSS?.highlights?.delete(name);
     $(".markdown-host")?.removeAttribute("data-match-line");
     restoreInset?.();
@@ -141,18 +142,21 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     }
     const host=$(".markdown-host");
     if(focus){
+      bodyMatch=true;
       host.dataset.matchLine=String(focus.line);
       if(scroll)position.showMatch(focus.from);
     }
     // Repaint without editing mapped Markdown nodes or CodeMirror state.
-    redraw=follow=>{
+    let follow=scroll;
+    redraw=()=>{
       if(selected().id!==id || host!==$(".markdown-host"))return;
       const paint=globalThis.CSS?.highlights && new Highlight();
       for(const range of titles)paint?.add(range);
+      const rangeFor=body.length && position.ranges();
       let location;
       for(const match of body){
         for(const segment of match.segments){
-          const range=position.range(segment.from,segment.to,segment);
+          const range=rangeFor(segment);
           if(!range)continue;
           const el=range.startContainer.parentElement;
           if(paint)paint.add(range);
@@ -161,13 +165,16 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
         }
       }
       if(paint?.size)CSS.highlights.set(name,paint);
+      else globalThis.CSS?.highlights?.delete(name);
       if(follow && location){
+        follow=false;
         const el=location.startContainer.parentElement;
         restoreInset=revealReaderMatch(el.closest(blockSelector) || el,location);
       }
     };
-    redraw(scroll);
+    redraw();
     if(scroll && fact)restoreInset=revealReaderMatch(fact);
   }
-  return {sections,begin,reset,cancel,commit:()=>session?.commit(),clear,paint,refresh:()=>redraw?.(false)};
+  const previewing=()=>!!session && session.origin().id!==selected().id;
+  return {sections,begin,reset,cancel,previewing,commit:()=>session?.commit(bodyMatch),clear,paint,refresh:()=>redraw?.()};
 }

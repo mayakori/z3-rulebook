@@ -111,8 +111,13 @@ async function expectAllTabs(page, row) {
   const query = page.locator("#palette-query");
   for (const spelling of ["ㅊㄽㅎ", "ㅊㄹㅅㅎ", "cftg"]) {
     await query.fill(spelling);
-    const title = page.locator("#palette-results [data-result=c] .palette-name");
+    // One row per occurrence. A Latin subsequence can also occur in the
+    // image attribution URL; only the title row must mark all four syllables.
+    const title = page.locator("#palette-results [data-result=c] .palette-name:has(mark)");
     await title.waitFor();
+    assert.equal(await title.count(), 1);
+    assert.equal(await page.locator("#palette-results [data-result=c]").count(),
+      spelling === "cftg" ? 2 : 1);
     assert.equal((await title.locator("mark").allTextContents()).join(""), "출력상한");
     assert.equal(await query.inputValue(), spelling);
   }

@@ -608,10 +608,42 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     const label=ev.target.closest("[data-mark]")?.dataset.mark;
     return {node,label};
   }
+  // The reader reuses these buttons across tabs. A press that dismisses a
+  // preview must not apply its follow-up click to the restored document.
+  const readerActions="#body-edit, .pin-star, #pin-tools > button, #pin-tools .work-tools button";
+  let dismissedAction;
+  if (reader) {
+    document.addEventListener("pointercancel",()=>{ dismissedAction=null; },true);
+    document.addEventListener("click",ev=>{
+      const pressed=dismissedAction;
+      dismissedAction=null;
+      const previewing=readerSearch.previewing();
+      if (!pressed && !previewing) return;
+      const action=ev.target.closest?.(readerActions);
+      if (!action || (!previewing && action!==pressed)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      // Keyboard and accessibility activation can skip pointerdown.
+      if (previewing) close({restore:true});
+    },true);
+  }
   function pointerDown(ev) {
+    dismissedAction=null;
     // The graph menu consumes an outside press before this capture listener.
     if (ev.defaultPrevented || !session || pending || host.contains(ev.target) || dialog.contains(ev.target) ||
         ev.target.closest(".rg-graph-menu")) return;
+    if (readerSearch?.previewing() && ev.button===0) {
+      // Navigation owns the explicit destination. Restoring on pointerdown
+      // would replace the clicked tab or link before it receives its click.
+      if (ev.target.closest("[role=tab][data-id], [data-doc-link]")) return;
+      dismissedAction=ev.target.closest(readerActions);
+      if (dismissedAction) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        close({restore:true});
+        return;
+      }
+    }
     if (!board?.contains(ev.target) || ev.target.closest(".rg-zoom") || mode()==="codex" ||
         mode()==="find" || !active()?.doc || active()?.disabled) {
       const link=ev.target.closest("[data-open],[data-node-open]");

@@ -5,10 +5,12 @@ import { mount, find } from "./fixture.js";
 
 const ipc = mount("article.html", "reader-f16");
 const events = [];
+const channels=new Map();
 let data, serial = 0, read, write, clipboard;
 vi.stubGlobal("BroadcastChannel",class {
+  constructor(name){this.name=name;channels.set(name,this);}
   postMessage(m) { events.push(m); }
-  close() {}
+  close() {channels.delete(this.name);}
 });
 vi.stubGlobal("__RULEGRAPH_CAPTION__", "상세");
 HTMLDialogElement.prototype.showModal ||= function () { this.open=true; };
@@ -36,6 +38,10 @@ const query=text=>{
   const input=find("#palette-query");
   input.value=text;
   input.dispatchEvent(new Event("input",{bubbles:true}));
+};
+const pressPointer=el=>{
+  for(const type of ["pointerdown","pointerup","click"])
+    el.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:7,button:0,detail:1}));
 };
 beforeEach(async()=>{
   clipboard={readText:vi.fn(),writeText:vi.fn().mockResolvedValue(undefined)};
@@ -151,6 +157,11 @@ test("F16 tab search preserves context and restores history after image layout",
 });
 
 test("F16 search previews inactive drafts without a visit and restores editor selection on Escape",async()=>{
+  vi.stubGlobal("CSS",{...globalThis.CSS,highlights:new Map()});
+  vi.stubGlobal("Highlight",Set);
+  data={...data,revision:2,extras:[{...data.extras[0],title:"계산 비교",body:"공급망과 공급망\n\n[[id:t]]"}]};
+  refresh();
+  await vi.waitFor(()=>expect(select("sim").textContent).toContain("계산 비교"));
   select("sim").click();
   key("e");
   await paste("제작비");
@@ -167,6 +178,11 @@ test("F16 search previews inactive drafts without a visit and restores editor se
   expect(tab()).toBe("sim");
   expect(find(".cm-content").textContent).toContain("제작비");
   expect(document.activeElement).toBe(find("#palette-query"));
+  const link=find(".cm-content [data-doc-link=t]");
+  expect(link?.textContent).toBe("증기터빈");
+  query("터빈");
+  expect([...(CSS.highlights.get("rulegraph-reader-find") || [])].map(r=>r.toString())).toEqual(["터빈"]);
+  expect(find(".cm-content [data-doc-link=t]")).toBe(link);
   key("Escape",{ctrlKey:false});
   expect(tab()).toBe("c");
   expect([reading.scrollTop,find(".facts").scrollTop]).toEqual([61,19]);
@@ -227,6 +243,154 @@ test("F16 search commits one visit across previews and keeps Ctrl Tab on the rea
   find("#article-back").click();
   expect(tab()).toBe("c");
   expect(find("#article-back").disabled).toBe(true);
+  key("f");
+  query("계산");
+  expect(tab()).toBe("sim");
+  key("2",{code:"Digit2"});
+  expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
+  expect(tab()).toBe("sim");
+  expect(events.filter(x=>x.type==="visit").map(x=>x.id)).toEqual(["sim","sim","sim"]);
+  find("#article-back").click();
+  expect(tab()).toBe("c");
+  key("f");
+  query("계산");
+  pressPointer(select("sim"));
+  expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
+  expect(tab()).toBe("sim");
+  expect(events.filter(x=>x.type==="record").map(x=>x.text)).toEqual(["계산"]);
+  expect(events.filter(x=>x.type==="visit").map(x=>x.id)).toEqual(["sim","sim","sim","sim"]);
+  find("#article-back").click();
+  expect(tab()).toBe("c");
+
+  // Looking at another tab must not discard a pending favorite repair.
+  const pins=channels.get("rulegraph.favorites."+data.project);
+  const receive=message=>pins.onmessage({data:message});
+  receive({type:"state",revision:data.revision,keys:[],pinRevision:3});
+  receive({type:"locate",item:{kind:"position",id:"c",lost:true,point:{line:18,column:3}}});
+  const span=find(".markdown-host [data-md-from]");
+  document.getSelection().collapse(span.firstChild,1);
+  span.click();
+  expect(find("#position-state").textContent).toContain("새 위치를 확인하세요");
+  key("f");
+  query("계산");
+  expect(tab()).toBe("sim");
+  key("Escape",{ctrlKey:false});
+  expect(tab()).toBe("c");
+  expect(find("#repair-cancel").hidden).toBe(false);
+  expect(find("#position-state").textContent).toContain("새 위치를 확인하세요");
+  expect(events.some(x=>x.type==="repair")).toBe(false);
+  find("#position-star").click();
+  expect(events.find(x=>x.type==="repair")).toMatchObject({
+    key:JSON.stringify(["position","c",18,3]),item:{id:"c",point:{line:9,column:2}},
+  });
+  receive({type:"record",label:"reader-f16",token:"repaired",command:"위치 수정"});
+  receive({type:"repaired"});
+  expect(find("#repair-cancel").hidden).toBe(true);
+});
+
+test("F16 confirmed matches keep the callout and position in reading and live editing",async()=>{
+  vi.stubGlobal("CSS",{...globalThis.CSS,highlights:new Map()});
+  vi.stubGlobal("Highlight",Set);
+  data={...data,revision:2,contentVersion:"c2",body:"## 검사\n\n> [!warning]- 접힘\n> 동시 가동 확인"};
+  refresh();
+  const callout=()=>find(".markdown-host details");
+  await vi.waitFor(()=>expect(callout()?.open).toBe(false));
+  const reading=find(".reading");
+  reading.focus();
+  for(const editing of [false,true]){
+    if(editing){
+      key("e");
+      await vi.waitFor(()=>expect(find(".cm-content details")).toBeTruthy());
+    }
+    const fold=callout();
+    expect(fold.open).toBe(false);
+    reading.scrollTop=23;
+    const move=vi.spyOn(HTMLElement.prototype,"scrollIntoView").mockImplementation(function(){
+      // The popup obscures the line until confirmation. The final reveal
+      // must use the available space after the popup has disappeared.
+      if(fold.contains(this))reading.scrollTop=find("#palette-popup").hidden ? 117 : 173;
+    });
+    try{
+      key("f");
+      query("동시가동");
+      expect(fold.open).toBe(true);
+      expect(reading.scrollTop).toBe(173);
+      expect([...CSS.highlights.get("rulegraph-reader-find")].map(r=>r.toString())).toEqual(["동시","가동"]);
+      key("Escape",{ctrlKey:false});
+      expect(fold.open).toBe(false);
+      expect(reading.scrollTop).toBe(23);
+      key("f");
+      query("동시가동");
+      if(editing)find("[data-result=c]").click();
+      else key("Enter",{ctrlKey:false});
+      expect(fold.open).toBe(true);
+      expect(reading.scrollTop).toBe(117);
+      if(editing)fold.querySelector(".callout-content").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));
+      else key("Escape",{ctrlKey:false});
+      expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
+      expect(callout()).toBe(fold);
+      expect(fold.open).toBe(true);
+      expect(reading.scrollTop).toBe(117);
+      expect(find("#article-back").disabled).toBe(true);
+      expect(events.filter(x=>x.type==="visit")).toEqual([]);
+      fold.open=false;
+    }finally{move.mockRestore();}
+  }
+  find(".cm-content").focus();
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBeNull());
+});
+
+test("F16 closing a preview never retargets a draft action to another tab",async()=>{
+  select("sim").click();
+  key("e");
+  await paste("계산초안");
+  select("c").click();
+  await paste("기본초안");
+  const pressControl=selector=>{
+    find(".cm-content").focus();
+    key("f");
+    query("계산초안");
+    expect(tab()).toBe("sim");
+    const button=find(selector);
+    expect(button.hidden || button.disabled).toBe(false);
+    pressPointer(button);
+    expect(tab()).toBe("c");
+    expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
+  };
+  key("f");
+  query("계산초안");
+  expect(tab()).toBe("sim");
+  find("#palette-tool").focus();
+  key("s");
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(command("save_article_body")).toEqual([]);
+  key("e");
+  expect(find(".cm-content").textContent).toContain("계산초안");
+  key("Escape",{ctrlKey:false});
+  key("f");
+  query("계산초안");
+  find("#body-save").click();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(tab()).toBe("c");
+  expect(command("save_article_body")).toEqual([]);
+  pressControl("#body-save");
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(command("save_article_body")).toEqual([]);
+  pressControl("#body-edit");
+  expect(find(".cm-content").textContent).toContain("기본초안");
+  data={...data,revision:2,contentVersion:"c2",extras:[{...data.extras[0],contentVersion:"s2"}]};
+  refresh();
+  await vi.waitFor(()=>expect(select("sim").getAttribute("aria-label")).toContain("원본 변경"));
+  pressControl("#copy-draft");
+  expect(clipboard.writeText).not.toHaveBeenCalled();
+  pressControl("#body-compare");
+  expect(find("#reader-conflict").open).toBe(false);
+  find("#copy-draft").click();
+  expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("기본초안"));
+  close();
+  find("#discard-close").click();
+  await vi.waitFor(()=>expect(find("#reader-close").open).toBe(false));
 });
 
 test("F16 editing retains drafts during navigation and guards clipboard races",async()=>{

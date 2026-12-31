@@ -47,7 +47,7 @@ window.addEventListener("blur",()=>root.classList.add("window-blurred"));
 window.addEventListener("focus",()=>root.classList.remove("window-blurred"));
 const navigation=installReaderNavigation({
   current:()=>current,parts:()=>parts,selected,capture:position.capture,display,notify,blocked,focus,jump,
-  closeSearch:()=>palette.close(),
+  closeSearch:()=>palette.close({restore:true}),pendingRepair:()=>favorites.pendingRepair(),
   select(next,page){
     menu.close();
     part=next;
@@ -181,7 +181,7 @@ function mount(page={}){
     if(current.documents?.some(doc=>doc.kind==="node" && doc.id===link.dataset.docLink))link.dataset.node="true";
   }
   editor.tools();
-  favorites(current,source,page.active);
+  favorites(current,source,page.active,page.repair);
   if(unavailable || part.error){
     $("#body-edit").disabled=true;
     for(const task of host.querySelectorAll("input[data-task]"))task.disabled=true;
@@ -292,7 +292,7 @@ async function reload(){
 }
 shortcuts.setContext(()=>({
   detailView:true,rulesView:false,dataFolderOpen:!!project,busy:busy || navigation.pending(),
-  hasSelection:false,menuOpen:menu.visible(),
+  hasSelection:false,menuOpen:menu.visible(),searchOpen:palette.isOpen(),searchPreview:search.previewing(),
 }));
 registerArticleCommand({project:()=>project,opener:navigation.opener,onError:notify});
 export async function readerControl({command,args,project:target}){

@@ -17,7 +17,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   let closing,finishing=false,refreshPending=false,arming=false;
   const history=workHistory({
     controls:true,commands:shortcuts.commands,
-    allowed:ctx=>ctx.detailView && !!current() && !writing && !navigating() && !refreshPending,
+    allowed:ctx=>ctx.detailView && !ctx.searchPreview && !!current() && !writing && !navigating() && !refreshPending,
   });
   const blocked=()=>writing || history.busy() || finishing || arming;
   const dirty=id=>drafts.has(id);
@@ -325,7 +325,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   ];
   for(const [id,button,title,run] of commands){
     shortcuts.commands.register({id,title,run,allowInInput:key=>key.includes("+") && !!document.activeElement?.closest(".cm-content"),
-      enabled:ctx=>!!selected() && !ctx.menuOpen && !ctx.dialogOpen && !blocked() && !navigating() && !button.disabled});
+      enabled:ctx=>!!selected() && !ctx.searchPreview && !ctx.menuOpen && !ctx.dialogOpen && !blocked() && !navigating() && !button.disabled});
     button.onclick=()=>shortcuts.commands.run(id);
   }
   return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,

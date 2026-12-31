@@ -2,22 +2,32 @@ import { $, $$ } from "./common.js";
 import { waitForZoom } from "./app-zoom.js";
 import { readerScrollHost } from "./reader-navigation.js";
 import { pointAt, relocate } from "./favorite-model.js";
-import { parseMarkdown, readOffset, readRange, sourceOffset, sourcePoint } from "./reader-markdown.js";
+import { parseMarkdown, readOffset, readRange, readRanges, sourceOffset, sourcePoint } from "./reader-markdown.js";
 
 // Each visit keeps a position in the source and the pixel inset of that
 // position in its pane. Raw scroll offsets are the fallback for blank space.
 export function readerPosition({part,view,active}){
   let restore;
   const pane=()=>$(".reading"),host=()=>$(".markdown-host");
-  function range(from,to=from,segment){
+  function range(from,to=from){
     const cm=view();
-    if(!cm)return readRange(host(),from,to,segment);
+    if(!cm)return readRange(host(),from,to);
     if(!Number.isInteger(from) || !Number.isInteger(to) || from<0 || to<from || to>cm.state.doc.length)return null;
     const a=cm.domAtPos(from),b=cm.domAtPos(to);
     const r=document.createRange();
     r.setStart(a.node,a.offset);
     r.setEnd(b.node,b.offset);
     return r;
+  }
+  function ranges(){
+    const cm=view(),mapped=readRanges(host());
+    return segment=>{
+      const {from,to}=segment;
+      if(cm && (from<cm.viewport.from || to>cm.viewport.to))return null;
+      // Link and callout widgets use the exact same source spans as the
+      // reading view. CodeMirror alone can only locate the whole widget.
+      return mapped(from,to,segment) || (cm ? range(from,to) : null);
+    };
   }
   function showMatch(from){
     const cm=view();
@@ -141,5 +151,5 @@ export function readerPosition({part,view,active}){
   $("#body").addEventListener("load",ev=>{
     if(ev.target.closest(".markdown-host") && !ev.target.matches(".cm-widgetBuffer"))restore?.();
   },true);
-  return {capture,range,reset,selection,preserve,reveal,showMatch,cancel};
+  return {capture,ranges,reset,selection,preserve,reveal,showMatch,cancel};
 }

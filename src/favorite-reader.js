@@ -251,7 +251,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
     allowInInput: key=>!!view()?.hasFocus && key.includes("+"),
-    enabled: (ctx) => ctx.detailView && !ctx.menuOpen && writable() && !editing() && !repair && !selected(),
+    enabled: (ctx) => ctx.detailView && !ctx.searchPreview && !ctx.menuOpen && writable() && !editing() && !repair && !selected(),
     run(){
       if(view()?.hasFocus){
         if(dirty(part.id))return speak("저장한 뒤 이 위치를 고정하세요.");
@@ -331,7 +331,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
   }
   const observer = new ResizeObserver(layout);
   window.addEventListener("focus", () => connect());
-  function bind(next,shown,old) {
+  function bind(next,shown,old,savedRepair) {
     clearTimeout(retry);
     if(!next || data?.project!==next.project || data.revision!==next.revision || data.doc.id!==next.doc.id)
       synced=false;
@@ -341,7 +341,8 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
       channel=null;
       stars.clear();
     }
-    if(!next || part?.id!==shown?.id)repair=null;
+    if(!next || part?.id!==shown?.id)
+      repair=next && savedRepair?.id===shown?.id ? savedRepair : null;
     data=next;
     part=shown;
     active=range=null;
@@ -383,7 +384,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
   bind.requesting=()=>waiting;
   bind.active=()=>active;
   bind.layout=layout;
-  bind.repairing=()=>!!repair;
+  bind.pendingRepair=()=>repair;
   bind.invalidate=()=>{synced=false;paint();};
   bind.clear=clear;
   return bind;

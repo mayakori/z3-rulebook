@@ -307,28 +307,54 @@ export function readOffset(node, offset) {
   return +span.dataset.mdFrom+within;
 }
 
-export function readRange(host, from, to=from, segment) {
-  if (from==null || to==null || to<from) return null;
-  let start, end;
+// A redraw owns this snapshot. Switching tabs or scrolling CodeMirror can
+// replace text nodes without changing the host, so never cache it on the host.
+export function readRanges(host) {
+  const spans=[];
   for (const el of host.querySelectorAll("[data-md-from]")) {
     const node = el.firstChild, at=+el.dataset.mdFrom;
     if (node?.nodeType!==Node.TEXT_NODE || el.closest(".note-embed")) continue;
     const token=el.hasAttribute("data-md-to");
     const limit=token ? +el.dataset.mdTo : at+node.length;
-    if (token && at===from && limit===to && segment?.displayFrom!=null) {
-      if (segment.displayTo>node.length) return null;
-      start={node,offset:segment.displayFrom};
-      end={node,offset:segment.displayTo};
-      break;
-    }
-    const offset=pos=>token ? (pos===limit ? node.length : 0) : pos-at;
-    if (from>=at && from<=limit) start={node,offset:offset(from)};
-    if (to>=at && to<=limit) end={node,offset:offset(to)};
-    if (start && end) break;
+    spans.push({node,at,limit,token});
   }
-  if (!start || !end) return null;
-  const range=document.createRange();
-  range.setStart(start.node,start.offset);
-  range.setEnd(end.node,end.offset);
-  return range;
+  // Footnotes can appear after text that follows them in the source.
+  spans.sort((a,b)=>a.at-b.at);
+  function spanAt(pos,end=false) {
+    let low=0, high=spans.length;
+    while (low<high) {
+      const mid=(low+high)>>1;
+      if (spans[mid].at<=pos) low=mid+1;
+      else high=mid;
+    }
+    const span=spans[low-1];
+    if (!span || pos>span.limit) return null;
+    // At a shared boundary start in the next span and end in the previous one.
+    if (end && span.at===pos && spans[low-2]?.limit===pos) return spans[low-2];
+    return span;
+  }
+  const offset=(span,pos)=>span.token ? (pos===span.limit ? span.node.length : 0) : pos-span.at;
+  return (from,to=from,segment)=>{
+    if (from==null || to==null || to<from) return null;
+    const start=spanAt(from);
+    if (!start) return null;
+    const end=to<=start.limit ? start : spanAt(to,true);
+    if (!end) return null;
+    // A literal between two CodeMirror widgets belongs to the editor.
+    if (segment && from<to && (start.limit===from || end.at===to)) return null;
+    const range=document.createRange();
+    if (segment?.displayFrom!=null) {
+      if (!start.token || start.at!==from || start.limit!==to || segment.displayTo>start.node.length) return null;
+      range.setStart(start.node,segment.displayFrom);
+      range.setEnd(start.node,segment.displayTo);
+    } else {
+      range.setStart(start.node,offset(start,from));
+      range.setEnd(end.node,offset(end,to));
+    }
+    return range;
+  };
+}
+
+export function readRange(host, from, to, segment) {
+  return readRanges(host)(from,to,segment);
 }

@@ -46,7 +46,11 @@ test("F09A reader finds formatted text across inline elements without replacing 
   const original=strong.firstChild;
   type("경계 사례");
   expect(find("[data-result=c] .palette-snippet")?.textContent).toBe("경계 사례");
-  type("부족해도 석유 공급망에");
+  const scans=vi.spyOn(find(".markdown-host"),"querySelectorAll");
+  try{
+    type("부족해도 석유 공급망에");
+    expect(scans.mock.calls.filter(([s])=>s==="[data-md-from]")).toHaveLength(1);
+  }finally{scans.mockRestore();}
   expect(highlighted()).toBe("부족해도석유공급망에");
   expect(strong.firstChild).toBe(original);
   expect(find("#palette-evidence")).toBeNull();

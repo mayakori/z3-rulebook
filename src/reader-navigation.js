@@ -9,7 +9,7 @@ export function readerScrollHost() {
 
 // The native window owns the root ID. A tab visit changes only the right
 // pane. Both sorts of visit belong to the same pair of history stacks.
-export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch}) {
+export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch, pendingRepair}) {
   const back=[], forward=[], tabs=new Map(), children=new Map();
   let changing=false,channel,project,generation=0;
   const pending=()=>changing;
@@ -74,20 +74,28 @@ export function installReaderNavigation({current, selected, parts, capture, disp
   // forward stack or the recent list. A confirmed switch records just once.
   function search(previous){
     let origin=remember(previous);
+    // A lost bookmark belongs to this temporary context only. It must
+    // never be stored in a visit or applied to another document.
+    let repair=pendingRepair();
     function show(id=origin.id){
       if(current().doc.id!==origin.root)return false;
       if(selected().id===id)return true;
       const target=parts().find(p=>p.id===id);
       if(!selectable(target))return false;
-      select(target,id===origin.id ? origin : {...tabs.get(tabKey(origin.root,id)),
+      select(target,id===origin.id ? {...origin,repair} : {...tabs.get(tabKey(origin.root,id)),
         expanded:origin.expanded,facts:origin.facts});
       return true;
     }
-    function commit(){
-      if(selected().id===origin.id || current().doc.id!==origin.root)return;
-      record(origin);
-      visit(selected().id);
+    function commit(body){
+      if(current().doc.id!==origin.root)return;
+      if(selected().id!==origin.id){
+        record(origin);
+        visit(selected().id);
+      }else if(!body)return;
+      // A confirmed paragraph is now the reading position, even on the
+      // same tab. Looking up a statement or a formula leaves it untouched.
       origin=remember();
+      repair=pendingRepair();
     }
     return {show,commit,origin:()=>origin,focus:()=>linkTarget(origin.link)};
   }
@@ -202,7 +210,8 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     shortcuts.commands.register({id,title:(index+1)+"번째 탭으로 이동",allowInInput,
       enabled(ctx){
         const target=parts()[index];
-        return canSwitch(ctx) && selectable(target) && target!==selected();
+        // A previewed tab is visible but has not been visited yet.
+        return canSwitch(ctx) && selectable(target) && (target!==selected() || ctx.searchOpen);
       },
       run:()=>tab(parts()[index].id),
     });

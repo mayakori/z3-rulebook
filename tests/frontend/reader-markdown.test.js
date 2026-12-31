@@ -4,7 +4,7 @@ import {installThemeControls} from "../../src/markdown/theme-controls.js";
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
 import {findTargets} from "../../src/palette-model.js";
 import {
-  markdownBlocks, markdownHit, mountEditor, parseMarkdown, readOffset, readRange,
+  markdownBlocks, markdownHit, mountEditor, parseMarkdown, readOffset, readRange, readRanges,
   renderMarkdown, resolveAnchor, sourceOffset, sourcePoint,
 } from "../../src/reader-markdown.js";
 import {
@@ -106,6 +106,55 @@ test("maps visible Markdown to Unicode source positions and skips hidden syntax"
     expect(searchMarkdown(linked,"다음")[0].from).toBe(linked.body.indexOf("다음"));
     expect(parseMarkdown(linked).runs.every(r=>linked.body.slice(r.from,r.from+r.text.length)===r.text)).toBe(true);
   }
+});
+
+test("indexes Markdown source spans once per redraw across many paragraph matches", () => {
+  const count=256;
+  const doc=part(Array(count).fill("😀 출력 상한").join("\n\n"));
+  renderMarkdown(doc,host);
+  const hits=searchMarkdown(doc,"출력");
+  const paragraphs=host.querySelectorAll("p");
+  expect(hits).toHaveLength(count);
+  const scans=vi.spyOn(host,"querySelectorAll");
+  const visits=vi.spyOn(Element.prototype,"closest");
+  const range=readRanges(host);
+  // Search order need not follow the source order.
+  for (let i=count-1;i>=0;i--) {
+    const {from,to}=hits[i];
+    const selected=range(from,to);
+    expect(selected.startContainer).toBe(paragraphs[i].firstChild.firstChild);
+    expect(selected.toString()).toBe("출력");
+  }
+  expect(scans).toHaveBeenCalledTimes(1);
+  expect(visits.mock.calls.length).toBeLessThanOrEqual(count*2);
+  visits.mockRestore();
+  scans.mockRestore();
+
+  // Same host, new DOM. At adjacent boundaries the selected characters
+  // determine which text node owns each endpoint.
+  const adjacent=part("앞[[id:n]][[id:c]]뒤");
+  renderMarkdown(adjacent,host);
+  const fresh=readRanges(host);
+  const left=adjacent.body.indexOf("[["), right=adjacent.body.lastIndexOf("[[");
+  const last=adjacent.body.indexOf("뒤");
+  const title=fresh(right,last,{displayFrom:0,displayTo:2});
+  expect(title.toString()).toBe("출력");
+  expect(title.startContainer.parentElement.closest(".doc-link").dataset.docLink).toBe("c");
+  expect(fresh(left,right).toString()).toBe("강화 효과");
+  expect(fresh(0,left).endContainer).toBe(host.querySelector("p").firstChild.firstChild);
+  expect(fresh(last,last+1).startContainer).toBe(host.querySelector("p").lastChild.firstChild);
+  expect(fresh(0,last+1).toString()).toBe("앞강화 효과출력 상한뒤");
+  expect(fresh(last+2)).toBeNull();
+
+  const live=part("[[id:n]]본문[[id:c]]");
+  view=mountEditor(live,host);
+  const widgets=readRanges(host);
+  const [literal]=searchMarkdown(live,"본문")[0].segments;
+  const [generated]=searchMarkdown(live,"강화")[0].segments;
+  expect(widgets(literal.from,literal.to,literal)).toBeNull();
+  expect(widgets(generated.from,generated.to,generated).toString()).toBe("강화");
+  view.dispatch({selection:{anchor:1}});
+  expect(readRanges(host)(generated.from,generated.to,generated)).toBeNull();
 });
 
 test("resolves unique project links and limits embeds to local content", async () => {
