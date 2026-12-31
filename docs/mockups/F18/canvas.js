@@ -608,6 +608,60 @@
     cue("묶음 이동", "선택한 두 캔버스를 ‘검토 완료’에 놓으면 이동하고, 노드 뷰에 놓으면 각각 새 탭에서 열립니다.",
       "선택 항목 옮기기", () => movePair(tree.find("archive")));
   }
+  // Saved views use only the existing example documents. Each opens with
+  // its own graph and selection, including the previews in the file list.
+  const samples=[
+    ["석유 공급 조건","fo"],["증기와 강화","stu"],["발전기 연료 경로","fot"],["두 설비의 공급망","fots"],
+    ["터빈 기본 배치","ts"],["터빈 출력 비교","tos"],["터빈과 발전기","to"],["터빈 전체 연결","tosu"],
+    ["강화 대상","ut"],["강화와 증기 공급","uts"],["강화 전후 출력 상한","uto"],["강화 영향 범위","utsof"],
+    ["석유 발전기 기본 배치","of"],["발전기 출력 상한","ot"],["발전기와 석유","oft"],["발전기 전체 연결","oftsu"],
+    ["설비 배치 초안","otfu"],["연료별 출력 비교","sotf"],["증기터빈 출력 강화 및 석유 발전기 공급 조건 비교","tsouf"],["전체 생산 흐름","fotsu"],
+  ];
+  function sampleCanvas(parent,index) {
+    const [name,ids]=samples[index%samples.length];
+    const page=sheet();
+    page.selected=ids[0];
+    page.zoom=80+(index%3)*10;
+    for (const id of ids) {
+      const [x,y]=point[id];
+      page.layout.points[id]=[index%2 ? 1-x : x, y];
+    }
+    return tree.add(snapshot([page]),name,parent);
+  }
+  function testScene() {
+    scene(6);
+    const selected=new Set(tree.chosen), current=tree.find(tree.current);
+    for (const [id,name,parent] of [
+      ["machines","설비별 검토",""],["turbines","증기터빈","machines"],
+      ["upgrades","강화 시안","turbines"],["generators","석유 발전기","machines"],
+    ]) {
+      const folder={id,name,parent,collapsed:false};
+      tree.model.folders.push(folder);
+      tree.index.set(id,folder);
+    }
+    const parents=["group1","turbines","upgrades","generators",""];
+    samples.forEach((_,i)=>sampleCanvas(parents[Math.floor(i/4)],i));
+    tree.find("upgrades").collapsed=true;
+    tree.setCurrent(current);
+    tree.chosen=selected;
+    tree.render();
+    tree.tree.scrollTop=0;
+    cue("자유 테스트","캔버스 24개와 폴더 7개가 있습니다. 폴더를 선택하고 ‘예시 5개 추가’를 누르면 더 채울 수 있습니다.",
+      "선택 항목 옮기기",()=>movePair(tree.find("archive")));
+  }
+  function addSamples() {
+    dismiss(false);
+    tree.edit?.blur();
+    const parent=tree.folder;
+    const start=tree.model.items.length;
+    const added=Array.from({length:5},(_,i)=>sampleCanvas(parent,start+i));
+    tree.chosen=new Set(added.map(item=>item.id));
+    tree.anchor=added[0].id;
+    explorer(true);
+    renderTabs();
+    tree.row(tree.current)?.focus({preventScroll:true});
+    cue("예시 추가",`‘${tree.find(parent)?.name || "최상위"}’에 캔버스 5개를 추가했습니다. 지금 바로 함께 끌 수 있습니다.`);
+  }
   function movePair(dest) {
     const items=tree.entries().filter(item=>tree.chosen.has(item.id));
     if (!dest || !items.length) return cue("묶음 이동", "옮길 항목과 목적지 폴더를 확인하세요.", "장면 초기화",()=>scene(6));
@@ -1011,14 +1065,16 @@
     } else if (button.id === "compare") {
       const show=$("#questions").hidden;
       comparisons(show);
-      if (!show) scene(6);
+      if (!show) testScene();
+    } else if (button.id === "more-samples") {
+      addSamples();
     } else if (button.id === "files") {
       dismiss(false);
       inspectLocation();
     } else if (button.id === "reset") {
       comparisons(false);
       resetSizes();
-      scene(6);
+      testScene();
     } else if (button.id === "reset-sizes") {
       resetSizes();
       dismiss();
@@ -1211,6 +1267,7 @@
     const code = location.hash.slice(1);
     comparisons(/^[12][AB]$/.test(code));
     if (!$("#questions").hidden) compare(code);
+    else if (!code || code==="test") testScene();
     else if (["demo","organize","drag","folder","order","end","list"].includes(code)) play(code);
     else if (code==="gap") scene(9,true);
     else {
