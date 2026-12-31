@@ -192,10 +192,28 @@ single("F18.CANVASES", async (app,row) => {
   await p.keyboard.press("Control+Shift+s");
   await name("추가 배치");
   const drag=async (source,where,ratio,check)=>{
-    const a=await source.locator("span").boundingBox(), b=await where.boundingBox();
+    await source.scrollIntoViewIfNeeded();
+    const a=await source.locator("span").boundingBox();
     await p.mouse.move(a.x+6,a.y+a.height*.5);
     await p.mouse.down();
     try {
+      // At 200% zoom the previous move may have scrolled the first row out
+      // of the panel. Reach it with the same edge scrolling as a real drag.
+      const edge=await where.evaluate(el=>{
+        if (!el.closest("#tree")) return null;
+        const box=el.getBoundingClientRect(), tree=el.closest("#tree").getBoundingClientRect();
+        if (box.top<tree.top) return [tree.left+60,tree.top+3,"up"];
+        if (box.bottom>tree.bottom) return [tree.left+60,tree.bottom-3,"down"];
+        return null;
+      });
+      if (edge) {
+        await p.mouse.move(edge[0],edge[1],{steps:7});
+        await p.waitForFunction(direction=>{
+          const tree=document.querySelector("#tree");
+          return direction==="up" ? tree.scrollTop===0 : tree.scrollTop+tree.clientHeight>=tree.scrollHeight-1;
+        },edge[2]);
+      }
+      const b=await where.boundingBox();
       await p.mouse.move(b.x+b.width*.55,b.y+b.height*ratio,{steps:9});
       await check();
     } finally { await p.mouse.up(); }
@@ -218,6 +236,12 @@ single("F18.CANVASES", async (app,row) => {
   await p.keyboard.press("Control+y");
   assert.equal(await entry("추가 배치").getAttribute("data-folder"),await destination.getAttribute("data-branch"));
   await drag(destination,folder,.15,async()=>{
+    assert.equal(await at("#canvas-ghost").getAttribute("data-kind"),"insert",JSON.stringify(await p.evaluate(()=>{
+      const tree=document.querySelector("#tree");
+      return {scroll:tree.scrollTop,height:tree.clientHeight,
+        positions:Array.from(tree.querySelectorAll("[data-entry]"),el=>el.getBoundingClientRect().top),
+        ghost:document.querySelector("#canvas-ghost").textContent};
+    })));
     assert.equal(await at(".canvas-insertion").getAttribute("data-side"),"before");
   });
   assert.equal(await at("#tree [data-branch] span").first().innerText(),"검토 완료");
