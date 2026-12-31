@@ -214,7 +214,9 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
       }
     }
     if (mode()==="find") {
-      if (reader) readerSearch.paint(session.rows,item.hits[session.spot],scroll);
+      if (reader) {
+        if (!readerSearch.paint(session.rows,item.hits[session.spot],scroll)) return false;
+      }
       else highlightResult(item,scroll,session.spot);
     }
     say(item.doc.name);
@@ -408,10 +410,15 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
       }
     }
     if (mode()==="find") {
-      remember(session.text);
       session.collapsed=true;
-      show();preview(true);
+      show();
+      if (preview(true)===false) {
+        session.collapsed=false;
+        refresh();
+        return;
+      }
       readerSearch?.commit();
+      remember(session.text);
       focus(input);
       return;
     }

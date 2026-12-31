@@ -116,11 +116,11 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
   function paint(results,chosen,scroll){
     const rows=results.filter(row=>row.doc && !row.disabled);
     const current=rows.find(row=>row.hits.includes(chosen));
-    if(!current)return;
-    if(scroll && session){
+    if(!current)return false;
+    if(session){
       const tab=chosen.block!=null || current.section?.title ? current.id : undefined;
-      if(!session.show(tab))return;
-      position.cancel();
+      if(!session.show(tab))return false;
+      if(scroll)position.cancel();
     }
     const fact=paintFacts(rows,chosen);
     const id=selected().id;
@@ -174,6 +174,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     };
     redraw();
     if(scroll && fact)restoreInset=revealReaderMatch(fact);
+    return true;
   }
   const previewing=()=>!!session && session.origin().id!==selected().id;
   return {sections,begin,reset,cancel,previewing,commit:()=>session?.commit(bodyMatch),clear,paint,refresh:()=>redraw?.()};

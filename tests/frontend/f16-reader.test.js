@@ -288,6 +288,46 @@ test("F16 search commits one visit across previews and keeps Ctrl Tab on the rea
   expect(find("#repair-cancel").hidden).toBe(true);
 });
 
+test("F16 losing the search origin during a preview falls back to the root without a phantom visit",async()=>{
+  const [original]=data.extras;
+  const surviving={id:"fuel",kind:"note",title:"연료",file:"fuel.md",body:"보급 경로",bodyStart:3,contentVersion:"f1"};
+  const setExtras=async extras=>{
+    data={...data,revision:data.revision+1,extras,
+      documents:[data.doc,...data.nodes,...extras.map(x=>({...x,name:x.title}))]};
+    refresh();
+    await vi.waitFor(()=>expect(!!select("fuel") && !!select("sim")===extras.includes(original)).toBe(true));
+  };
+  for(const action of ["formula","cancel","body"]){
+    await setExtras([original,surviving]);
+    find(".reading").scrollTop=83;
+    select("sim").click();
+    events.length=0;
+    key("f");
+    query("보급");
+    expect(tab()).toBe("fuel");
+    await setExtras([surviving]);
+    expect(tab()).toBe("fuel");
+    if(action==="formula"){
+      query("130kW");
+      expect(find(".facts .comparison .palette-hit")?.textContent).toBe("130");
+      expect(tab()).toBe("c");
+    }
+    if(action!=="cancel")key("Enter",{ctrlKey:false});
+    key("Escape",{ctrlKey:false});
+    expect(events.filter(e=>e.type==="visit").map(e=>e.id)).toEqual(action==="body" ? ["fuel"] : []);
+    expect(events.filter(e=>e.type==="record").map(e=>e.text)).toEqual(
+      action==="body" ? ["보급"] : action==="formula" ? ["130kW"] : []);
+    expect(find("#article-back").title).not.toContain(original.title);
+    if(action==="body"){
+      expect(tab()).toBe("fuel");
+      find("#article-back").click();
+    }
+    expect(tab()).toBe("c");
+    expect(find(".reading").scrollTop).toBe(83);
+    expect(command("navigate_article")).toEqual([]);
+  }
+});
+
 test("F16 confirmed matches keep the callout and position in reading and live editing",async()=>{
   vi.stubGlobal("CSS",{...globalThis.CSS,highlights:new Map()});
   vi.stubGlobal("Highlight",Set);

@@ -77,11 +77,23 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     // A lost bookmark belongs to this temporary context only. It must
     // never be stored in a visit or applied to another document.
     let repair=pendingRepair();
-    function show(id=origin.id){
+    function show(id){
       if(current().doc.id!==origin.root)return false;
-      if(selected().id===id)return true;
-      const target=parts().find(p=>p.id===id);
+      const list=parts();
+      // A refresh can keep the preview mounted after its origin disappears.
+      // Restore the root's own reading position, never the preview or a
+      // deleted tab's bookmark. A recoverable draft is still a valid origin.
+      if(!selectable(list.find(p=>p.id===origin.id))){
+        const root=list[0];
+        if(!selectable(root) || root.id!==origin.root)return false;
+        origin={...tabs.get(tabKey(root.id,root.id)),root:root.id,id:root.id,name:root.name,
+          expanded:origin.expanded,facts:origin.facts,link:null};
+        repair=null;
+      }
+      id??=origin.id;
+      const target=list.find(p=>p.id===id);
       if(!selectable(target))return false;
+      if(selected().id===id)return true;
       select(target,id===origin.id ? {...origin,repair} : {...tabs.get(tabKey(origin.root,id)),
         expanded:origin.expanded,facts:origin.facts});
       return true;
