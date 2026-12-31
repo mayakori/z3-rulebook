@@ -36,7 +36,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   const board=$("#rg-board");
   const {commands}=shortcuts;
   let session, history=emptySearch(), project, channel, composing=null, draft="";
-  let grabbing, pending, callerFocus, lastPointer;
+  let grabbing, pending, callerFocus;
   let stopOpening, sections;
   const mode = ()=>session?.mode;
   const active = ()=>session?.rows[session.index];
@@ -542,10 +542,14 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   host.onmousedown=ev=>{if(ev.target!==input)ev.preventDefault();};
   const pointedHit=target=>mode()==="find" ? Number(target.closest("[data-hit]")?.dataset.hit || 0) : 0;
   document.addEventListener("pointermove",ev=>{
+    if (!session || popup.hidden) return;
     const coords=ev.clientX+","+ev.clientY;
+    // Keep a stationary pointer from undoing keyboard navigation, but
+    // only for the lifetime of this search.
+    if (session.lastPointer===coords) return;
+    session.lastPointer=coords;
     const row=ev.target.closest?.("[data-option]");
-    if(row && list.contains(row) && lastPointer!==coords) choose(+row.dataset.option,false,pointedHit(ev.target));
-    lastPointer=coords;
+    if (row && list.contains(row)) choose(+row.dataset.option,false,pointedHit(ev.target));
   });
   list.onclick=ev=>{
     const el=ev.target.closest("[data-option]");

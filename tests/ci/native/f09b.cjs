@@ -189,33 +189,47 @@ single("F09B.PALETTE",async(app,row)=>{
   await focus(other);
   // Measure the actual matched line while the results are still open,
   // including the stacked, 200% reader where the list covers the first lines.
-  async function shownAt(selector) {
-    await other.waitForFunction(selector=>{
+  async function shownAt(selector,option) {
+    const measure=selector=>{
       const popup=document.querySelector("#palette-popup");
-      if (popup.hidden || document.activeElement.id!=="palette-query") return false;
       const match=selector===".facts" ? document.querySelector(".facts .palette-hit") :
         [...CSS.highlights.get("rulegraph-reader-find") || []].find(range=>
           range.startContainer.parentElement.closest(selector));
       const line=match?.getClientRects()[0];
-      if (!line) return false;
       const box=document.querySelector("#body").getBoundingClientRect();
       const menu=popup.getBoundingClientRect();
-      const covered=line.left<menu.right && line.right>menu.left;
-      return line.top>=Math.max(box.top,covered ? menu.bottom : 0)-1 && line.bottom<=box.bottom+1;
-    },selector,{timeout:3000});
+      const covered=line && line.left<menu.right && line.right>menu.left;
+      const top=Math.max(box.top,covered ? menu.bottom : 0);
+      return {selector,top,bottom:box.bottom,match:[line?.top,line?.bottom],
+        option:popup.querySelector("[aria-selected=true]")?.dataset.option,
+        focus:document.activeElement.id,open:!popup.hidden};
+    };
+    const visible=location=>location.open && location.option===String(option) && location.focus==="palette-query" &&
+      location.match[0]!=null && location.match[0]>=location.top-1 && location.match[1]<=location.bottom+1;
+    const until=Date.now()+3000;
+    let location;
+    do {
+      await other.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+      location=await other.evaluate(measure,selector);
+    } while (!visible(location) && Date.now()<until);
+    (row.locations??=[]).push(location);
+    if (!visible(location)) {
+      await capture(other,"follow-failure");
+      assert.fail("Reader preview outside visible area "+JSON.stringify(location));
+    }
   }
   await local.fill("130kW");
   assert.deepEqual(await localIds(),["c","c","simulation"]);
   assert.equal(await highlighted(),"130kW130kW");
   assert.equal((await other.locator(".facts mark.palette-hit").allTextContents()).join(""),"130kW");
-  await shownAt(".extra td");
+  await shownAt(".extra td",0);
   await local.press("ArrowDown");
-  await shownAt(".facts");
+  await shownAt(".facts",1);
   await other.locator("[data-result=c]").nth(1).hover();
-  await shownAt(".reading > .markdown");
+  await shownAt(".reading > .markdown",2);
   await capture(other,"reader-follow-text");
   await other.locator("[data-result=simulation]").hover();
-  await shownAt(".extra td");
+  await shownAt(".extra td",0);
   assert.equal(await highlighted(),"130kW130kW");
   await capture(other,"reader-follow-table");
   await local.press("Escape");

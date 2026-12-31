@@ -153,6 +153,21 @@ test("F09A preview places the actual matching line below the open search list",(
   }
 });
 
+test("F09A the first hover after reopening search may reuse the previous coordinates",()=>{
+  const hoverBody=()=>find("[data-result=c]").dispatchEvent(
+    new PointerEvent("pointermove",{bubbles:true,clientX:167,clientY:157}));
+  type("130kW");
+  hoverBody();
+  expect(find("[data-result=c]").ariaSelected).toBe("true");
+  press("Escape");
+  press("f",true);
+  type("130kW");
+  expect(find("[data-result=simulation]").ariaSelected).toBe("true");
+  hoverBody();
+  expect(find("[data-result=c]").ariaSelected).toBe("true");
+  expect(document.activeElement).toBe(field());
+});
+
 test("F09A lists and highlights all reader occurrences across documents including overlaps",()=>{
   type("터빈");
   const rows=()=>[...document.querySelectorAll("#palette-results [data-result]")];

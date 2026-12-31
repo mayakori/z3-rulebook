@@ -132,6 +132,7 @@ cases = [
   {key="TABLE",test="F09A reader searches attached titles and table cells and scrolls to the selected source",input="추가 문서 제목과 표의 130kW 검색",expected="현재 창에서 표 셀로 이동, 새 창 없음"},
   {key="FOLLOW",test="F09A reader follows hover and keyboard without confirming or losing the reading position",input="130kW 문단과 표 사이에 마우스·방향키 이동, Esc",expected="확정 전 해당 위치로 이동, 정지 포인터 무시, 입력 포커스와 전체 강조 유지, 취소 시 스크롤 복원"},
   {key="OCCLUSION",test="F09A preview places the actual matching line below the open search list",input="검색 목록 뒤에 들어간 문단의 일치 구절",expected="목록 아래의 보이는 영역에 배치하고 Esc로 복귀"},
+  {key="HOVER_REOPEN",test="F09A the first hover after reopening search may reuse the previous coordinates",input="검색 닫기와 재호출 후 같은 좌표의 결과에 마우스 이동",expected="이전 세션 좌표를 무시하고 새 검색의 결과를 선택"},
   {key="MODES",test="F09A reader Tab and icon cycle only between find and the independent Codex draft",input="상세 창 검색과 Codex를 Tab 및 아이콘으로 왕복",expected="두 입력만 순환, 검색과 초안 보존, 메인 호출 없음"},
   {key="NOTE",test="F09A reader switches the content index when opening a standalone note",input="본문 링크로 세부 문서로 이동",expected="새 문서의 본문만 검색"},
   {key="ALL",test="F09A lists and highlights all reader occurrences across documents including overlaps",input="문단과 추가 문서의 반복 구절, 가가가에서 가가, 반복된 수치",expected="위치별 행과 동시 강조, 선택과 재검색 정확성"},
