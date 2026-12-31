@@ -94,7 +94,9 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     return result;
   }
   function begin(previous){
-    session=navigation.search(previous);
+    // Tab can pause a search in Codex. Keep the original selection until
+    // the palette closes, even if the reader was remounted in the meantime.
+    session??=navigation.search(previous);
   }
   function clear(){
     redraw=null;
@@ -105,13 +107,10 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     restoreInset=null;
   }
   function reset(){
-    if(!session?.show())return;
-    const page=session.origin();
-    position.reset(page);
-    return page;
+    if(session?.show())position.reset(session.origin());
   }
   function cancel(){
-    const page=reset();
+    const page=session?.origin();
     const target=session?.focus();
     session=null;
     return {target,restoreSelection:()=>position.restoreSelection(page)};

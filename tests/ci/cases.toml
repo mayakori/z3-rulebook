@@ -129,6 +129,7 @@ keep = "초안과 방문 위치는 문서별로 유지한다. 원문·개인 설
 cases = [
   { key="LINK", test="F16 claim links and menus preserve node identity and the shared warning icon", input="원문의 노드 링크를 두 방식으로 열고 메뉴 확인", expected="동일한 노드 ID와 공통 원형 경고 아이콘을 사용한다." },
   { key="CONFIRMED_POINT", test="F16 confirmed matches keep the callout and position in reading and live editing", input="접힌 인용 안의 일치를 본문과 편집기에서 확정", expected="확정한 본문 구절과 펼친 상태를 유지하고 취소 시 원래 위치로 돌아감" },
+  { key="MODE_FOCUS", test="F16 search preserves reading selection through Codex mode until deliberate dismissal", input="다른 탭의 검색 결과에서 Codex 입력 모드 전환 후 Esc 또는 본문 클릭", expected="Esc는 기존 본문 선택을 복원하고 본문 클릭은 사용자가 새로 선택한 지점을 유지한다." },
   { key="INPUT_FOCUS", test="F16 search keeps input focus and IME selection across reading and editing previews", input="검색 도중 다른 탭으로 미리보기 전환 후 추가 입력·삭제·한글 조합", expected="검색 입력란의 포커스와 조합 중 선택 범위를 유지하고 본문을 수정하지 않는다." },
   { key="LOST_ORIGIN", test="F16 losing the search origin during a preview falls back to the root without a phantom visit", input="추가 문서 검색 미리보기 도중 출발 탭 삭제 후 확정 또는 취소", expected="기본 설명을 복귀 위치로 쓰고 삭제한 탭이나 엉뚱한 미리보기의 방문을 만들지 않음" },
   { key="PREVIEW_ACTION", test="F16 closing a preview never retargets a draft action to another tab", input="두 미저장 문서 사이에서 검색 미리보기 중 저장 버튼 누름", expected="출발 탭으로 되돌아갈 때 다른 문서에 작업이 적용되지 않음" },

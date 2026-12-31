@@ -54,7 +54,8 @@ export function readerPosition({part,view,active}){
   }
   function restoreSelection(position){
     const saved=position?.selection;
-    if(!saved || view() || saved.anchor===saved.head || queryFocused() || position.version!==part().contentVersion)return;
+    if(!saved || view() || saved.anchor===saved.head || queryFocused())return;
+    if(position.version!==part().contentVersion || position.id!=null && position.id!==part().id)return;
     const a=range(saved.anchor),b=range(saved.head);
     if(a && b)document.getSelection().setBaseAndExtent(a.startContainer,a.startOffset,b.startContainer,b.startOffset);
   }

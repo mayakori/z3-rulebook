@@ -130,9 +130,22 @@ async function expectUninterruptedSearch(page) {
   }
   await selected(page, "supply");
   await check("공급망");
+  // Move off the first result onto the base tab. Type the rest of the
+  // query there without refocusing the field; it should show supply again.
+  await keyboard.press("ArrowUp");
+  await selected(page, "c");
+  await check("공급망");
   await keyboard.press("Space");
   await keyboard.insertText("설계");
+  await selected(page, "supply");
   await check("공급망 설계");
+  await keyboard.press("Tab");
+  await selected(page, "c");
+  assert.equal(await page.locator("#command-palette").getAttribute("data-mode"), "codex");
+  await keyboard.press("Shift+Tab");
+  await selected(page, "supply");
+  assert.equal(await query.inputValue(), "공급망 설계");
+  assert.ok(await query.evaluate(el => el === document.activeElement && el.dataset.focusLosses === "0"));
   await keyboard.press("Escape");
   await selected(page, "c");
 }

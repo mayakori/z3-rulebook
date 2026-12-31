@@ -290,15 +290,18 @@ test("F16 search commits one visit across previews and keeps Ctrl Tab on the rea
 
 test("F16 search keeps input focus and IME selection across reading and editing previews",async()=>{
   const input=find("#palette-query"),selection=document.getSelection();
+  const pins=channels.get("rulegraph.favorites."+data.project);
+  pins.onmessage({data:{type:"state",revision:data.revision,keys:[],pinRevision:1}});
   const span=find(".markdown-host [data-md-from]");
   selection.collapse(span.firstChild,1);
   span.click();
+  expect(find("#position-state").textContent).toContain("9행 2열");
   selection.setBaseAndExtent(span.firstChild,2,span.firstChild,0);
   const type=(text,kind="insertText")=>{
     expect(document.activeElement).toBe(input);
     const start=input.selectionStart-(kind==="deleteContentBackward"?1:0);
     input.setRangeText(text,start,input.selectionEnd,"end");
-    input.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:kind,data:text}));
+    input.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:kind,data:text,isComposing:kind==="insertCompositionText"}));
   };
   const compose=(phase,data)=>input.dispatchEvent(new CompositionEvent("composition"+phase,{bubbles:true,data}));
   for(const editing of [false,true]){
@@ -332,19 +335,24 @@ test("F16 search keeps input focus and IME selection across reading and editing 
       expect([input.value,input.selectionStart,input.selectionEnd]).toEqual(["공급망과",4,4]);
       expect(document.activeElement).toBe(input);
       expect(blur).not.toHaveBeenCalled();
-      expect.soft(clear).not.toHaveBeenCalled();
-      expect.soft(restore).not.toHaveBeenCalled();
+      expect(clear).not.toHaveBeenCalled();
+      expect(restore).not.toHaveBeenCalled();
       expect(events.filter(e=>["record","visit"].includes(e.type))).toEqual([]);
+      if(editing){
+        key("Enter",{ctrlKey:false});
+        expect(blur).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(input);
+      }
     }finally{
       input.removeEventListener("blur",blur);
       clear.mockRestore();
       restore.mockRestore();
     }
-    if(editing)key("Enter",{ctrlKey:false});
     key("Escape",{ctrlKey:false});
     if(!editing){
       expect(tab()).toBe("c");
-      expect.soft(selection.toString()).toBe("기본");
+      expect([selection.toString(),selection.anchorOffset,selection.focusOffset]).toEqual(["기본",2,0]);
+      expect(find("#position-state").textContent).toContain("9행 2열");
       expect(document.activeElement).toBe(find(".markdown-host"));
     }else{
       expect(tab()).toBe("sim");
@@ -354,6 +362,45 @@ test("F16 search keeps input focus and IME selection across reading and editing 
       expect(events.filter(e=>e.type==="visit").map(e=>e.id)).toEqual(["sim"]);
       key("e");
     }
+  }
+});
+
+test("F16 search preserves reading selection through Codex mode until deliberate dismissal",()=>{
+  const input=find("#palette-query"),selection=document.getSelection();
+  const swap=()=>key("Tab",{ctrlKey:false});
+  for(const exit of ["draft","resume","click","confirm"]){
+    find(".markdown-host").focus();
+    const text=find(".markdown-host [data-md-from]").firstChild;
+    selection.setBaseAndExtent(text,2,text,0);
+    key("f");
+    query("계산");
+    expect(tab()).toBe("sim");
+    const blur=vi.fn();
+    input.addEventListener("blur",blur);
+    swap();
+    expect(tab()).toBe("c");
+    expect(find("#command-palette").dataset.mode).toBe("codex");
+    query("검토");
+    if(exit==="resume" || exit==="confirm"){
+      swap();
+      expect(input.value).toBe("계산");
+      expect(tab()).toBe("sim");
+    }
+    input.removeEventListener("blur",blur);
+    expect(blur).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input);
+    if(exit==="click"){
+      find(".reading").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}));
+      expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
+      expect(selection.isCollapsed).toBe(true);
+      continue;
+    }
+    if(exit==="confirm")key("Enter",{ctrlKey:false});
+    key("Escape",{ctrlKey:false});
+    expect(document.activeElement).toBe(find(".markdown-host"));
+    expect(tab()).toBe(exit==="confirm"?"sim":"c");
+    if(exit==="confirm")expect(selection.isCollapsed).toBe(true);
+    else expect.soft([selection.toString(),selection.anchorOffset,selection.focusOffset],exit).toEqual(["기본",2,0]);
   }
 });
 
