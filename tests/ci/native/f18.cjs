@@ -203,7 +203,11 @@ single("F18.CANVASES", async (app,row) => {
   };
   await drag(entry("추가 배치"),entry("보낼 배치"),.15,async()=>{
     assert.equal(await at("#canvas-ghost").getAttribute("data-kind"),"insert");
-    assert.ok(await at("#canvas-ghost svg[role=img]").isVisible());
+    const preview=at("#canvas-ghost svg[role=img]");
+    assert.ok(await preview.isVisible(),JSON.stringify(await at("#canvas-ghost").evaluate(el=>({
+      width:innerWidth,height:innerHeight,kind:el.dataset.kind,
+      svg:!!el.querySelector("svg[role=img]"),empty:!!el.querySelector(".file-empty"),
+    }))));
     assert.ok(await at("#tree .drop-list").isVisible());
     assert.equal((await at(".canvas-insertion").boundingBox()).height,2);
   });

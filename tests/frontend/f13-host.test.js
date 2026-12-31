@@ -28,6 +28,43 @@ const choose = async () => {
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
 };
 
+test("F18 pending window close blocks new canvas edits and restores shortcuts after a failed close",async()=>{
+  let rejectClose;
+  ipc.mockImplementation((cmd,args)=>{
+    if (cmd==="choose_folder") return catalog("closing-canvas");
+    if (cmd==="workspace_close" && args.proceed)
+      return new Promise((_,reject)=>{ rejectClose=reject; });
+    return true;
+  });
+  await choose();
+  const root=find("#rg-workbench");
+  const press=(key,shiftKey=false)=>document.body.dispatchEvent(new KeyboardEvent("keydown",{
+    key,ctrlKey:true,shiftKey,bubbles:true,cancelable:true,
+  }));
+  const edits=()=>ipc.mock.calls.filter(([cmd])=>cmd==="save_personal").length;
+  const tabs=()=>document.querySelectorAll("[data-work-tab]").length;
+  window.dispatchEvent(new Event("workspace-close"));
+  await vi.waitFor(()=>expect(rejectClose).toBeTypeOf("function"));
+  const before=edits();
+  try {
+    expect(root.inert).toBe(true);
+    for (const [key,shift] of [["t",false],["e",true],["s",false],["s",true]]) {
+      expect(press(key,shift)).toBe(true);
+    }
+    expect(tabs()).toBe(1);
+    expect(find("#explorer").hidden).toBe(true);
+    expect(edits()).toBe(before);
+  } finally {
+    rejectClose(Error("close rejected"));
+    await vi.waitFor(()=>expect(root.inert).toBe(false));
+  }
+  expect(press("t")).toBe(false);
+  expect(tabs()).toBe(2);
+  expect(press("e",true)).toBe(false);
+  expect(find("#explorer").hidden).toBe(false);
+  await flushPersonal();
+});
+
 test("F13 settings open uses live zoom and accepts only current reader requests", async () => {
   ipc.mockImplementation((cmd, args) => {
     if (cmd === "choose_folder") return catalog("here");

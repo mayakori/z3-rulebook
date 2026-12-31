@@ -2038,6 +2038,7 @@ keep = "문서 갱신은 설정 편집을 중단하지 않고 이전 폴더의 �
 cases = [
   { key="OPEN", test="F13 settings open uses live zoom and accepts only current reader requests", input="지난 폴더와 현재 폴더의 상세 창이 설정 열기를 요청", expected="현재 폴더에서만 메인이 적용 중인 배율로 열기" },
   { key="LIVE_ZOOM", test="F13 host forwards applied main and reader zoom to open settings", input="설정이 열린 상태에서 메인·문서 배율 변경", expected="현재 프로젝트의 적용된 배율을 설정으로 전달" },
+  { key="CLOSE_CANVAS", test="F18 pending window close blocks new canvas edits and restores shortcuts after a failed close", input="저장 완료 후 창 종료 대기 중 캔버스 키와 종료 거절", expected="대기 중 새 편집 없음, 거절 후 키 복구" },
   { key="KEEP_SHEET", test="F13 settings sync preserves F07 folded groups and undo until the sheet is replaced", input="분류 접기와 배치 후 외형·즐겨찾기·최근 방문을 따로 적용하고 마지막에 시트 교체", expected="기존 시트의 분류 접힘·배치·실행 취소를 유지하고 시트 교체 시 초기화" },
   { key="SYNC", test="F13 personal sync replaces both writers even with unchanged keybindings", input="같은 폴더에서 단축키는 그대로 두고 외형만 교체한 뒤 저장 실패와 재시도", expected="새 외형과 두 저장 결과 모두 현재 메인에 반영" },
   { key="SNAP", test="F13 snap application errors survive file saves and retry without rewriting", input="스냅 기본값 로드 후 22px 적용 실패, 파일 저장 성공", expected="적용 오류를 표시하고 스냅만 재시도" },

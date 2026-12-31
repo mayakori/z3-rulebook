@@ -191,7 +191,7 @@ const favorites = installFavorites({
       (skipped?" · "+skipped+"개 제외":"")+(duplicates?" · 중복 "+duplicates+"개":""));
   },
 });
-const interactionBlocked = () => stale || !catalog || $("#choose").disabled ||
+const interactionBlocked = () => root.inert || stale || !catalog || $("#choose").disabled ||
   graph.dragging() || list.dragging() || favorites.dragging() || menu.visible() || !!$("dialog[open]");
 const recent = installRecent({
   current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice, showContentDialog,
@@ -309,7 +309,7 @@ shortcuts.setContext((target) => ({
   menuOpen: !panel.hidden || menu.visible() || !$("#recent-menu").hidden || sheets.menuOpen(),
   // The native folder dialog is outside the WebView. Its entire transaction
   // owns the input until the new writer is installed or the user cancels.
-  dialogOpen: $("#choose").disabled,
+  dialogOpen: root.inert || $("#choose").disabled,
   busy,
 }));
 commands.register({
