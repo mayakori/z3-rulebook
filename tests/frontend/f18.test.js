@@ -847,11 +847,14 @@ test("F18 a folded folder and overlapping selections open once in tree order fro
 
 test("F18 ghost cancellation leaves selection and graph unchanged and empty folders never open",async()=>{
   await open();click("[data-list=t]");save("A");addFolder("빈 폴더");click(row("A"));
+  expect(all("#rg-board .rg-dropzone")).toEqual([find("#canvas-drop")]);
   const cancel=treeDrag(row("A"),"#rg-world");
   expect(find("#canvas-ghost svg[role=img]")).toBeTruthy();
   expect(find("#canvas-ghost").dataset.kind).toBe("open");
-  ctrl("t");ctrl("s",true);ctrl("e",true);
+  ctrl("t");ctrl("s",true);ctrl("e",true);ctrl("b");
+  expect(find("#library").hidden).toBe(false);
   cancel(true);
+  expect(find(".rg-dropzone").hidden).toBe(true);
   expect(find("#explorer").hidden).toBe(false);
   expect(row("A").getAttribute("aria-pressed")).toBe("true");
   expect(find("#canvas-ghost").hidden).toBe(true);

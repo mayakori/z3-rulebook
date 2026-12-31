@@ -395,6 +395,12 @@
 #rg-workbench #explorer .ghost-blocked { box-shadow: inset 0 0 0 var(--canvas-highlight-width) var(--hot) }
 #rg-workbench .dragging-entries [data-entry][aria-pressed=true] { opacity: .65 }
 #rg-workbench .dragging-entries #tree { cursor: grabbing }
-#rg-workbench #canvas-drop { z-index: 7; border-width: var(--canvas-highlight-width) }
-/* Keep the graph tools in hit testing as the pointer crosses the board. */
-#rg-workbench #rg-board:has(#canvas-drop:not([hidden])) :is(.rg-align,.rg-zoom) { visibility: visible }
+/* Both the node list and saved canvases use the same board drop zone.
+   Only a saved-canvas drag needs the graph tools to remain in hit testing. */
+#rg-workbench:has(#explorer.dragging-entries) #canvas-drop {
+  z-index: 7;
+  border-width: var(--canvas-highlight-width);
+}
+#rg-workbench:has(#explorer.dragging-entries) #rg-board:has(#canvas-drop:not([hidden])) :is(.rg-align,.rg-zoom) {
+  visibility: visible;
+}

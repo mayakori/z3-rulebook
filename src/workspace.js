@@ -89,7 +89,7 @@ function normalNotice() {
   );
 }
 const graph = createBoard({
-  listDragging: () => list.dragging() || favorites.dragging(),
+  listDragging: () => list.dragging() || favorites.dragging() || sheets.dragging(),
   changed: remember,
   enterSheet(id, previous) {
     if (interactionBlocked()) return;
@@ -126,7 +126,7 @@ const graph = createBoard({
 });
 const list = installLibrary({
   graph, remember, settled: finishGestures, history: () => history,
-  blocked: (foldOnly = false) => stale || $("#choose").disabled ||
+  blocked: (foldOnly = false) => stale || $("#choose").disabled || sheets.dragging() ||
     (!foldOnly && graph.dragging()) || !!$("dialog[open]"),
   place(ids, drop) {
     if (!ids.length || ids.some(id => index.byId.get(id)?.kind !== "node")) return;
@@ -169,7 +169,7 @@ const history = graphHistory({ commands, graph, list, current: () => ({ state, i
 const favorites = installFavorites({
   current: () => ({ state,index,writer,problems,listProblems,catalog }),
   graph, list, history, menu, openNode: openListNode, settled: finishGestures,
-  blocked: () => stale || $("#choose").disabled || !!$("dialog[open]"),
+  blocked: () => stale || $("#choose").disabled || sheets.dragging() || !!$("dialog[open]"),
   place({nodes,explicit,claims,skipped,duplicates},drop,folder) {
     if(!nodes.length) {
       favorites.report(skipped ? "사용 가능한 대상 없음 · " + skipped + "개 제외" : "빈 폴더입니다.");
@@ -316,7 +316,7 @@ commands.register({
   id: "library.toggle",
   title: "노드 리스트 접기·펼치기",
   enabled: (ctx) => ctx.rulesView && !ctx.menuOpen && !ctx.dialogOpen &&
-    !panes.dragging() && !graph.dragging() && !list.dragging() && !favorites.dragging(),
+    !panes.dragging() && !graph.dragging() && !list.dragging() && !favorites.dragging() && !sheets.dragging(),
   run: panes.toggleLibrary,
 });
 $("#library-toggle").onclick = () => commands.run("library.toggle");
