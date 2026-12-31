@@ -101,7 +101,9 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
       return;
     }
     if(d.pending){
-      if(part.body===d.pending.text && part.contentVersion!==d.base.contentVersion){
+      // A different note can have identical prose. Only the complete bytes
+      // of the published file, including its identity, confirm this write.
+      if(part.body===d.pending.text && part.contentVersion===d.pending.expectedVersion){
         d.base=part;
         d.error=null;
         if(d.text===part.body)drafts.delete(part.id);
@@ -207,7 +209,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
       if(version){
         d.base={...d.base,body:text,contentVersion:version};
         if(d.text===text)drafts.delete(id);
-      }else d.pending={text};
+      }else d.pending={text,expectedVersion:result.expectedVersion};
       refresh(result.detail,version && d.base);
     }catch(error){
       d.error=String(error);

@@ -53,6 +53,8 @@ fn replace_body(doc: &Document, raw: &str, body: &str) -> Result<String, String>
 pub(super) struct Edit {
     ticket: Uuid,
     id: String,
+    file_id: String,
+    header_hash: String,
     offset: usize,
     pieces: [Vec<u8>; 2],
     hashes: [String; 2],
@@ -64,7 +66,16 @@ enum BodyChange<'a> {
 }
 
 impl Edit {
-    fn new(id: &str, before: &str, after: &str) -> Self {
+    // Include the closing delimiter's optional line ending in the diff. The
+    // first body save can insert that newline into a formerly empty note.
+    fn parts<'a>(doc: &Document, raw: &'a str) -> (&'a str, &'a str) {
+        let (start, _) = body_offset(doc, raw);
+        raw.split_at(raw[..start].trim_end_matches(['\r', '\n']).len())
+    }
+
+    fn new(id: &str, doc: &Document, before: &str, after: &str) -> Self {
+        let (header, before) = Self::parts(doc, before);
+        let (_, after) = Self::parts(doc, after);
         let (a, b) = (before.as_bytes(), after.as_bytes());
         let offset = a.iter().zip(b).take_while(|(x, y)| x == y).count();
         let tail = a[offset..]
@@ -76,6 +87,8 @@ impl Edit {
         Self {
             ticket: Uuid::new_v4(),
             id: id.to_owned(),
+            file_id: doc.id.clone(),
+            header_hash: crate::catalog::digest(header),
             offset,
             pieces: [
                 a[offset..a.len() - tail].to_vec(),
@@ -88,16 +101,42 @@ impl Edit {
             undone: false,
         }
     }
-    fn replay(&self, text: &str, redo: bool) -> Result<String, String> {
+    // F2 in this window may update only tickets bound to the exact previous
+    // physical header. A rename elsewhere must still invalidate our tickets.
+    pub(super) fn renamed(
+        edits: &mut std::collections::VecDeque<Self>,
+        doc: &Document,
+        before: &str,
+        after: &str,
+    ) {
+        let old = crate::catalog::digest(Self::parts(doc, before).0);
+        let new = crate::catalog::digest(Self::parts(doc, after).0);
+        for edit in edits {
+            if edit.file_id == doc.id && edit.header_hash == old {
+                edit.header_hash.clone_from(&new);
+            }
+        }
+    }
+
+    fn replay(&self, doc: &Document, text: &str, redo: bool) -> Result<String, String> {
         let i = usize::from(redo);
-        if self.undone != redo || crate::catalog::digest(text) != self.hashes[1 - i] {
+        let (header, body) = Self::parts(doc, text);
+        if self.undone != redo
+            || self.file_id != doc.id
+            || crate::catalog::digest(header) != self.header_hash
+            || crate::catalog::digest(body) != self.hashes[1 - i]
+        {
             return Err(CHANGED.into());
         }
+        let at = header.len() + self.offset;
         let mut bytes = text.as_bytes().to_vec();
         bytes.splice(
-            self.offset..self.offset + self.pieces[1 - i].len(),
+            at..at + self.pieces[1 - i].len(),
             self.pieces[i].iter().copied(),
         );
+        if bytes.len() as u64 > storage::MAX_MD {
+            return Err("문서 크기가 4 MiB를 초과합니다.".into());
+        }
         String::from_utf8(bytes).map_err(|_| CHANGED.into())
     }
 }
@@ -108,6 +147,7 @@ pub struct Applied {
     pub(super) ticket: String,
     id: String,
     content_version: Option<String>,
+    expected_version: String,
     pub(super) detail: Option<Detail>,
 }
 
@@ -255,17 +295,18 @@ impl Workspace {
                         return Err(format!("원본 변경 · {}", doc.file));
                     }
                     folder.dirty.store(true, Ordering::Release);
-                    let (file_id, before, next) = if doc.kind == Kind::Note {
+                    let (file_id, edit, next) = if doc.kind == Kind::Note {
                         let next = replace_body(doc, raw, body)?;
                         replace(&next)?;
-                        (doc.id.clone(), raw.to_owned(), next)
+                        (doc.id.clone(), Edit::new(id, doc, raw, &next), next)
                     } else {
                         // Migrate only on a user write. The verified header stays
                         // byte-identical, and undo restores the original body
                         // inside the new note without undoing its identity.
-                        notes::detach(folder, doc, raw, "기본 설명", body)?
+                        let (note, before, next) = notes::detach(folder, doc, raw, "기본 설명", body)?;
+                        let edit = Edit::new(id, &note, &before, &next);
+                        (note.id, edit, next)
                     };
-                    let edit = Edit::new(id, &before, &next);
                     let ticket = edit.ticket;
                     list.retain(|item| !item.undone);
                     list.push_back(edit);
@@ -275,7 +316,7 @@ impl Workspace {
                 BodyChange::Travel { ticket, redo } => {
                     if doc.kind != Kind::Note { return Err(CHANGED.into()); }
                     let edit = list.iter_mut().find(|e| e.ticket == ticket).ok_or(CHANGED)?;
-                    let next = edit.replay(raw, redo)?;
+                    let next = edit.replay(doc, raw, redo)?;
                     folder.dirty.store(true, Ordering::Release);
                     replace(&next)?;
                     edit.undone = !edit.undone;
@@ -286,12 +327,13 @@ impl Workspace {
         // A later read error must never turn a completed write into a failed
         // save or trigger publication of the same bytes a second time.
         folder.revision += 1;
+        let expected_version = crate::catalog::digest(&next);
         let mut content_version = None;
         let detail = match Catalog::read_locked(&folder.root) {
             Ok(updated) => {
                 if !updated.incomplete_scan {
                     content_version = updated.find(&file_id)
-                        .filter(|saved| saved.kind == Kind::Note && saved.source_version == crate::catalog::digest(&next))
+                        .filter(|saved| saved.kind == Kind::Note && saved.source_version == expected_version)
                         .map(navigation::content_version);
                 }
                 folder.catalog = updated;
@@ -319,6 +361,7 @@ impl Workspace {
             ticket: ticket.to_string(),
             id: id.to_owned(),
             content_version,
+            expected_version,
             detail,
         })
     }

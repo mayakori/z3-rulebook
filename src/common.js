@@ -1,10 +1,11 @@
 import { installAppZoom } from "./app-zoom.js";
 import { createShortcuts } from "./shortcuts.js";
+import { readerKeybindings } from "./keymap.js";
 import { installTitlebar } from "./titlebar.js";
 
 const root = document.getElementById("rg-workbench");
 if (window.__RULEGRAPH_DEV_TITLE__) document.title = window.__RULEGRAPH_DEV_TITLE__;
-export const shortcuts = createShortcuts();
+export const shortcuts = createShortcuts(root.classList.contains("article") ? {defaults:readerKeybindings()} : undefined);
 const stopShortcuts = shortcuts.start(window, installAppZoom(root, shortcuts.commands));
 if (import.meta.hot) import.meta.hot.dispose(stopShortcuts);
 const $ = (s) => root.querySelector(s);

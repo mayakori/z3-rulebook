@@ -190,7 +190,7 @@ pub(super) fn detach(
     raw: &str,
     name: &str,
     body: &str,
-) -> Result<(String, String, String), String> {
+) -> Result<(Document, String, String), String> {
     let (at, newline) = body::body_offset(owner, raw);
     let (header, original) = raw.split_at(at);
     let (path, prefix) = note_header(owner, name, None, newline);
@@ -223,7 +223,7 @@ pub(super) fn detach(
         control::data::detach_note(folder, &base, owner, raw, header, &note, &after)
             .map_err(|e| format!("세부 문서를 분리할 수 없습니다. · {e}"))?;
     }
-    Ok((note.id, before, after))
+    Ok((note, before, after))
 }
 
 #[derive(Serialize)]
@@ -306,6 +306,7 @@ fn edit(
         if doc.kind == Kind::Note {
             if doc.name != name {
                 let next = renamed(doc, &raw, name)?;
+                let mut edits = ws.edits.lock().map_err(|_| LOCK_ERROR)?;
                 storage::replace_with_ticket(
                     &folder.root,
                     &doc.path,
@@ -314,6 +315,9 @@ fn edit(
                     Uuid::new_v4(),
                 )
                 .map_err(|e| e.to_string())?;
+                if let Some(history) = edits.get_mut(window.label()) {
+                    body::Edit::renamed(history, doc, &raw, &next);
+                }
             }
         } else {
             detach(folder, doc, &raw, name, &doc.body)?;

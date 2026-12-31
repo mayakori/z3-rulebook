@@ -176,6 +176,97 @@ fn read_and_edit_linked_note_then_restore() {
     );
 }
 #[test]
+fn detached_notes_keep_cli_edits_on_physical_sources() {
+    let f = Fixture::new();
+    let id = Uuid::new_v4().to_string();
+    // A single operation list can still migrate a legacy document.
+    f.run("change.apply", json!({"operations":[
+        {"op":"update","id":"c","documentVersion":f.version("c"),"body":""},
+        {"op":"create","id":id,"path":"명제/기본.md","fields":{"종류":"세부문서","이름":"설계","기본대상":"c"},"body":"설명"}
+    ]}));
+    let host = f.run("data.get", json!({"id":"c"}));
+    assert_eq!(host["document"]["primaryNoteId"], id);
+    let docs = f.run(
+        "document.read",
+        json!({"documentId":"c","includeLinked":true}),
+    );
+    assert_eq!(docs["documents"][0]["content"], "");
+    assert_eq!(docs["documents"][1]["documentId"], id);
+    assert_eq!(docs["documents"][1]["content"], "설명");
+    // Old links to the owner's first body row and direct links to the new
+    // note stay valid. Requests beyond the body fail in both address spaces.
+    for (target, line) in [("c", 12), (id.as_str(), 7)] {
+        let opened=f.run("document.open", json!({"documentId":target,"line":line}));
+        assert_eq!(opened["line"],line);
+        let past=f.send(f.raw("document.open", json!({"documentId":target,"line":line+1})));
+        assert_eq!(past["error"]["code"], "TARGET_CHANGED");
+    }
+    for key in ["body", "appendParagraph"] {
+        let req = json!({"operations":[{"op":"update","id":"c",
+            "documentVersion":host["documentVersion"],(key):"잘못된 대상"}]});
+        let answer = f.send(f.raw("change.apply", req));
+        assert_eq!(answer["error"]["code"], "INVALID_REQUEST", "{answer}");
+        assert!(answer["error"]["message"].as_str().unwrap().contains(&id));
+    }
+    f.run(
+        "change.apply",
+        json!({"operations":[{"op":"update","id":id,
+        "documentVersion":f.version(&id),"appendParagraph":"추가 근거"}]}),
+    );
+    assert_eq!(f.version("c"), host["documentVersion"]);
+    let note = f.run("document.read", json!({"documentId":id}));
+    assert!(note["documents"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("추가 근거"));
+    assert_eq!(f.run("verification.get", json!({}))["state"], "complete");
+}
+
+#[test]
+fn reverse_note_links_are_checked_for_stage_and_restore() {
+    let f = Fixture::new();
+    let note = |owner: &str, role: &str| {
+        let id = Uuid::new_v4().to_string();
+        json!({"op":"create","id":id,"path":format!("{id}.md"),"fields":
+            {"종류":"세부문서","이름":"기본",(role):owner},"body":"별도 본문"})
+    };
+    let rejected = |op: Value| {
+        let response = f.send(f.raw("change.stage", json!({"operations":[op]})));
+        assert_eq!(response["error"]["code"], "BROKEN_REFERENCE", "{response}");
+    };
+    rejected(note("missing", "추가대상"));
+    rejected(note("supply", "기본대상"));
+    rejected(note("c", "기본대상")); // still has a legacy body
+    let clear = f.run(
+        "change.apply",
+        json!({"operations":[{"op":"update","id":"c",
+        "documentVersion":f.version("c"),"body":""}]}),
+    );
+    let primary = note("c", "기본대상");
+    let id = primary["id"].as_str().unwrap();
+    let added = f.run("change.apply", json!({"operations":[primary]}));
+    rejected(note("c", "기본대상")); // second primary
+    rejected(json!({"op":"delete","id":"c","documentVersion":f.version("c")}));
+    rejected(json!({"op":"delete","id":id,"documentVersion":f.version(id)}));
+    let undo = json!({"changeId":clear["changeId"]});
+    let response = f.send(f.raw("change.restore", undo.clone()));
+    assert_eq!(response["error"]["code"], "BROKEN_REFERENCE", "{response}");
+    assert_eq!(
+        f.run("document.read", json!({"documentId":id}))["documents"][0]["content"],
+        "별도 본문"
+    );
+    // Restoring the creation explicitly removes the inverse edge as well.
+    f.run("change.restore", json!({"changeId":added["changeId"]}));
+    f.run("change.restore", undo);
+    assert!(
+        f.run("document.read", json!({"documentId":"c"}))["documents"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("경계 사례")
+    );
+}
+
+#[test]
 fn edits_detect_competing_writers_and_invalid_links() {
     let f = Fixture::new();
     let v = f.version("supply");

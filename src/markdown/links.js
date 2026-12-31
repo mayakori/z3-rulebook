@@ -45,10 +45,12 @@ function linkHtml(part, raw, alias, node, sourceLabel, labelStart, depth) {
   const anchor = wiki ? fragments.join("#") : decode(fragments.join("#"));
   const matches = path==null || anchor==null ? [] : targets(part,path,wiki);
   const doc = matches.length === 1 ? matches[0] : null;
-  const title = alias || (anchor ? raw.replace(/^#/,"") : doc?.name || doc?.title || raw);
+  const noteById = wiki && doc?.kind==="note" && file==="id:"+doc.id;
+  const heading = anchor && (noteById ? doc.name+"#"+anchor : raw.replace(/^#/,""));
+  const title = alias || heading || doc?.name || doc?.title || raw;
   // A catalog title can be much longer than [[id:a]]. Only literal labels
   // have per-character offsets. Generated text maps to the whole link token.
-  const pos = sourceLabel.indexOf(title);
+  const pos = noteById && !alias ? -1 : sourceLabel.indexOf(title);
   const location = pos<0 ? 'data-md-from="'+at+'" data-md-to="'+to+'"' : 'data-md-from="'+(labelStart+pos)+'"';
   const token = '<span '+location+'>'+esc(title)+'</span>';
   if (!doc) {

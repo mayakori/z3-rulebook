@@ -277,6 +277,20 @@ pub struct TextRun {
     text: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unmapped: bool,
+    #[serde(rename = "legacyLineDelta", skip_serializing_if = "Option::is_none")]
+    legacy_line_delta: Option<i64>,
+}
+
+// On the first split, the front matter may contain fewer or more lines.
+// Keep physical note coordinates and pass the shift once for legacy pins.
+pub fn reader_runs(owner: &Document, source: &Document) -> Vec<TextRun> {
+    let mut result = runs(source);
+    if owner.id != source.id && owner.body_start != source.body_start {
+        if let Some(first) = result.first_mut() {
+            first.legacy_line_delta = Some(source.body_start as i64 - owner.body_start as i64);
+        }
+    }
+    result
 }
 
 // Map visible text, never tag attributes or image URLs. Only exact source
@@ -306,7 +320,7 @@ pub fn runs(doc: &Document) -> Vec<TextRun> {
         cursor=start;
         for (offset,part) in text.split('\n').enumerate(){
             if !part.is_empty() {
-                result.push(TextRun{line:line+offset,column:if offset==0{column}else{1},text:part.into(),unmapped:literal.is_none()});
+                result.push(TextRun{line:line+offset,column:if offset==0{column}else{1},text:part.into(),unmapped:literal.is_none(),legacy_line_delta:None});
             }
         }
     }

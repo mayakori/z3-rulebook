@@ -4,7 +4,7 @@ import {installThemeControls} from "../../src/markdown/theme-controls.js";
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
 import {findTargets} from "../../src/palette-model.js";
 import {
-  markdownBlocks, markdownHit, mountEditor, parseMarkdown, readOffset, readRange, readRanges,
+  markdownBlocks, markdownHit, mountEditor, parseMarkdown, readOffset, readRange, readRanges, refreshEditorSource,
   renderMarkdown, resolveAnchor, sourceOffset, sourcePoint,
 } from "../../src/reader-markdown.js";
 import {
@@ -312,6 +312,55 @@ test("offers only resolvable wiki targets and disambiguates duplicate titles", a
     renderMarkdown({...doc,body},preview);
     expect(preview.querySelector("[data-doc-link]")?.dataset.docLink).toBe(target.id);
   }
+});
+
+test("keeps generated note links on the same ID after rename and title reuse", async () => {
+  const id="6bb8d1c8-df55-4db3-afe7-5100bd979264";
+  const note={id,kind:"note",name:"연료 비용",file:"자료/"+id+".md"};
+  const doc=part("",{documents:[...documents,note]});
+  view=mountEditor(doc,host);
+  view.focus();
+  const manual="\n\n[[강화 효과|수동 링크]]";
+  await editLink("[[연료]]"+manual,4);
+  expect(titles()).toEqual([note.name]);
+  key("Enter");
+  const body="[[id:"+id+"]]"+manual;
+  expect(view.state.doc.toString()).toBe(body);
+  view.dispatch({selection:{anchor:body.length}});
+
+  const renamed={...note,name:"발전 원가"};
+  const reused={...note,id:"other",file:"자료/other.md"};
+  const legacy={kind:"note",id:"prior",name:"재가동 비용",file:"자료\\예전 이름.md"};
+  const node={kind:"node",id:"line",name:"송전선",file:"자료/line.md"};
+  const updated={...doc,body,documents:[...documents,reused,renamed,legacy,node]};
+  refreshEditorSource(view,updated);
+  expect(view.state.doc.toString()).toBe(body);
+  const preview=document.createElement("div");
+  renderMarkdown(updated,preview);
+  for(const pane of [view.contentDOM,preview]){
+    const link=pane.querySelector("[data-doc-link]");
+    expect(link.dataset.docLink).toBe(id);
+    expect(link.textContent).toBe(renamed.name);
+  }
+  expect(searchMarkdown(updated,"발전 원가")).toHaveLength(1);
+  expect(searchMarkdown(updated,"연료 비용")).toEqual([]);
+  for(const suffix of ["#한도","#한도|기준"]){
+    await editLink("[[발전"+suffix+"]]",4);
+    expect(titles()).toEqual([renamed.name]);
+    key("Tab");
+    const anchored=view.state.doc.toString();
+    expect(anchored).toBe("[[id:"+id+suffix+"]]");
+    renderMarkdown({...updated,body:anchored},preview);
+    const link=preview.querySelector("[data-doc-link]");
+    expect([link.dataset.docLink,link.dataset.anchor]).toEqual([id,"한도"]);
+    expect(link.textContent).toBe(suffix.includes("|")?"기준":renamed.name+"#한도");
+  }
+  await editLink("[[재가동");
+  key("Enter");
+  expect(view.state.doc.toString()).toBe("[[id:prior]]");
+  await editLink("[[송전");
+  key("Enter");
+  expect(view.state.doc.toString()).toBe("[[송전선]]");
 });
 
 test("keeps link suggestions visible across spaces and confirms the latest match with Tab or Enter", async () => {

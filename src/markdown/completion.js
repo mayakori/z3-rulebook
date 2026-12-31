@@ -4,7 +4,12 @@ import {searchQuery} from "../palette-model.js";
 
 const wikiText = value => value && value===value.trim() && !/[\[\]#|\r\n]/.test(value);
 function linkTarget(part,doc) {
-  return [doc.name,doc.file,"id:"+doc.id].find(value=>{
+  // F2 changes the Note title, leaving its file and ID intact. Prefer the
+  // ID for generated files and titles that no longer match the filename.
+  const stem=doc.file?.split(/[/\\]/).at(-1).replace(/\.md$/i,"");
+  const id="id:"+doc.id;
+  const stable=doc.kind==="note" && stem && (stem===doc.id || stem!==doc.name);
+  return (stable ? [id,doc.file,doc.name] : [doc.name,doc.file,id]).find(value=>{
     if (!wikiText(value)) return false;
     const found=targets(part,value);
     return found.length===1 && found[0].id===doc.id;

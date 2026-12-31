@@ -46,7 +46,7 @@ pub struct Document {
     #[serde(rename = "primaryNoteId", skip_serializing_if = "Option::is_none")]
     pub primary_note: Option<String>,
     #[serde(skip)]
-    ambiguous_primary: bool,
+    pub(crate) ambiguous_primary: bool,
     pub conflict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     created: Option<u64>,
@@ -575,12 +575,16 @@ impl Catalog {
         // Existing shared references retain their order. Sort reverse links
         // by declared tab order and ID, independent of filesystem traversal.
         let mut attached = BTreeMap::<String, Vec<(bool, u64, String, bool)>>::new();
+        let mut excerpts = BTreeMap::new();
         for note in &docs {
             let Some(owner) = note.primary_owner.as_ref().or(note.extra_owner.as_ref()) else { continue };
             let primary = note.primary_owner.is_some();
             if !types.contains_key(owner) || primary && types[owner] == Kind::Note {
                 warnings.push(format!("{} · 세부 문서 연결 대상을 확인하세요 ({owner})", note.file));
                 continue;
+            }
+            if primary && types.get(owner) == Some(&Kind::Node) {
+                excerpts.insert(note.id.clone(), (crate::markdown::excerpt(&note.body), !note.body.trim().is_empty()));
             }
             attached.entry(owner.clone()).or_default()
                 .push((!primary, note.tab_order, note.id.clone(), note.conflict));
@@ -600,6 +604,14 @@ impl Catalog {
                     }
                 } else if !d.notes.contains(&id) {
                     d.notes.push(id);
+                }
+            }
+            if !d.ambiguous_primary {
+                if let (Some(intro), Some(id)) = (&mut d.intro, &d.primary_note) {
+                    if let Some((text,has_body)) = excerpts.remove(id) {
+                        intro.excerpt = text;
+                        intro.has_body = has_body;
+                    }
                 }
             }
         }

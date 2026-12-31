@@ -1,8 +1,7 @@
 export const READER_TAB_COMMANDS = Array.from({ length: 9 }, (_, index) => "reader.tab" + (index + 1));
 
-// Only actions with an existing surface have local defaults. F15 owns the
-// session's Raw Input receiver. Its declaration never installs an OS hotkey.
-export const DEFAULT_KEYBINDINGS = [
+// A detail window has its own actions even when the canvas uses the same keys.
+const READER_KEYBINDINGS = [
   { command: "reader.edit", key: "Ctrl+E", when: "detailView", fallback:true },
   { command: "reader.save", key: "Ctrl+S", when: "detailView", fallback:true },
   { command: "reader.newNote", key: "Ctrl+T", when: "detailView", fallback:true },
@@ -13,6 +12,16 @@ export const DEFAULT_KEYBINDINGS = [
   ...READER_TAB_COMMANDS.map((command, index) => ({
     command, key: "Ctrl+" + (index + 1), when: "detailView", fallback: true,
   })),
+];
+
+export function readerKeybindings(shared = DEFAULT_KEYBINDINGS) {
+  return [...READER_KEYBINDINGS, ...shared.map(binding =>
+    binding.command === "favorites.toggle" ? {...binding, when:"dataFolderOpen"} : binding)];
+}
+
+// Only actions with an existing surface have local defaults. F15 owns the
+// session's Raw Input receiver. Its declaration never installs an OS hotkey.
+export const DEFAULT_KEYBINDINGS = [
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
@@ -25,7 +34,7 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
   { command: "settings.open", key: "Ctrl+,", fallback: true },
   { command: "graph.fit", key: "F", fallback: true },
-  { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen" },
+  { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
   { command: "navigation.back", key: "Alt+ArrowLeft", aliases: ["BrowserBack"], when: "dataFolderOpen && !inputFocused" },
   { command: "navigation.forward", key: "Alt+ArrowRight", aliases: ["BrowserForward"], when: "dataFolderOpen && !inputFocused" },
   { command: "graph.undo", key: "Ctrl+Z", when: "dataFolderOpen && !inputFocused" },

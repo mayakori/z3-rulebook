@@ -339,8 +339,10 @@ export async function readerControl({command,args,project:target}){
   }
   if(command!=="locate")throw Error("UNSUPPORTED_COMMAND");
   if(args.line){
+    const line=part.primaryNote && Number.isInteger(args.bodyLine)
+      ? part.bodyStart+args.bodyLine-1 : args.line;
     const block=$$(".markdown-host [data-row],.markdown-host [data-k]").find(el=>
-      !el.closest(".note-embed") && (+el.dataset.row===args.line || el.dataset.k==="row-"+args.line));
+      !el.closest(".note-embed") && (+el.dataset.row===line || el.dataset.k==="row-"+line));
     if(!block)throw Error("APPLY_UNCONFIRMED:source block mismatch");
     for(let el=block;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;
     block.classList.add("cli-location");

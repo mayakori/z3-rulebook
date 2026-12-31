@@ -318,6 +318,115 @@ fn reader_note_detaches_first_tab_without_renaming_its_owner() {
 }
 
 #[test]
+fn reader_note_local_rename_preserves_body_undo_and_redo() {
+    let f = Fixture::new();
+    let w = f.open(&f.main, "d", "");
+    // A body edit may add the missing newline after the closing delimiter.
+    fs::write(f.root.join("설명/s.md"), HEADER.trim_end()).unwrap();
+    for id in ["d", "s"] {
+        let before = f.detail(&w);
+        let part = if id == "d" {
+            &before
+        } else {
+            &before["extras"][0]
+        };
+        let save = |version: &Value, body: &str| {
+            invoke(
+                &w,
+                "save_article_body",
+                json!({"project":f.project,"id":id,"version":version,"body":body}),
+            )
+            .unwrap()
+        };
+        let first = save(&part["contentVersion"], "첫 편집 🌿\n");
+        let second = save(&first["contentVersion"], "둘째 편집 🌿\n");
+        let travel = |edit: &Value, redo: bool| {
+            invoke(
+                &w,
+                "travel_article_body",
+                json!({"project":f.project,"ticket":edit["ticket"],"redo":redo}),
+            )
+            .unwrap()
+        };
+        f.edit_note(
+            &w,
+            "d",
+            id,
+            &second["contentVersion"],
+            "창에서 바꾼 긴 이름",
+            false,
+        )
+        .unwrap();
+        let previous = travel(&second, false);
+        // While the latest edit is undone, a second F2 must rebind both sides.
+        f.edit_note(&w, "d", id, &previous["contentVersion"], "짧게", false)
+            .unwrap();
+        let check = |result: Value, body: &Value| {
+            let detail = &result["detail"];
+            if id == "d" {
+                assert_eq!(detail["primaryNote"]["name"], "짧게");
+                assert_eq!(detail["doc"]["name"], "출력 상한");
+                assert_eq!(&detail["body"], body);
+            } else {
+                assert_eq!(detail["extras"][0]["title"], "짧게");
+                assert_eq!(&detail["extras"][0]["body"], body);
+            }
+        };
+        check(travel(&first, false), &part["body"]);
+        if id == "s" {
+            assert_eq!(
+                fs::read_to_string(f.root.join("설명/s.md")).unwrap(),
+                HEADER.trim_end().replace("강화율", "\"짧게\"")
+            );
+        }
+        check(travel(&first, true), &json!("첫 편집 🌿\n"));
+        check(travel(&second, true), &json!("둘째 편집 🌿\n"));
+    }
+}
+
+#[test]
+fn reader_note_external_rename_keeps_history_guard() {
+    let f = Fixture::new();
+    let w = f.open(&f.main, "d", "");
+    let other = f.open(&f.main, "s", "");
+    let first = f.detail(&w);
+    let version = &first["extras"][0]["contentVersion"];
+    let edit = invoke(
+        &w,
+        "save_article_body",
+        json!({"project":f.project,"id":"s",
+        "version":version,"body":"현재 본문"}),
+    )
+    .unwrap();
+    let undo = || {
+        invoke(
+            &w,
+            "travel_article_body",
+            json!({"project":f.project,
+        "ticket":edit["ticket"],"redo":false}),
+        )
+    };
+    let changed = f
+        .edit_note(&other, "s", "s", &edit["contentVersion"], "다른 창", false)
+        .unwrap();
+    assert!(undo().is_err());
+    // Locally renaming the newly read version must not revive a stale ticket.
+    let next = f
+        .edit_note(
+            &w,
+            "d",
+            "s",
+            &changed["detail"]["contentVersion"],
+            "내 창",
+            false,
+        )
+        .unwrap();
+    assert!(undo().is_err());
+    assert_eq!(next["detail"]["extras"][0]["body"], "현재 본문");
+    assert_eq!(f.detail(&other)["doc"]["name"], "내 창");
+}
+
+#[test]
 fn reader_note_failed_detach_restores_both_files() {
     let f = Fixture::new();
     // The UUID path sorts before the Korean path in the transaction. Make
@@ -529,6 +638,7 @@ fn attached_body_exact_version_and_history() {
     assert!(save(&w, "t", &json!(not_open)).is_err());
     let result = save(&w, "s", version).unwrap();
     assert_eq!(result["id"], "s");
+    assert_eq!(result["expectedVersion"], crate::catalog::digest(&fs::read_to_string(&path).unwrap()));
     assert_eq!(
         result["contentVersion"],
         result["detail"]["extras"][0]["contentVersion"]

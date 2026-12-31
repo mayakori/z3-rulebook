@@ -277,9 +277,9 @@ impl Folder {
             let mut budget = 8 * 1024 * 1024;
             for doc in &self.catalog.docs {
                 let source = source_for(doc).unwrap_or(doc);
-                if !doc.conflict && wanted.contains(doc.id.as_str()) && source.body.len() <= budget {
+                if !doc.conflict && !doc.ambiguous_primary && wanted.contains(doc.id.as_str()) && source.body.len() <= budget {
                     budget -= source.body.len();
-                    pin_sources.insert(doc.id.clone(), markdown::runs(source));
+                    pin_sources.insert(doc.id.clone(), markdown::reader_runs(doc, source));
                 }
             }
         }
@@ -296,7 +296,7 @@ impl Folder {
             keybindings: personal["keybindings"].clone(),
             personal,
             pin_sources,
-            document_versions: self.catalog.docs.iter().filter(|d| !d.conflict)
+            document_versions: self.catalog.docs.iter().filter(|d| !d.conflict && !d.ambiguous_primary)
                 .map(|d| (d.id.clone(), navigation::content_version(source_for(d).unwrap_or(d)))).collect(),
         }
     }
@@ -461,7 +461,7 @@ impl Folder {
             reader_widths: personal["readerWidths"].clone(),
             document_theme: personal["documentTheme"].clone(),
             content_version: navigation::content_version(source),
-            runs: markdown::runs(source),
+            runs: markdown::reader_runs(doc, source),
             source_blocks: markdown::blocks(&source.body),
             keybindings: personal["keybindings"].clone(),
             appearance: personal["appearance"].clone(),

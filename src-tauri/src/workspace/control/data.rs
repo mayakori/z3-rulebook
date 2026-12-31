@@ -69,7 +69,13 @@ pub(super) fn open_target(f: &Folder, args: &V) -> Res<V> {
     let (start, head, _) = section(&s)?;
     let offset = start.lines().count() + head.lines().count() + 1;
     if let Some(n) = args["line"].as_u64() {
-        if n <= offset as u64 || n > s.lines().count() as u64 {
+        // A saved owner link keeps its original line address. Check its
+        // body-relative row against the current physical note before opening.
+        let last = match f.catalog.primary(&doc.id).map_err(|_| "TARGET_CHANGED")? {
+            Some(primary) => offset + source(f, &primary.id)?.0.body.lines().count(),
+            None => s.lines().count(),
+        };
+        if n <= offset as u64 || n > last as u64 {
             return Err("TARGET_CHANGED".into());
         }
         result["bodyLine"] = json!(n - offset as u64);
@@ -324,6 +330,8 @@ fn rewrite(source: &str, op: &V) -> Res<String> {
 pub(super) struct Draft {
     #[serde(default)]
     ticket: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    detached_owner: Option<String>,
     project: String,
     identity: String,
     stamp: String,
@@ -350,13 +358,60 @@ fn parse_file(path: &str, body: &str, id: &str) -> Res<Document> {
         .filter(|d| d.id == id)
         .ok_or("INVALID_REQUEST:document".into())
 }
+
+// Catalog::scan adds reverse-linked tabs to the UI list. A draft must
+// validate the physical 추가문서 list and the reverse links independently,
+// including when undoing the creation of a tab.
+fn physical_docs(f: &Folder) -> Res<Vec<Document>> {
+    let owners: HashSet<_> = f
+        .catalog
+        .docs
+        .iter()
+        .filter_map(|d| d.primary_owner.as_ref().or(d.extra_owner.as_ref()))
+        .collect();
+    let mut docs = f.catalog.docs.clone();
+    for owner in docs.iter_mut().filter(|d| owners.contains(&d.id)) {
+        let text = raw(f, owner)?;
+        if catalog::digest(&text) != owner.source_version {
+            return Err("STALE_STATE".into());
+        }
+        owner.notes = parse_file(&owner.file, &text, &owner.id)?.notes;
+    }
+    Ok(docs)
+}
+
+fn check_links(docs: &[Document]) -> Res<()> {
+    let kinds = index(docs)?;
+    let mut primaries = HashSet::new();
+    for note in docs {
+        let Some(id) = note.primary_owner.as_ref().or(note.extra_owner.as_ref()) else {
+            continue;
+        };
+        if !kinds.contains_key(id)
+            || note.primary_owner.is_some() && (kinds[id] == Kind::Note || !primaries.insert(id))
+        {
+            return Err(format!("BROKEN_REFERENCE:{} -> {id}", note.id));
+        }
+    }
+    if let Some(d) = docs
+        .iter()
+        .find(|d| primaries.contains(&d.id) && !d.body.trim().is_empty())
+    {
+        return Err(format!(
+            "BROKEN_REFERENCE:기본 설명이 중복됩니다. · {}",
+            d.id
+        ));
+    }
+    Ok(())
+}
+
 fn stage(f: &Folder, ops: &V, uploads: &HashMap<String, Upload>) -> Res<Draft> {
     let arr = ops
         .as_array()
         .filter(|x| !x.is_empty() && x.len() <= 128)
         .ok_or("INVALID_REQUEST")?;
-    let mut docs = f.catalog.docs.clone();
-    index(&docs)?;
+    index(&f.catalog.docs)?;
+    let mut docs = physical_docs(f)?;
     let mut seen = HashSet::new();
     let mut dest = HashSet::new();
     let mut old = Files::new();
@@ -425,9 +480,29 @@ fn stage(f: &Folder, ops: &V, uploads: &HashMap<String, Upload>) -> Res<Draft> {
             if op["documentVersion"] != version(d, &s) {
                 return Err("STALE_STATE".into());
             }
+            if op.get("body").is_some() || op.get("appendParagraph").is_some() {
+                if let Some(note) = f
+                    .catalog
+                    .primary(id)
+                    .map_err(|e| format!("BROKEN_REFERENCE:{e}"))?
+                {
+                    return Err(format!(
+                        "INVALID_REQUEST:기본 설명은 세부 문서 {}의 본문을 수정하세요.",
+                        note.id
+                    ));
+                }
+            }
             old.insert(d.file.clone(), s.clone());
             docs.retain(|x| x.id != id);
             if kind == "delete" {
+                if let Some(owner) = &d.primary_owner {
+                    if !arr
+                        .iter()
+                        .any(|op| op["op"] == "delete" && op["id"] == *owner)
+                    {
+                        return Err(format!("BROKEN_REFERENCE:{owner} -> {id}"));
+                    }
+                }
                 continue;
             }
             if kind == "move" {
@@ -455,10 +530,11 @@ fn stage(f: &Folder, ops: &V, uploads: &HashMap<String, Upload>) -> Res<Draft> {
     {
         return Err("REQUEST_TOO_LARGE".into());
     }
-    index(&docs)?;
+    check_links(&docs)?;
     check_assets(&f.root, &docs, &old, &new)?;
     Ok(Draft {
         ticket: None,
+        detached_owner: None,
         project: f.id.clone(),
         identity: personal::identity(&f.root).map_err(err)?,
         stamp: stamp(f)?,
@@ -605,7 +681,13 @@ fn rollback(root: &Path, d: &Draft) -> Res<()> {
     }
     // Multiple files in a directory share a transaction ticket. Finish
     // recovering the displaced file before reusing its backup directory.
-    for path in paths(d) {
+    // Restore the previous body before removing its replacement. If the
+    // owner is locked or changed, the complete note must remain on disk.
+    let owner = d.detached_owner.as_ref();
+    for path in owner
+        .into_iter()
+        .chain(paths(d).into_iter().filter(|p| Some(*p) != owner))
+    {
         let actual = read_optional(root, path)?;
         if actual.as_ref() == d.old.get(path) {
             continue;
@@ -691,7 +773,7 @@ fn inverse(f: &Folder, base: &Path, key: &str) -> Res<Draft> {
             return Err("STALE_STATE".into());
         }
     }
-    let mut docs = f.catalog.docs.clone();
+    let mut docs = physical_docs(f)?;
     docs.retain(|doc| !d.new.contains_key(&doc.file));
     for (p, s) in &d.old {
         if is_image(p) {
@@ -703,10 +785,11 @@ fn inverse(f: &Folder, base: &Path, key: &str) -> Res<Draft> {
         }
         docs.push(doc)
     }
-    index(&docs)?;
+    check_links(&docs)?;
     check_assets(&f.root, &docs, &d.new, &d.old)?;
     Ok(Draft {
         ticket: None,
+        detached_owner: None,
         project: f.id.clone(),
         identity,
         stamp: stamp(f)?,
@@ -755,6 +838,7 @@ pub(in crate::workspace) fn detach_note(
     let dir = history(base, &identity)?;
     let d = Draft {
         ticket: None,
+        detached_owner: Some(owner.file.clone()),
         project: f.id.clone(),
         identity,
         stamp: String::new(),
@@ -770,6 +854,60 @@ pub(in crate::workspace) fn detach_note(
         assets: 0,
     };
     publish(f, &dir, &d, None).map(drop)
+}
+
+fn write_order(d: &Draft) -> impl Iterator<Item = &String> {
+    // Install and verify a detached note before clearing its owner's body.
+    // CLI changes keep their existing order and carry no detached_owner.
+    d.new
+        .keys()
+        .filter(|key| Some(*key) != d.detached_owner.as_ref())
+        .chain(d.detached_owner.iter())
+        .chain(d.old.keys().filter(|k| !d.new.contains_key(*k)))
+}
+
+#[test]
+fn detach_publishes_new_note_before_clearing_owner() {
+    for (owner, note) in [("a.md", "z.md"), ("z.md", "a.md")] {
+        let d = Draft {
+            ticket: None,
+            detached_owner: Some(owner.into()),
+            project: String::new(),
+            identity: String::new(),
+            stamp: String::new(),
+            old: Files::from([(owner.into(), "header\nbody".into())]),
+            new: Files::from([
+                (owner.into(), "header\n".into()),
+                (note.into(), "body".into()),
+            ]),
+            ids: vec![],
+            verify: false,
+            run: V::Null,
+            reviewed: false,
+            assets: 0,
+        };
+        assert_eq!(
+            write_order(&d).map(String::as_str).collect::<Vec<_>>(),
+            [note, owner]
+        );
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for (path, text) in &d.new {
+            fs::write(root.join(path), text).unwrap();
+        }
+        let file = root.join(owner);
+        let normal = fs::metadata(&file).unwrap().permissions();
+        let mut locked = normal.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&file, locked).unwrap();
+        let blocked = rollback(&root, &d);
+        fs::set_permissions(&file, normal).unwrap();
+        assert!(blocked.is_err());
+        assert_eq!(fs::read_to_string(root.join(note)).unwrap(), "body");
+        rollback(&root, &d).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "header\nbody");
+        assert!(!root.join(note).exists());
+    }
 }
 
 fn publish(
@@ -807,11 +945,7 @@ fn publish(
     tmp.persist_noclobber(&pending)
         .map_err(|_| "RECOVERY_REQUIRED")?;
     let publish = (|| -> Res<()> {
-        for path in d
-            .new
-            .keys()
-            .chain(d.old.keys().filter(|k| !d.new.contains_key(*k)))
-        {
+        for path in write_order(d) {
             replace(&f.root, path, d.old.get(path), d.new.get(path), ticket)?;
         }
         for path in paths(d) {

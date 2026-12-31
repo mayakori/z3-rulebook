@@ -658,7 +658,7 @@ test("F16 save protects late edits and pending confirmation before close",async(
   const request=command("save_article_body")[0];
   expect(request).toMatchObject({id:"sim",version:"s1",project:data.project});
   await paste("추가");
-  saving.resolve({ticket:"one",detail:null,id:"sim",contentVersion:null});
+  saving.resolve({ticket:"one",detail:null,id:"sim",contentVersion:null,expectedVersion:"s2"});
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
   data={...data,revision:2,extras:[{...data.extras[0],body:request.body,contentVersion:"s2"}]};
   read=available;
@@ -681,7 +681,7 @@ test("F16 save protects late edits and pending confirmation before close",async(
   await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
   expect(data.extras[0].body).toBe("초안추가공급망과 공급망");
   read=()=>null;
-  write=()=>({ticket:"third",id:"sim",detail:null,contentVersion:null});
+  write=()=>({ticket:"third",id:"sim",detail:null,contentVersion:null,expectedVersion:"s4"});
   await paste("!");
   expect(find(".cm-content").textContent).toBe("초안추가!공급망과 공급망");
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
@@ -829,6 +829,31 @@ test("F16 first autosave detaches the primary note without replacing the live ed
   close();
   await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
   expect(command("save_article_body")[1]).toMatchObject({id:"c",version:"c2",body:original});
+});
+
+test("F16 pending publication never retargets another note with identical text",async()=>{
+  const available=read, writing=Promise.withResolvers();
+  read=()=>null;
+  write=()=>writing.promise;
+  key("e");
+  await paste("저장 요청");
+  key("s");
+  await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
+  const first=command("save_article_body")[0];
+  await paste("아직 안 보낸 입력");
+  writing.resolve({ticket:"pending",id:"c",detail:null,contentVersion:null,expectedVersion:"note-p"});
+  await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
+  data={...data,revision:2,primaryNote:{id:"q",file:"q.md",name:"같은 내용"},
+    body:first.body,contentVersion:"note-q"};
+  read=available;
+  write=()=>{throw Error("wrong destination");};
+  key("s");
+  await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("원본 변경"));
+  expect(command("save_article_body")).toHaveLength(1);
+  expect(find(".cm-content").textContent).toContain("아직 안 보낸 입력");
+  discardDraft();
+  close();
+  await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:true}));
 });
 
 test("F16 autosave keeps confirmed versions through partial responses and external changes",async()=>{

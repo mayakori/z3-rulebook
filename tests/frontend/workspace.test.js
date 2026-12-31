@@ -327,6 +327,7 @@ test("the node's own prose and linked definition have separate document targets"
   const folder = { ...data(), project: "node" };
   folder.docs[0] = {
     ...nodes[0],
+    notes:["primary"],primaryNoteId:"primary",
     intro: {
       definition: "기본 정의",
       description: "설명",
@@ -336,6 +337,7 @@ test("the node's own prose and linked definition have separate document targets"
   await start(folder);
   find("[data-list=a]").click();
   const view = find("#rg-inspect");
+  expect(view.textContent).not.toContain("추가 세부 문서 1개");
   expect(view.textContent).toContain("기본 정의");
   expect(view.textContent).toContain("설명");
   expect(view.textContent).toContain("<img onerror=oops> 본문");

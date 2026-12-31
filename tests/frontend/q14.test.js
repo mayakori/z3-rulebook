@@ -645,6 +645,12 @@ test("Q14 identical text keeps the chosen line while a deleted suffix cannot hij
   ];
   const pin = pointAt(runs[1], 1, runs);
   expect(relocate(pin, runs)).toMatchObject({ line: 8, column: 2 });
+  // A detached first tab has a different YAML line count. The body itself
+  // must still match in full before using this shift for duplicate snippets.
+  const moved = runs.map(r=>({...r,line:r.line+3}));
+  moved[0].legacyLineDelta=3;
+  expect(relocate(pin,moved)).toEqual(pointAt(moved[1],1,moved));
+  expect(relocate(pin,[...moved,{line:16,column:1,text:"외부 변경"}])).toBeNull();
   const end = pointAt({ line: 1, column: 1, text: "비교한다." }, 3);
   expect(relocate(end, [{ line: 5, column: 1, text: "터빈은 회전한다." }])).toBeNull();
 });

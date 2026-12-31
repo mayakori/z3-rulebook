@@ -141,6 +141,42 @@ fn q15_visits_survive_reopen_without_sharing_or_mutating_pin_files() {
 }
 
 #[test]
+fn f16_primary_alias_preserves_summary_and_rejects_ambiguous_bodies() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let owner = "---\nID: a\n종류: 노드\n이름: 터빈\n---\n";
+    let note = "---\nID: b\n종류: 세부문서\n기본대상: a\n이름: 사양\n---\n반복\n\n반복";
+    fs::write(f.root.join("a.md"), owner).unwrap();
+    fs::write(f.root.join("b.md"), note).unwrap();
+    let view = f.open(&app);
+    let host = view.catalog.find("a").unwrap();
+    assert!(host.body.is_empty());
+    assert!(host.intro.as_ref().unwrap().has_body);
+    assert!(host.intro.as_ref().unwrap().excerpt.contains("반복"));
+    assert_eq!(view.document_versions["a"],view.document_versions["b"]);
+    {
+        let current=app.current.lock().unwrap();
+        let data=current.as_ref().unwrap().detail("a").unwrap();
+        let shown=serde_json::to_value(data).unwrap();
+        assert_eq!(shown["runs"][0]["legacyLineDelta"],1);
+        assert_eq!(shown["runs"][0]["line"],7);
+        assert_eq!(shown["primaryNote"]["id"],"b");
+        assert_eq!(shown["extras"], json!([]));
+    }
+    fs::write(f.root.join("c.md"), note.replace("ID: b", "ID: c")).unwrap();
+    let duplicate = f.open(&app);
+    assert!(duplicate.catalog.primary("a").is_err());
+    assert!(!duplicate.document_versions.contains_key("a"));
+    assert!(!duplicate.pin_sources.contains_key("a"));
+    fs::remove_file(f.root.join("c.md")).unwrap();
+    fs::write(f.root.join("a.md"),format!("{owner}다른 창의 변경")).unwrap();
+    let conflict = f.open(&app);
+    assert!(conflict.catalog.primary("a").is_err());
+    assert_eq!(conflict.catalog.find("a").unwrap().body,"다른 창의 변경");
+    assert_eq!(fs::read_to_string(f.root.join("b.md")).unwrap(),note);
+}
+
+#[test]
 fn f08_body_save_is_bound_to_the_reader_and_exact_source_version() {
     let f = Fixture::new();
     let path = f.root.join("a.md");
