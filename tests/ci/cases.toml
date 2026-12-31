@@ -140,7 +140,7 @@ scope = "F16"
 runner = "vitest"
 source = "tests/frontend/reader-markdown.test.js"
 dependencies = ["src/reader-theme.js","src/reader-markdown.css","src/article.js","src/settings-ui.js","src/appearance.js","src/settings-window.js","src/window-settings.css","src/workspace.html","src/reader-markdown.js","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src/markdown/vendor/lezer.min.js","src/markdown/vendor/codemirror.min.js","src/markdown/vendor/math.min.js","src/markdown/vendor/pele.min.js","src/markdown/vendor/prism.min.js","src/markdown/vendor/blue-topaz.min.js","src/shortcut-settings.js","src/palette-model.js"]
-decisions = ["F16-004","F16-005","F16-006","F16-019","F16-020","F16-023","F16-024","F16-025","F16-026","F16-027","F16-028","F16-029","F16-032","F16-037","F16-038","F16-047","F16-053","F16-054"]
+decisions = ["F16-004","F16-005","F16-006","F16-019","F16-020","F16-023","F16-024","F16-025","F16-026","F16-027","F16-028","F16-029","F16-032","F16-037","F16-038","F16-047","F16-053","F16-054","F16-055"]
 given = "한글 본문의 서식과 링크, 표와 첨부, 가져온 외형을 다룬다."
 keep = "표시와 원본의 좌표를 보존하고 문서 밖의 설정과 리소스 접근을 제한한다."
 cases = [
@@ -148,7 +148,7 @@ cases = [
   { key="LINKS", test="resolves unique project links and limits embeds to local content", input="직접 입력한 문서 링크와 삽입", expected="한 문서로 정해진 대상과 안전한 로컬 자료만 연다." },
   { key="GRID", test="formats drafts and navigates editable table cells", input="문장과 표를 직접 고침", expected="실시간 서식을 유지하고 표의 셀을 이동한다." },
   { key="HEADINGS", test="Rulegraph underlines only level one headings in reading and live editing", input="여러 제목 단계를 열람하고 편집", expected="기본 제공 색상 조합 모두 1단계 제목에만 밑줄을 적용한다." },
-  { key="SUGGEST", test="ranks link completions like search and highlights only matched document fields", input="초성과 띄어쓰기, 순서대로 고른 글자", expected="고급 검색과 같은 순위로 연결 가능한 문서의 일치 문자만 표시한다." },
+  { key="SUGGEST", test="ranks link completions like search and highlights only matched document fields", input="초성 ㅊㄽㅎ·ㅊㄹㅅㅎ와 띄어쓰기, 순서대로 고른 글자", expected="고급 검색과 같은 순위로 연결 가능한 문서의 일치 문자만 표시한다." },
   { key="RESOLVE", test="offers only resolvable wiki targets and disambiguates duplicate titles", input="충돌한 ID와 동명 문서", expected="경로 또는 ID로 대상을 구분하고 연결할 수 없는 후보를 제외한다." },
   { key="WHITESPACE", test="keeps link suggestions visible across spaces and confirms the latest match with Tab or Enter", input="링크 입력 중 공백, 후속 입력과 Tab·Enter", expected="드롭다운이 사라지지 않고 최신 선택 한 건만 삽입한다." },
   { key="LINK_IME", test="protects composing input, aliases and editor shortcuts during link completion", input="한글 조합, 별칭 및 기존 단축키", expected="조합과 원래 단축키를 가로채지 않는다." },
@@ -165,11 +165,11 @@ scope = "F16"
 runner = "windows"
 source = "tests/ci/native/f16.cjs"
 dependencies = ["tests/ci/native/windows.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/article.html","src/article.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-facts.js","src/reader-markdown.js","src/reader-markdown.css","src/number-slider.js","src/number-slider.css","src/palette.js","src-tauri/src/workspace.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/reader.rs","src/reader-menu.js","src/reader-position.js","src/reader-width.js","src/reader-search.js","src/reader-theme.js","src/favorite-reader.js","src/palette-view.js","src/palette-model.js","src/common.js","src/keymap.js","src/workspace.css","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src-tauri/src/main.rs","src-tauri/src/caption.rs","src-tauri/src/catalog.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/personal.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src/shortcuts.js"]
-decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054"]
+decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054","F16-055"]
 given = "격리한 Windows 데스크톱에서 발전 설비 사본의 ‘출력 상한’을 연다."
 keep = "다른 문서와 검증 보고서를 보존한다. 사용 중인 데스크톱, 테스트에서 열지 않은 창을 건드리지 않는다."
 cases = [
-  { key="READING", test="F16.READING", input="열람 중 키 입력, 검증 상세 펼치기, 두 노드 비교, 번호·순환 키와 탭 검색, 공백과 초성으로 링크 완성, 제목과 문서 폭 확인", expected="읽기 커서·외곽선·중복 경로 없음, 원형 경고와 일관된 비교식·검증 여백, 탭 복귀와 편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 해당 문서만 저장, 폭 25px 조절과 복원, 종료 잔존 없음" },
+  { key="READING", test="F16.READING", input="열람 중 키 입력, 검증 상세 펼치기, 두 노드 비교, 번호·순환 키와 탭 검색, 공백과 초성 및 ㅊㄽㅎ로 링크 완성, 제목과 문서 폭 확인", expected="읽기 커서·외곽선·중복 경로 없음, 원형 경고와 일관된 비교식·검증 여백, 탭 복귀와 편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 해당 문서만 저장, 폭 25px 조절과 복원, 종료 잔존 없음" },
 ]
 
 [[behavior]]
@@ -301,11 +301,11 @@ scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b-model.test.js"
 dependencies = ["src/palette-model.js"]
-decisions = ["Q05-003","Q05-004","Q05-009","Q08-003"]
+decisions = ["Q05-003","Q05-004","Q05-009","Q08-003","F16-055"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
-  { key="MATCH", test="F09B ranks title initials and arithmetic without matching descriptions", input="정의·초성·숫자", expected="표시값과 설명 제외, 일치 범위" },
+  { key="MATCH", test="F09B ranks title initials and arithmetic without matching descriptions", input="정의·초성·겹받침·쌍자음·숫자", expected="표시값과 설명 제외, 겹받침을 풀어도 원문에 맞는 일치 범위" },
   { key="LIMIT", test="F09B deduplicates confirmed queries and retains one hundred independently of commands", input="검색어 101개·중복·중지", expected="최신순 100개 이내" },
 ]
 

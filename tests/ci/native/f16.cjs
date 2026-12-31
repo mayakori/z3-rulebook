@@ -109,6 +109,13 @@ async function expectAllTabs(page, row) {
   await selected(page, "c");
   await page.keyboard.press("Control+f");
   const query = page.locator("#palette-query");
+  for (const spelling of ["ㅊㄽㅎ", "ㅊㄹㅅㅎ"]) {
+    await query.fill(spelling);
+    const title = page.locator("#palette-results [data-result=c] .palette-name");
+    await title.waitFor();
+    assert.equal((await title.locator("mark").allTextContents()).join(""), "출력상한");
+    assert.equal(await query.inputValue(), spelling);
+  }
   await query.fill("공급망");
   const target = page.locator("#palette-results [data-result=supply]");
   await target.waitFor();
@@ -187,6 +194,12 @@ async function typeDocumentLinks(page) {
   await active.filter({hasText:"증기터빈"}).waitFor();
   await page.keyboard.press("Enter");
   await menu.waitFor({state: "hidden"});
+  await page.keyboard.insertText(" / [[ㅊㄽㅎ");
+  await active.filter({hasText:"출력 상한"}).waitFor();
+  assert.equal((await active.locator("mark").allTextContents()).join(""), "출력상한");
+  await screenshot(page, "clustered-initials");
+  await page.keyboard.press("Tab");
+  await menu.waitFor({state: "hidden"});
   await page.keyboard.press("Enter");
 }
 
@@ -233,7 +246,7 @@ async function expectCommit(page, dir, row) {
   await wait("saved simulation only", () => read(active).toString("utf8").trimEnd().endsWith(mark), 8000);
   const saved = read(active).toString("utf8");
   assert.ok(saved.startsWith(initial.trimEnd()));
-  assert.ok(saved.includes("[[석유 발전기]] / [[증기터빈]]"), "both links committed in place");
+  assert.ok(saved.includes("[[석유 발전기]] / [[증기터빈]] / [[출력 상한]]"), "all three links committed in place");
   row.unchanged = files.every((file, index) => read(file).equals(originals[index]));
   assert.ok(row.unchanged);
   row.saved = await current(page);
@@ -242,7 +255,7 @@ async function expectCommit(page, dir, row) {
   await host.locator("h2").filter({hasText: mark.slice(3)}).waitFor();
   await expectHeadingLevel(page, "h1", "h2");
   assert.deepEqual(await host.locator("button[data-doc-link]").evaluateAll(
-    buttons => buttons.map(b => b.dataset.docLink)), ["o","t"]);
+    buttons => buttons.map(b => b.dataset.docLink)), ["o","t","c"]);
 }
 
 const sizes = p => p.evaluate(() => ({

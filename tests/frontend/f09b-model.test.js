@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { findTargets, recordSearch } from "../../src/palette-model.js";
+import { emptySearch, findTargets, match, normalize, recordSearch } from "../../src/palette-model.js";
 
 test("F09B ranks title initials and arithmetic without matching descriptions",()=>{
   const docs=[
@@ -12,6 +12,21 @@ test("F09B ranks title initials and arithmetic without matching descriptions",()
   const lookup=(q,mode="command")=>findTargets({docs,mode,report:{issues:[{targets:["c"],evidence:"130 kW > 120 kW"}]}},q);
   expect(lookup("ㅈㄱㅌㅂ").map(r=>r.id)).toEqual(["t","d"]);
   expect(lookup("ㅅㅇㅂㅈㄱ").map(r=>r.id)).toEqual(["o"]);
+  const clustered=lookup("ㅊㄽㅎ","find");
+  expect(clustered).toMatchObject([{id:"c",hits:[{field:"name",text:"출력 상한",rank:0,indices:[0,1,3,4]}]}]);
+  for (const query of ["ㅊㄹㅅㅎ","ㅊ ㄽㅎ","ᄎᄅᄉᄒ"])
+    expect(lookup(query,"find")).toEqual(clustered);
+  for (const [key,title] of Object.entries({
+    ㄳ:"가수",ㄵ:"남자",ㄶ:"남해",ㄺ:"리그",ㄻ:"라면",ㄼ:"로봇",
+    ㄽ:"라식",ㄾ:"루트",ㄿ:"램프",ㅀ:"라헬",ㅄ:"부산",
+  })) expect(match(title,"name",key),key).toMatchObject([{rank:0,indices:[0,1]}]);
+  expect(match("까따빠싸짜","name","ㄲㄸㅃㅆㅉ")).toMatchObject([{rank:0,indices:[0,1,2,3,4]}]);
+  expect(match("가가","name","ㄲ")).toEqual([]);
+  for (const field of ["text","formula","body","id","file"])
+    expect(match("출력 상한",field,"ㅊㄽㅎ")).toEqual([]);
+  expect(match("문서ㄽ","text","문서ㄽ")).toMatchObject([{indices:[0,1,2]}]);
+  expect(normalize("ㅊ ㄽㅎ")).toBe("ㅊㄽㅎ");
+  expect(recordSearch(emptySearch(),"ㅊㄽㅎ").items[0].text).toBe("ㅊㄽㅎ");
   expect(lookup("공급망")).toEqual([]);
   expect(lookup("130kW").map(r=>r.id)).toEqual(["c"]);
   expect(lookup("13kW")[0].hits[0].indices).toEqual([0,1,4,5]);

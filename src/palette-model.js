@@ -1,6 +1,16 @@
 // The title bar is shared. A reader supplies just its current document.
 // Each matched offset is relative to the original, unmodified string.
 const initials = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const clusters = {
+  ㄳ:"ㄱㅅ", ㄵ:"ㄴㅈ", ㄶ:"ㄴㅎ", ㄺ:"ㄹㄱ", ㄻ:"ㄹㅁ", ㄼ:"ㄹㅂ",
+  ㄽ:"ㄹㅅ", ㄾ:"ㄹㅌ", ㄿ:"ㄹㅍ", ㅀ:"ㄹㅎ", ㅄ:"ㅂㅅ",
+};
+// Normalize only a query made of consonants. Keep the field and history
+// exactly as typed, and preserve tense initials such as ㄲ and ㅆ.
+function initialKey(text) {
+  if (!/^[ㄱ-ㅎᄀ-ᄒ]+$/u.test(text)) return "";
+  return text.replace(/[ㄱ-ㅎᄀ-ᄒ]/gu, c => clusters[c] || initials[c.charCodeAt(0)-0x1100] || c);
+}
 const syllable = c => /[가-힣]/.test(c)
   ? initials[Math.floor((c.charCodeAt(0)-44032)/588)] : c;
 export const normalize = text => text.toLowerCase().replace(/\s+/gu, "");
@@ -14,7 +24,8 @@ export function compareTargets(a,b) {
 export function match(text, field, needle) {
   if (!text) return [];
   const title = field === "name";
-  const initial = /^[ㄱ-ㅎ]{2,}$/.test(needle);
+  const key = initialKey(needle);
+  const initial = key.length >= 2;
   if (initial && !title) return [];
   const chars = [...text];
   const offsets = [];
@@ -34,7 +45,7 @@ export function match(text, field, needle) {
         Array.from({length:q.length},(_,k)=>i+k));
     }
   }
-  continuous(needle,false);
+  continuous(initial ? key : needle,false);
   if (!rows.length && /^[가-힣]{3,}$/.test(needle)) continuous(needle.slice(0,-1),true);
   if (!rows.length && !initial && needle.length>1) {
     // Ordered subsequence, confined to a single field. Never interpret a number.
