@@ -290,9 +290,12 @@ single("F16.READING", async (app, row) => {
   const first = await openReader(app), page = first.page;
   const errors = [];
   page.on("pageerror", e => errors.push(e.name));
-  const photo = page.locator(".markdown-host img").first();
+  // The alt text can already be visible while article_image is still loading.
+  // Decode the actual local image, not its empty placeholder.
+  const photo = page.locator('.markdown-host img.note-image[src^="data:image/"]').first();
   await photo.waitFor();
   await photo.evaluate(el => el.decode());
+  assert.ok(await photo.evaluate(el => el.complete && el.naturalWidth > 0 && el.naturalHeight > 0));
   const offset = await photo.evaluate(el =>
     el.getBoundingClientRect().left - document.querySelector(".markdown-host p").getBoundingClientRect().left);
   assert.ok(Math.abs(offset) < 1);
