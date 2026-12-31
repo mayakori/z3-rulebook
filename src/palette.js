@@ -1,15 +1,43 @@
 import { $, root, shortcuts } from "./common.js";
 import { invoke } from "./project.js";
-import { findTargets, commandRows, emptySearch, recordSearch } from "./palette-model.js";
+import { findTargets, commandRows, emptySearch, recordSearch, singleInitial } from "./palette-model.js";
 import { mountPalette, clearMatches, highlightResult } from "./palette-view.js";
+import { readerSections } from "./reader-search.js";
+
+// The reader may finish loading either before or after open_article resolves.
+// Send once immediately and again on readiness, addressed to that window only.
+function exchangeLocation(project, label, location, receive) {
+  if (typeof BroadcastChannel==="undefined") return;
+  const port=new BroadcastChannel("rulegraph.find."+project+"."+label);
+  const timeout=setTimeout(dispose, 15000);
+  function dispose() {
+    clearTimeout(timeout);
+    window.removeEventListener("pagehide",dispose);
+    port.close();
+  }
+  window.addEventListener("pagehide",dispose,{once:true});
+  port.onmessage=({data})=>{
+    if (location) {
+      if (data==="ready") port.postMessage(location);
+      else if (data==="received") dispose();
+    } else {
+      port.postMessage("received");
+      dispose();
+      receive(data);
+    }
+  };
+  port.postMessage(location || "ready");
+  return dispose;
+}
 
 export function installPalette({reader=false, current, blocked, graph, apply, menu, favorite, notify, checkSource}) {
   const ui = mountPalette(reader);
   const {host,input,tool,popup,list}=ui;
   const board=$("#rg-board");
   const {commands}=shortcuts;
-  let session, history=emptySearch(), project, channel, composing=false, draft="";
-  let grabbing, pending, callerFocus, lastPointer;
+  let session, history=emptySearch(), project, channel, composing=null, draft="";
+  let grabbing, pending, callerFocus;
+  let stopOpening, sections;
   const mode = ()=>session?.mode;
   const active = ()=>session?.rows[session.index];
   const focus = el=>el?.isConnected && el.focus({preventScroll:true});
@@ -25,7 +53,8 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   const say = text=>{ $("#palette-feedback").textContent=text; };
   const ready = ()=>!!current().data?.project && !blocked();
   const shortcut = id=>shortcuts.localKeys(id)[0] || "";
-  const next = {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
+  const next = reader ? {find:"codex", codex:"find"} :
+    {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
   const dialog=document.createElement("dialog");
   dialog.id="palette-confirm";
   dialog.setAttribute("aria-labelledby","palette-prompt");
@@ -47,10 +76,12 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   }
   function bind(replace=false) {
     const {data}=current();
+    if (reader) sections=null;
     const token=data?.project;
     const changed=token!==project;
     if (changed) {
       close();
+      stopOpening?.();
       draft="";
       callerFocus=null;
       channel?.close();
@@ -70,7 +101,20 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
             if (mode()==="find" && !session.text) update("");
           }
         };
-        if (reader) bus.postMessage({type:"request"});
+        if (reader) {
+          bus.postMessage({type:"request"});
+          const label=window.__TAURI__.window.getCurrentWindow().label;
+          stopOpening=exchangeLocation(token,label,null,location=>{
+            const view=current().data;
+            if (session || !location || view?.project!==token || view.doc.id!==location.id ||
+                view.contentVersion!==location.version || typeof location.query!=="string" ||
+                !location.query.trim() || location.query.length>1024) return;
+            const [row]=findTargets({docs:[view.doc], report:view.report, mode:"find"},location.query);
+            const hit=row?.hits[location.spot];
+            if (hit && hit.field===location.field && hit.indices[0]===location.start)
+              highlightResult(row,true,true,location.spot);
+          });
+        }
       }
     }
     if (changed || replace) history=data?.personal?.search || emptySearch();
@@ -80,6 +124,29 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (!session) ui.describe(null,shortcut(reader ? "rule.find" : "commandPalette.open"),false);
   }
   window.addEventListener("pagehide",()=>channel?.close(),{once:true});
+
+  function forReader(id) {
+    const item=active();
+    if (reader || !id || mode()!=="find" || !session.collapsed || item?.id!==id || item.disabled) return;
+    const spot=session.spot;
+    const hit=item.hits[spot];
+    const token=project, query=session.text;
+    const location={id, query, spot, field:hit.field, start:hit.indices[0],
+      version:current().data.documentVersions?.[id]};
+    const ticket=session.ticket ??= {};
+    return label=>{
+      if (project!==token) return;
+      exchangeLocation(token,label,location);
+      // A later search, sheet change or a replaced source takes precedence.
+      return ()=>{
+        if (session?.ticket!==ticket || mode()!=="find" || active()?.id!==id ||
+            active()?.disabled || session.text!==query || session.spot!==spot) return;
+        session.collapsed=false;
+        show();
+        focus(input);
+      };
+    };
+  }
 
   function options() {
     const {state, data}=current();
@@ -105,8 +172,10 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (action==="find" && !text.trim()) return history.items.map(r=>({...r,previous:true}));
     // Warning-only scans reuse the previous index, but return new JSON objects.
     // Keep the identity used for commit validation tied to the live index.
-    const targets=findTargets({docs:reader ? [data.doc] : [...index.byId.values()], report:data.report,
-      hidden:state?.hidden,placed:state?.placed,mode:action},text);
+    if (reader) sections ??= readerSections($("#body"),data);
+    const docs=reader ? [...sections.values()].map(s=>s.doc) : [...index.byId.values()];
+    const targets=findTargets({docs,sections,nodes:reader ? data.nodes : undefined,report:data.report,
+      hidden:state?.hidden,placed:state?.placed,mode:action,composing:!!composing},text);
     return action==="command" ? [...commandRows(history,options(),text),...targets] : targets;
   }
   function show() {
@@ -117,7 +186,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
       ui.select(session.index,true);
     }
   }
-  function preview(scroll=false) {
+  function preview(scroll=!session?.collapsed) {
     clearMatches();
     if (!session || mode()==="codex") return;
     const item=active();
@@ -140,11 +209,12 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
         for (const el of board.querySelectorAll(".palette-preview[data-el]")) el.classList.add("palette-remove");
       }
     }
-    if (mode()==="find") highlightResult(item,reader,scroll);
+    if (mode()==="find") highlightResult(item,reader,scroll,session.spot,session.rows);
     say(item.doc.name);
   }
   function update(text) {
     if (!session) return;
+    session.ticket=null;
     if (mode()==="codex") {
       draft=text;
       return;
@@ -152,16 +222,22 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     session.text=text;
     session.rows=matches(text);
     session.index=0;
+    session.spot=0;
+    session.reselect=false;
     session.collapsed=false;
     session.expanded.clear();
     list.scrollTop=0;
-    if (input.value!==text) input.value=text;
+    if (!composing && input.value!==text) input.value=text;
     show();preview();
   }
-  function choose(index,scroll=false) {
-    if (!session?.rows[index] || index===session.index || pending || grabbing) return;
+  function choose(index,scrollList=false,spot=0) {
+    if (!session?.rows[index] || pending || grabbing ||
+        (index===session.index && spot===session.spot)) return;
     session.index=index;
-    ui.select(index,scroll);
+    session.ticket=null;
+    session.spot=spot;
+    session.reselect=false;
+    ui.select(index,scrollList);
     preview();
   }
   function restoreVisual() {
@@ -173,13 +249,14 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     const old=session;
     session=null;
     grabbing=null;
-    composing=false;
+    composing=null;
     pending=null;
     if (dialog.open) dialog.close();
     restoreVisual();
     input.value="";
     show();
     if (!changed && restore) {
+      if (old.mode==="find") old.restoreScroll?.();
       focus(old.previous() || board || $(".reading"));
       if (old.caller && project===current().data?.project) {
         void invoke("palette_window",{project,reader:old.caller}).catch(()=>focus(board));
@@ -188,12 +265,23 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   }
   function open(action,caller=null,previous=document.activeElement) {
     if (!ready()) return;
+    stopOpening?.();
     if (!session) {
       session={text:"",rows:[],index:0,expanded:new Set(),caller,previous:origin(!previous || host.contains(previous) || previous===document.body ?
         board || $(".reading") : previous)};
     } else if (caller) session.caller=caller;
     if (mode()!==action) {
       restoreVisual();
+      if (action==="find") {
+        const positions=(reader ? ["#body",".facts",".reading"] : ["#rg-inspect-body","#rg-lib"])
+          .map(s=>[s,$(s)?.scrollTop || 0,$(s)?.scrollLeft || 0]);
+        session.restoreScroll=()=>{
+          for (const [s,top,left] of positions) {
+            const pane=$(s);
+            if (pane) { pane.scrollTop=top; pane.scrollLeft=left; }
+          }
+        };
+      }
       session.mode=action;
       session.rows=[];
       session.index=0;
@@ -282,7 +370,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (item?.previous) {update(item.text); focus(input);return;}
     if (item?.command) return run(item);
     if (!item) {
-      if (!session.rows.length && session.text.trim()) remember(session.text);
+      if (!session.reselect && !session.rows.length && session.text.trim()) remember(session.text);
       return;
     }
     if (item.disabled) return;
@@ -332,16 +420,26 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     const previous=active();
     const fresh=matches(session.text);
     const {data,index}=current();
-    const missing = row=>row?.doc && (reader ? data.doc.id!==row.id : !index.byId.has(row.id));
+    const missing = row=>row?.doc && (reader ? !sections?.has(row.id) : !index.byId.has(row.id));
     for (const [i,row] of old.entries()) {
       if (missing(row)) fresh.splice(Math.min(i,fresh.length),0,{...row,disabled:true});
     }
     session.rows=fresh;
-    const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id :
+    const indexNow=previous ? fresh.findIndex(r=>r.id ? r.id===previous.id && r.occurrence===previous.occurrence :
       r.command ? r.command===previous.command : r.text===previous.text) : -1;
-    const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc));
+    // The report can replace an equation while the document stays identical.
+    // Compare the chosen field, not a serialization of every repeated excerpt.
+    const oldHit=previous?.hits?.[session.spot], newHit=fresh[indexNow]?.hits?.[session.spot];
+    const changed=previous?.doc && (indexNow<0 || JSON.stringify(previous.doc)!==JSON.stringify(fresh[indexNow].doc) ||
+      (mode()==="find" && (oldHit?.field!==newHit?.field || oldHit?.text!==newHit?.text ||
+        oldHit?.block!==newHit?.block || oldHit?.indices[0]!==newHit?.indices[0])));
     session.index=changed && !missing(previous) ? -1 : indexNow;
-    session.collapsed=false;
+    if (changed && mode()==="find") {
+      session.reselect=true;
+      session.ticket=null;
+    }
+    if (changed || !previous?.doc || missing(previous)) session.spot=0;
+    if (changed || missing(previous) || mode()!=="find") session.collapsed=false;
     show();preview();
     if (changed) say("원본이 바뀌었습니다. 결과를 다시 선택하세요.");
   }
@@ -386,23 +484,36 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     } else if (!session && !tool.contains(ev.target)) open(defaultMode);
   },true);
   input.onfocus=ev=>{if (!session) open(defaultMode,null,ev.relatedTarget);};
-  input.oninput=()=>update(input.value);
-  input.addEventListener("compositionstart",()=>{composing=true;});
-  input.addEventListener("compositionend",()=>{
-    composing=false;
-    if (session && (mode()==="codex" || input.value!==session.text)) update(input.value);
+  // WebView2 can expose the next consonant before it updates input.value.
+  // Project it onto the original selection without writing into the IME range.
+  input.addEventListener("compositionstart",()=>{
+    composing = {
+      left:input.value.slice(0,input.selectionStart),
+      right:input.value.slice(input.selectionEnd),
+    };
   });
+  input.addEventListener("compositionupdate",ev=>{
+    if (!composing || !session || mode()==="codex" || ev.data==null) return;
+    const text=composing.left+ev.data+composing.right;
+    if (text!==session.text) update(text);
+  });
+  input.oninput=()=>{
+    if (mode()==="codex" || input.value!==session?.text) update(input.value);
+  };
+  function endComposition() {
+    if (!composing) return;
+    composing=null;
+    if (session && (mode()==="codex" || input.value!==session.text || singleInitial(input.value)))
+      update(input.value);
+  }
+  input.addEventListener("compositionend",endComposition);
   input.onkeydown=ev=>{
     if (!session || pending) return;
     const plain=!ev.metaKey && !ev.altKey && !ev.shiftKey && !ev.ctrlKey;
     if (ev.key==="Tab" && plain) {
       const ignore=shortcuts.widgetBlocked(ev) || ev.repeat || composing;
       ev.preventDefault();
-      if (!ignore) {
-        const target=next[mode()];
-        if (reader && target==="command") requestCommand();
-        else open(target);
-      }
+      if (!ignore) open(next[mode()]);
       return;
     }
     if (shortcuts.widgetBlocked(ev) || composing) return;
@@ -424,20 +535,26 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   });
   tool.onclick=()=>{
     if (composing) return;
-    if (mode()==="find" || mode()==="codex" || (!mode() && reader)) requestCommand();
+    if (reader) open(next[mode() || defaultMode]);
+    else if (mode()==="find" || mode()==="codex") requestCommand();
     else open("find");
   };
   host.onmousedown=ev=>{if(ev.target!==input)ev.preventDefault();};
+  const pointedHit=target=>mode()==="find" ? Number(target.closest("[data-hit]")?.dataset.hit || 0) : 0;
   document.addEventListener("pointermove",ev=>{
+    if (!session || popup.hidden) return;
     const coords=ev.clientX+","+ev.clientY;
+    // Keep a stationary pointer from undoing keyboard navigation, but
+    // only for the lifetime of this search.
+    if (session.lastPointer===coords) return;
+    session.lastPointer=coords;
     const row=ev.target.closest?.("[data-option]");
-    if(row && list.contains(row) && lastPointer!==coords) choose(+row.dataset.option);
-    lastPointer=coords;
+    if (row && list.contains(row)) choose(+row.dataset.option,false,pointedHit(ev.target));
   });
   list.onclick=ev=>{
     const el=ev.target.closest("[data-option]");
     if (!el || composing || !session) return;
-    choose(+el.dataset.option);
+    choose(+el.dataset.option,false,pointedHit(ev.target));
     const row=active();
     if (!row || row.disabled) return;
     if (ev.target.closest("[data-more]")) {
@@ -455,7 +572,7 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
   window.addEventListener("blur",()=>{
     host.classList.add("inactive");
     endPress();
-    composing=false;
+    endComposition();
     cancelDrag();
   });
   windowFocus();
@@ -478,7 +595,9 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
         ev.target.closest(".rg-graph-menu")) return;
     if (!board?.contains(ev.target) || ev.target.closest(".rg-zoom") || mode()==="codex" ||
         mode()==="find" || !active()?.doc || active()?.disabled) {
-      if (ev.target.closest("#palette-evidence")) return;
+      const link=ev.target.closest("[data-open],[data-node-open]");
+      if (ev.target.closest("#palette-evidence") || (link && mode()==="find" && session.collapsed &&
+          (link.dataset.open || link.dataset.nodeOpen)===active()?.id)) return;
       close();
       return;
     }
@@ -535,5 +654,5 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (!session) return;
     restoreVisual();
   }
-  return {bind,close,refresh,suspend,isOpen:()=>!!session};
+  return {bind,close,refresh,suspend,forReader,isOpen:()=>!!session};
 }

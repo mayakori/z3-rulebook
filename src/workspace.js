@@ -309,7 +309,7 @@ for (const [id, title, hide] of [
 }
 registerArticleCommand({
   project: () => !stale && catalog?.project,
-  opener: sheets.opener,
+  opener: () => sheets.opener(palette.forReader(articleTarget(document.activeElement)?.id)),
   selection: () => {
     if (state.mark) return { id: state.mark };
     if (state.selected && index.byId.has(state.selected))

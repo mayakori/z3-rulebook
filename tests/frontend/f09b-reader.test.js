@@ -5,7 +5,8 @@ const ipc = mount("article.html","reader-a");
 test("F09B reader sends Ctrl P to main and searches only the displayed document", async () => {
   ipc.mockImplementation(async (cmd,args)=>cmd==="read_article" && !args.revision ? {
     revision:1, project:"abc", doc:{id:"c",file:"c.md",kind:"relation",name:"출력 상한",text:"터빈은 130 kW 이하",nodes:[],notes:[]},
-    nodes:[], related:[], extras:[], report:{state:"none",issues:[],checks:{}}, html:"<p>석유 공급망</p>", appZoom:100,
+    nodes:[], related:[{id:"other",name:"강화 효과",text:"다른 문서에만 있는 구절"}], extras:[],
+    report:{state:"none",issues:[],checks:{}}, html:"<p>석유 공급망</p>", appZoom:100,
   } : null);
   await import("../../src/article.js");
   await vi.waitFor(()=>expect(find(".reading")).toBeTruthy());
@@ -15,6 +16,8 @@ test("F09B reader sends Ctrl P to main and searches only the displayed document"
   const input=find("#palette-query");
   expect(document.activeElement).toBe(input);
   input.value="공급망";input.dispatchEvent(new Event("input"));
+  expect(find("[data-result=c] .palette-snippet")?.textContent).toBe("석유 공급망");
+  input.value="다른 문서에만 있는 구절";input.dispatchEvent(new Event("input"));
   expect(find("[data-result]")).toBeNull();
   input.value="130kW";input.dispatchEvent(new Event("input"));
   expect(find("[data-result=c]")).toBeTruthy();
