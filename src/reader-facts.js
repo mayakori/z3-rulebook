@@ -88,13 +88,16 @@ function facts({doc,related,nodes},report,ev) {
       ${context.map(text=>`<p class="context">${e(text)}</p>`).join("")}
       ${links.length?`<div class="basis">${links.map(link).join(" ")}</div>`:""}</section>`;
   }).join("");
+  // A completed report's message counts issues across the entire folder.
+  // Only an unavailable report has a reason common to every claim.
+  const reason=report.state==="complete" ? ev.check?.detail : report.message;
   const details=detailed ? solverReport(report,byId,doc.id,proofLabels)
-    : `<section class="line">${e(ev.check?.detail || report.message || ev.label)}</section>`;
+    : `<section class="line">${e(reason || ev.label)}</section>`;
   const missing=(doc.nodes||[]).filter(id=>!nodes.some(n=>n.id===id))
     .map(id=>`<p class="line warn">참조 누락 · ${e(id)}</p>`).join("");
   const rest=related.filter(doc=>!basis.has(doc.id));
   return heading("check","검증 결과")+(summary || `<section class="line"><strong class="${ev.tone}">${ev.label}</strong>
-      <p>${e(ev.check?.detail || report.message || "")}</p></section>`)+
+      ${reason && reason!==ev.label?`<p>${e(reason)}</p>`:""}</section>`)+
     ev.related.map(issue=>`<section class="line"><strong>${proofLabels.relatedHeading}</strong><p>${e(issue.message)}</p></section>`).join("")+
     `<details class="proof-details"><summary>${ic("right")}검증 상세</summary>${details}
       <section class="line related-links">${nodes.filter(n=>doc.nodes?.includes(n.id)).map(n=>link({...n,kind:"node"})).join(" ")}</section>

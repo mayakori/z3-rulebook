@@ -47,7 +47,10 @@ test("F16 shows the reported excess, outputs and linked conditions above the ful
   expect(find(".proof-details .incident").textContent).toContain(issue.evidence);
   expect(find(".proof-details [data-doc-link=b]").textContent).toBe("강화 효과");
   expect(find("#reader-verdict").getAttribute("aria-label")).toBe("위반");
+  data.report.message="제약 위반 1건";
   renderFacts({...data,doc:data.related[0],related:[data.doc],nodes:[]});
+  expect(find(".facts > .line").textContent).toContain("양립 확인");
+  expect(find(".facts > .line").textContent).not.toContain("제약 위반 1건");
   expect(find(".facts").textContent).toContain("이 명제를 참조한 검증");
   expect(find(".facts").textContent).not.toContain("관련 근거로 연결됨");
   expect(find("#reader-verdict svg")).toBeNull();
@@ -101,6 +104,9 @@ test("F16 keeps reported counts and units and declines ambiguous comparisons",()
   renderFacts(data);
   expect(find(".verdict .comparison").textContent).toBe(issue.evidence);
   expect(find(".facts img")).toBeNull();
+  delete data.report.z3.scopes;
+  renderFacts(data);
+  expect(find(".verdict .comparison").textContent).toBe(issue.evidence);
 });
 
 test("F16 highlights the visible comparison values at the original search offsets",async()=>{
@@ -156,6 +162,27 @@ test("F16 highlights the visible comparison values at the original search offset
   press("Escape");
   expect(find(".proof-details").open).toBe(false);
   expect(find(".facts .palette-hit")).toBeNull();
+  // A confirmed result can be scrolled before pressing the evidence or its
+  // link. Dismissing the palette must not move the target under the pointer.
+  for(const selector of [".incident > p",".incident [data-doc-link=b]"]){
+    find(".proof-details").open=false;
+    find(".facts").scrollTop=4;
+    input.blur();
+    input.focus();
+    paint("130 kW >");
+    press("Enter");
+    expect(find(".proof-details").open).toBe(true);
+    find(".facts").scrollTop=148;
+    const target=find(selector);
+    target.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}));
+    expect(find(".proof-details").open).toBe(true);
+    expect(find(".facts").scrollTop).toBe(148);
+    expect(find(".facts .palette-hit")).toBeNull();
+    if(target.matches("button")){
+      target.dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
+      expect(ipc).toHaveBeenCalledWith("open_article",{project:data.project,id:"b"});
+    }
+  }
   window.dispatchEvent(new Event("pagehide"));
 });
 
@@ -172,10 +199,13 @@ test("F16 keeps conflicts, uncertain and outdated reports distinct from an exces
   expect(texts(".verdict [data-doc-link]")).toEqual(["터빈 효율","발전기 효율"]);
   expect(find(".verdict").textContent).not.toContain("계산 근거");
   for(const [state,title] of [["stale","재검증 필요"],["pending","갱신 대기"],["none","결과 없음"]]){
-    renderFacts({...data,report:{...data.report,state}});
+    renderFacts({...data,report:{...data.report,state,message:title}});
     expect(find("#reader-verdict").title).toBe(title);
+    expect(find(".facts > .line").textContent.trim()).toBe(title);
     expect(find(".verdict, .incident, #reader-verdict svg")).toBeNull();
   }
+  renderFacts({...data,report:{...data.report,state:"invalid",message:"잘못된 버전"}});
+  expect(find(".facts > .line").textContent).toContain("잘못된 버전");
   const unknown=load("verification-examples/unknown-v2.json");
   unknown.checks.c.status="unknown";
   renderFacts({...data,report:unknown});

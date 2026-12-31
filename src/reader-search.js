@@ -106,7 +106,7 @@ function paintFacts(rows,chosen){
 
 export function installReaderSearch({parts,selected,visible,navigation,position}){
   const cache=new WeakMap();
-  let session,redraw,restoreInset,bodyMatch,openedProof;
+  let session,redraw,restoreInset,bodyMatch,proof;
   // Keep the index tied to the same source snapshot as the Markdown mapping.
   // Drafts replace only their own section, including in an inactive tab.
   function sections(){
@@ -133,8 +133,14 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
   function clear(){
     redraw=null;
     bodyMatch=false;
-    if(openedProof)openedProof.open=false;
-    openedProof=null;
+    if(proof?.confirmed && session && proof.element.isConnected){
+      // Pointerdown dismisses the palette before a link receives its click.
+      // Preserve the confirmed proof, including any scroll after Enter,
+      // without moving the reader's original body selection or position.
+      const {expanded,facts,factsLeft}=position.capture();
+      Object.assign(session.origin(),{expanded,facts,factsLeft});
+    }else if(proof && !proof.wasOpen)proof.element.open=false;
+    proof=null;
     globalThis.CSS?.highlights?.delete(name);
     $(".markdown-host")?.removeAttribute("data-match-line");
     restoreInset?.();
@@ -210,11 +216,16 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     };
     redraw();
     if(scroll && fact){
-      if(session)openedProof=fact.closest(".proof-details:not([open])");
+      const element=fact.closest(".proof-details");
+      if(session && element)proof={element,wasOpen:element.open};
       restoreInset=revealReaderMatch(fact);
     }
     return true;
   }
   const previewing=()=>!!session && session.origin().id!==selected().id;
-  return {sections,begin,reset,cancel,previewing,commit:()=>session?.commit(bodyMatch),clear,paint,refresh:()=>redraw?.()};
+  function commit(){
+    session?.commit(bodyMatch);
+    if(proof)proof.confirmed=true;
+  }
+  return {sections,begin,reset,cancel,previewing,commit,clear,paint,refresh:()=>redraw?.()};
 }

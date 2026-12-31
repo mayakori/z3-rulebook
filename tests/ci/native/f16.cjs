@@ -304,6 +304,30 @@ async function expectProof(page) {
   await panel.locator(".incident").first().scrollIntoViewIfNeeded();
   await screenshot(page, "proof");
   await panel.locator(":scope > summary").click();
+
+  // A confirmed raw comparison stays open while clicking its source.
+  // Capture the actual click to catch a collapse during pointerdown.
+  await page.keyboard.press("Control+f");
+  const query = page.locator("#palette-query");
+  await query.fill("130 kW >");
+  const match = panel.locator(".incident .palette-hit").filter({hasText:">"}).first();
+  await match.waitFor();
+  await query.press("Enter");
+  await page.locator("#palette-popup").waitFor({state:"hidden"});
+  assert.ok(await match.isVisible());
+  const related = panel.locator('.incident [data-doc-link="b"]').first();
+  await related.scrollIntoViewIfNeeded();
+  const box = await related.boundingBox();
+  await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
+  await page.mouse.down();
+  try { assert.ok(await related.isVisible(), "confirmed comparison closed on pointerdown"); }
+  finally { await page.mouse.up(); }
+  await selected(page, "b");
+  assert.doesNotMatch(await page.locator(".facts > .line").first().innerText(), /제약 위반/);
+  await page.locator("#article-back").click();
+  await selected(page, "c");
+  await panel.locator(".incident .model").first().waitFor();
+  await panel.locator(":scope > summary").click();
 }
 
 async function typeDocumentLinks(page) {
