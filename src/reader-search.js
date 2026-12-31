@@ -50,6 +50,31 @@ function titleRanges(el,hit){
   return ranges;
 }
 
+// A formatted comparison preserves source offsets on the visible parts.
+// Keep the search index and match count tied to the original report.
+function highlightComparison(el,hits,chosen){
+  let destination;
+  for(const part of el.querySelectorAll("[data-from]")){
+    const from=Number(part.dataset.from),to=from+Number(part.dataset.length);
+    let selected;
+    const mapped=[];
+    for(const hit of hits){
+      const indices=hit.indices.filter(i=>i>=from && i<to).map(i=>i-from);
+      if(!indices.length)continue;
+      const local={text:part.textContent,indices};
+      mapped.push(local);
+      if(hit===chosen)selected=local;
+    }
+    if(mapped.length)destination=highlightText(part,mapped,selected) || destination;
+  }
+  // An operator such as ">" may be present only in the original evidence.
+  if(!destination && hits.includes(chosen)){
+    const raw=$$(".proof-details .incident > p").find(p=>p.textContent===chosen.text);
+    if(raw)return highlightText(raw,[chosen],chosen);
+  }
+  return destination;
+}
+
 // Only the original, the node's own definition and actual comparisons are
 // indexed. Other documents named in the evidence are not search targets.
 function paintFacts(rows,chosen){
@@ -58,8 +83,10 @@ function paintFacts(rows,chosen){
   for(const [field,selector] of [["name","#document-title"],["text","#statement .original,.facts > .line > .value + p"],
       ["formula",".facts .verdict .comparison"]]){
     for(const el of $$(selector)){
-      const local=hits.filter(hit=>hit.field===field && hit.text===el.textContent);
-      if(local.length)destination=highlightText(el,local,chosen) || destination;
+      const original=el.dataset.evidence;
+      const local=hits.filter(hit=>hit.field===field && hit.text===(original || el.textContent));
+      const paint=original ? highlightComparison : highlightText;
+      if(local.length)destination=paint(el,local,chosen) || destination;
     }
   }
   if(!destination && hits.includes(chosen)){

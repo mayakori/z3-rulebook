@@ -45,6 +45,9 @@ test("detail presents protected Markdown, AI evidence and related references sep
   await vi.waitFor(() => expect(find(".original")?.textContent).toBe(doc.text));
   expect(find(".original img")).toBeNull();
   expect(find(".facts").textContent).toContain("<b>10 kW</b>");
+  expect(find(".verdict .comparison").textContent).toBe("<b>10 kW</b>");
+  expect(find(".verdict b")).toBeNull();
+  expect(find(".verdict").textContent).not.toContain("계산 근거");
   expect(find(".markdown-host h2").textContent).toBe("사용자 의도");
   find("[role=tab][data-id=sim]").click();
   expect(find(".markdown-host").textContent).toContain("30%");
@@ -55,7 +58,7 @@ test("detail presents protected Markdown, AI evidence and related references sep
     id: "t",
     node: true,
   });
-  find("[data-doc-link=b]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
+  find(".verdict [data-doc-link=b]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
   expect(ipc).toHaveBeenCalledWith("open_article", {
     project: "first",
     id: "b",

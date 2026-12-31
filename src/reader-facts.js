@@ -1,6 +1,7 @@
 import { $, e, ic } from "./common.js";
 import { art, badge, evidence, problemName } from "./project.js";
 import { solverReport } from "./verification.js";
+import { excessComparison } from "./reader-verdict.js";
 
 const heading=(icon,text)=>`<h2>${ic(icon)}${e(text)}</h2>`;
 function link(doc) {
@@ -72,14 +73,18 @@ function facts({doc,related,nodes},report,ev) {
   const basis=new Set();
   const summary=ev.target.map(issue=>{
     const q=report.z3?.queries?.[issue.queryId];
-    const condition=report.z3?.bindings?.[doc.id]?.when;
-    const scope=report.z3?.scopes?.[q?.scope]?.context;
+    const binding=report.z3?.bindings?.[doc.id];
+    const scope=binding?.scopes.length>1 && report.z3.scopes[q.scope].context;
     const sources=[...issue.targets,...issue.related].filter(id=>id!==doc.id).map(id=>byId.get(id)).filter(Boolean);
     for(const source of sources)basis.add(source.id);
-    return `<section class="line verdict"><strong class="bad">${e(issue.message || problemName(issue))}</strong>
-      ${issue.evidence?`<p class="comparison">${e(issue.evidence)}</p>`:""}
-      <p>${e([scope,condition].filter(Boolean).join(" · "))}</p>
-      ${sources.length?`<div class="basis">계산 근거 ${sources.map(link).join(" ")}</div>`:""}</section>`;
+    const comparison=excessComparison({doc,nodes,issue,query:q,sources,link});
+    const result=comparison?.html || `<strong class="bad">${e(issue.message || problemName(issue))}</strong>
+      ${issue.evidence?`<p class="comparison">${e(issue.evidence)}</p>`:""}`;
+    const context=[scope,binding?.when!=="항상" && binding?.when].filter(Boolean);
+    const links=sources.filter(d=>d!==comparison?.source);
+    return `<section class="line verdict${comparison?" excess":""}">${result}
+      ${context.map(text=>`<p class="context">${e(text)}</p>`).join("")}
+      ${links.length?`<div class="basis">${links.map(link).join(" ")}</div>`:""}</section>`;
   }).join("");
   const details=report.z3?.bindings?.[doc.id] ? solverReport(report,byId,doc.id)
     : `<section class="line">${e(ev.check?.detail || report.message || ev.label)}</section>`;
