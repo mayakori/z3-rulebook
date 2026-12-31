@@ -207,6 +207,14 @@ export function installReaderNavigation({current, selected, parts, capture, disp
   });
   const canSwitch=ctx=>ctx.detailView && !ctx.menuOpen && canMove();
   const allowInInput=key=>key.includes("+");
+  // Use the title bar's close request so the native guard drains any edits.
+  // Search, link completion, menus and active drags consume Escape first.
+  shortcuts.commands.register({
+    id:"reader.close",title:"세부 문서 창 닫기",
+    enabled:ctx=>ctx.detailView && !ctx.searchOpen && !ctx.menuOpen && !pendingRepair(),
+    allowInInput:key=>key==="escape" || allowInInput(key),
+    run:()=>invoke("caption_action",{action:"close"}).catch(error=>notify("창 닫기 실패 · "+error)),
+  });
   for(const [command,title,step] of [["reader.next","다음 탭",1],["reader.previous","이전 탭",-1]]){
     shortcuts.commands.register({id:command,title,enabled:canSwitch,allowInInput,
       run(){

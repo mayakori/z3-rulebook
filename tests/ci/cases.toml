@@ -134,6 +134,19 @@ cases = [
 ]
 
 [[behavior]]
+id = "F16_CLOSE"
+scope = "F16"
+runner = "vitest"
+source = "tests/frontend/f16-close.test.js"
+dependencies = ["src/article.html","src/article.js","src/reader-navigation.js","src/reader-history.js","src/titlebar.js","src/favorite-reader.js","src/keymap.js","src/shortcuts.js","src/reader-menu.js","src/markdown/completion.js","src/palette.js","src-tauri/src/caption.rs","src-tauri/src/workspace/reader.rs"]
+decisions = ["F16-015","F16-050"]
+given = "상세 창에 여러 문서 탭과 현재 작업이 있다."
+keep = "창의 기존 닫기 처리와 입력기·메뉴·검색의 취소 동작을 보존한다."
+cases = [
+  { key="WINDOW", test="F16 Escape requests the current native window close after inner controls dismiss", input="추가 탭, 검색, 한글 조합, 대화상자와 편집 모드에서 Esc", expected="열람·편집에서는 현재 윈도우에 닫기를 요청한다. 조합·검색·대화상자와 반복 입력은 창을 닫지 않는다." },
+]
+
+[[behavior]]
 id = "F16_WINDOW"
 scope = "F16"
 runner = "vitest"
@@ -153,6 +166,8 @@ cases = [
   { key="CONFIRM", test="F16 search commits one visit across previews and keeps Ctrl Tab on the real history", input="여러 탭의 구절을 미리 보고 확정하거나 Ctrl+Tab으로 전환", expected="확정한 이동만 기록하며 실제 출발 탭으로 돌아감" },
   { key="FIND", test="F16 tab search preserves context and restores history after image layout", input="다른 탭의 구절을 찾아 이동 후 뒤로", expected="문서와 그림의 크기가 정해지면 출발 구절을 복원한다." },
   { key="DRAFT", test="F16 editing retains drafts during navigation and guards clipboard races", input="편집하며 탭 전환·복사·붙여넣기", expected="현재 문서 선택 영역에만 붙여넣고 초안은 남긴다." },
+  { key="AUTOSAVE", test="F16 autosave preserves the live editor and serializes edits across tabs", input="여러 탭에서 연속 입력하고 첫 저장 중에 더 입력", expected="편집기·입력 위치를 유지하고 문서마다 최신 본문을 순서대로 자동 저장한다." },
+  { key="FLUSH", test="F16 closing drains in-flight changes without a save dialog", input="입력 직후 또는 저장 중 닫기", expected="최신 입력까지 저장을 확인한 뒤 대화상자 없이 닫는다. 실패하면 초안을 보존한다." },
   { key="SAVE", test="F16 save protects late edits and pending confirmation before close", input="저장 도중 추가 입력·쓰기 뒤 재조회 지연", expected="늦은 입력은 유지하고 확인 전 닫기를 보류한다." },
   { key="RECOVER", test="F16 conflicts retain inactive drafts with explicit recovery and discard", input="원본 버전 충돌과 초안 복구", expected="다른 사람의 편집을 덮지 않고 사용자가 초안 보존 여부를 결정한다." },
   { key="RESIZE", test="F16 widths commit only one preference and leave Ctrl wheel to zoom", input="두 폭의 드래그·휠·취소와 Ctrl+휠", expected="문서 폭은 25px씩, 패널은 기존 단위로 움직인다. 변경한 항목만 저장하고 Ctrl+휠 배율은 유지한다." },

@@ -5,6 +5,7 @@ export const READER_TAB_COMMANDS = Array.from({ length: 9 }, (_, index) => "read
 export const DEFAULT_KEYBINDINGS = [
   { command: "reader.edit", key: "Ctrl+E", when: "detailView", fallback:true },
   { command: "reader.save", key: "Ctrl+S", when: "detailView", fallback:true },
+  { command: "reader.close", key: "Escape", when: "detailView", fallback:true },
   { command: "reader.next", key: "Ctrl+Tab", when: "detailView", fallback:true },
   { command: "reader.previous", key: "Ctrl+Shift+Tab", when: "detailView", fallback:true },
   ...READER_TAB_COMMANDS.map((command, index) => ({
