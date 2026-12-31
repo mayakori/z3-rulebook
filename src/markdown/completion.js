@@ -1,5 +1,51 @@
 import {catalog, targets} from "./links.js";
 import {markdownParser} from "./syntax.js";
+import {compareTargets, match, normalize} from "../palette-model.js";
+
+const wikiText = value => value && value===value.trim() && !/[[\]#|\r\n]/.test(value);
+function linkTarget(part,doc) {
+  return [doc.name,doc.file,"id:"+doc.id].find(value=>{
+    if (!wikiText(value)) return false;
+    const found=targets(part,value);
+    return found.length===1 && found[0].id===doc.id;
+  });
+}
+
+function linkable(part) {
+  const unique=new Map();
+  for (const doc of catalog(part)) unique.set(doc.id,unique.has(doc.id) ? null : doc);
+  // A unique, literal id: reference is a guaranteed fallback. Only unusual
+  // IDs need a full lookup before the user picks a row.
+  return [...unique.values()].filter(doc=>doc?.id?.trim() && doc.name && !doc.unavailable &&
+    ["node","relation","definition","note"].includes(doc.kind) &&
+    ((wikiText(doc.id) && !doc.id.includes("\\")) || linkTarget(part,doc)));
+}
+
+function suggestions(docs,needle) {
+  const rows=[];
+  for (const doc of docs) {
+    const hit=!needle ? null : [
+      ...match(doc.name,"name",needle),
+      ...match(doc.file,"file",needle),
+      ...match(needle.startsWith("id:") ? "id:"+doc.id : doc.id,"id",needle),
+    ].sort((a,b)=>a.rank-b.rank)[0];
+    if (!needle || hit) rows.push({doc,id:doc.id,hit,rank:hit?.rank ?? 0});
+  }
+  return rows.sort(compareTargets);
+}
+
+function labelText(el,text,hit) {
+  if (!hit) { el.textContent=text; return; }
+  const chars=[...text];
+  let from=0;
+  for (const at of hit.indices) {
+    const mark=document.createElement("mark");
+    mark.textContent=chars[at];
+    el.append(chars.slice(from,at).join(""),mark);
+    from=at+1;
+  }
+  el.append(chars.slice(from).join(""));
+}
 
 let serial=0;
 export function installCompletion(view,part) {
@@ -12,19 +58,25 @@ export function installCompletion(view,part) {
   menu.setAttribute("aria-label","문서 링크 후보");
   editor.setAttribute("aria-controls",menu.id);
   view.dom.append(menu);
-  let start, items, index, composing=false;
+  let docs, start, query, items, index, pending, composing=false;
   function close() {
+    if (pending!=null) cancelAnimationFrame(pending);
+    pending=null;
     menu.hidden=true;
     editor.removeAttribute("aria-activedescendant");
   }
   function choose(i) {
-    const doc=items[i];
-    if (!doc || composing) return;
-    const target=targets(part,doc.name).length===1 ? doc.name : doc.file;
-    const end=view.state.selection.main.head;
-    const rest=view.state.doc.sliceString(end);
-    const closer=/^(?:\\?\||\]\])/.test(rest) ? "" : "]]";
-    const insert="[["+target+closer;
+    if (menu.hidden || composing || !items[i]) return;
+    const target=linkTarget(part,items[i].doc);
+    if (!target) return close();
+    const {head}=view.state.selection.main;
+    const rest=view.state.doc.sliceString(head,view.state.doc.lineAt(head).to);
+    // Editing an existing link replaces just the target. Keep the fragment,
+    // escaped table separator and alias, and move past the existing closer.
+    const existing=/^[^[\]]*\]\]/.exec(rest)?.[0];
+    const suffix=existing ? existing.slice(existing.search(/#|\\?\||\]\]/)) : "]]";
+    const end=head+(existing?.length ?? (rest.startsWith("]") ? 1 : 0));
+    const insert="[["+target+suffix;
     close();
     view.dispatch({changes:{from:start,to:end,insert},selection:{anchor:start+insert.length},
       scrollIntoView:true,userEvent:"input.complete"});
@@ -38,69 +90,89 @@ export function installCompletion(view,part) {
     selected.scrollIntoView?.({block:"nearest"});
   }
   function complete() {
-    close();
+    pending=null;
     const {head,empty}=view.state.selection.main;
-    if (!empty || !view.hasFocus || composing || !view.dom.isConnected) return;
+    if (!empty || !view.hasFocus || !view.dom.isConnected) return close();
     const line=view.state.doc.lineAt(head);
     const before=line.text.slice(0,head-line.from);
-    const match=/\[\[([^\[\]\n|]*)$/.exec(before);
-    if (!match || before[match.index-1]==="\\") return;
-    start=line.from+match.index;
+    const token=/\[\[([^\[\]\n|#]*)$/.exec(before);
+    if (!token || before[token.index-1]==="\\") return close();
+    const at=line.from+token.index;
     const tree=markdownParser.parse(view.state.doc.toString());
-    for (let n=tree.resolveInner(start,1);n;n=n.parent)
-      if (["InlineCode","FencedCode","CodeBlock","Link","Image","HTMLBlock","Comment","BlockComment","InlineMath","DisplayMath"].includes(n.name)) return;
-    const query=match[1].trim().toLowerCase();
-    items=catalog(part).filter(d=>(d.file+" "+d.name+" id:"+d.id).toLowerCase().includes(query));
-    if (!items.length) return;
-    const score=d=>d.name===query ? 0 : d.name.toLowerCase().startsWith(query) ? 1 : 2;
-    items.sort((a,b)=>score(a)-score(b) || a.name.length-b.name.length);
-    menu.replaceChildren(...items.map((doc,i)=>{
-      const li=document.createElement("li"), label=document.createElement("span"), path=document.createElement("small");
-      li.setAttribute("role","option");
-      li.id=menu.id+"-"+i;
-      li.dataset.index=i;
-      label.textContent=doc.name;
-      path.textContent=doc.file;
-      li.append(label,path);
-      return li;
-    }));
+    for (let n=tree.resolveInner(at,1);n;n=n.parent)
+      if (["InlineCode","FencedCode","CodeBlock","Link","Image","HTMLBlock","Comment","BlockComment","InlineMath","DisplayMath"].includes(n.name)) return close();
+    const needle=normalize(token[1]);
+    const changed=menu.hidden || start!==at || query!==needle;
+    if (changed) {
+      docs ??= linkable(part);
+      const results=suggestions(docs,needle);
+      if (!results.length) {
+        if (!composing) close();
+        return;
+      }
+      start=at;
+      query=needle;
+      items=results;
+      menu.replaceChildren(...items.map(({doc,hit},i)=>{
+        const li=document.createElement("li"), label=document.createElement("span"), path=document.createElement("small");
+        li.setAttribute("role","option");
+        li.id=menu.id+"-"+i;
+        li.dataset.index=i;
+        labelText(label,doc.name,hit?.field==="name" && hit);
+        labelText(path,doc.file,hit?.field==="file" && hit);
+        if (hit?.field==="id") {
+          const id=document.createElement("small");
+          labelText(id,hit.text,hit);
+          li.append(label,path,id);
+        } else li.append(label,path);
+        return li;
+      }));
+      menu.hidden=false;
+      menu.scrollTop=0;
+    }
     const caret=Range.prototype.getClientRects ? view.coordsAtPos(head) : null;
     const box=view.dom.getBoundingClientRect();
     const reading=view.dom.closest(".reading")?.getBoundingClientRect() ?? box;
-    menu.hidden=false;
     if (caret) {
       const above=reading.bottom-caret.bottom<menu.offsetHeight && caret.top-reading.top>menu.offsetHeight;
       menu.style.left=Math.max(0,Math.min(box.width-menu.offsetWidth,caret.left-box.left))+"px";
       menu.style.top=((above ? caret.top-menu.offsetHeight-3 : caret.bottom+3)-box.top)+"px";
     }
-    menu.scrollTop=0;
-    highlight(0);
+    if (changed) highlight(0);
   }
-  let pending;
   function update() {
-    if (pending) cancelAnimationFrame(pending);
-    pending=requestAnimationFrame(complete);
+    pending ??= requestAnimationFrame(complete);
   }
-  editor.addEventListener("compositionstart",()=>{composing=true;close();});
+  function flush() {
+    if (pending==null) return;
+    cancelAnimationFrame(pending);
+    complete();
+  }
+  editor.addEventListener("compositionstart",()=>{composing=true;});
   editor.addEventListener("compositionend",()=>{composing=false;update();});
   editor.addEventListener("blur",close);
   editor.addEventListener("keydown",ev=>{
+    if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
     if (ev.isComposing || composing || ev.keyCode===229) {
-      if (ev.key==="Enter") ev.stopImmediatePropagation();
+      if (ev.key==="Enter" || ev.key==="Tab") ev.stopImmediatePropagation();
       return;
     }
+    if (!["Enter","Tab","ArrowDown","ArrowUp","Escape"].includes(ev.key)) return;
+    flush();
     if (menu.hidden) return;
-    if (!["Enter","ArrowDown","ArrowUp","Escape"].includes(ev.key)) { close(); return; }
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    if (ev.key==="Enter") choose(index);
+    if (ev.key==="Enter" || ev.key==="Tab") choose(index);
     else if (ev.key==="Escape") close();
     else highlight(index+(ev.key==="ArrowDown" ? 1 : -1));
   },true);
   menu.addEventListener("mousedown",ev=>ev.preventDefault());
   menu.addEventListener("click",ev=>{
     const option=ev.target.closest("[data-index]");
-    if (option) choose(+option.dataset.index);
+    if (!option || menu.hidden || composing) return;
+    const selected=items[+option.dataset.index];
+    flush();
+    choose(items.findIndex(row=>row.id===selected.id));
   });
   return {update};
 }

@@ -7,7 +7,7 @@ import {
   searchMarkdown, sourceOffset, sourcePoint,
 } from "../../src/reader-markdown.js";
 import {
-  documentThemeOf, importDocumentTheme, obsidianSheet, scopedSelector, safeThemeValue, watchReaderTheme,
+  documentThemeOf, importDocumentTheme, obsidianSheet, palettes, scopedSelector, safeThemeValue, watchReaderTheme,
 } from "../../src/reader-theme.js";
 
 const documents = [
@@ -16,6 +16,9 @@ const documents = [
   {id:"d", kind:"note", name:"강화", file:"자료/강화.md", conflict:true},
 ];
 const part = (body, extra) => ({...documents[0], documents, body, bodyStart:8, project:"test", ...extra});
+// CodeMirror measures the caret after a completion transaction.
+Range.prototype.getClientRects ||= () => [];
+Range.prototype.getBoundingClientRect ||= () => new DOMRect();
 let host, view;
 const key = (key, options) => view.contentDOM.dispatchEvent(new KeyboardEvent("keydown",
   {key, bubbles:true, cancelable:true, ...options}));
@@ -125,6 +128,128 @@ test("completes wiki links without committing composing input", async () => {
   expect(view.state.doc.toString()).toBe("[[강화 효과]]");
 });
 
+const frame = () => new Promise(resolve=>requestAnimationFrame(resolve));
+const completion = () => host.querySelector(".document-completion");
+const options = () => [...completion().querySelectorAll('[role="option"]')];
+const titles = () => options().map(el=>el.querySelector("span").textContent);
+const marked = el => [...el.querySelectorAll("mark")].map(m=>m.textContent).join("");
+async function editLink(text, head=text.length) {
+  view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text},selection:{anchor:head}});
+  await frame();
+}
+
+test("ranks link completions like search and highlights only matched document fields", async () => {
+  const docs = [...documents,
+    {kind:"node",id:"sum",name:"총출력",file:"sum.md"},
+    {kind:"note",id:"power",name:"출력",file:"power.md"},
+    {kind:"definition",id:"drop",name:"출력 감쇠",file:"drop.md"},
+    {kind:"node",id:"z",name:"😀Power <img> Limit",file:"자료/상한.md",intro:{definition:"검색본문"}},
+    {kind:"relation",id:"other",name:"제한",file:"출력/조건.md",text:"검색본문"},
+  ];
+  view = mountEditor(part("",{documents:docs}),host);
+  view.focus();
+  await editLink("[[출 력");
+  expect(titles()).toEqual(["출력","출력 감쇠","출력 상한","총출력","제한"]);
+  expect(marked(options().at(-1).querySelector("small"))).toBe("출력");
+  await editLink("[[ㅊ ㄹㅅ");
+  expect(titles()).toEqual(["출력 상한"]);
+  expect(marked(options()[0])).toBe("출력상");
+  await editLink("[[p Wl");
+  expect(titles()).toEqual(["😀Power <img> Limit"]);
+  expect(marked(options()[0])).toBe("PwL");
+  expect(completion().querySelector("img")).toBeNull();
+  await editLink("[[ID:DrOp");
+  expect(titles()).toEqual(["출력 감쇠"]);
+  expect(options()[0].querySelector("small").textContent).toContain("drop.md");
+  await editLink("[[검색본문");
+  expect(completion().hidden).toBe(true);
+});
+
+test("offers only resolvable wiki targets and disambiguates duplicate titles", async () => {
+  const duplicate = {...documents[1],id:"root",file:"강화 효과.md"};
+  const docs = [...documents,duplicate,
+    {...duplicate,id:"missing",error:"없음"}, {...duplicate,id:"denied",unavailable:true},
+    {...duplicate,id:"sheet",kind:"sheet"}, {...duplicate,id:""}, {...duplicate,id:"dup"},
+    {...duplicate,id:"dup",name:"다른 이름"}, {...duplicate,id:"bad#id",name:"별칭|문서",file:"[x].md"},
+  ];
+  const doc = part("",{documents:docs});
+  view = mountEditor(doc,host);
+  view.focus();
+  await editLink("[[");
+  expect(titles()).toEqual(["강화 효과","강화 효과","출력 상한"]);
+  for (const [target,token] of [[documents[1],"자료/강화 효과.md"],[duplicate,"id:root"]]) {
+    await editLink("[[강화");
+    const row = options().find(el=>el.querySelector("small").textContent===target.file);
+    row.querySelector("mark").click();
+    const body = view.state.doc.toString();
+    expect(body).toBe("[["+token+"]]");
+    const preview = document.createElement("div");
+    renderMarkdown({...doc,body},preview);
+    expect(preview.querySelector("[data-doc-link]")?.dataset.docLink).toBe(target.id);
+  }
+});
+
+test("keeps link suggestions visible across spaces and confirms the latest match with Tab or Enter", async () => {
+  view = mountEditor(part(""),host);
+  view.focus();
+  await editLink("[[");
+  key("ArrowDown");
+  const active = () => completion().querySelector('[aria-selected="true"] span').textContent;
+  expect(active()).toBe("출력 상한");
+  const changes = vi.fn();
+  const observer = new MutationObserver(changes);
+  observer.observe(completion(),{attributes:true,attributeFilter:["hidden"]});
+  expect(key(" ")).toBe(true);
+  expect(completion().hidden).toBe(false);
+  view.dispatch(view.state.replaceSelection(" "));
+  await frame();
+  observer.disconnect();
+  expect(changes).not.toHaveBeenCalled();
+  expect(active()).toBe("출력 상한");
+  expect(key("Tab")).toBe(false);
+  expect(view.state.doc.toString()).toBe("[[출력 상한]]");
+  await editLink("[[강화 ");
+  view.dispatch(view.state.replaceSelection("효"));
+  expect(key("Enter")).toBe(false);
+  expect(view.state.doc.toString()).toBe("[[강화 효과]]");
+  await editLink("[[");
+  view.dispatch(view.state.replaceSelection("출상"));
+  key("Tab");
+  expect(view.state.doc.toString()).toBe("[[출력 상한]]");
+  await frame();
+  expect(completion().hidden).toBe(true);
+});
+
+test("protects composing input, aliases and editor shortcuts during link completion", async () => {
+  view = mountEditor(part(""),host);
+  view.focus();
+  await editLink("[[강");
+  for (const modifiers of [{ctrlKey:true},{shiftKey:true},{ctrlKey:true,shiftKey:true}])
+    expect(key("Tab",modifiers)).toBe(true);
+  view.contentDOM.dispatchEvent(new Event("compositionstart"));
+  view.dispatch(view.state.replaceSelection("화"));
+  for (const k of ["Tab","Enter"]) key(k,{isComposing:true,keyCode:229});
+  expect(view.state.doc.toString()).toBe("[[강화");
+  view.contentDOM.dispatchEvent(new Event("compositionend"));
+  key("Tab");
+  expect(view.state.doc.toString()).toBe("[[강화 효과]]");
+  for (const suffix of ["]]","|별칭]]","\\|별칭]]","#경계|별칭]]"]) {
+    await editLink("[[강"+suffix,3);
+    key("Enter");
+    expect(view.state.doc.toString()).toBe("[[강화 효과"+suffix);
+    await frame();
+    expect(completion().hidden).toBe(true);
+  }
+  await editLink("[[강");
+  key("Escape");
+  expect(completion().hidden).toBe(true);
+  expect(key("Tab")).toBe(true);
+  key("Enter");
+  expect(view.state.doc.toString()).toBe("[[강\n");
+  await editLink("`[[강`",4);
+  expect(completion().hidden).toBe(true);
+});
+
 test("renders offline Markdown extensions in reading and editing", () => {
   const doc = part("> [!warning]+ 상한\n> ==🔴초과==\n\n- [x] 확인\n\n계산 $2+2$[^n]\n\n~~~python\nx = 4\n~~~\n\n~~~mermaid\nflowchart LR\n A --> B\n~~~\n\n[^n]: 근거");
   renderMarkdown(doc,host);
@@ -135,6 +260,32 @@ test("renders offline Markdown extensions in reading and editing", () => {
     for (const selector of [".color-0",".ref-number",".equation svg",".diagram svg",".token.number"])
       expect(host.querySelector(selector),selector).toBeTruthy();
     expect(host.querySelector("script,svg style,foreignObject,[onclick]")).toBeNull();
+  }
+});
+
+test("Rulegraph underlines only level one headings in reading and live editing", () => {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(readFileSync(resolve(import.meta.dirname,"../../src/markdown/rulegraph.css"),"utf8"));
+  // jsdom retains the gradient shorthand in CSSOM but cannot compute its image.
+  const rules = [...sheet.cssRules];
+  const root = document.createElement("section");
+  root.className = "obsidian-theme document-theme";
+  host.replaceWith(root);
+  root.append(host);
+  const doc = part("# 출력 상한\n\n## 설계 의도\n\n### 근거");
+  renderMarkdown(doc,host);
+  for (const mode of ["read","edit"]) {
+    if (mode==="edit") view = mountEditor(doc,host,{});
+    const headings = [...host.querySelectorAll("h1,h2,h3,.md-heading")];
+    const marked = test => headings.filter(el=>rules.some(rule=>test(rule.style) && el.matches(rule.selectorText)))
+      .map(el=>el.textContent);
+    for (const palette of [...Object.keys(palettes),null]) {
+      if (palette) root.dataset.palette = palette;
+      else delete root.dataset.palette;
+      const expected = palette ? ["출력 상한"] : [];
+      expect(marked(style=>style.background.includes("linear-gradient"))).toEqual(expected);
+      expect(marked(style=>parseFloat(style.paddingBottom)>0)).toEqual(expected);
+    }
   }
 });
 

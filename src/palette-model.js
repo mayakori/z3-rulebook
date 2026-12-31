@@ -6,6 +6,11 @@ const syllable = c => /[가-힣]/.test(c)
 export const normalize = text => text.toLowerCase().replace(/\s+/gu, "");
 const collator = new Intl.Collator("ko");
 
+export function compareTargets(a,b) {
+  return a.rank-b.rank || collator.compare(a.doc.name,b.doc.name) ||
+    (a.id<b.id ? -1 : a.id>b.id ? 1 : 0);
+}
+
 export function match(text, field, needle) {
   if (!text) return [];
   const title = field === "name";
@@ -78,8 +83,7 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
     counts.set(r.key,1+(counts.get(r.key) || 0));
   }
   for (const r of rows) if(counts.get(r.key)>1) r.context=r.doc.file;
-  return rows.sort((a,b)=>a.rank-b.rank || collator.compare(a.doc.name,b.doc.name) ||
-    (a.id<b.id ? -1 : a.id>b.id ? 1 : 0));
+  return rows.sort(compareTargets);
 }
 
 export const emptySearch = () => ({version:1,paused:false,items:[],commands:[]});
