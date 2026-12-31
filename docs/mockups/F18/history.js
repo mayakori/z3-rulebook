@@ -1,4 +1,4 @@
-// The preview models the explorer's two commands in the main window's history.
+// The preview models explorer changes in the main window's history.
 // Store the affected records, not snapshots of the workspace or edited sheets.
 class CanvasHistory {
   constructor(tree,tabs,notify) {
@@ -62,7 +62,10 @@ class CanvasHistory {
         });
       }
     } else {
-      step.rows=items.map(item=>({item,from:item.parent}));
+      step.rows=items.map(item=>{
+        const key=tree.isFolder(item) ? "folders" : "items";
+        return {key,item,from:item.parent,fromIndex:tree.model[key].indexOf(item)};
+      });
       step.expanded=tree.model.folders.filter(item=>item.collapsed);
     }
     const error=run();
@@ -70,8 +73,11 @@ class CanvasHistory {
     if (step.ids) {
       if (step.rows.some(({item})=>tree.find(item.id))) return;
     } else {
-      step.rows=step.rows.filter(row=>row.from!==row.item.parent);
-      for (const row of step.rows) row.to=row.item.parent;
+      for (const row of step.rows) {
+        row.to=row.item.parent;
+        row.toIndex=tree.model[row.key].indexOf(row.item);
+      }
+      if (step.rows.every(row=>row.from===row.to && row.fromIndex===row.toIndex)) return error;
       step.expanded=step.expanded.filter(item=>!item.collapsed);
     }
     if (step.rows.length) {
@@ -117,6 +123,16 @@ class CanvasHistory {
     }
     if (!step.ids) {
       for (const row of step.rows) row.item.parent=forward ? row.to : row.from;
+      // Restore only the moved entries. Later additions and unrelated edits stay.
+      const index=forward ? "toIndex" : "fromIndex";
+      for (const key of ["folders","items"]) {
+        const rows=step.rows.filter(row=>row.key===key).sort((a,b)=>a[index]-b[index]);
+        if (!rows.length) continue;
+        const moved=new Set(rows.map(row=>row.item));
+        const list=tree.model[key].filter(item=>!moved.has(item));
+        for (const row of rows) list.splice(row[index],0,row.item);
+        tree.model[key]=list;
+      }
       for (const folder of step.expanded) folder.collapsed=!forward;
     } else if (forward) {
       // Tabs opened after undo also keep their working layouts on redo.
@@ -145,7 +161,8 @@ class CanvasHistory {
     if (this.future.length) this.redoBase=this.revision();
     this.update();
     const message=step.ids ? (forward ? "저장본을 다시 삭제했습니다." : "삭제한 항목을 원래 위치에 복원했습니다.")
-      : (forward ? "항목을 다시 옮겼습니다." : "옮긴 항목을 원래 폴더에 돌려놓았습니다.");
+      : step.kind==="순서 변경" ? (forward ? "바꾼 순서를 다시 적용했습니다." : "원래 순서로 돌려놓았습니다.")
+      : (forward ? "항목을 다시 옮겼습니다." : "옮긴 항목을 원래 폴더와 위치에 돌려놓았습니다.");
     this.notify(step.kind+(forward ? " 다시 실행" : " 취소"),message,forward);
   }
 }

@@ -287,6 +287,9 @@
     icon:ic, escape, pause:stop, blocked:()=>!!panel || confirmClose.open,
     dialog:dialog=>dialog.showModal(), close:()=>explorer(false), open:openSaved,
     reveal:viewFiles, openBatch, thumbnail:files.thumbnail,
+    positioned(kind,hint,parent) {
+      cue(kind,hint,"파일 확인",()=>viewFiles(tree.find(parent)));
+    },
     create() {
       addTab();
       picks=null;
@@ -611,10 +614,23 @@
     const error=tree.move(items,dest.id);
     if (error) cue("이동 확인",error);
   }
+  function arrangeExample() {
+    tree.add(snapshot([child("t")]),compareName,"group0");
+    tree.find("group0").collapsed=true;
+    tree.add(snapshot([sheet()]),"새 캔버스","group1");
+    tree.add(snapshot([sheet()]),"새 캔버스","group1");
+    const item=saveCanvas("","새 캔버스");
+    tree.chosen.add(item.id);
+    explorer(true);
+    render();
+    cue("순서 변경","‘새 캔버스 (3)’을 ‘연료 공급’ 아래쪽에 놓으세요. 가로선이 새 위치를 보여 줍니다.",
+      "순서 변경 재생",()=>play("order"));
+  }
   function scene(number) {
     start();
     stage(number);
     if (number >= 2) prepare();
+    if (number===9) return arrangeExample();
     if (number === 1) {
       cue("새 작업 탭", "＋로 빈 탭을 열었습니다. 왼쪽에서 증기터빈을 누르면 석유 발전기와 직접 이웃이 함께 놓입니다.",
         "예시 배치 보기", () => scene(2));
@@ -734,14 +750,16 @@
     },bounds);
     box.classList.add("tour-box");
   }
-  function showDrop(items,target,source=tree.row(items[0].id)) {
-    if (target!==board) mark(target);
+  function showDrop(items,target,source=tree.row(items[0].id),side) {
+    if (side) target.scrollIntoView({block:"nearest"});
+    else if (target!==board) mark(target);
     const point=el=>{
       const r=el.getBoundingClientRect();
-      return {x:r.left+r.width*(el===board ? .32 : .42),y:r.top+r.height*(el===board ? .2 : .5)};
+      const ratio=el===board ? .2 : el!==target || !side ? .5 : side==="before" ? .15 : .85;
+      return {x:r.left+r.width*(el===board ? .32 : .42),y:r.top+r.height*ratio};
     };
     const {x,y}=point(target);
-    tree.preview(items,target,x,y,point(source));
+    tree.preview(items,target,x,y,point(source),side);
   }
   function tick() {
     clearEffects();
@@ -865,7 +883,34 @@
       }],
       [0,()=>openBatch(tree.canvases(pair),"폴더 열기")],
     ];
-    const frames={drag:dragging,organize:folders,folder,demo:[...opening,...folders]}[mode];
+    function positionFrames(name,neighbor,side,message) {
+      let source,target;
+      return [
+        [2400,()=>{
+          const byName=value=>tree.entries().find(item=>item.name===value);
+          source=byName(name);
+          target=tree.row(byName(neighbor).id);
+          tree.setCurrent(source);
+          tree.chosen.add(source.id);
+          tree.sync();
+          showDrop([source],target,tree.row(source.id),side);
+          cue("놓을 위치",message);
+        }],
+        [1450,()=>{
+          tree.insert(tree.insertion([source],target,side));
+          mark(tree.row(source.id));
+        }],
+      ];
+    }
+    const order=[
+      [1200,()=>{scene(9);mark(tree.row(tree.current));}],
+      ...positionFrames("새 캔버스 (3)","연료 공급","after","‘연료 공급’의 아래쪽에 놓으면 ‘공급 조건’ 폴더의 두 번째 위치로 이동합니다."),
+      ...positionFrames("새 캔버스 (3)","연료 공급","before","이번에는 같은 폴더에서 ‘연료 공급’ 앞으로 옮깁니다."),
+      ...positionFrames("공급 조건","밸런스","before","‘밸런스’의 위쪽 가장자리에 놓으면 ‘공급 조건’과 하위 항목이 함께 올라갑니다."),
+      [0,()=>cue("순서 변경","Ctrl+Z로 폴더 순서, 캔버스 순서, 폴더 이동을 차례로 되돌릴 수 있습니다.",
+        "다시 조작하기",()=>scene(9))],
+    ];
+    const frames={order,drag:dragging,organize:folders,folder,demo:[...opening,...folders]}[mode];
     tour={frames,index:0};
     $("#guide").dataset.playing="running";
     $("#play").innerHTML=ic("pause")+"일시정지";
@@ -958,6 +1003,7 @@
       <p>${ic("save")} Ctrl+S로 현재 시트를 저장합니다. 처음 저장할 때는 탐색기의 새 행에서 이름을 입력합니다. Ctrl+Shift+S 또는 Shift+디스켓 클릭으로 다른 이름으로 저장합니다.</p>
       <p>${ic("canvases")} Ctrl+Shift+E로 탐색기를 열고 닫습니다. 캔버스를 열어도 탐색기는 유지됩니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 폴더를 만듭니다.</p>
       <p>폴더에 놓으면 이동하고 노드 뷰에 놓으면 새 탭으로 열립니다. 폴더를 끌면 접힌 하위 폴더까지 엽니다. Esc로 끌기를 취소합니다.</p>
+      <p>캔버스 행의 위쪽은 그 앞, 아래쪽은 그 뒤에 놓습니다. 폴더를 끌 때는 폴더 행의 위·아래 가장자리에서 순서를 바꾸고 가운데에서 하위 폴더로 넣습니다.</p>
       <p>Ctrl+Z로 탐색기에서 지우거나 옮긴 항목을 복원합니다. Ctrl+Shift+Z 또는 Ctrl+Y로 다시 실행합니다.</p>`);
     else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
     else if (button.id === "save") saveCurrent({copy:event.shiftKey});
@@ -1128,9 +1174,9 @@
     const code = location.hash.slice(1);
     comparisons(/^[12][AB]$/.test(code));
     if (!$("#questions").hidden) compare(code);
-    else if (["demo","organize","drag","folder"].includes(code)) play(code);
+    else if (["demo","organize","drag","folder","order"].includes(code)) play(code);
     else {
-      scene(code==="keys" ? 7 : /^[1-8]$/.test(code) ? Number(code) : 6);
+      scene(code==="keys" ? 7 : /^[1-9]$/.test(code) ? Number(code) : 6);
       if (code==="keys") {
         cue("캔버스 단축키","Ctrl+S 저장 · Ctrl+Shift+S 다른 이름으로 저장 · Ctrl+T 새 탭 · Ctrl+Shift+E 탐색기 열기/닫기",
           "다른 이름으로 저장",()=>saveCurrent({copy:true}));

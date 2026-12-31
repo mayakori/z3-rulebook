@@ -109,7 +109,7 @@
   #rg-workbench #sheet-path { left: 9px; max-width: calc(100% - 18px); gap: 5px; font-size: 12px }
   #rg-workbench #unhide { padding-inline: 5px }
 }
-@container rg (width < 1220px) {
+@container rg (width < 1280px) {
   #questions { gap: 10px }
   .aside { display: none }
   #rg-workbench #questions p { display: none }
@@ -117,7 +117,7 @@
   #rg-workbench #guide #steps button { padding-inline: 5px }
   #rg-workbench #steps > svg { display: none }
 }
-@container rg (width < 1070px) {
+@container rg (width < 1130px) {
   .route { flex-wrap: wrap }
   #steps { order: 1; width: 100%; flex-wrap: wrap }
   .topline { flex-wrap: wrap; gap: 3px 8px }
@@ -141,7 +141,7 @@
   #rg-workbench #guide #play { min-width: 0; flex: none; padding-inline: 6px }
   #rg-workbench #guide #play .rg-i { display: none }
   #rg-workbench .route,#rg-workbench .topline { padding-inline: 8px }
-  #rg-workbench #steps { display: grid; gap: 0; grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #rg-workbench #steps { display: grid; gap: 0; grid-template-columns: repeat(3,minmax(0,1fr)) }
   #rg-workbench #guide #reset { padding-inline: 3px }
 }
 @container rg (width <= 460px) {
@@ -168,6 +168,29 @@
 #rg-workbench #tree .rg-folder { transition-property: color }
 #rg-workbench #tree .rg-folder.is-active:not(.drop-target,.ghost-blocked) {
   box-shadow: inset 2px 0 var(--main);
+}
+#rg-workbench #tree .canvas-insertion {
+  position: absolute;
+  left: 6px;
+  right: 4px;
+  height: 2px;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--main);
+  box-shadow: 0 0 0 1px var(--paper);
+}
+#rg-workbench #tree .canvas-insertion[data-side=before] { top: 0 }
+#rg-workbench #tree .canvas-insertion[data-side=after] { bottom: 0 }
+#rg-workbench #tree .canvas-insertion::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--main);
+  box-shadow: 0 0 0 1px var(--paper);
 }
 
 /* Playback points at the actual controls and leaves them available for use. */

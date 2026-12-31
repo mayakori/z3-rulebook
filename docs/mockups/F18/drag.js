@@ -66,6 +66,79 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     return this.history.record("이동",items,()=>super.move(items,parent));
   }
 
+  rowAt(x,y) {
+    const hit=document.elementFromPoint(x,y);
+    if (!this.tree.contains(hit) || hit===this.tree) return null;
+    // Include the connectors and indented space to the left of the label.
+    return hit.closest("[data-entry]") ||
+      document.elementFromPoint(this.viewport().right-4,y)?.closest("#tree [data-entry]");
+  }
+
+  dropTarget(x,y) {
+    return super.dropTarget(x,y) || this.rowAt(x,y)?.closest("[data-branch]");
+  }
+
+  // Canvas rows offer their entire width as an insertion target. A folder
+  // keeps the middle half for nesting, with sibling positions at its edges.
+  spot(items,x,y) {
+    if (this.overBoard(x,y)) return {target:this.board};
+    const target=this.rowAt(x,y);
+    if (!target) return {target:this.dropTarget(x,y)};
+    const box=target.getBoundingClientRect();
+    const ratio=(y-box.top)/box.height;
+    if (target.hasAttribute("data-branch")) {
+      if (!items.some(item=>this.isFolder(item)) || (ratio>=.25 && ratio<=.75)) return {target};
+    } else if (items.every(item=>this.isFolder(item))) {
+      // Folders precede files. Show the actual end of this folder group.
+      const first=this.model.items.find(item=>item.parent===target.dataset.folder);
+      return {target:this.row(first.id),side:"before"};
+    }
+    return {target,side:ratio<.5 ? "before" : "after"};
+  }
+
+  insertion(items,target,side) {
+    const anchor=this.find(target.dataset.entry);
+    const parent=anchor.parent;
+    const error=this.checkMove(items,parent);
+    if (error) return {error};
+    const selected=new Set(items.map(item=>item.id));
+    if (selected.has(anchor.id)) return null;
+    const roots=items.filter(item=>!this.ancestors(item.parent).some(f=>selected.has(f.id)));
+    const moved=new Set(roots);
+    const across=roots.some(item=>item.parent!==parent);
+    const order={};
+    for (const key of ["folders","items"]) {
+      const list=this.model[key];
+      const group=roots.filter(item=>this.isFolder(item)===(key==="folders"));
+      if (!group.length) continue;
+      const rest=list.filter(item=>!moved.has(item));
+      const index=rest.indexOf(anchor);
+      rest.splice(index<0 ? rest.length : index+Number(side==="after"),0,...group);
+      // Ignore changes to global indexes that leave all siblings in place.
+      const before=list.filter(item=>item.parent===parent);
+      const after=rest.filter(item=>item.parent===parent || moved.has(item));
+      if (before.length!==after.length || before.some((item,i)=>item!==after[i])) order[key]=rest;
+    }
+    if (!Object.keys(order).length) return null;
+    const folder=this.find(parent)?.name || "최상위";
+    const where=anchor.view && roots.every(item=>this.isFolder(item)) ? "폴더 맨 뒤"
+      : anchor.name+(side==="before" ? " 앞" : " 뒤");
+    return {roots,parent,order,kind:across ? "이동" : "순서 변경",hint:folder+" · "+where};
+  }
+
+  insert(plan) {
+    const {roots,parent,order,kind,hint}=plan;
+    return this.history.record(kind,roots,()=>{
+      // The shared move validates the whole batch, then renders it once.
+      const previous={folders:this.model.folders,items:this.model.items};
+      Object.assign(this.model,order);
+      const error=super.move(roots,parent);
+      if (error) Object.assign(this.model,previous);
+      else this.host.positioned(kind,hint,parent);
+      return error;
+    });
+  }
+
   remove(items) {
     return this.history.record("삭제",items,()=>super.remove(items));
   }
@@ -80,9 +153,16 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     if (!drag?.active || !drag.id || drag.pointer!==event.pointerId || this.host.blocked()) return;
     const {clientX:x,clientY:y}=event;
     const items=drag.items;
-    if (!this.overBoard(x,y)) {
-      const folder=this.dropTarget(x,y);
-      if (folder && items.every(item=>item.parent===(folder.dataset.branch || ""))) this.cancelDrag();
+    const {target,side}=this.spot(items,x,y);
+    if (side) {
+      event.preventDefault();
+      const plan=this.insertion(items,target,side);
+      this.cancelDrag(!!plan && !plan.error);
+      if (plan) this.error.textContent=plan.error || this.insert(plan);
+      return;
+    }
+    if (target!==this.board) {
+      if (target && items.every(item=>item.parent===(target.dataset.branch || ""))) this.cancelDrag();
       return;
     }
     // End capture before replacing the inspector. Aborting the tree's drag
@@ -98,8 +178,9 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     if (!drag.id) return;
     drag.items ??= this.selection();
     const {x,y}=drag;
-    const target=this.overBoard(x,y) ? this.board : this.dropTarget(x,y);
-    this.preview(drag.items,target,x,y);
+    const {target,side}=this.spot(drag.items,x,y);
+    if (side) target.classList.remove("drop-target");
+    this.preview(drag.items,target,x,y,null,side);
   }
 
   cancelDrag(commit=false) {
@@ -121,8 +202,14 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     return probe.move(items.map(item=>probe.find(item.id)),parent);
   }
 
-  hint(items,target) {
+  hint(items,target,side) {
     if (!target) return ["idle"];
+    if (side) {
+      const plan=this.insertion(items,target,side);
+      if (!plan) return ["idle"];
+      if (plan.error) return ["blocked","warn",plan.error];
+      return ["insert","arrowNext",plan.hint];
+    }
     if (target===this.board) {
       if (items.some(item=>this.isFolder(item))) {
         const count=this.canvases(items).length;
@@ -140,18 +227,29 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
   hidePreview() {
     if (!this.ghost || this.ghost.hidden) return;
     this.zone.hidden=this.ghost.hidden=true;
+    this.marker?.remove();
+    this.marker=null;
     this.target?.classList.remove("ghost-blocked");
     this.target=null;
     this.ghost.classList.remove("tour-art");
     this.classList.remove("dragging-entries");
   }
 
-  preview(items,target,x,y,from) {
+  preview(items,target,x,y,from,side) {
     const ghost=this.ghost;
-    if (ghost.hidden || target!==this.target) {
+    if (ghost.hidden || target!==this.target || side!==this.side) {
       this.hidePreview();
       this.target=target;
-      const [kind,icon,hint]=this.hint(items,target);
+      this.side=side;
+      const [kind,icon,hint]=this.hint(items,target,side);
+      if (kind==="insert") {
+        this.marker=document.createElement("div");
+        this.marker.className="canvas-insertion";
+        this.marker.dataset.side=side;
+        this.marker.setAttribute("aria-hidden","true");
+        // An expanded folder and its visible descendants form a single block.
+        target.closest(".tree-node").append(this.marker);
+      }
       const {icon:ic,escape}=this.host;
       const rows=items.slice(0,2).map((item,index)=>{
         const more=index===1 && items.length>2 ? `<b>+${items.length-2}</b>` : "";
@@ -170,8 +268,15 @@ class DemoCanvasExplorer extends customElements.get("rg-canvas-explorer") {
     // Flip near the viewport edges and keep the pointer's target unobstructed.
     const place=(pos,size,limit)=>Math.max(6,Math.min(limit-size-6,
       pos+size+20<=limit ? pos+14 : pos-size-14));
-    const left=place(x,ghost.offsetWidth,innerWidth);
-    const top=place(y,ghost.offsetHeight,innerHeight);
+    let left=place(x,ghost.offsetWidth,innerWidth);
+    let top=place(y,ghost.offsetHeight,innerHeight);
+    if (this.contains(target)) {
+      // Leave the candidate row and its neighbors readable. In the stacked
+      // layout use the space above the explorer instead of its left side.
+      const panel=this.getBoundingClientRect();
+      if (panel.left>=ghost.offsetWidth+16) left=panel.left-ghost.offsetWidth-10;
+      else if (panel.top>=ghost.offsetHeight+16) top=panel.top-ghost.offsetHeight-10;
+    }
     ghost.style.left=left+"px";
     ghost.style.top=top+"px";
     if (from) {
