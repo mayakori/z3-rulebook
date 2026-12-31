@@ -40,6 +40,9 @@
 #rg-workbench .document-completion :is(.rg-art,.rg-i) { width:20px; height:18px; flex:none; }
 #rg-workbench .document-completion :is(span,small) { text-overflow:ellipsis; overflow:hidden; }
 #rg-workbench .document-completion small { color:var(--soft); margin-left:auto; font-size:11px; }
+#rg-workbench .markdown-host.live .document-completion mark {
+  color:var(--teal); background:none; font-weight:700; text-decoration:underline; text-underline-offset:2px;
+}
 #rg-workbench .markdown-host :is(h1,.md-h1) { --ratio:1.618; --leading:1.2; --weight:700; }
 #rg-workbench .markdown-host :is(h2,.md-h2) { --ratio:1.462; --leading:1.2; --weight:680; }
 #rg-workbench .markdown-host :is(h3,.md-h3) { --ratio:1.318; --leading:1.3; --weight:660; }

@@ -2,7 +2,7 @@ import {catalog, targets} from "./links.js";
 import {markdownParser} from "./syntax.js";
 import {compareTargets, match, normalize} from "../palette-model.js";
 
-const wikiText = value => value && value===value.trim() && !/[[\]#|\r\n]/.test(value);
+const wikiText = value => value && value===value.trim() && !/[\[\]#|\r\n]/.test(value);
 function linkTarget(part,doc) {
   return [doc.name,doc.file,"id:"+doc.id].find(value=>{
     if (!wikiText(value)) return false;
@@ -58,7 +58,7 @@ export function installCompletion(view,part) {
   menu.setAttribute("aria-label","문서 링크 후보");
   editor.setAttribute("aria-controls",menu.id);
   view.dom.append(menu);
-  let docs, start, query, items, index, pending, composing=false;
+  let docs, start, limit, query, items, index, pending, composing=false;
   function close() {
     if (pending!=null) cancelAnimationFrame(pending);
     pending=null;
@@ -70,13 +70,13 @@ export function installCompletion(view,part) {
     const target=linkTarget(part,items[i].doc);
     if (!target) return close();
     const {head}=view.state.selection.main;
-    const rest=view.state.doc.sliceString(head,view.state.doc.lineAt(head).to);
+    const rest=view.state.doc.sliceString(head,limit);
     // Editing an existing link replaces just the target. Keep the fragment,
     // escaped table separator and alias, and move past the existing closer.
-    const existing=/^[^[\]]*\]\]/.exec(rest)?.[0];
-    const suffix=existing ? existing.slice(existing.search(/#|\\?\||\]\]/)) : "]]";
-    const end=head+(existing?.length ?? (rest.startsWith("]") ? 1 : 0));
-    const insert="[["+target+suffix;
+    const existing=/^[^\[\]|#]*?((?:#|\\?\|)[^\[\]]*)?\]\]/.exec(rest)
+      ?? /^((?:#|\\?\|)[^\[\]]*)\]?$/.exec(rest);
+    const end=head+(existing?.[0].length ?? (rest.startsWith("]") ? 1 : 0));
+    const insert="[["+target+(existing?.[1] ?? "")+"]]";
     close();
     view.dispatch({changes:{from:start,to:end,insert},selection:{anchor:start+insert.length},
       scrollIntoView:true,userEvent:"input.complete"});
@@ -99,8 +99,12 @@ export function installCompletion(view,part) {
     if (!token || before[token.index-1]==="\\") return close();
     const at=line.from+token.index;
     const tree=markdownParser.parse(view.state.doc.toString());
-    for (let n=tree.resolveInner(at,1);n;n=n.parent)
+    limit=line.to;
+    for (let n=tree.resolveInner(at,1);n;n=n.parent) {
+      // A table cell includes escaped pipes but ends before a column separator.
+      if (n.name==="TableCell") limit=Math.max(head,n.to);
       if (["InlineCode","FencedCode","CodeBlock","Link","Image","HTMLBlock","Comment","BlockComment","InlineMath","DisplayMath"].includes(n.name)) return close();
+    }
     const needle=normalize(token[1]);
     const changed=menu.hidden || start!==at || query!==needle;
     if (changed) {

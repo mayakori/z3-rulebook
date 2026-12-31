@@ -208,7 +208,12 @@ test("keeps link suggestions visible across spaces and confirms the latest match
   expect(active()).toBe("출력 상한");
   expect(key("Tab")).toBe(false);
   expect(view.state.doc.toString()).toBe("[[출력 상한]]");
-  await editLink("[[강화 ");
+  await editLink("[[강화");
+  key(" ");
+  view.dispatch(view.state.replaceSelection(" "));
+  await frame();
+  expect(view.state.doc.toString()).toBe("[[강화 ");
+  expect(completion().hidden).toBe(false);
   view.dispatch(view.state.replaceSelection("효"));
   expect(key("Enter")).toBe(false);
   expect(view.state.doc.toString()).toBe("[[강화 효과]]");
@@ -218,6 +223,10 @@ test("keeps link suggestions visible across spaces and confirms the latest match
   expect(view.state.doc.toString()).toBe("[[출력 상한]]");
   await frame();
   expect(completion().hidden).toBe(true);
+  await editLink("[[강");
+  view.dispatch(view.state.replaceSelection("xyz"));
+  key("Enter");
+  expect(view.state.doc.toString()).toBe("[[강xyz\n");
 });
 
 test("protects composing input, aliases and editor shortcuts during link completion", async () => {
@@ -233,13 +242,32 @@ test("protects composing input, aliases and editor shortcuts during link complet
   view.contentDOM.dispatchEvent(new Event("compositionend"));
   key("Tab");
   expect(view.state.doc.toString()).toBe("[[강화 효과]]");
-  for (const suffix of ["]]","|별칭]]","\\|별칭]]","#경계|별칭]]"]) {
-    await editLink("[[강"+suffix,3);
+  for (const [tail,suffix] of [["]]",""],["]",""],["|별칭]]","|별칭"],["|별칭","|별칭"],
+      ["\\|별칭]]","\\|별칭"],["화#경계|별칭]]","#경계|별칭"]]) {
+    await editLink("[[강"+tail,3);
     key("Enter");
-    expect(view.state.doc.toString()).toBe("[[강화 효과"+suffix);
+    expect(view.state.doc.toString()).toBe("[[강화 효과"+suffix+"]]");
     await frame();
     expect(completion().hidden).toBe(true);
   }
+  const header="| 항목 | 수치 |\n|---|---|\n";
+  for (const confirm of ["Tab","Enter"]) {
+    for (const [row,expected] of [
+      ["| [[강| 900 |","| [[강화 효과]]| 900 |"],
+      ["| [[강| 900]] |","| [[강화 효과]]| 900]] |"],
+      ["| [[강\\|별칭| [[출력 상한]] |","| [[강화 효과\\|별칭]]| [[출력 상한]] |"],
+      ["| [[강화\\|별칭]] | [[출력 상한]] |","| [[강화 효과\\|별칭]] | [[출력 상한]] |"],
+      ["| [[출 | [[강 |","| [[출 | [[강화 효과]] |"],
+    ]) {
+      const text=header+row;
+      await editLink(text,text.indexOf("[[강")+3);
+      expect(key(confirm)).toBe(false);
+      expect(view.state.doc.toString()).toBe(header+expected);
+    }
+  }
+  await editLink("앞 [[출 그리고 [[강");
+  key("Tab");
+  expect(view.state.doc.toString()).toBe("앞 [[출 그리고 [[강화 효과]]");
   await editLink("[[강");
   key("Escape");
   expect(completion().hidden).toBe(true);
