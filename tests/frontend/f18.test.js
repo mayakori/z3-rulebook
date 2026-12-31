@@ -156,6 +156,10 @@ test("F18 rectangle selection uses visible rows, adds with Ctrl and cancels with
   expect(find("#tree .canvas-marquee")).toBeNull();
   expect(tabs()).toHaveLength(1);
   expect(find("#explorer").hidden).toBe(false);
+  // The middle row starts farther to the right, like an indented folder.
+  row("B").getBoundingClientRect=()=>({...bounds(70,30),left:50,x:50,width:195});
+  point("down",17,64);point("move",27,105);point("up",27,105);
+  expect(selected()).toEqual(["A","C"]);
   delete tree.getBoundingClientRect;
   delete tree.clientWidth;delete tree.clientHeight;
 });

@@ -561,8 +561,9 @@ class CanvasExplorer extends HTMLElement {
     const x=clamp(drag.x,bounds.left,bounds.right)-bounds.left+tree.scrollLeft;
     const y=clamp(drag.y,bounds.top,bounds.bottom)-bounds.top+tree.scrollTop;
     const top=Math.min(y,drag.y0), bottom=Math.max(y,drag.y0);
+    const left=Math.min(x,drag.x0), right=Math.max(x,drag.x0);
     const chosen=new Set(drag.add ? drag.original : []);
-    const hits=drag.rows.filter(row=>row.bottom>top && row.top<bottom);
+    const hits=drag.rows.filter(row=>row.bottom>top && row.top<bottom && row.right>left && row.left<right);
     for (const row of hits) chosen.add(row.id);
     this.chosen=chosen;
     this.anchor=(drag.y0<=y ? hits[0] : hits.at(-1))?.id ?? (drag.add ? drag.anchor : null);
@@ -643,8 +644,8 @@ class CanvasExplorer extends HTMLElement {
             this.sync();
           } else {
             drag.rows=Array.from(tree.querySelectorAll("[data-entry]"),el=>{
-              const r=el.getBoundingClientRect(), offset=tree.scrollTop-area.top;
-              return {id:el.dataset.entry, top:r.top+offset, bottom:r.bottom+offset};
+              const r=el.getBoundingClientRect(), dy=tree.scrollTop-area.top, dx=tree.scrollLeft-area.left;
+              return {id:el.dataset.entry, top:r.top+dy, bottom:r.bottom+dy, left:r.left+dx, right:r.right+dx};
             });
             drag.box=document.createElement("div");
             drag.box.className="canvas-marquee";

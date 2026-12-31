@@ -295,6 +295,43 @@ fn f18_canvas_directories_follow_names_moves_and_deletions() {
 }
 
 #[test]
+fn f18_retries_partial_file_updates_and_rejects_foreign_mirrors() {
+    let f=Fixture::new();
+    let app=Workspace::default();
+    let view=f.open(&app);
+    let mut data=json!({"version":1,"folders":[{"id":"f","parent":"","name":"Power","collapsed":false}],
+        "items":[{"id":"a","parent":"f","name":"A","view":sheet(1)},
+                 {"id":"b","parent":"","name":"B","view":sheet(2)}]});
+    let saved=save(&app,&view,json!({"canvases":data})).unwrap();
+    let root=f.data().join("캔버스");
+    let b=root.join("B.canvas.json");
+    let backup=fs::read(&b).unwrap();
+    fs::write(&b,"changed by editor").unwrap();
+    data["ifMatch"]=saved["canvasRevision"].clone();
+    data["items"][0]["view"]=sheet(3);
+    data["folders"][0]["name"]=json!("POWER");
+    let updated=save(&app,&view,json!({"canvases":data})).unwrap();
+    assert!(updated["notice"].as_str().unwrap().contains("탐색기"));
+    assert_eq!(fs::read_to_string(&b).unwrap(),"changed by editor");
+    fs::write(&b,backup).unwrap();
+    data["ifMatch"]=updated["canvasRevision"].clone();
+    data["items"][0]["view"]=sheet(4);
+    save(&app,&view,json!({"canvases":data})).unwrap();
+    assert_eq!(app.canvas_directory(&view.project,None).unwrap(),root);
+    let a=root.join("POWER/A.canvas.json");
+    let content: Value=serde_json::from_slice(&fs::read(&a).unwrap()).unwrap();
+    assert_eq!(content["view"],sheet(4));
+    // Removing the main records must not let a second profile adopt this tree.
+    fs::remove_file(f.data().join(".profile.json")).unwrap();
+    fs::remove_file(f.data().join("canvases.json")).unwrap();
+    let second_id=Uuid::new_v4();
+    let second_profile=folder(f.pc.parent().unwrap(), &second_id.to_string());
+    let other=app.select_registered(f.root.clone(),second_id,&second_profile).unwrap();
+    assert!(app.canvas_directory(&other.project,None).is_err());
+    assert!(a.is_file() && b.is_file());
+}
+
+#[test]
 fn f18_canvas_files_keep_external_data_and_support_case_only_renames() {
     let f=Fixture::new();
     let app=Workspace::default();

@@ -14,6 +14,9 @@ struct Inventory {
     owner: String,
     folders: BTreeSet<PathBuf>,
     files: BTreeMap<PathBuf, String>,
+    // While publishing, both the old bytes and the intended bytes are known.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pending: BTreeMap<PathBuf, String>,
 }
 
 // A display name is always a single component. Reserve '~' for disambiguating
@@ -72,11 +75,127 @@ fn read_index(dir: &Path, owner: &str) -> io::Result<(Option<String>, Inventory)
         || index
             .files
             .keys()
+            .chain(index.pending.keys())
             .any(|p| !p.to_string_lossy().ends_with(EXT))
     {
         return Err(io::Error::other(CONFLICT));
     }
     Ok((raw, index))
+}
+
+fn actual_name(root: &Path, rel: &Path) -> io::Result<Option<PathBuf>> {
+    let Some(path) = checked(root, rel)? else {
+        return Ok(None);
+    };
+    let actual = path.canonicalize()?;
+    let exact = actual
+        .strip_prefix(root)
+        .map_err(|_| io::Error::other(CONFLICT))?;
+    if exact.to_string_lossy().to_lowercase() != rel.to_string_lossy().to_lowercase() {
+        return Err(io::Error::other(CONFLICT));
+    }
+    Ok(Some(exact.into()))
+}
+
+fn reconcile(root: &Path, prior: Inventory) -> io::Result<Inventory> {
+    // A crash can leave the case of a directory changed on disk but not in
+    // the index. Never treat an alias of a live entry as an orphan.
+    let mut old = Inventory {
+        owner: prior.owner,
+        ..Inventory::default()
+    };
+    for rel in prior.folders {
+        if let Some(name) = actual_name(root, &rel)? {
+            old.folders.insert(name);
+        }
+    }
+    for (rel, hash) in prior.files {
+        if let Some(name) = actual_name(root, &rel)? {
+            old.files.insert(name, hash);
+        }
+    }
+    for (rel, hash) in prior.pending {
+        if let Some(name) = actual_name(root, &rel)? {
+            let bytes = storage::read(root, &name, MAX_FILE)?;
+            if std::str::from_utf8(&bytes).is_ok_and(|s| digest(s) == hash) {
+                old.files.insert(name, hash);
+            }
+        }
+    }
+    Ok(old)
+}
+
+fn publish_index(dir: &Path, prior: Option<&str>, index: &Inventory) -> io::Result<String> {
+    let encoded = serde_json::to_string(index)?;
+    if encoded.len() as u64 > storage::MAX_REPORT {
+        return Err(io::Error::other(CONFLICT));
+    }
+    write(dir, INDEX, prior, &encoded)?;
+    Ok(encoded)
+}
+
+// Never unlink a newly placed file by its predecessor's path. Deny writes
+// and renames between checking the contents and marking this handle deleted.
+#[cfg(windows)]
+fn remove_owned(root: &Path, rel: &Path, hash: &str) -> io::Result<()> {
+    use std::io::Read;
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{
+            FileDispositionInfo, SetFileInformationByHandle, DELETE, FILE_DISPOSITION_INFO,
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ, FILE_SHARE_READ,
+        },
+    };
+    let Some(path) = checked(root, rel)? else {
+        return Ok(());
+    };
+    let file = fs::OpenOptions::new()
+        .access_mode(FILE_GENERIC_READ.0 | DELETE.0)
+        .share_mode(FILE_SHARE_READ.0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(&path)?;
+    let metadata = file.metadata()?;
+    if storage::is_link(&metadata) || !metadata.is_file() || metadata.len() > MAX_FILE {
+        return Ok(());
+    }
+    let mut bytes = Vec::new();
+    (&file).take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+    if !std::str::from_utf8(&bytes).is_ok_and(|s| digest(s) == hash) {
+        return Ok(());
+    }
+    let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: both the file and disposition buffer live through this call.
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileDispositionInfo,
+            std::ptr::from_ref(&info).cast(),
+            std::mem::size_of_val(&info) as u32,
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn remove_owned(root: &Path, rel: &Path, hash: &str) -> io::Result<()> {
+    let Some(path) = checked(root, rel)? else {
+        return Ok(());
+    };
+    let bytes = storage::read(root, rel, MAX_FILE)?;
+    if !std::str::from_utf8(&bytes).is_ok_and(|s| digest(s) == hash) {
+        return Ok(());
+    }
+    let staging = path.with_file_name(format!(".canvas-{}.tmp", Uuid::new_v4()));
+    fs::rename(&path, &staging)?;
+    if storage::guarded(root, staging.strip_prefix(root).unwrap(), &bytes).is_ok() {
+        fs::remove_file(staging)
+    } else {
+        let mut file = tempfile::TempPath::try_from_path(&staging)?;
+        file.disable_cleanup(true);
+        file.persist_noclobber(path).map_err(|e| e.error)?;
+        Err(io::Error::other(CONFLICT))
+    }
 }
 
 // On a case-insensitive filesystem a case-only edit resolves to the same
@@ -164,13 +283,15 @@ fn sync(dir: &Path, owner: &str, data: &Value, entry: Option<&str>) -> io::Resul
             paths.insert(key, path.clone());
         }
     }
-    let (raw, mut old) = read_index(dir, owner)?;
+    let (raw, prior) = read_index(dir, owner)?;
     let root = Location {
         base: dir.into(),
         relative: TREE.into(),
     }
     .dir(true)?
     .ok_or_else(|| io::Error::other(CONFLICT))?;
+    let mut old = reconcile(&root, prior)?;
+    old.owner = owner.into();
     let mut next = Inventory {
         owner: owner.into(),
         ..Inventory::default()
@@ -180,19 +301,16 @@ fn sync(dir: &Path, owner: &str, data: &Value, entry: Option<&str>) -> io::Resul
         .filter(|p| !p.as_os_str().is_empty())
         .collect();
     dirs.sort();
-    for rel in dirs {
+    for &rel in &dirs {
         #[cfg(windows)]
         match_case(&root, rel, &mut old)?;
         let existing = checked(&root, rel)?;
         if existing.is_none() || old.folders.contains(rel) {
             next.folders.insert(rel.clone());
         }
-        Location {
-            base: root.clone(),
-            relative: rel.clone(),
-        }
-        .dir(true)?;
     }
+    let mut updates = Vec::new();
+    // Check the entire collection before replacing any of its file contents.
     for item in items {
         let parent = &paths[item["parent"].as_str().unwrap()];
         let file = format!("{}{EXT}", component(item, false));
@@ -209,8 +327,24 @@ fn sync(dir: &Path, owner: &str, data: &Value, entry: Option<&str>) -> io::Resul
                 return Err(io::Error::other(CONFLICT));
             }
         }
-        write(&dest, &file, prior.as_deref(), &contents)?;
-        next.files.insert(rel, digest(&contents));
+        let hash = digest(&contents);
+        if prior.as_ref() != Some(&contents) {
+            old.pending.insert(rel.clone(), hash.clone());
+            updates.push((dest, file, prior, contents));
+        }
+        next.files.insert(rel, hash);
+    }
+    old.folders.extend(next.folders.iter().cloned());
+    let staged = publish_index(dir, raw.as_deref(), &old)?;
+    for rel in dirs {
+        Location {
+            base: root.clone(),
+            relative: rel.clone(),
+        }
+        .dir(true)?;
+    }
+    for (dest, file, before, contents) in updates {
+        write(&dest, &file, before.as_deref(), &contents)?;
     }
     // Remove only managed preimages. Preserve external edits and unrelated
     // files, and never recursively delete a directory.
@@ -218,14 +352,7 @@ fn sync(dir: &Path, owner: &str, data: &Value, entry: Option<&str>) -> io::Resul
         if next.files.contains_key(rel) {
             continue;
         }
-        let Some(path) = checked(&root, rel)? else {
-            continue;
-        };
-        let bytes = storage::read(&root, rel, MAX_FILE)?;
-        if std::str::from_utf8(&bytes).is_ok_and(|text| digest(text) == *hash) {
-            let _guard = storage::guarded(&root, rel, &bytes)?;
-            fs::remove_file(path)?;
-        }
+        remove_owned(&root, rel, hash)?;
     }
     for rel in old
         .folders
@@ -241,11 +368,7 @@ fn sync(dir: &Path, owner: &str, data: &Value, entry: Option<&str>) -> io::Resul
             }
         }
     }
-    let encoded = serde_json::to_string(&next)?;
-    if encoded.len() as u64 > storage::MAX_REPORT {
-        return Err(io::Error::other(CONFLICT));
-    }
-    write(dir, INDEX, raw.as_deref(), &encoded)?;
+    publish_index(dir, Some(&staged), &next)?;
     if requested.is_empty() {
         return Ok(root);
     }
@@ -282,6 +405,10 @@ impl Store {
             );
         }
         if !self.files.contains_key(&Canvases) {
+            let (_, index) = read_index(&dir, &self.owner).map_err(|_| OWNERSHIP)?;
+            if !index.folders.is_empty() || !index.files.is_empty() || !index.pending.is_empty() {
+                return Err(RECOVERY.into());
+            }
             if entry.is_some() {
                 return Err("캔버스 항목이 없습니다.".into());
             }

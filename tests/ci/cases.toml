@@ -94,7 +94,7 @@ given = "발전 설비 복수 탭과 임시 개인 저장"
 keep = "원본·열린 탭·시트별 방문 기록과 선택의 독립성"
 cases = [
   {key="SELECT",test="F18 single click selects, Ctrl toggles, Shift ranges and double click or Enter opens",input="클릭·Ctrl·Shift·더블클릭·Enter와 폴더 범위",expected="선택과 열기 구분, 폴더와 캔버스의 가시 범위 선택"},
-  {key="RECT",test="F18 rectangle selection uses visible rows, adds with Ctrl and cancels without opening tabs",input="드래그 영역 선택과 Ctrl 추가·Esc 취소",expected="선택된 행만 바뀌고 탭 수 유지"},
+  {key="RECT",test="F18 rectangle selection uses visible rows, adds with Ctrl and cancels without opening tabs",input="드래그 영역 선택과 Ctrl 추가·Esc 취소",expected="들여쓰기 여백 제외, 선택된 행만 바뀌고 탭 수 유지"},
   {key="EXPLORER",test="F18 Explorer waits for the saved folder and sends only the project and entry IDs",input="저장 대기 중 폴더·캔버스·최상위에서 탐색기 열기",expected="저장 성공 뒤 현재 프로젝트와 항목 ID만 사용"},
   {key="NEWTAB",test="F18 Ctrl+T opens exactly one new tab and respects focus guards and personal keys",input="Ctrl+T·길게 누르기·입력 중·키 변경·해제와 ＋ 클릭",expected="허용된 조작에서만 새 탭 한 개, 원래 탭의 배치 보존"},
   {key="NAMES",test="F18 default names distinguish drafts and saved canvases across folders",input="기본 탭·우클릭 생성·저장 사본·재열기",expected="열려 있는 임시 탭과 저장본의 이름 충돌 방지"},
@@ -142,6 +142,7 @@ decisions = ["Q01-014","Q02-014","Q02-022"]
 given = "개인 저장 임시 프로필과 독립 앱 세션"
 keep = "저장소 경계와 작업 공간의 하위 호환"
 cases = [
+  {key="RECOVER_TREE",test="workspace::personal_tests::f18_retries_partial_file_updates_and_rejects_foreign_mirrors",input="외부 수정으로 중단된 파일 갱신 재시도와 프로필 변경",expected="정상 파일과 대소문자 변경 보존, 빈 목록에서 다른 프로필 접근 거부"},
   {key="TREE",test="workspace::personal_tests::f18_canvas_directories_follow_names_moves_and_deletions",input="중첩 폴더와 파일 저장·이동·이름 변경·삭제",expected="물리 경로 동일, 사용자 파일 보존 및 이전 프로젝트 거부"},
   {key="CASE",test="workspace::personal_tests::f18_canvas_files_keep_external_data_and_support_case_only_renames",input="영문 대소문자 변경과 외부 파일 편집 후 삭제",expected="경로 철자 갱신, 외부 변경 보존"},
   {key="LEGACY",test="workspace::personal_tests::f18_materializes_old_collections_without_trusting_names_or_external_edits",input="기존 저장 목록·경로 문자와 외부 수정",expected="안전한 전용 경로와 편집본 충돌 감지"},
