@@ -286,7 +286,7 @@
   tree.setup({
     icon:ic, escape, pause:stop, blocked:()=>!!panel || confirmClose.open,
     dialog:dialog=>dialog.showModal(), close:()=>explorer(false), open:openSaved,
-    reveal:viewFiles, openBatch, thumbnail:files.thumbnail,
+    reveal:viewFiles, openBatch, thumbnail:pages=>files.thumbnail(pages.at(-1)),
     positioned(kind,hint,parent) {
       cue(kind,hint,"파일 확인",()=>viewFiles(tree.find(parent)));
     },

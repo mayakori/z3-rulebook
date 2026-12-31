@@ -94,6 +94,15 @@ class CanvasExplorer extends HTMLElement {
     },true);
     window.addEventListener("resize", () => this.dismissMenu());
     window.addEventListener("blur", () => { this.dismissMenu(); this.cancelDrag(); });
+    this.board=document.querySelector("#rg-board");
+    this.zone=document.querySelector("#canvas-drop");
+    this.ghost=document.querySelector("#canvas-ghost");
+    window.addEventListener("keydown",event=>{
+      if (!this.drag?.active || event.key!=="Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelDrag();
+    },true);
     this.installDrag();
     this.bind();
   }
@@ -101,6 +110,7 @@ class CanvasExplorer extends HTMLElement {
   bind(data, readOnly = false) {
     this.dismissMenu();
     this.cancelDrag();
+    this.dragClick = false;
     for (const dialog of [this.moveDialog,this.deleteDialog]) if (dialog.open) dialog.close();
     this.edit = null;
     this.pending = [];
@@ -171,6 +181,7 @@ class CanvasExplorer extends HTMLElement {
     const item = {id:crypto.randomUUID(),parent,name:this.unique(parent,base,true,ownDraft),view};
     this.model.items.push(item);
     this.index.set(item.id,item);
+    this.host.edited?.();
     this.expand(parent);
     this.setCurrent(item);
     return item;
@@ -307,6 +318,32 @@ class CanvasExplorer extends HTMLElement {
     ev.stopPropagation();
     ev.preventDefault();
   }
+  selection() {
+    return this.visibleRows.filter(id=>this.chosen.has(id)).map(id=>this.find(id));
+  }
+
+  // Walk in the tree's display order, including children of collapsed folders.
+  // A selected ancestor covers its entire subtree. Visit each saved ID once.
+  canvases(items) {
+    const ids=new Set(items.map(item=>item.id));
+    const children=new Map();
+    for (const item of this.entries()) {
+      if (!children.has(item.parent)) children.set(item.parent,[]);
+      children.get(item.parent).push(item);
+    }
+    const records=[];
+    function visit(parent,included) {
+      for (const item of children.get(parent) || []) {
+        const picked=included || ids.has(item.id);
+        if (item.view) {
+          if (picked) records.push(item);
+        } else visit(item.id,picked);
+      }
+    }
+    visit("",false);
+    return records;
+  }
+
   actions() { return Array.from(this.menu.querySelectorAll("button:not([hidden])")); }
   dismissMenu(restore = false) {
     this.menu.hidden = true;
@@ -334,7 +371,11 @@ class CanvasExplorer extends HTMLElement {
       const mode = b.dataset.treeAction;
       const multi=this.chosen.size>1;
       if (mode==="reveal") b.hidden = multi || !this.host.reveal;
-      else if (mode==="open") b.hidden = multi || !entry || this.isFolder(entry);
+      else if (mode==="open") {
+        const batch=multi || this.isFolder(entry);
+        b.hidden=!entry || (batch && !this.canvases(this.selection()).length);
+        b.innerHTML=this.host.icon("graph")+(batch ? "캔버스 모두 열기" : "새 탭에서 열기<kbd>Enter</kbd>");
+      }
       else if (mode==="new" || mode==="folder") b.hidden = multi;
       else b.hidden = !entry || (mode==="rename" && multi);
     }
@@ -371,7 +412,9 @@ class CanvasExplorer extends HTMLElement {
       try { await this.host.reveal(entry); }
       catch (error) { if (this.model===model) this.error.textContent=String(error.message || error); }
     } else if (action==="open") {
-      this.activate(entry);
+      if (this.isFolder(entry) || this.chosen.size>1) {
+        this.host.openBatch(this.canvases(this.selection()),"캔버스 모두 열기");
+      } else this.activate(entry);
     } else if (action==="new") {
       this.folder = parent;
       this.host.create();
@@ -383,6 +426,7 @@ class CanvasExplorer extends HTMLElement {
       const item={id:crypto.randomUUID(),parent,name:this.unique(parent,"새 폴더"),collapsed:false};
       this.model.folders.push(item);
       this.index.set(item.id,item);
+      this.host.edited?.();
       this.expand(parent);
       this.setCurrent(item);
       this.host.changed();
@@ -429,7 +473,7 @@ class CanvasExplorer extends HTMLElement {
     this.host.dialog(this.moveDialog);
     this.destination.focus();
   }
-  move(items,parent) {
+  checkMove(items,parent) {
     if (this.readOnly || !items.length || items.some(item=>this.find(item.id)!==item)) return "목록이 변경되었습니다.";
     if ((parent && !this.isFolder(this.find(parent))) || this.descendants(items).has(parent))
       return "자기 자신이나 하위 폴더로 이동할 수 없습니다.";
@@ -449,16 +493,49 @@ class CanvasExplorer extends HTMLElement {
           return "폴더 깊이가 64단계를 넘습니다.";
       }
     }
-    for (const item of roots) item.parent=parent;
-    this.expand(parent);
-    this.folder=parent;
-    this.chosen=new Set(roots.map(f=>f.id));
-    this.anchor=roots[0].id;
-    this.render(this.anchor);
-    this.host.changed();
     return "";
   }
+  move(items,parent,placement=null) {
+    const error=this.checkMove(items,parent);
+    if (error) return error;
+    const picked=new Set(items.map(item=>item.id));
+    const roots=items.filter(item=>!this.ancestors(item.parent).some(f=>picked.has(f.id)));
+    if (!placement) {
+      if (roots.every(item=>item.parent===parent)) return "";
+      const position=new Map(this.visibleRows.map((id,i)=>[id,i]));
+      roots.sort((a,b)=>position.get(a.id)-position.get(b.id));
+    }
+    return this.history.record(placement?.kind || "이동",roots,()=>{
+      if (placement) Object.assign(this.model,placement.order);
+      else {
+        // Direct folder drops and the Move dialog append the same block,
+        // regardless of the order in which the user created or picked it.
+        const moving=new Set(roots);
+        for (const key of ["items","folders"]) {
+          const group=roots.filter(item=>this.isFolder(item)===(key==="folders"));
+          if (!group.length) continue;
+          const tail=this.model[key].filter(item=>item.parent===parent || moving.has(item)).slice(-group.length);
+          if (group.some((item,index)=>item!==tail[index]))
+            this.model[key]=this.model[key].filter(item=>!moving.has(item)).concat(group);
+        }
+      }
+      for (const item of roots) item.parent=parent;
+      this.expand(parent);
+      this.folder=parent;
+      this.chosen=new Set(roots.map(f=>f.id));
+      this.anchor=roots[0].id;
+      this.render(this.anchor);
+      this.host.changed();
+      if (placement) this.host.positioned?.(placement.kind,placement.hint,parent);
+      return "";
+    });
+  }
   remove(items) {
+    if (this.readOnly || !items.length || items.some(item=>this.find(item.id)!==item)) return;
+    return this.history.record("삭제",items,()=>this.detach(items));
+  }
+  // Rolling back uncommitted close copies must never create an undo entry.
+  detach(items) {
     if (this.readOnly || items.some(item=>this.find(item.id)!==item)) return;
     const ids=this.descendants(items);
     this.model.folders=this.model.folders.filter(item=>!ids.has(item.id));
@@ -511,7 +588,10 @@ class CanvasExplorer extends HTMLElement {
       button.querySelector("span").textContent=entry.name;
       button.title=entry.name+(this.isFolder(entry)?"":" · 더블클릭 또는 Enter로 열기");
       field.replaceWith(button);
-      if (changed) this.host.changed();
+      if (changed) {
+        this.host.edited?.();
+        this.host.changed();
+      }
       this.host.named?.(entry);
       if (mode!=="blur") button.focus({preventScroll:true});
     };
@@ -539,6 +619,7 @@ class CanvasExplorer extends HTMLElement {
     if (drag.frame) cancelAnimationFrame(drag.frame);
     if (this.tree.hasPointerCapture?.(drag.pointer)) this.tree.releasePointerCapture(drag.pointer);
     drag.box?.remove();
+    this.hidePreview();
     this.querySelector(".drop-target")?.classList.remove("drop-target");
     this.tree.classList.remove("drop-root");
     if (!drag.active) return;
@@ -575,20 +656,109 @@ class CanvasExplorer extends HTMLElement {
       width:Math.abs(x-x0)+"px",height:Math.abs(y-y0)+"px",
     });
   }
-  dropTarget(x,y) {
+  folderTarget(x,y) {
     const hit=document.elementFromPoint(x,y);
     if (this.root.contains(hit)) return this.root;
     if (!this.tree.contains(hit)) return null;
     if (hit===this.tree || hit.closest(".canvas-empty")) return this.tree;
     return hit.closest("[data-branch]");
   }
+  rowAt(x,y) {
+    const hit=document.elementFromPoint(x,y);
+    if (!this.tree.contains(hit) || hit===this.tree) return null;
+    // Include the connectors and indented space to the left of the label.
+    return hit.closest("[data-entry]") ||
+      document.elementFromPoint(this.viewport().right-4,y)?.closest("#tree [data-entry]");
+  }
+
+  dropTarget(x,y) {
+    return this.folderTarget(x,y) || this.rowAt(x,y)?.closest("[data-branch]");
+  }
+
+  // Canvas rows offer their entire width as an insertion target. A folder
+  // keeps the middle half for nesting, with sibling positions at its edges.
+  spot(items,x,y) {
+    if (this.overBoard(x,y)) return {target:this.board};
+    const target=this.rowAt(x,y);
+    if (!target) return {target:this.dropTarget(x,y)};
+    const box=target.getBoundingClientRect();
+    const ratio=(y-box.top)/box.height;
+    if (target.hasAttribute("data-branch")) {
+      if (!items.some(item=>this.isFolder(item)) || (ratio>=.25 && ratio<=.75)) return {target};
+    } else if (items.every(item=>this.isFolder(item))) {
+      // Folders precede files. Show the actual end of this folder group.
+      const first=this.model.items.find(item=>item.parent===target.dataset.folder);
+      return {target:this.row(first.id),side:"before"};
+    }
+    return {target,side:ratio<.5 ? "before" : "after"};
+  }
+
+  // Both halves bordering a gap resolve to the same element, line and label.
+  // DOM siblings stop at the list boundary even when two depths share a y.
+  gap(target,side) {
+    const row=target.closest(".tree-node");
+    const above=side==="after" ? row : row.previousElementSibling;
+    const below=side==="before" ? row : row.nextElementSibling;
+    const node=above || below;
+    return {
+      node, target:node.querySelector("[data-entry]"), side:above ? "after" : "before",
+      list:row.parentElement.matches(".rg-entries") ? row.parentElement : null,
+    };
+  }
+
+  insertion(items,gap) {
+    const anchor=this.find(gap.target.dataset.entry);
+    const parent=anchor.parent;
+    const error=this.checkMove(items,parent);
+    if (error) return {error};
+    const selected=new Set(items.map(item=>item.id));
+    const roots=items.filter(item=>!this.ancestors(item.parent).some(f=>selected.has(f.id)));
+    const moved=new Set(roots);
+    const across=roots.some(item=>item.parent!==parent);
+    // Count only stationary siblings before the cut. A moving item may itself
+    // border this gap, and folders and canvases have separate backing arrays.
+    const siblings=this.entries().filter(item=>item.parent===parent);
+    const cut=siblings.indexOf(anchor)+Number(gap.side==="after");
+    const left=siblings.slice(0,cut).filter(item=>!moved.has(item));
+    const right=siblings.slice(cut).filter(item=>!moved.has(item));
+    const order={};
+    for (const key of ["folders","items"]) {
+      const list=this.model[key];
+      const group=roots.filter(item=>this.isFolder(item)===(key==="folders"));
+      if (!group.length) continue;
+      const rest=list.filter(item=>!moved.has(item));
+      const sameKind=item=>this.isFolder(item)===(key==="folders");
+      const next=right.find(sameKind), previous=left.findLast(sameKind);
+      const index=next ? rest.indexOf(next) : previous ? rest.indexOf(previous)+1 : rest.length;
+      rest.splice(index,0,...group);
+      // Ignore changes to global indexes that leave all siblings in place.
+      const before=list.filter(item=>item.parent===parent);
+      const after=rest.filter(item=>item.parent===parent || moved.has(item));
+      if (before.length!==after.length || before.some((item,i)=>item!==after[i])) order[key]=rest;
+    }
+    if (!Object.keys(order).length) return null;
+    const folder=this.find(parent)?.name || "최상위";
+    const where=!right.length ? "맨 아래" : !left.length ? "맨 위" : `${left.length+1}번째 위치`;
+    return {roots,parent,order,kind:across ? "이동" : "순서 변경",hint:folder+" · "+where};
+  }
+
+  insert(plan) {
+    return this.move(plan.roots,plan.parent,plan);
+  }
+  overBoard(x,y) {
+    const hit=document.elementFromPoint(x,y);
+    return this.board.contains(hit) && !hit.closest("#sheet-path,.rg-zoom,.rg-align");
+  }
+
   paintDrag(drag) {
     const bounds=this.viewport(), tree=this.tree;
     if (drag.id) {
-      const dest=this.dropTarget(drag.x,drag.y);
+      drag.items ??= this.selection();
+      const {target,side}=this.spot(drag.items,drag.x,drag.y);
       this.querySelector(".drop-target")?.classList.remove("drop-target");
-      tree.classList.toggle("drop-root",dest===tree);
-      if (dest && dest!==tree) dest.classList.add("drop-target");
+      tree.classList.toggle("drop-root",target===tree);
+      if (!side && target && target!==this.board && target!==tree) target.classList.add("drop-target");
+      this.preview(drag.items,target,drag.x,drag.y,null,side);
     } else this.marquee(drag,bounds);
     // Continue scrolling even while the pointer pauses at a viewport edge.
     const speed=drag.y<bounds.top+10 ? -7 : drag.y>bounds.bottom-10 ? 7 : 0;
@@ -602,6 +772,115 @@ class CanvasExplorer extends HTMLElement {
       });
     }
   }
+  hint(items,target,gap) {
+    if (!target) return ["idle"];
+    if (gap) {
+      const plan=this.insertion(items,gap);
+      if (!plan) return ["idle"];
+      if (plan.error) return ["blocked","warn",plan.error];
+      return ["insert","arrowNext",plan.hint];
+    }
+    if (target===this.board) {
+      if (items.some(item=>this.isFolder(item))) {
+        const count=this.canvases(items).length;
+        return count ? ["open","pop",`캔버스 ${count}개 새 탭에서 열기`] : ["blocked","warn","열 캔버스가 없습니다"];
+      }
+      return ["open","pop",items.length===1 ? "새 탭에서 열기" : "각각 새 탭에서 열기"];
+    }
+    const parent=target.dataset.branch || "";
+    if (items.every(item=>item.parent===parent)) return ["idle","folderOpen","현재 폴더"];
+    const error=this.checkMove(items,parent);
+    if (error) return ["blocked","warn",error];
+    return ["move","arrowNext","이동 · "+(this.find(parent)?.name || "최상위")];
+  }
+
+  // Retain the same list while moving across its gaps or its folder heading.
+  highlightList(list) {
+    if (this.dropList===list) return;
+    this.dropList?.classList.remove("drop-list");
+    this.dropList=list;
+    list?.classList.add("drop-list");
+  }
+
+  clearMarker() {
+    this.marker?.remove();
+    this.marker=null;
+    this.target?.classList.remove("ghost-blocked");
+    this.target=null;
+  }
+
+  hidePreview() {
+    if (!this.ghost || this.ghost.hidden) return;
+    this.zone.hidden=this.ghost.hidden=true;
+    this.clearMarker();
+    this.highlightList(null);
+    this.ghost.classList.remove("tour-art");
+    this.classList.remove("dragging-entries");
+  }
+
+  preview(items,target,x,y,from,side) {
+    const ghost=this.ghost;
+    const gap=side && this.gap(target,side);
+    if (gap) {
+      target=gap.target;
+      side=gap.side;
+    }
+    if (ghost.hidden || target!==this.target || side!==this.side) {
+      this.clearMarker();
+      this.target=target;
+      this.side=side;
+      const [kind,icon,hint]=this.hint(items,target,gap);
+      // A gap belongs to its parent list. A direct drop on a folder belongs
+      // to the child list of that folder, even when the folder is nested.
+      let list=gap?.list;
+      if (!gap && target?.matches("[data-branch]")) {
+        list=target.closest(".tree-node").querySelector(":scope > .rg-entries:not([hidden]):not(:empty)");
+      }
+      this.highlightList(kind==="blocked" ? null : list);
+      if (kind==="insert") {
+        this.marker=document.createElement("div");
+        this.marker.className="canvas-insertion";
+        this.marker.dataset.side=side;
+        this.marker.setAttribute("aria-hidden","true");
+        // An expanded folder and its visible descendants form a single block.
+        gap.node.append(this.marker);
+      }
+      const {icon:ic,escape}=this.host;
+      const rows=items.slice(0,2).map((item,index)=>{
+        const more=index===1 && items.length>2 ? `<b>+${items.length-2}</b>` : "";
+        return `<div>${ic(this.isFolder(item)?"folderOpen":"graph")}<span>${escape(item.name)}</span>${more}</div>`;
+      });
+      const page=items.length===1 && items[0].view;
+      if (page) rows.push(this.host.thumbnail(page));
+      if (hint) rows.push(`<div class="ghost-action">${ic(icon)}<span>${escape(hint)}</span></div>`);
+      ghost.innerHTML=rows.join("");
+      ghost.dataset.kind=kind;
+      this.zone.hidden=kind!=="open";
+      if (kind==="blocked" && target!==this.board) target.classList.add("ghost-blocked");
+      this.classList.add("dragging-entries");
+      ghost.hidden=false;
+    }
+    // Flip near the viewport edges and keep the pointer's target unobstructed.
+    const place=(pos,size,limit)=>Math.max(6,Math.min(limit-size-6,
+      pos+size+20<=limit ? pos+14 : pos-size-14));
+    let left=place(x,ghost.offsetWidth,innerWidth);
+    let top=place(y,ghost.offsetHeight,innerHeight);
+    if (this.contains(target)) {
+      // Leave the candidate row and its neighbors readable. In the stacked
+      // layout use the space above the explorer instead of its left side.
+      const panel=this.getBoundingClientRect();
+      if (panel.left>=ghost.offsetWidth+16) left=panel.left-ghost.offsetWidth-10;
+      else if (panel.top>=ghost.offsetHeight+16) top=panel.top-ghost.offsetHeight-10;
+    }
+    ghost.style.left=left+"px";
+    ghost.style.top=top+"px";
+    if (from) {
+      ghost.style.setProperty("--from-x",place(from.x,ghost.offsetWidth,innerWidth)-left+"px");
+      ghost.style.setProperty("--from-y",place(from.y,ghost.offsetHeight,innerHeight)-top+"px");
+      ghost.classList.add("tour-art");
+    }
+  }
+
   installDrag() {
     const tree=this.tree;
     tree.addEventListener("pointerdown",ev=>{
@@ -666,11 +945,24 @@ class CanvasExplorer extends HTMLElement {
           tree.focus({preventScroll:true});
           return;
         }
-        const dest=this.dropTarget(e.clientX,e.clientY);
-        if (!dest) return cancel();
-        this.cancelDrag(true);
-        const selected=this.entries().filter(row=>this.chosen.has(row.id));
-        this.error.textContent=this.move(selected,dest.dataset.branch || "");
+        const {items}=drag;
+        const {target,side}=this.spot(items,e.clientX,e.clientY);
+        if (!target) return cancel();
+        e.preventDefault();
+        if (target===this.board) {
+          const records=this.canvases(items);
+          this.cancelDrag(records.length>0);
+          if (records.length) this.host.openBatch(records);
+        } else if (side) {
+          const plan=this.insertion(items,this.gap(target,side));
+          this.cancelDrag(!!plan && !plan.error);
+          if (plan) this.error.textContent=plan.error || this.insert(plan);
+        } else {
+          const parent=target.dataset.branch || "";
+          if (items.every(item=>item.parent===parent)) return cancel();
+          this.cancelDrag(true);
+          this.error.textContent=this.move(items,parent);
+        }
       },options);
     });
   }

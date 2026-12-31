@@ -75,12 +75,15 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 13)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 16)).toEqual([
     { command: "commandPalette.open", key: "Ctrl+P" },
     { command: "rule.find", key: "Ctrl+F" },
     { command: "node.unplace", key: "Delete", aliases: ["Backspace"], when: "rulesView && boardFocused && hasSelection && !inputFocused" },
     { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
     { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused" },
+    { command: "canvas.save", key: "Ctrl+S", when: "rulesView && !inputFocused" },
+    { command: "canvas.saveAs", key: "Ctrl+Shift+S", when: "rulesView && !inputFocused" },
+    { command: "canvas.toggleExplorer", key: "Ctrl+Shift+E", when: "rulesView && !inputFocused" },
     { command: "settings.open", key: "Ctrl+," },
     { command: "graph.fit", key: "F" },
     { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },

@@ -44,7 +44,7 @@ export const shortcutSettings = installShortcutSettings(dropdown.close, message 
   settingsError = message;
   updateSaveStatus();
 }, () => {
-  updateNewTabHint();
+  updateCanvasHints();
   if ($("#help-sheet").open) updateHelpKeys();
 });
 let catalog,
@@ -165,7 +165,7 @@ const menu = graphMenu(graph.focusBoard);
 const history = graphHistory({ commands, graph, list, current: () => ({ state, index, page:sheets.page() }), render: draw, remember,
   // Discard the projected camera and cards before applying a committed step.
   beforeApply: () => palette.close(),
-  controls: true, extraDrag: () => favorites.dragging() });
+  controls: true, extraDrag: () => favorites.dragging() || sheets.dragging() });
 const favorites = installFavorites({
   current: () => ({ state,index,writer,problems,listProblems,catalog }),
   graph, list, history, menu, openNode: openListNode, settled: finishGestures,
@@ -217,8 +217,7 @@ const inspectorScroll = sheetScroll(side,side,"inspectorTop",()=>!side.hidden);
 const sheets = installSheets({
   get: () => ({index, writer:canvasWriter, project:catalog?.project}), blocked: interactionBlocked,
   save: remember, capture, showContentDialog, closeIssues:dropdown.close,
-  closeTab: history.closeTab,
-  discardPages: history.discardPages,
+  history,
   show(page) {
     palette.close();
     history.endWheel();
@@ -240,7 +239,7 @@ const sheets = installSheets({
     listScroll.show();
     inspectorScroll.show();
     remember();
-    graph.focusBoard();
+    if (!$("#explorer").contains(document.activeElement)) graph.focusBoard();
   },
 });
 const palette = installPalette({
@@ -321,22 +320,33 @@ commands.register({
   run: panes.toggleLibrary,
 });
 $("#library-toggle").onclick = () => commands.run("library.toggle");
-commands.register({
-  id: "canvas.new",
-  title: "새 캔버스 탭 열기",
-  enabled: ctx => ctx.rulesView && !ctx.dialogOpen && !ctx.menuOpen &&
-    !panes.dragging() && !sheets.dragging() && !interactionBlocked(),
-  run: sheets.openBlank,
-});
-$("#sheet-new").onclick = () => commands.run("canvas.new");
-function updateNewTabHint() {
-  const button = $("#sheet-new");
-  const keys = shortcuts.localKeys("canvas.new");
-  button.title = ["새 캔버스 탭", ...keys].join(" · ");
-  if (keys.length) button.setAttribute("aria-keyshortcuts",keys.join(" "));
-  else button.removeAttribute("aria-keyshortcuts");
+const canvasCommands = [
+  ["canvas.new","새 캔버스 탭 열기",sheets.openBlank],
+  ["canvas.save","캔버스 저장",sheets.saveCurrent,true],
+  ["canvas.saveAs","다른 이름으로 저장",sheets.saveCopy,true],
+  ["canvas.toggleExplorer","캔버스 탐색기 열기·닫기",sheets.toggleExplorer],
+];
+for (const [id,title,run,writes] of canvasCommands) {
+  commands.register({
+    id,title,run,
+    enabled:ctx=>ctx.rulesView && !ctx.dialogOpen && !ctx.menuOpen &&
+      !panes.dragging() && !sheets.dragging() && !interactionBlocked() &&
+      (!writes || sheets.canSave()),
+  });
 }
-updateNewTabHint();
+$("#sheet-new").onclick=()=>commands.run("canvas.new");
+$("#save").onclick=event=>commands.run(event.shiftKey ? "canvas.saveAs" : "canvas.save");
+$("#explore").onclick=()=>commands.run("canvas.toggleExplorer");
+function updateCanvasHints() {
+  for (const [selector,ids] of [["#sheet-new",["canvas.new"]],["#save",["canvas.save","canvas.saveAs"]],["#explore",["canvas.toggleExplorer"]]]) {
+    const button=$(selector), keys=ids.flatMap(id=>shortcuts.localKeys(id));
+    button.title=ids.map(id=>[commands.get(id).title,...shortcuts.localKeys(id),
+      ...(id==="canvas.saveAs"?["Shift+클릭"]:[])].join(" · ")).join("\n");
+    if (keys.length) button.setAttribute("aria-keyshortcuts",keys.join(" "));
+    else button.removeAttribute("aria-keyshortcuts");
+  }
+}
+updateCanvasHints();
 for (const [id, title, hide] of [
   ["node.unplace", "선택 노드 배치 삭제", false],
   ["node.hide", "선택한 노드를 화면에서 숨기기", true],

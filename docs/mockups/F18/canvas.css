@@ -5,7 +5,6 @@
   grid-template-rows: auto minmax(432px, 1fr) auto;
   background: var(--surface);
   --border: 1px solid var(--stroke);
-  --canvas-highlight-width: 2px;
 }
 .f18 #rg-workbench > .rg-window {
   grid-area: 2/1;
@@ -171,113 +170,11 @@
 #rg-workbench .titlebar { border-bottom: var(--hair) }
 #rg-workbench .titlebar [data-action]:disabled { opacity: .7 }
 #rg-workbench #canvas-menu { max-height: calc(100dvh - 10px) }
-/* A canvas draws its stripe on the row, a folder on the button itself.
-   Apply selection and deselection immediately in both cases. */
-#rg-workbench #tree .rg-folder { transition-property: color }
-#rg-workbench #tree .rg-lib-row.is-active,
-#rg-workbench #tree .rg-folder.is-active:not(.drop-target,.ghost-blocked) {
-  box-shadow: inset var(--canvas-highlight-width) 0 var(--main);
-}
-#rg-workbench #explorer .drop-target,
-#rg-workbench #tree.drop-root,
-#rg-workbench #tree .canvas-marquee {
-  box-shadow: inset 0 0 0 var(--canvas-highlight-width) var(--main);
-}
-/* Keep the receiving list behind the precise insert line. Neither moves a row
-   or intercepts a pointer. The folder button retains its own inside outline. */
-#rg-workbench #tree .rg-folder:is(.drop-target,.tour-focus):not(.ghost-blocked) {
-  background: var(--wash);
-  color: var(--main);
-}
-#rg-workbench #tree .rg-entries.drop-list { position: relative }
-#rg-workbench #tree .rg-entries.drop-list::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  background: color-mix(in srgb,var(--main) 9%,transparent);
-  border: var(--canvas-highlight-width) solid color-mix(in srgb,var(--main) 55%,transparent);
-}
-/* Share the folder's lower edge instead of stacking two borders. */
-#rg-workbench #tree h3:has(> .rg-folder:is(.drop-target,.tour-focus)) + .drop-list::after {
-  top: calc(-1 * var(--canvas-highlight-width));
-}
-/* Match the full-width insert edge in the app's favorites tree. */
-#rg-workbench #tree .canvas-insertion {
-  position: absolute;
-  inset-inline: 0;
-  height: var(--canvas-highlight-width);
-  z-index: 4;
-  pointer-events: none;
-  background: var(--main);
-}
-#rg-workbench #tree .canvas-insertion[data-side=before] { top: 0 }
-#rg-workbench #tree .canvas-insertion[data-side=after] { bottom: 0 }
-
 /* Playback points at the actual controls and leaves them available for use. */
 #rg-workbench .tour-focus {
   background-color: var(--wash);
   color: var(--main);
 }
-/* The ghost never participates in hit testing, even over the graph. */
-#rg-workbench #canvas-ghost {
-  position: fixed;
-  pointer-events: none;
-  z-index: 105;
-  width: max-content;
-  max-width: min(254px,calc(100vw - 12px));
-  padding-top: 4px;
-  background: color-mix(in srgb,var(--paper) 96%,transparent);
-  color: var(--ink);
-  border: var(--canvas-highlight-width) solid var(--main);
-  border-radius: 5px;
-  font-size: 13px;
-  font-weight: 550;
-  box-shadow: 0 5px 16px var(--shadow),0 1px 4px var(--shadow);
-  overflow: hidden;
-}
-#rg-workbench #canvas-ghost > div {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 10px;
-  line-height: 18px;
-}
-#rg-workbench #canvas-ghost span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-#rg-workbench #canvas-ghost .rg-i { width: 15px; height: 15px; color: var(--main); flex: none }
-#rg-workbench #canvas-ghost b { margin-left: auto; font-size: 12px; color: var(--soft) }
-#rg-workbench #canvas-ghost svg[role=img] {
-  display: block;
-  width: min(182px,calc(100vw - 30px));
-  margin: 3px auto 0;
-  background: var(--surface);
-  font-size: 13px;
-}
-#rg-workbench #canvas-ghost .file-empty { color: var(--soft); font-size: 12px }
-@media (max-height: 420px), (max-width: 420px) {
-  #rg-workbench #canvas-ghost svg[role=img] { display: none }
-}
-#rg-workbench #canvas-ghost > .ghost-action {
-  background: var(--wash);
-  color: var(--main);
-  margin-top: 4px;
-  padding-block: 5px;
-  font-size: 12px;
-  font-weight: 650;
-}
-#rg-workbench #canvas-ghost[data-kind=idle] { border-color: var(--line) }
-#rg-workbench #canvas-ghost[data-kind=idle]:not(:has(.ghost-action)) { padding-bottom: 4px }
-#rg-workbench #canvas-ghost[data-kind=idle] .ghost-action { background: var(--subtle); color: var(--soft) }
-#rg-workbench #canvas-ghost[data-kind=blocked] { border-color: var(--hot) }
-#rg-workbench #canvas-ghost[data-kind=blocked] .ghost-action { background: var(--hotbg); color: var(--hot) }
-#rg-workbench #canvas-ghost .ghost-action .rg-i { color: inherit }
-#rg-workbench #explorer .ghost-blocked { box-shadow: inset 0 0 0 var(--canvas-highlight-width) var(--hot) }
-#rg-workbench .dragging-entries [data-entry][aria-pressed=true] { opacity: .65 }
-#rg-workbench .dragging-entries #tree { cursor: grabbing }
-#rg-workbench #canvas-drop { z-index: 7; border-width: var(--canvas-highlight-width) }
-/* Keep the graph tools in hit testing as the pointer crosses the board. */
-#rg-workbench #rg-board:has(#canvas-drop:not([hidden])) :is(.rg-align,.rg-zoom) { visibility: visible }
 @media (prefers-reduced-motion: no-preference) {
   .tour-box { transform-origin: top right; animation: f18-select .65s ease-out }
   #canvas-ghost.tour-art { animation: f18-move 1s ease-in-out both }

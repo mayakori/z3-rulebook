@@ -12,6 +12,9 @@ export const DEFAULT_KEYBINDINGS = [
   },
   { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
   { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.save", key: "Ctrl+S", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.saveAs", key: "Ctrl+Shift+S", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.toggleExplorer", key: "Ctrl+Shift+E", when: "rulesView && !inputFocused", fallback: true },
   { command: "settings.open", key: "Ctrl+,", fallback: true },
   { command: "graph.fit", key: "F", fallback: true },
   { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
@@ -59,6 +62,8 @@ export function keyEventToSpec(event) {
   // Shift produces '+' on Korean/US keyboards. Fold it only for the
   // conventional Ctrl+= shortcut, never for an extra keypad modifier.
   const ctrl = event.ctrlKey && !event.altKey && !event.metaKey;
+  if (ctrl && /^[ㄱ-ㅎㅏ-ㅣ]$/.test(key) && /^Key[A-Z]$/.test(code))
+    key = code.slice(3);
   if (key === "+" || key === "=" || code === "Equal" || code === "NumpadAdd") {
     if (ctrl && code !== "NumpadAdd") shiftKey = false;
     key = "Plus";

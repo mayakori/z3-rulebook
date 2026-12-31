@@ -750,7 +750,12 @@ function treeDrag(item, target, ratio=.5) {
 }
 const ctrl=(letter,shiftKey=false,options={})=>key(find("#rg-board"),letter,{ctrlKey:true,shiftKey,...options});
 const order=()=>rows().map(el=>el.textContent.trim());
-const undo=()=>click("#work-undo"), redo=()=>click("#work-redo");
+function historyClick(selector) {
+  // Dispatching a synthetic click in jsdom does not move focus off a select.
+  find(selector).focus();
+  click(selector);
+}
+const undo=()=>historyClick("#work-undo"), redo=()=>historyClick("#work-redo");
 
 test("F18 saves the current sheet in place and saves a separate copy with customizable shortcuts",async()=>{
   await open();
@@ -781,6 +786,14 @@ test("F18 saves the current sheet in place and saves a separate copy with custom
   ctrl("e",true);ctrl("t");
   expect(tabs()).toHaveLength(3);
   expect(find("#explorer").hidden).toBe(false);
+  expect(ctrl("ㄸ",true,{code:"KeyE"})).toBe(false);
+  expect(find("#explorer").hidden).toBe(true);
+  ctrl("ㅅ",false,{code:"KeyT",isComposing:true});
+  expect(tabs()).toHaveLength(3);
+  ctrl("ㅅ",false,{code:"KeyT"});
+  expect(tabs()).toHaveLength(4);
+  ctrl("ㄴ",false,{code:"KeyS"});
+  nameEntry("한글 입력기");
   await open({keybindings:[{command:"canvas.save",key:"F8"},{command:"-canvas.toggleExplorer"}]});
   find("#rg-board").focus();
   expect(ctrl("s")).toBe(true);expect(ctrl("e",true)).toBe(true);
@@ -949,9 +962,53 @@ test("F18 undo after an unacknowledged move is not mistaken for the old committe
   menu(row("A"),"move");
   find("#canvas-destination").value=branch("보관").dataset.branch;
   click("#canvas-move-confirm");await vi.waitFor(()=>expect(reject).toBeTypeOf("function"));
-  expect(stored.items[0].parent).toBeTruthy();undo();reject(Error("lost reply"));
+  expect(stored.items[0].parent).toBeTruthy();
+  expect(find("#work-undo").title).toContain("캔버스 이동");
+  try {
+    undo();
+    expect(row("A").dataset.folder).toBe("");
+  } finally { reject(Error("lost reply")); }
   expect(await flushPersonal()).toBe(false);
   click("#retry-save");expect(await flushPersonal()).toBe(true);
   expect(stored.items[0].parent).toBe("");
   expect(stored.items[0].id).toBe(row("A").dataset.canvas);
+});
+
+test("F18 back from a saved child never grants its unnamed parent overwrite rights on restart",async()=>{
+  await open();
+  click("[data-list=t]");doubleClick(find("[data-el=t] .rg-node"));
+  click("[data-list=o]");save("하위");
+  click("#visit-back");
+  const workspace=await latest("workspace"),canvases=await latest("canvases");
+  const id=canvases.items[0].id;
+  expect(workspace.navigation?.links?.[0]).not.toBe(id);
+  await open({workspace,canvases});
+  click("#save");nameEntry("기본");
+  const after=await latest("canvases");
+  expect(after.items).toHaveLength(2);
+  expect(after.items[0]).toEqual(canvases.items[0]);
+  expect(after.items[1].view.placed).not.toContain("o");
+  // A legacy tab label without an explicit per-sheet link is ambiguous.
+  const legacy={...workspace,navigation:{version:1,active:0,links:[id],tabs:[[{center:null,view:workspace}]]}};
+  await open({workspace:legacy,canvases});click("#save");nameEntry("기본 사본");
+  expect((await latest("canvases")).items[0]).toEqual(canvases.items[0]);
+});
+
+test("F18 folder drops and menu moves keep tree order despite reversed creation order",async()=>{
+  await open();
+  addFolder("A");addFolder("B");addFolder("C");
+  click(branch("B"));save("둘");click(branch("A"));save("하나");
+  click(branch("C"));save("기존");
+  expect(order()).toEqual(["하나","둘","기존"]);
+  click(row("둘"));click(row("하나"),{ctrlKey:true});
+  treeDrag(row("둘"),branch("C"))();
+  expect(order()).toEqual(["기존","하나","둘"]);
+  undo();expect(order()).toEqual(["하나","둘","기존"]);
+  menu(row("하나"),"move");
+  find("#canvas-destination").value=branch("C").dataset.branch;
+  click("#canvas-move-confirm");
+  expect(order()).toEqual(["기존","하나","둘"]);
+  redo();expect(order()).toEqual(["기존","하나","둘"]);
+  const canvases=await latest("canvases");
+  await open({canvases});explorer();expect(order()).toEqual(["기존","하나","둘"]);
 });

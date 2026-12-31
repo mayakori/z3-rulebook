@@ -1,5 +1,6 @@
 import { $, e, ic, shortcuts } from "./common.js";
 import { invoke } from "./project.js";
+import { canvasHistory } from "./canvas-history.js";
 
 // Both navigation surfaces use the normal command dispatcher and input guards.
 export function bindTravel(prefix, canMove, move) {
@@ -37,7 +38,41 @@ function comparable(view) {
     ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value);
 }
 
-export function installSheets({ get, show, save, capture, blocked, showContentDialog, closeIssues, closeTab, discardPages }) {
+// Draw the saved layout, not the live board. Resolve labels by current ID and
+// escape all document text before inserting it into the preview.
+function thumbnail(view,index) {
+  const hidden=new Set(view.hidden), placed=new Set(view.placed);
+  const points=view.board.positions.filter(([id])=>placed.has(id) && !hidden.has(id));
+  if (!points.length) return '<div class="file-empty">빈 캔버스</div>';
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for (const [,{x,y}] of points) {
+    left=Math.min(left,x);right=Math.max(right,x);
+    top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  const coords=new Map(points.map(([id,{x,y}])=>[id,{
+    x:right===left ? 140 : 43+194*(x-left)/(right-left),
+    y:bottom===top ? 83 : 14+138*(y-top)/(bottom-top),
+  }]));
+  const edges=[], cards=[], seen=new Set();
+  for (const [id,{x,y}] of coords) {
+    for (const rule of index.links.get(id) || []) {
+      if (seen.has(rule.id)) continue;
+      seen.add(rule.id);
+      for (const key of rule.nodes) {
+        const other=coords.get(key);
+        if (other && id!==key) edges.push(`<path d="M${x} ${y}L${other.x} ${other.y}" stroke="var(--edge)" />`);
+      }
+    }
+    const name=index.byId.get(id)?.name || "삭제됨";
+    const color=id===view.selected ? "main" : "line";
+    cards.push(`<g transform="translate(${x} ${y})">
+      <rect x="-41" y="-12" width="82" height="24" rx="3" fill="var(--paper)" stroke="var(--${color})"/>
+      <text text-anchor="middle" y="4" fill="var(--ink)">${e([...name].slice(0,6).join(""))}</text></g>`);
+  }
+  return `<svg viewBox="0 0 280 166" role="img" aria-label="저장된 노드 배치">${edges.join("")}${cards.join("")}</svg>`;
+}
+
+export function installSheets({ get, show, save, capture, blocked, showContentDialog, closeIssues, history }) {
   let tabs = [], active;
   const path = $("#sheet-path"),
     bar = $("#sheet-tabs"),
@@ -93,7 +128,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
         for (let p of active.forward) {
           for (; p && !reachable.has(p) && !abandoned.has(p); p=p.parent) abandoned.add(p);
         }
-        discardPages?.(abandoned);
+        history.discardPages(abandoned);
       }
       active.forward.length = 0;
     }
@@ -129,19 +164,31 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       if (restore) toggle.focus({preventScroll:true});
     }
   }
-  function newTab(item) {
-    if (blocked()) return;
+  function openBatch(items) {
+    if (blocked() || !items.length || items.some(item=>item && explorer.find(item.id)!==item)) return;
     save();
-    const view = item && {...structuredClone(item.view),folded:page().view?.folded || []};
-    active = tabFor({center:null,view,canvasId:item?.id},item);
-    tabs.push(active);
-    setExplorer(false);
+    const folded=page().view?.folded || [];
+    for (const item of items) {
+      const view = item && {...structuredClone(item.view),folded:[...folded]};
+      active = tabFor({center:null,view,canvasId:item?.id},item);
+      tabs.push(active);
+    }
+    // Keep the same tree DOM, selection, focus and scroll position. Publishing
+    // a single workspace snapshot also avoids serializing every prefix.
     show(page());
     paint();
   }
+  function newTab(item) { openBatch([item]); }
   function changed(removed) {
     for (const t of tabs) {
-      if (removed?.has(t.canvas?.id)) t.canvas = null;
+      if (removed?.has(t.canvas?.id)) {
+        t.detachedId=t.canvas.id;
+        t.canvas=null;
+      } else if (!t.canvas && t.detachedId) {
+        const restored=explorer.find(t.detachedId);
+        if (restored?.view) t.canvas=restored;
+      }
+      if (t.canvas) t.detachedId=null;
       // A manual fold ends the automatic reveal, even if the user later
       // reopens the folder while deciding whether to discard the copy.
       for (const id of t.autoExpanded || []) {
@@ -152,9 +199,12 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     paint();
     save();
   }
+  explorer.history=canvasHistory(explorer,history,changed);
   explorer.setup({
     icon:ic, escape:e, blocked, dialog:showContentDialog, changed,
-    open:newTab, close:()=>setExplorer(false),
+    open:newTab, openBatch, close:()=>setExplorer(false),
+    edited:history.discardRedo,
+    thumbnail:view=>thumbnail(view,get().index),
     async reveal(entry) {
       const {writer,project}=get();
       if (!writer) throw Error("캔버스 저장소를 사용할 수 없습니다.");
@@ -180,10 +230,17 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     setExplorer(true);
     explorer.rename(record);
   }
-  toggle.onclick = () => { if (!blocked()) setExplorer(explorer.hidden); };
-  $("#save").onclick = () => {
-    if (!blocked()) saveAs(active,explorer.folder);
-  };
+  function saveCurrent(copy=false) {
+    if (blocked() || !active || explorer.readOnly || !get().writer) return;
+    const record=source(page());
+    if (copy || !record)
+      return saveAs(active,explorer.hidden && record ? record.parent : explorer.folder);
+    capture();
+    record.view=canvasView(page().view);
+    active.canvas=record;
+    history.discardRedo();
+    changed();
+  }
   function source(sheet) {
     const record = explorer.find(sheet.canvasId);
     return record?.view ? record : null;
@@ -230,7 +287,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   function removeTab(target,focus) {
     const i=tabs.indexOf(target);
     if (i<0 || tabs.length<2) return;
-    closeTab?.(target.current);
+    history.closeTab(target.current);
     tabs.splice(i,1);
     if (target===active) {
       active=tabs[Math.min(i,tabs.length-1)];
@@ -300,7 +357,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
           }
         }
       }
-      if (copies.length || restored) explorer.remove(copies);
+      if (copies.length || restored) explorer.detach(copies);
       removeTab(target,focus);
       // Discard is explicit permission to reconcile the provisional copies.
       // Flush the remaining list before releasing the queued workspace.
@@ -411,7 +468,8 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       ? nav.tabs.map((items,i) => {
           const current=items.reduce((parent,item)=>({...item,parent}),null);
           const record=explorer.find(nav.links?.[i]);
-          if (record?.view && !items.some(item=>item.canvasId)) current.canvasId=record.id;
+          // A legacy tab link is a title, not proof that its visible sheet
+          // owns that record. Only a sheet's explicit canvasId permits update.
           return tabFor(current,record?.view ? record : null);
         })
       : [tabFor({ center: null, view: stored })];
@@ -420,7 +478,12 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
   }
   function snapshot(view) {
     page().view = view;
-    const links=tabs.map(t=>t.canvas?.id || null);
+    const chains=tabs.map(t=>chain(t.current));
+    const links=chains.map((pages,i)=>{
+      const id=tabs[i].canvas?.id;
+      if (id && pages.some(p=>p.canvasId===id)) return id;
+      return pages.findLast(p=>source(p))?.canvasId || null;
+    });
     const linked=links.some(Boolean);
     if (tabs.length === 1 && !page().parent && !linked && !source(page())) return view;
     return {
@@ -429,7 +492,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
         version: 1,
         ...(linked && {links}),
         active: tabs.indexOf(active),
-        tabs: tabs.map(t=>chain(t.current).map(p=>({
+        tabs: chains.map(pages=>pages.map(p=>({
           center:p.center,view:p.view,...(source(p) && {canvasId:p.canvasId}),
         }))),
       },
@@ -442,6 +505,10 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     page,
     opener,
     openBlank: () => newTab(),
+    saveCurrent: () => saveCurrent(),
+    saveCopy: () => saveCurrent(true),
+    toggleExplorer: () => setExplorer(explorer.hidden),
+    canSave: () => !explorer.readOnly && !!get().writer,
     dragging: () => !!explorer.drag?.active,
     hideExplorer: () => setExplorer(false),
     menuOpen: () => !explorer.menu.hidden,

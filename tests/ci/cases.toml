@@ -91,7 +91,7 @@ id = "F18_MAIN"
 scope = "F18"
 runner = "vitest"
 source = "tests/frontend/f18.test.js"
-dependencies = ["docs/F18.md","src/workspace.js","src/workspace.html","src/navigation.js","src/canvas-explorer.js","src/canvases.css","src/personal.js","src/board.js","src/visits.css","src/common.js","src/panes.js","src/workspace.css","src/library.js","src/favorites.css","src/palette.js","src/choice.js","src/choice.css","src/keymap.js","src/shortcuts.js"]
+dependencies = ["docs/F18.md","src/workspace.js","src/workspace.html","src/navigation.js","src/canvas-history.js","src/graph-history.js","src/work-history.js","src/work-history.css","src/canvas-explorer.js","src/canvases.css","src/personal.js","src/board.js","src/visits.css","src/common.js","src/panes.js","src/workspace.css","src/library.js","src/favorites.css","src/palette.js","src/choice.js","src/choice.css","src/keymap.js","src/shortcuts.js"]
 decisions = ["Q01-014","Q02-014","Q02-021","Q02-022","Q15-009"]
 given = "발전 설비 복수 탭과 임시 개인 저장"
 keep = "원본·열린 탭·시트별 방문 기록과 선택의 독립성"
@@ -117,6 +117,8 @@ cases = [
   {key="ANCESTOR",test="F18 close protects unsaved parent and history pages independently",input="하위 시트만 저장한 탭과 뒤로 간 탭 닫기",expected="빠진 시트를 구분해 저장하고 활성 탭 보존"},
   {key="UNICODE",test="F18 repeated long names and queued saves retain Unicode and the last acknowledged revision",input="경계 이모지가 있는 이름으로 연속 저장",expected="유효한 이름과 직전 성공 버전 전달"},
   {key="SAVE_CURRENT",test="F18 saves the current sheet in place and saves a separate copy with customizable shortcuts",input="Ctrl+S와 Ctrl+Shift+S, 개인 키",expected="같은 ID 갱신과 사본 저장, 선택 유지"},
+  {key="LINK_SCOPE",test="F18 back from a saved child never grants its unnamed parent overwrite rights on restart",input="하위 저장 후 뒤로 이동·재시작·상위 저장",expected="상위에 하위 ID를 부여하지 않고 원본 보존"},
+  {key="TREE_ORDER",test="F18 folder drops and menu moves keep tree order despite reversed creation order",input="생성 순서와 다른 목록에서 두 폴더의 항목을 함께 이동",expected="기존 항목 뒤에 보이던 순서로 추가하고 다시 열어도 유지"},
   {key="SAVE_CHILD",test="F18 a new child does not overwrite a parent and saving preserves the selected destination",input="하위 저장 후 상위에서 저장",expected="각 시트의 원래 저장본과 폴더 유지"},
   {key="OPEN_TREE",test="F18 a folded folder and overlapping selections open once in tree order from menu or graph drop",input="접힌 폴더와 자식 선택, 우클릭·드롭·재열기",expected="보이는 순서와 숨은 하위 항목, ID별 한 번"},
   {key="GHOST",test="F18 ghost cancellation leaves selection and graph unchanged and empty folders never open",input="보드 위로 이동·취소·잘못된 대상",expected="프리뷰와 선택 복구, 빈 폴더 제외"},
@@ -169,12 +171,12 @@ id = "WIN.F18"
 scope = "F18"
 runner = "windows"
 source = "tests/ci/native/f18.cjs"
-dependencies = ["src/workspace.html","src/workspace.js","src/navigation.js","src/canvases.css","src/canvas-explorer.js","src/personal.js","src-tauri/src/personal/canvases.rs","src-tauri/src/personal/canvas_files.rs","src-tauri/src/storage.rs","src-tauri/src/personal.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.css","src/library.js","src/favorites.css","src/palette.js","src/choice.js","src/choice.css","src/keymap.js","src/shortcuts.js"]
+dependencies = ["src/workspace.html","src/workspace.js","src/navigation.js","src/canvases.css","src/canvas-history.js","src/graph-history.js","src/work-history.js","src/work-history.css","src/canvas-explorer.js","src/personal.js","src-tauri/src/personal/canvases.rs","src-tauri/src/personal/canvas_files.rs","src-tauri/src/storage.rs","src-tauri/src/personal.rs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/workspace.css","src/library.js","src/favorites.css","src/palette.js","src/choice.js","src/choice.css","src/keymap.js","src/shortcuts.js"]
 decisions = ["Q01-014","Q02-014","Q02-021","Q02-022"]
 given = "비활성 Win32 데스크톱과 발전 설비 사본"
 keep = "입력 데스크톱과 원본 데이터 불변"
 cases = [
-  {key="CANVASES",test="F18.CANVASES",input="두 배치 저장·Ctrl·Shift·사각형 선택·이동·개별 파일 확인·다른 폴더 전환·더블클릭 재열기·휠 클릭·삭제, 폴더 드래그와 새 폴더 이름 입력 직후 캔버스 이동, Ctrl+T 및 정렬 휠",expected="저장한 두 건만 복원, 삭제 후 열린 시트 유지, 재열기 0건, 선택 행과 불필요한 여백 없음, 첫 드래그로 정확한 폴더 이동, 기본 이름 고유, 폴더별 파일 반영, Ctrl+T로 새 탭 하나 생성, 휠 정렬 시 패널 고정, 잔존 0"},
+  {key="CANVASES",test="F18.CANVASES",input="두 배치 저장·Ctrl·Shift·사각형 선택·이동·개별 파일 확인·다른 폴더 전환·더블클릭 재열기·휠 클릭·삭제, 폴더 드래그와 새 폴더 이름 입력 직후 캔버스 이동, Ctrl+S·Ctrl+Shift+S·Ctrl+Shift+E·Ctrl+T, 저장·이동·삭제 이력과 폴더 드롭 및 정렬 휠",expected="저장한 두 건만 복원, 삭제 후 열린 시트 유지, 재열기 0건, 선택 행과 불필요한 여백 없음, 첫 드래그로 정확한 폴더 이동, 기본 이름 고유, 폴더별 파일 반영, 새 탭과 독립 사본, 폴더의 두 저장본 열기와 폴더·캔버스 순서 복원, 휠 정렬 시 패널 고정, 잔존 0"},
 ]
 
 [[behavior]]

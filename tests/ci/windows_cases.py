@@ -266,7 +266,10 @@ def caption_verdict(row):
 
 def validate(name, row):
     if name == "WIN.F18.CANVASES":
-        expected = {"selected": 2, "restored": "2", "detached": True, "after": 0, "remaining": 0}
+        expected = {
+            "selected": 2, "restored": "2", "detached": True, "after": 0,
+            "openedBatch": 2, "ordered": True, "remaining": 0,
+        }
         if not expected.keys() <= row.keys():
             return "BLOCKED"
         return "PASS" if all(row[k] == v for k, v in expected.items()) else "FAIL"
