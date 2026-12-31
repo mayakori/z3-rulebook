@@ -12,7 +12,8 @@ import { installReaderWidths } from "./reader-width.js";
 import { installReaderMenu } from "./reader-menu.js";
 import { readerPosition } from "./reader-position.js";
 import { installReaderSearch } from "./reader-search.js";
-import { mountEditor, renderMarkdown, resolveAnchor, sourceOffset } from "./reader-markdown.js";
+import { installReaderNotes, noteTitle } from "./reader-notes.js";
+import { mountEditor, refreshEditorSource, renderMarkdown, resolveAnchor, sourceOffset } from "./reader-markdown.js";
 import { watchReaderTheme } from "./reader-theme.js";
 
 const body=$("#body"),status=$("#article-state");
@@ -78,6 +79,10 @@ const palette=installPalette({
   readerSearch:search,current:()=>({data:current}),menu,notify,
   blocked:()=>!revision || blocked() || navigation.pending(),
 });
+installReaderNotes({
+  current:()=>current,parts:()=>parts,selected,editor,navigation,display,focus,notify,
+  blocked:()=>blocked() || navigation.pending() || unavailable || !!view?.compositionStarted,
+});
 
 function setup(){
   body.innerHTML=`<aside class="facts" id="reader-facts" aria-label="문서 정보"></aside>
@@ -132,7 +137,7 @@ function paintTabs(){
   const rail=$("#document-tabs");
   const prior=rail.scrollLeft;
   const content=parts.map((p,i)=>{
-    const name=i?p.name:"기본 설명";
+    const name=noteTitle(p);
     const selected=p===part;
     const state=editor.status(p.id);
     const note=state || p.error;
@@ -229,7 +234,7 @@ function display(data,page,locked=false){
   }
   const refresh=!page && same;
   const restoreFocus=refresh && !!document.activeElement?.closest(".reading");
-  const sameCatalog=refresh && view && JSON.stringify(current.documents)===JSON.stringify(data.documents);
+  const previous=part;
   const editingText=view?.state.doc.toString();
   if(refresh)page={...position.capture(),id:part.id};
   if(!same || page?.root)palette.close();
@@ -251,7 +256,7 @@ function display(data,page,locked=false){
   const {doc}=data;
   $("#document-title").textContent=$("#document-title").title=doc.name;
   document.title=doc.name+" — Rulegraph"+(window.__RULEGRAPH_DEV_SUFFIX__ || "");
-  status.textContent=status.title=doc.file;
+  status.textContent=status.title=data.primaryNote?.file || doc.file;
   status.classList.remove("notice");
   renderFacts(data);
   parts=editor.bind(data);
@@ -263,13 +268,17 @@ function display(data,page,locked=false){
   }
   // A new source version for the text already in CodeMirror must not
   // replace its DOM, undo stack, IME session, caret or link completion.
-  const keepEditor=sameCatalog && !locked && !part.error && page.id===part.id && editingText===visible().body;
+  const keepEditor=refresh && view && !locked && !part.error && page.id===part.id &&
+    previous.kind===part.kind && previous.name===part.name && previous.intro?.description===part.intro?.description &&
+    editingText===visible().body;
   navigation.bind(data);
   palette.bind();
   if(keepEditor){
-    mountedVersion=page.version=visible().contentVersion;
+    const source=visible();
+    refreshEditorSource(view,source);
+    mountedVersion=page.version=source.contentVersion;
     editor.tools();
-    favorites(current,visible(),page.active,page.repair);
+    favorites(current,source,page.active,page.repair);
     widths(current);
     position.reset(page);
   }else mount(part.id===page?.id?page:{});
@@ -296,8 +305,8 @@ body.addEventListener("change",ev=>{
 });
 async function reload(){
   if(busy || navigation.pending() || blocked() || editor.writing() || view?.compositionStarted)return;
-  const generation=navigation.generation(),epoch=editor.epoch();
-  const changed=()=>generation!==navigation.generation() || epoch!==editor.epoch() || blocked() || editor.writing();
+  const generation=navigation.generation(),epoch=editor.epoch(),snapshot=current;
+  const changed=()=>current!==snapshot || generation!==navigation.generation() || epoch!==editor.epoch() || blocked() || editor.writing();
   busy=true;
   try{
     const data=await invoke("read_article",{revision:unavailable || editor.refreshing()?0:revision});

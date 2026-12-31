@@ -75,9 +75,11 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 26)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 28)).toEqual([
     { command: "reader.edit", key:"Ctrl+E", when:"detailView" },
     { command: "reader.save", key:"Ctrl+S", when:"detailView" },
+    { command: "reader.newNote", key:"Ctrl+T", when:"detailView" },
+    { command: "reader.renameNote", key:"F2", when:"detailView" },
     { command: "reader.close", key:"Escape", when:"detailView" },
     { command: "reader.next", key:"Ctrl+Tab", when:"detailView" },
     { command: "reader.previous", key:"Ctrl+Shift+Tab", when:"detailView" },
@@ -284,6 +286,13 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+B")).toHaveLength(1);
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, [{ command: "favorites.toggle", key: "Ctrl+B" }])
     .filter((b) => b.key === "Ctrl+B").map((b) => b.command)).toEqual(["library.toggle", "favorites.toggle"]);
-  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
+  for (const key of ["Ctrl+T", "F2"]) {
+    const reader=DEFAULT_KEYBINDINGS.find(b=>b.command.startsWith("reader.") && b.key===key);
+    expect(reader.fallback).toBe(true);
+    expect(parseWhen(reader.when)({detailView:false,rulesView:true})).toBe(false);
+  }
+  expect(keyEventToSpec(event("ㅅ",{code:"KeyT",ctrlKey:true}))).toBe("Ctrl+T");
+  expect(keyEventToSpec(event("ㅅ",{code:"KeyT"}))).toBe("ㅅ");
+  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+Enter"])
     expect([...bindings.values()]).not.toContain(key);
 });

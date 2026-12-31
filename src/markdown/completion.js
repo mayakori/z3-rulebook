@@ -93,7 +93,9 @@ export function installCompletion(view,part) {
       if (["InlineCode","FencedCode","CodeBlock","Link","Image","HTMLBlock","Comment","BlockComment","InlineMath","DisplayMath"].includes(n.name)) return close();
     }
     const next=searchQuery(token[1],{composing});
-    const changed=menu.hidden || start!==at || query!==next.key;
+    const sameQuery=!menu.hidden && start===at && query===next.key;
+    const previous=sameQuery && items[index]?.id;
+    const changed=!sameQuery || !docs;
     if (changed) {
       docs ??= linkable(part);
       const results=next.rank(docs,(doc,match)=>({hits:[
@@ -123,7 +125,7 @@ export function installCompletion(view,part) {
         return li;
       }));
       menu.hidden=false;
-      menu.scrollTop=0;
+      if(!sameQuery)menu.scrollTop=0;
     }
     const caret=Range.prototype.getClientRects ? view.coordsAtPos(head) : null;
     const box=view.dom.getBoundingClientRect();
@@ -133,7 +135,7 @@ export function installCompletion(view,part) {
       menu.style.left=Math.max(0,Math.min(box.width-menu.offsetWidth,caret.left-box.left))+"px";
       menu.style.top=((above ? caret.top-menu.offsetHeight-3 : caret.bottom+3)-box.top)+"px";
     }
-    if (changed) highlight(0);
+    if (changed) highlight(Math.max(0,items.findIndex(row=>row.id===previous)));
   }
   function update() {
     pending ??= requestAnimationFrame(complete);
@@ -169,5 +171,9 @@ export function installCompletion(view,part) {
     flush();
     choose(items.findIndex(row=>row.id===selected.id));
   });
-  return {update};
+  return {update,bind(next){
+    part=next;
+    docs=null;
+    if(!menu.hidden)update();
+  }};
 }

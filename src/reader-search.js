@@ -91,7 +91,7 @@ function highlightComparison(el,hits,chosen){
 // Only the original, the node's own definition and actual comparisons are
 // indexed. Other documents named in the evidence are not search targets.
 function paintFacts(rows,chosen){
-  const hits=rows.filter(row=>!row.section?.title).flatMap(row=>row.hits).filter(hit=>hit.block==null);
+  const hits=rows.filter(row=>!row.section?.title).flatMap(row=>row.hits).filter(hit=>hit.block==null && !hit.tabTitle);
   let destination;
   for(const [field,selector] of [["name","#document-title"],["text","#statement .original,.facts > .line > .value + p"],
       ["formula",".facts .verdict .comparison"]]){
@@ -126,7 +126,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
       if(!section || section.part.body!==source.body){
         const {id,name,file,kind,intro,nodes,text,contentVersion}=part;
         section={doc:{id,name,file,kind,intro,nodes,text,contentVersion},part:source,
-          title:index!==0,blocks:markdownBlocks(source)};
+          title:index!==0,primaryTitle:index===0 && part.primaryNote?.name,blocks:markdownBlocks(source)};
         cache.set(part,section);
       }
       result.set(part.id,section);
@@ -168,7 +168,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     const current=rows.find(row=>row.hits.includes(chosen));
     if(!current)return false;
     if(session){
-      const tab=chosen.block!=null || current.section?.title ? current.id : undefined;
+      const tab=chosen.block!=null || chosen.tabTitle || current.section?.title ? current.id : undefined;
       if(!session.show(tab))return false;
       if(scroll)position.cancel();
     }
@@ -180,7 +180,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
       const {section}=row;
       if(!section)continue;
       for(const hit of row.hits){
-        if(hit.field==="name" && section.title){
+        if(hit.field==="name" && (section.title || hit.tabTitle)){
           const label=$$(".doc-tab").find(el=>el.dataset.id===row.id)?.querySelector("span");
           if(label)titles.push(...titleRanges(label,hit));
         }else if(hit.block!=null && row.id===id){

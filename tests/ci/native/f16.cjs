@@ -52,6 +52,77 @@ async function closeAfterTyping(app, reader, dir, escape) {
   assert.ok(after.startsWith(saved) && after.endsWith(last), "closing must flush the last edit");
 }
 
+async function expectIndependentNotes(app, dir) {
+  const reader = await openReader(app);
+  const {page} = reader;
+  const tab = page.locator(activeTab);
+  const dialog = page.locator("#reader-note-dialog");
+  const name = page.locator("#reader-note-name");
+  const owner = path.join(dir,"명제","출력 상한.md");
+  const report = path.join(dir,".gamerules","verification.json");
+  const original = fs.readFileSync(owner,"utf8");
+  const evidence = fs.readFileSync(report);
+  const read = () => page.evaluate(() => window.__TAURI__.core.invoke("read_article",{revision:0}));
+  const initial = await read();
+  assert.ok(!initial.primaryNote);
+  const submit = async title => {
+    await name.fill(title);
+    await page.keyboard.press("Enter");
+    await dialog.waitFor({state:"hidden", timeout:8000}).catch(async () => {
+      throw new Error("note could not be saved: " + await page.locator("#reader-note-error").innerText());
+    });
+    await tab.locator("span").filter({hasText:title}).waitFor();
+  };
+  await page.keyboard.press("F2");
+  await dialog.waitFor();
+  assert.equal(await name.inputValue(),"기본 설명");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(fs.readFileSync(owner,"utf8"),original);
+  await page.keyboard.press("F2");
+  await submit("전환 조건");
+  const detached = await read();
+  assert.equal(detached.doc.id,initial.doc.id);
+  assert.equal(detached.doc.name,"출력 상한");
+  assert.equal(detached.primaryNote.name,"전환 조건");
+  assert.equal(detached.body,initial.body);
+  assert.equal(detached.report.state,initial.report.state);
+  const header = fs.readFileSync(owner,"utf8");
+  const physical = path.join(dir, detached.primaryNote.file);
+  assert.equal(header + fs.readFileSync(physical,"utf8").split(/\r?\n---\r?\n/).slice(1).join("\n---\n"),original);
+  await page.locator('.markdown-host img.note-image[src^="data:image/"]').first().waitFor();
+  await page.keyboard.press("Control+t");
+  await dialog.waitFor();
+  await screenshot(page,"create-note");
+  await submit("비상 운전");
+  await page.locator(".cm-content").waitFor();
+  assert.ok(await page.locator(".cm-content").evaluate(el=>el===document.activeElement));
+  const id=await current(page);
+  assert.ok(id && !["c","simulation","supply",detached.primaryNote.id].includes(id));
+  await page.keyboard.insertText("## 시험 조건");
+  await page.keyboard.press("F2");
+  await dialog.waitFor();
+  assert.equal(await name.inputValue(),"비상 운전");
+  await screenshot(page,"rename-note");
+  await submit("비상 운전 기록");
+  const updated=await read();
+  const extra=updated.extras.find(note=>note.id===id);
+  assert.equal(extra.title,"비상 운전 기록");
+  assert.equal(extra.body,"## 시험 조건");
+  assert.equal(updated.primaryNote.id,detached.primaryNote.id);
+  assert.equal(updated.body,initial.body);
+  assert.equal(fs.readFileSync(owner,"utf8"),header);
+  assert.deepEqual(fs.readFileSync(report),evidence);
+  assert.equal(await page.locator("#document-title").innerText(),"출력 상한");
+  await closeReader(app, reader,true);
+  const reopened = await openReader(app);
+  await reopened.page.locator(noteSelector(id)).click();
+  await reopened.page.locator(".markdown-host h2").filter({hasText:"시험 조건"}).waitFor();
+  assert.equal(await reopened.page.locator(noteSelector("c")+" span").innerText(),"전환 조건");
+  await screenshot(reopened.page,"independent-notes");
+  await escapeWindow(app,reopened);
+}
+
 async function expectCaptionAfterReload(app) {
   // Development reloads replace JS while the native window keeps its identity.
   const reader = await openReader(app);
@@ -217,7 +288,7 @@ async function verifyOpaqueResults(page) {
     return {left:Math.max(box.left+1,r.left), top:Math.max(box.top+1,r.top),
       right:Math.min(box.right-1,r.right), bottom:Math.min(box.bottom-1,r.bottom),
       opaque:style.maskImage==="none" && style.opacity==="1" && !document.querySelector("#reader-find-mask"),
-      scale:devicePixelRatio};
+      };
   });
   assert.ok(overlap.opaque && overlap.right>overlap.left && overlap.bottom>overlap.top, JSON.stringify(overlap));
   const cdp = await page.context().newCDPSession(page);
@@ -679,5 +750,6 @@ single("F16.READING", async (app, row) => {
   await third.page.locator(noteSelector("simulation")).click();
   await third.page.locator(".markdown-host").filter({hasText:"Esc 직전 입력"}).waitFor();
   await closeAfterTyping(app, third, dir, false);
+  await expectIndependentNotes(app,dir);
   assert.deepEqual(errors, []);
 });

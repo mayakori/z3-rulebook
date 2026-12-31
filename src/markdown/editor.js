@@ -271,10 +271,31 @@ function updated(change) {
   }
 }
 
+// A catalog refresh can resolve links and move the first source line without
+// editing the Markdown, changing the selection or adding an undo step.
+const refreshSource={userEvent:"refresh.source",annotations:CM.Transaction.addToHistory.of(false)};
+function sourceChanged(before,after){
+  return before.file!==after.file || before.bodyStart!==after.bodyStart ||
+    before.documents!==after.documents && JSON.stringify(before.documents)!==JSON.stringify(after.documents);
+}
+function loadMedia(view,part){
+  return mediaLoader(part,()=>{ if(view.dom.isConnected)view.requestMeasure(); });
+}
+export function refreshEditorSource(view,part){
+  const instance=mounts.get(view);
+  if(!sourceChanged(instance.source.part,part))return;
+  instance.source.part=part;
+  instance.completion.bind(part);
+  instance.hydrate=loadMedia(view,part);
+  view.dispatch(refreshSource);
+  instance.hydrate(view.contentDOM);
+}
+
 function createState(source,selection) {
   const decorations = CM.StateField.define({
     create:state=>liveFormatting(source.part,state,false),
-    update:(value,tr)=>tr.docChanged || tr.selection ? liveFormatting(source.part,tr.state) : value,
+    update:(value,tr)=>tr.docChanged || tr.selection || tr.isUserEvent("refresh.source")
+      ? liveFormatting(source.part,tr.state) : value,
     provide:f=>CM.EditorView.decorations.from(f),
   });
   return CM.EditorState.create({
@@ -305,6 +326,7 @@ export function mountEditor(part,host,options = {}) {
   host.replaceChildren();
   const previous = options.state;
   const source = previous?.doc.toString()===part.body && sources.get(previous);
+  const refresh = source && sourceChanged(source.part,part);
   const owner = source || {part};
   owner.part = part;
   const clamp = n => Math.max(0, Math.min(n || 0, part.body.length));
@@ -314,9 +336,10 @@ export function mountEditor(part,host,options = {}) {
   let state = source ? previous : createState(owner,{anchor,head});
   if (source && (anchor!==state.selection.main.anchor || head!==state.selection.main.head))
     state=state.update({selection:{anchor,head}}).state;
+  else if(refresh)state=state.update(refreshSource).state;
   const view = new CM.EditorView({state,parent:host});
   const completion = installCompletion(view,part);
-  const hydrate = mediaLoader(part,()=>{ if (view.dom.isConnected) view.requestMeasure(); });
+  const hydrate = loadMedia(view,part);
   mounts.set(view,{options,completion,hydrate,source:owner});
   sources.set(view.state,owner);
   hydrate(view.contentDOM);

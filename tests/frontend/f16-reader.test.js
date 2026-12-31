@@ -779,6 +779,58 @@ test("F16 autosave preserves the live editor and serializes edits across tabs",a
   expect(data.extras[0].body).toBe("공급망과 공급망");
 });
 
+test("F16 first autosave detaches the primary note without replacing the live editor",async()=>{
+  const {articleParts}=await import("../../src/reader-history.js");
+  const original=data.body;
+  const writing=Promise.withResolvers();
+  write=()=>writing.promise;
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  const view=editor(),menu=find(".document-completion");
+  view.dispatch({changes:{from:0,insert:"[[증기\n\n[[id:primary]]\n\n"},selection:{anchor:4}});
+  await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
+  const request=command("save_article_body")[0];
+  expect(request).toMatchObject({id:"c",version:"c1"});
+  expect(view.contentDOM.querySelector(".cm-line").dataset.k).toBe("row-9");
+  expect(find(".cm-content [data-doc-link=primary]")).toBeNull();
+  const highlight=()=>menu.querySelector('[aria-selected="true"] span')?.textContent;
+  await vi.waitFor(()=>expect(highlight()).toBe("증기"));
+  key("ArrowDown",{ctrlKey:false});
+  expect(highlight()).toBe("증기터빈");
+  find(".reading").scrollTop=83;
+  view.contentDOM.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));
+  const primaryNote={id:"primary",name:"증기 가정",file:"c-primary.md"};
+  data={...data,primaryNote,rootVersion:"root2",bodyStart:5,runs:[],
+    documents:[{...primaryNote,kind:"note"},...data.documents]};
+  writing.resolve(publish(request));
+  await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
+  expect(editor()===view).toBe(true);
+  expect(view.compositionStarted).toBe(true);
+  view.contentDOM.dispatchEvent(new CompositionEvent("compositionend",{bubbles:true}));
+  // Deliver the IME's trailing key before the next user shortcut.
+  key("Process",{ctrlKey:false,keyCode:229});
+  refresh();
+  await vi.waitFor(()=>expect(find(".cm-content [data-doc-link=primary]")?.textContent).toBe(primaryNote.name));
+  expect(articleParts(data)[0]).toMatchObject({id:"c",name:data.doc.name,file:primaryNote.file,primaryNote});
+  expect(editor()===view).toBe(true);
+  expect(view.contentDOM.querySelector(".cm-line").dataset.k).toBe("row-5");
+  expect(document.activeElement).toBe(view.contentDOM);
+  expect(view.state.selection.main).toMatchObject({anchor:4,head:4});
+  expect(find(".reading").scrollTop).toBe(83);
+  expect(find(".document-completion")).toBe(menu);
+  await vi.waitFor(()=>expect(menu.textContent).toContain(primaryNote.name));
+  expect(menu.hidden).toBe(false);
+  expect(highlight()).toBe("증기터빈");
+  expect(command("save_article_body")).toHaveLength(1);
+  write=publish;
+  key("Escape",{ctrlKey:false});
+  key("z");
+  expect(view.state.doc.toString()).toBe(original);
+  close();
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
+  expect(command("save_article_body")[1]).toMatchObject({id:"c",version:"c2",body:original});
+});
+
 test("F16 autosave keeps confirmed versions through partial responses and external changes",async()=>{
   const original=data.body;
   const available=read;

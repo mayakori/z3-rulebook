@@ -3,8 +3,10 @@ import { invoke } from "./project.js";
 import { workHistory } from "./work-history.js";
 
 export function articleParts(data){
-  const {doc,project,documents,body,bodyStart,contentVersion,runs}=data;
-  return [{...doc,project,documents,body,bodyStart,contentVersion,runs},
+  const {doc,primaryNote,project,documents,body,bodyStart,contentVersion,runs}=data;
+  // The first tab keeps the owner's identity; relative Markdown links use
+  // the file that actually contains this body.
+  return [{...doc,primaryNote,file:primaryNote?.file || doc.file,project,documents,body,bodyStart,contentVersion,runs},
     ...data.extras.map(item=>({...item,kind:"note",name:item.title,project,documents}))];
 }
 
@@ -352,7 +354,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     async savePending(){
       if(blocked() || navigating() || composing())return false;
       await flush();
-      return !hasChanges() && !blocked() && !navigating() && !composing();
+      return !hasChanges() && !refreshPending && !blocked() && !navigating() && !composing();
     },
     status:id=>state(drafts.get(id)),editing:()=>editing,epoch:()=>epoch,
     writing:()=>!!writer,beforeNavigate:()=>writer,refreshing:()=>refreshPending};

@@ -5,6 +5,8 @@ export const READER_TAB_COMMANDS = Array.from({ length: 9 }, (_, index) => "read
 export const DEFAULT_KEYBINDINGS = [
   { command: "reader.edit", key: "Ctrl+E", when: "detailView", fallback:true },
   { command: "reader.save", key: "Ctrl+S", when: "detailView", fallback:true },
+  { command: "reader.newNote", key: "Ctrl+T", when: "detailView", fallback:true },
+  { command: "reader.renameNote", key: "F2", when: "detailView", fallback:true },
   { command: "reader.close", key: "Escape", when: "detailView", fallback:true },
   { command: "reader.next", key: "Ctrl+Tab", when: "detailView", fallback:true },
   { command: "reader.previous", key: "Ctrl+Shift+Tab", when: "detailView", fallback:true },
@@ -74,6 +76,7 @@ export function keyEventToSpec(event) {
   } else if (key === "-" || code === "Minus" || code === "NumpadSubtract") {
     key = "Minus";
   } else if (code === "Digit0" && !shiftKey) key = "0";
+  else if (ctrl && !shiftKey && code === "KeyT" && key === "ㅅ") key = "T";
   else if (key === " ") key = "Space";
   else if (key.length === 1) key = key.toUpperCase();
 

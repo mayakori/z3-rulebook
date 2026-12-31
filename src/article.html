@@ -54,6 +54,16 @@
           </rg-number-slider>
         </footer>
         <div id="reader-menu" role="menu" hidden></div>
+        <dialog id="reader-note-dialog" aria-labelledby="reader-note-title" aria-modal="true">
+          <h2 id="reader-note-title"></h2>
+          <input id="reader-note-name" aria-label="문서 이름" aria-describedby="reader-note-error"
+            autocomplete="off" spellcheck="false" autofocus />
+          <p id="reader-note-error" role="alert"></p>
+          <div>
+            <button id="reader-note-cancel" type="button">취소</button>
+            <button id="reader-note-submit" type="button"></button>
+          </div>
+        </dialog>
         <dialog id="reader-conflict" aria-labelledby="compare-title">
           <h2 id="compare-title">원본 변경</h2>
           <p></p>
