@@ -68,10 +68,10 @@ async function openReader(s, selector = "#rg-inspect-body [data-open=c]", {
   const hwnd = fmt(win.h);
   global.checkDesktop("reader", win.h, s.pid, { tag: s.tag, hwnd });
   const left = () => Math.max(1, 10000 - (Date.now() - time));
-  await page.locator(".facts .source").waitFor({ state: "visible", timeout: left() });
+  await page.locator('#reader-tab-0[data-id="' + id + '"]').waitFor({ state: "attached", timeout: left() });
   await page.locator(".reading .markdown-host").first().waitFor({ state: "visible", timeout: left() });
   const data = await page.evaluate(({name, id}) => ({
-    id: document.querySelector(".facts .source").textContent.split("·").at(-1).trim(),
+    id: document.querySelector(".reading .markdown-host").dataset.documentId,
     label: window.__TAURI__.window.getCurrentWindow().label,
     ready:
       document.querySelector("#document-title").textContent.includes(name) &&

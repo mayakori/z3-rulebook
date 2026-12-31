@@ -41,6 +41,10 @@ async function expectReadingFocus(page, row) {
   await text.click();
   const articleRing = await probe("h");
   await screenshot(page, "reading");
+  const marker = page.locator(".favorite-caret");
+  assert.equal(await marker.isVisible(), false, "Reading must not show an insertion caret");
+  assert.equal(await page.locator(".facts .source").count(), 0);
+  assert.doesNotMatch(await page.locator(".facts").textContent(), /ID · c|출력 상한\.md/);
   await pane.focus();
   const paneRing = await probe("k");
   row.typing = [articleRing, paneRing].every(item =>
@@ -90,6 +94,10 @@ async function expectAllTabs(page, row) {
   row.order = await tabs.evaluateAll(all => all.map(node => node.dataset.id));
   assert.deepEqual(row.order, ["c", "simulation", "supply"]);
   const claim = await page.locator(".original").first().innerText();
+  for (const [key, id] of [["3","supply"],["2","simulation"],["9","simulation"],["1","c"]]) {
+    await page.keyboard.press("Control+" + key);
+    await selected(page, id);
+  }
   for (const next of ["simulation", "supply", "c"]) {
     await page.keyboard.press("Control+Tab");
     await selected(page, next);
@@ -119,6 +127,69 @@ async function expectAllTabs(page, row) {
   row.roundtrip = await current(page);
 }
 
+async function expectHeadingLevel(page, heading, subheading) {
+  const background = sel => page.locator(".markdown-host " + sel).first()
+    .evaluate(el => getComputedStyle(el).backgroundImage);
+  assert.match(await background(heading), /linear-gradient/);
+  assert.equal(await background(subheading), "none");
+}
+
+async function expectProof(page) {
+  const panel = page.locator(".proof-details");
+  await panel.locator(":scope > summary").click();
+  await panel.locator(".incident .model").first().waitFor();
+  const info = await page.evaluate(() => {
+    const dom = selector => document.querySelector(selector);
+    const style = selector => getComputedStyle(dom(selector));
+    const metrics = selector => {
+      const css = style(selector);
+      return [css.fontFamily.split(",")[0], css.fontSize, css.fontWeight];
+    };
+    const box = selector => dom(selector).getBoundingClientRect();
+    const section = box(".proof-details .z3-scope");
+    const violation = box(".proof-details .incident");
+    return {
+      text: metrics(".reading .markdown-host p"),
+      calculation: metrics(".facts .verdict .comparison"),
+      left: violation.left - section.left, right: section.right - violation.right,
+      top: violation.top - section.top, width: style(".proof-details .incident").borderTopWidth,
+    };
+  });
+  assert.deepEqual(info.calculation, info.text);
+  for (const field of ["left", "right", "top"]) assert.ok(Math.abs(info[field]) < 1, JSON.stringify(info));
+  assert.equal(info.width, "0px");
+  await panel.locator(".incident").first().scrollIntoViewIfNeeded();
+  await screenshot(page, "proof");
+  await panel.locator(":scope > summary").click();
+}
+
+async function typeDocumentLinks(page) {
+  const menu = page.locator('.reading .document-completion[role=listbox]');
+  const active = menu.locator('[role=option][aria-selected=true] > span');
+  await page.keyboard.insertText("[[석유");
+  await menu.waitFor();
+  await menu.evaluate(el => {
+    const watch = new MutationObserver(() => { el.dataset.dismissed = "true"; });
+    watch.observe(el, {attributes:true, attributeFilter:["hidden"]});
+    el.stopObserving = () => watch.disconnect();
+  });
+  await page.keyboard.press("Space");
+  await page.keyboard.insertText("발");
+  await active.filter({hasText:"석유 발전기"}).waitFor();
+  assert.equal(await menu.evaluate(el => {
+    el.stopObserving();
+    return el.dataset.dismissed || "";
+  }), "", "a space in a title must not dismiss or flash the list");
+  await screenshot(page, "link-choices");
+  await page.keyboard.press("Tab");
+  await menu.waitFor({state: "hidden"});
+  await page.keyboard.insertText(" / [[ㅈㄱㅌㅂ");
+  await active.filter({hasText:"증기터빈"}).waitFor();
+  await page.keyboard.press("Enter");
+  await menu.waitFor({state: "hidden"});
+  await page.keyboard.press("Enter");
+}
+
 async function expectCommit(page, dir, row) {
   const files = [
     ["명제", "출력 상한.md"], ["자료", "석유 공급망 설계.md"],
@@ -141,9 +212,18 @@ async function expectCommit(page, dir, row) {
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
+  await typeDocumentLinks(page);
+  await page.keyboard.insertText("# 출력 시험");
+  await page.keyboard.press("Enter");
   await page.keyboard.insertText(mark);
   await page.keyboard.press("Control+Home");
   await screenshot(page, "live");
+  await expectHeadingLevel(page, ".md-h1", ".md-h2");
+  await page.keyboard.press("Control+1");
+  await selected(page,"c");
+  await page.keyboard.press("Control+2");
+  await selected(page,"simulation");
+  await input.waitFor();
   await page.keyboard.press("Control+Tab");
   await selected(page, "supply");
   assert.equal(read(active).toString("utf8"), initial);
@@ -151,13 +231,18 @@ async function expectCommit(page, dir, row) {
   await selected(page, "simulation");
   await page.keyboard.press("Control+s");
   await wait("saved simulation only", () => read(active).toString("utf8").trimEnd().endsWith(mark), 8000);
-  assert.ok(read(active).toString("utf8").startsWith(initial.trimEnd()));
+  const saved = read(active).toString("utf8");
+  assert.ok(saved.startsWith(initial.trimEnd()));
+  assert.ok(saved.includes("[[석유 발전기]] / [[증기터빈]]"), "both links committed in place");
   row.unchanged = files.every((file, index) => read(file).equals(originals[index]));
   assert.ok(row.unchanged);
   row.saved = await current(page);
   await page.locator("#body-save").waitFor({state: "hidden"});
   if (await input.count()) await page.keyboard.press("Control+e");
   await host.locator("h2").filter({hasText: mark.slice(3)}).waitFor();
+  await expectHeadingLevel(page, "h1", "h2");
+  assert.deepEqual(await host.locator("button[data-doc-link]").evaluateAll(
+    buttons => buttons.map(b => b.dataset.docLink)), ["o","t"]);
 }
 
 const sizes = p => p.evaluate(() => ({
@@ -189,7 +274,11 @@ async function chooseWidths(page) {
   const start = await sizes(page);
   await slider.hover();
   await page.mouse.wheel(0, 120);
-  await wait("reader wheel step", async () => (await sizes(page)).width === start.width - 10);
+  await wait("reader wheel step", async () => (await sizes(page)).width === start.width - 25);
+  await slider.press("ArrowLeft");
+  assert.equal((await sizes(page)).width, start.width - 50);
+  await slider.press("ArrowRight");
+  assert.equal((await sizes(page)).width, start.width - 25);
   return sizes(page);
 }
 
@@ -208,6 +297,7 @@ single("F16.READING", async (app, row) => {
     el.getBoundingClientRect().left - document.querySelector(".markdown-host p").getBoundingClientRect().left);
   assert.ok(Math.abs(offset) < 1);
   await expectReadingFocus(page, row);
+  await expectProof(page);
   await expectStatement(app, page, row);
   await expectAllTabs(page, row);
   await expectCommit(page, dir, row);

@@ -49,11 +49,11 @@ single("Q15.NAV", async (app, row) => {
   assert.equal(first, 44);
   assert.equal((await r.locator(".titlebar").boundingBox()).y, 0);
   await r.locator('[data-doc-link="t"]').first().click();
-  await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="t"]').waitFor();
   await r.waitForFunction(() => document.title.startsWith(
     document.querySelector(".titlebar #document-title").textContent.trim() + " — "));
   await r.keyboard.press("Alt+ArrowLeft");
-  await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="c"]').waitFor();
   await restored(first);
   row.link = await r.locator("#article-forward").isEnabled();
   row.reading = await paper.evaluate(el => el.scrollTop);
@@ -66,9 +66,9 @@ single("Q15.NAV", async (app, row) => {
   });
   assert.ok(end >= first);
   await r.locator("#article-forward").click();
-  await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="t"]').waitFor();
   await r.locator("#article-back").click();
-  await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="c"]').waitFor();
   await restored(end);
   assert.equal(await paper.evaluate(el => el.scrollTop), end);
   await p.locator("#sheet-new").click();
@@ -127,7 +127,7 @@ single("Q15.NAV", async (app, row) => {
   const parent = await openReader(app, '[data-visit-id="c"]');
   parent.page.on("pageerror", e=>errors.push(e.name));
   await parent.page.locator('[data-doc-link="t"]').first().click();
-  await parent.page.locator(".facts .source").filter({hasText: /· t$/}).waitFor();
+  await parent.page.locator('.markdown-host[data-document-id="t"]').waitFor();
   const child = await openReader({...app,page:parent.page}, '.claim-link [data-doc-link="c"]',
     { modifiers: ["Control"] });
   await parent.page.locator("#article-back").focus();

@@ -192,17 +192,14 @@ single(
       );
     });
     const marker = again.page.locator(".favorite-caret");
-    await marker.waitFor({state:"visible",timeout:2500}).catch(async () => {
-      const evidence = await marker.evaluate(el => ({
-        hidden: el.hidden, visibility: getComputedStyle(el).visibility,
-        active: document.activeElement?.className, owner: document.querySelector("#rg-workbench").className,
-        focus: document.hasFocus(), rect: el.getBoundingClientRect().toJSON(),
-      }));
-      await shot(again.page, "restored-point");
-      throw Error("Saved caret not visible: " + JSON.stringify(evidence));
-    });
-    row.caret = await marker.isVisible();
-    assert.ok(row.caret);
+    // The anchor remains in the viewport. Reading must never show an insertion caret.
+    await again.page.locator(".reading .markdown-host").focus();
+    assert.equal(await marker.evaluate(el => getComputedStyle(el).visibility), "hidden");
+    assert.equal(await again.page.locator("#position-star").isVisible(), true);
+    assert.equal((await again.page.locator("#position-state").innerText()).split(" · ")[0],
+      row.chosen.split(" · ")[0]);
+    row.readCaretHidden = !await marker.isVisible();
+    assert.ok(row.readCaretHidden);
     await shot(again.page, "cursor");
     await closeReader(app, again);
     const item = p.locator('[data-pin-id="t"]');

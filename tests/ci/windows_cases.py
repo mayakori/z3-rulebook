@@ -312,7 +312,7 @@ def validate(name, row):
         expected = {
             "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
             "position": True, "restored": True, "folder": True, "remaining": 0,
-            "caret": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+            "readCaretHidden": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
             "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
             "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
         }

@@ -127,6 +127,21 @@ single("F09B.PALETTE",async(app,row)=>{
   const matches = () => other.locator("[data-result]").evaluateAll(rows =>
     rows.map(row => row.dataset.result).sort());
   assert.deepEqual(await matches(), ["c", "supply"]);
+  const switchMode = async (via, mode, value) => {
+    if (via === "click") await other.locator("#palette-tool").click();
+    else await local.press(via);
+    assert.equal(await other.locator("#command-palette").getAttribute("data-mode"), mode);
+    assert.equal(await local.inputValue(), value);
+    assert.ok(await local.evaluate(el => document.activeElement === el));
+    assert.ok(await closed(), "Cycling the reader prompt must not open the command palette on main");
+  };
+  await switchMode("Tab", "codex", "");
+  await local.fill("독립 초안");
+  await switchMode("Tab", "find", "공급망");
+  await switchMode("Shift+Tab", "codex", "독립 초안");
+  await switchMode("click", "find", "공급망");
+  await switchMode("click", "codex", "독립 초안");
+  await switchMode("Shift+Tab", "find", "공급망");
   await local.fill("130kW");
   await other.locator("[data-result=simulation]").waitFor();
   assert.ok((await matches()).includes("c"));

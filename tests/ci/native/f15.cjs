@@ -213,8 +213,20 @@ async function measure(app, view, percent, minTitle = 38) {
     }));
     assert.ok(file.matches && file.width > 12);
     assert.ok(file.inFooter);
-    assert.ok(await page.locator("#article-back").evaluate(node =>
-      node.getBoundingClientRect().left === node.closest(".titlebar").getBoundingClientRect().left));
+    const edges = await page.locator("#article-nav").evaluate(nav => {
+      const box = selector => nav.querySelector(selector).getBoundingClientRect();
+      const left = nav.closest(".titlebar").getBoundingClientRect().left;
+      const right = nav.getBoundingClientRect().right - parseFloat(getComputedStyle(nav).borderRightWidth);
+      return {
+        leading: box("#article-back").left - left,
+        trailing: right - box("#article-forward").right,
+        left: box("#article-back svg").left - left,
+        right: right - box("#article-forward svg").right,
+      };
+    });
+    assert.equal(edges.leading, 0);
+    assert.equal(edges.trailing, 0);
+    assert.ok(Math.abs(edges.left - edges.right) < 0.1, JSON.stringify(edges));
     assert.equal(data.tools.length,4); // Back, forward, favorite removal and edit.
     assert.equal(await page.locator("#document-title").getAttribute("title"),data.heading);
     assert.ok(data.titleWidth >= minTitle*ratio, "document title needs space to drag");
