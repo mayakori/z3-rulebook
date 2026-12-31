@@ -3,11 +3,14 @@ import { find, mount } from "./fixture.js";
 
 const ipc=mount("article.html","reader-repeated");
 test("F09A a second occurrence scrolls to the chosen phrase and Escape restores the reader",async()=>{
+  vi.stubGlobal("CSS",{...globalThis.CSS,highlights:new Map()});
+  vi.stubGlobal("Highlight",Set);
   const text="증기터빈의 총출력은 석유 발전기의 총출력을 넘을 수 없다.";
   ipc.mockImplementation(async (cmd,a)=>cmd==="read_article" && !a.revision ? {
     revision:1, project:"reader-test", appZoom:100,
-    doc:{id:"c",kind:"relation",name:"출력 상한",file:"c.md",nodes:[],notes:[],text},
-    report:{state:"none",issues:[],checks:{}},related:[],nodes:[],extras:[],body:"총출력",bodyStart:9,contentVersion:"v1",
+    doc:{id:"c",kind:"relation",name:"출력 상한",file:"c.md",nodes:["power"],notes:[],text},
+    report:{state:"none",issues:[],checks:{}},related:[],nodes:[{id:"power",name:"총출력"}],
+    extras:[],body:"총출력",bodyStart:9,contentVersion:"v1",
   } : null);
   await import("../../src/article.js");
   await vi.waitFor(()=>expect(find("#statement .original")?.textContent).toBe(text));
@@ -42,11 +45,15 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     top=96;
     statement.dispatchEvent(new Event("scroll"));
     await vi.waitFor(()=>expect(palette.style.maskImage).toBe(""));
-    top=50;
+    // A newly covered body range needs the same treatment, without a mark.
+    const [bodyHit]=CSS.highlights.get("rulegraph-reader-find");
+    expect(bodyHit.toString()).toBe("총출력");
+    bodyHit.getClientRects=()=>[new DOMRect(180,134,54,20)];
     window.dispatchEvent(new Event("app-zoom"));
     await vi.waitFor(()=>expect(palette.style.maskImage).toContain("url("));
     press("Tab");
     expect(palette.style.maskImage).toBe("");
+    top=50;
     press("Tab");
     await vi.waitFor(()=>expect(palette.style.maskImage).toContain("url("));
     expect(find("[data-more]")).toBeNull();
@@ -56,6 +63,7 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     expect(scrolled.at(-1)).toBe(statement.querySelectorAll(".original mark")[0]);
     press("ArrowDown");
     expect(snippets[1].closest("[aria-selected=true]")).toBeTruthy();
+    expect(scrolled.at(-2)).toBe(statement.querySelectorAll(".doc-link")[1]);
     expect(scrolled.at(-1)).toBe(statement.querySelectorAll(".original mark")[1]);
     expect(document.activeElement).toBe(input);
     expect(find("#palette-popup").hidden).toBe(false);

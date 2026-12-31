@@ -14,7 +14,7 @@ function overlap(a,b){
 // The palette itself paints an opaque background behind the list. Mask both
 // in one layer so hit testing, focus and the caption stay unchanged.
 function readerMatchMask(){
-  const host=$("#command-palette"),popup=$("#palette-popup");
+  const host=$("#command-palette"),popup=$("#palette-popup"),list=$("#palette-results");
   $("svg > defs").insertAdjacentHTML("beforeend",`<mask id="reader-find-mask" maskContentUnits="objectBoundingBox"
     style="forced-color-adjust:none"><rect width="1" height="1" fill="white"/>
     <path fill="#333" stroke="#aaa" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></mask>`);
@@ -41,16 +41,16 @@ function readerMatchMask(){
         }
         if(!area)continue;
         const {left,top,right,bottom}=area;
-        d+="M"+(left-box.left)+" "+(top-box.top)+"H"+(right-box.left)+"V"+(bottom-box.top)+"H"+(left-box.left)+"Z";
+        d+=`M${left-box.left} ${top-box.top}h${right-left}v${bottom-top}H${left-box.left}Z`;
       }
     }
     if(!d)return clear();
-    path.setAttribute("transform","scale("+1/box.width+" "+1/box.height+")");
+    path.setAttribute("transform",`scale(${1/box.width} ${1/box.height})`);
     path.setAttribute("d",d);
     host.style.maskImage="url(#reader-find-mask)";
   }
-  function schedule(){
-    if(!frame && !popup.hidden)frame=requestAnimationFrame(draw);
+  function schedule(event){
+    if(!frame && !popup.hidden && event?.target!==list)frame=requestAnimationFrame(draw);
   }
   const observer=new ResizeObserver(schedule);
   for(const el of [host,$("#statement"),$("#body"),$(".reading"),$(".markdown-host")])observer.observe(el);
@@ -72,7 +72,10 @@ function revealReaderMatch(element,location=element){
   if(!pane)return;
   // The original is a fixed row. Only scroll a long statement internally.
   if(pane.id==="statement"){
-    element.scrollIntoView?.({block:"nearest",inline:"nearest",behavior:"instant",container:"nearest"});
+    const nearest={block:"nearest",inline:"nearest",behavior:"instant",container:"nearest"};
+    // A linked name has its own clipped label inside the scrolling row.
+    element.closest(".doc-link")?.scrollIntoView?.(nearest);
+    element.scrollIntoView?.(nearest);
     return;
   }
   for(let node=element;node && node!==pane;node=node.parentElement)
