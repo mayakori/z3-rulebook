@@ -163,6 +163,12 @@
 #rg-workbench .titlebar { border-bottom: var(--hair) }
 #rg-workbench .titlebar [data-action]:disabled { opacity: .7 }
 #rg-workbench #canvas-menu { max-height: calc(100dvh - 10px) }
+/* A canvas draws its stripe on the row, a folder on the button itself.
+   Apply selection and deselection immediately in both cases. */
+#rg-workbench #tree .rg-folder { transition-property: color }
+#rg-workbench #tree .rg-folder.is-active:not(.drop-target,.ghost-blocked) {
+  box-shadow: inset 2px 0 var(--main);
+}
 
 /* Playback points at the actual controls and leaves them available for use. */
 #rg-workbench .tour-focus {

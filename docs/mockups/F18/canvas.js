@@ -76,13 +76,18 @@
     }));
   }
 
-  // Only visual state and document IDs enter the named snapshot. Working layouts
-  // may be linked for trial 2B, but neither trial mutates the saved snapshot.
-  function saveCanvas(folder, name, target = tab) {
+  // Only an explicit save writes the current sheet's snapshot. Working layouts
+  // remain independent from it, even in the linked-layout comparison.
+  function saveCanvas(folder, name, target = tab, existing = null) {
     const pages = included(target);
-    const record = tree.add(structuredClone(snapshot(pages)),name,folder,target.draftName);
+    const view = structuredClone(snapshot(pages));
+    const record = existing || tree.add(view,name,folder,target.draftName);
+    if (existing) {
+      existing.view = view;
+      tree.history.checkEdits(true);
+    }
     // A fresh name starts its own layout, even if the source came from a linked pair.
-    if (target.canvas && choices[2] === "B") {
+    if (!existing && target.canvas && choices[2] === "B") {
       for (const page of pages) page.layout = structuredClone(page.layout);
     }
     target.canvas = record;
@@ -107,8 +112,9 @@
   }
   function openRecords(records) {
     for (const record of records) restoreTab(record);
-    tree.setCurrent(records.at(-1));
-    explorer(false);
+    // Opening tabs does not change the selection, destination or scroll position
+    // of the explorer. This also preserves a selected (possibly folded) folder.
+    tree.dismissMenu();
   }
   function openCanvas(record) {
     openRecords([record]);
@@ -315,15 +321,24 @@
     cue("폴더에서 찾기", `캔버스 탐색기에서 ‘${tree.path(record)}’를 더블클릭하거나 Enter를 누르면 새 탭에 열립니다.`,
       "새 탭에서 열기", () => { if (tree.find(record.id)) openSaved(record); });
   }
-  function saveCurrent(suggestion = tab.canvas?.name || tab.draftName) {
-    const record = saveCanvas(tree.folder,suggestion);
+  function saveCurrent({copy=false,suggestion}={}) {
+    // A newly visited child can have no saved origin, even if its tab has one.
+    // The selected explorer row is never an implicit overwrite target.
+    const linked=tree.find(tab.page.origin?.id);
+    const existing=copy ? null : linked;
+    const folder=tree.hidden && linked ? linked.parent : tree.folder;
+    const name=suggestion || linked?.name || tab.canvas?.name || tab.draftName;
+    const record=saveCanvas(folder,name,tab,existing);
     renderTabs();
-    nameSaved(record);
+    if (!existing) return nameSaved(record,copy);
+    stage(3);
+    cue("캔버스 저장",`‘${tree.path(record)}’에 현재 시트를 저장했습니다.`,
+      "다른 이름으로 저장",()=>saveCurrent({copy:true}));
   }
-  function nameSaved(record) {
+  function nameSaved(record,copy=false) {
     stage(3);
     explorer(true);
-    cue("캔버스 저장", "탐색기에 추가했습니다. 이름을 입력하고 Enter를 누르세요.");
+    cue(copy ? "다른 이름으로 저장" : "캔버스 저장", "탐색기에 추가했습니다. 이름을 입력하고 Enter를 누르세요.");
     tree.rename(record);
   }
   function showPanel(heading, body) {
@@ -516,7 +531,6 @@
   function render() {
     if (!visible(tab.page).includes(tab.page.selected)) tab.page.selected = tab.page.mark = null;
     renderTabs();
-    if (!tree.hidden && !tree.edit) tree.render();
     renderLibrary();
     renderBoard();
     renderSide();
@@ -606,10 +620,10 @@
         "예시 배치 보기", () => scene(2));
     } else if (number === 2) {
       cue("배치", "기본 시트에 두 설비를 놓고 증기터빈을 더블클릭했습니다. 하위 시트에는 증기터빈과 직접 이웃만 보입니다.",
-        "캔버스 저장", () => saveCurrent(compareName));
+        "캔버스 저장", () => saveCurrent({suggestion:compareName}));
     } else if (number === 3) {
       render();
-      saveCurrent(compareName);
+      saveCurrent({suggestion:compareName});
       return;
     } else {
       const record = saveCanvas('group0',compareName);
@@ -621,6 +635,7 @@
           Object.assign(tree.find("group1"),{parent:folder.id,collapsed:true});
           tree.setCurrent(folder);
           tree.chosen.add(folder.id);
+          tree.render(folder.id);
           stage(7);
           cue("폴더 열기","‘밸런스’를 노드 뷰에 놓으세요. 접힌 ‘공급 조건’ 안의 캔버스도 함께 열립니다.",
             "폴더 열기 재생",()=>play("folder"));
@@ -638,6 +653,7 @@
         explorer(true);
         findCue();
       } else {
+        if ($("#questions").hidden) explorer(true);
         openCanvas(record);
         showRange(record);
       }
@@ -937,21 +953,20 @@
     else if (button.id === "follow") follow?.();
     else if (button.id === "issues") review($("#review").hidden);
     else if (button.id === "choose") showPanel("데이터 폴더", "<p>이 목업은 발전 설비 예시로 동작합니다. 실제 폴더나 원본 파일은 변경하지 않습니다.</p>");
-    else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
+    else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋ 또는 Ctrl+T로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
       <p>탭의 ×를 누르거나 탭을 휠 클릭하면 닫힙니다. 저장하지 않은 작업은 닫기 전에 저장할 수 있습니다.</p>
-      <p>${ic("save")} 저장을 누르면 탐색기에서 이름을 바로 바꿀 수 있습니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 새 폴더를 만듭니다.</p>
-      <p>${ic("canvases")} 캔버스 탐색기를 열어 저장본을 찾습니다. 같은 아이콘을 다시 누르거나 Esc를 누르면 관련 명제로 돌아옵니다.</p>
+      <p>${ic("save")} Ctrl+S로 현재 시트를 저장합니다. 처음 저장할 때는 탐색기의 새 행에서 이름을 입력합니다. Ctrl+Shift+S 또는 Shift+디스켓 클릭으로 다른 이름으로 저장합니다.</p>
+      <p>${ic("canvases")} Ctrl+Shift+E로 탐색기를 열고 닫습니다. 캔버스를 열어도 탐색기는 유지됩니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 폴더를 만듭니다.</p>
       <p>폴더에 놓으면 이동하고 노드 뷰에 놓으면 새 탭으로 열립니다. 폴더를 끌면 접힌 하위 폴더까지 엽니다. Esc로 끌기를 취소합니다.</p>
       <p>Ctrl+Z로 탐색기에서 지우거나 옮긴 항목을 복원합니다. Ctrl+Shift+Z 또는 Ctrl+Y로 다시 실행합니다.</p>`);
     else if (button.id === "settings") showPanel("목업 설정", '<button id="theme-demo">밝은 화면과 어두운 화면 전환</button><button id="reset-sizes">패널 크기 초기화</button>');
-    else if (button.id === "save") saveCurrent();
+    else if (button.id === "save") saveCurrent({copy:event.shiftKey});
     else if (button.id === "explore") explorer(tree.hidden);
     else if (d.tab) selectTab(tabs.find(t => t.number === +d.tab));
     else if (button.id === "sheet-new") {
       addTab();
       stage(1);
       library = "elements";
-      explorer(false);
       picks = null;
       render();
       cue("새 작업 탭", "왼쪽에서 증기터빈을 눌러 배치한 뒤, 카드를 더블클릭해 하위 시트로 들어가 보세요.");
@@ -1050,6 +1065,24 @@
     drag = null;
   };
   world.onpointercancel = world.onlostpointercapture = () => { drag = null; };
+  // Match the physical key as well as the character reported by the Korean IME.
+  const canvasKeys={
+    S:()=>$("#save").click(),
+    "Shift+S":()=>{ stop();saveCurrent({copy:true}); },
+    T:()=>$("#sheet-new").click(),
+    "Shift+E":()=>$("#explore").click(),
+  };
+  document.addEventListener("keydown",event=>{
+    if (!event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
+    const letter=/^Key[A-Z]$/.test(event.code) ? event.code.slice(3) : event.key.toUpperCase();
+    const run=canvasKeys[(event.shiftKey ? "Shift+" : "")+letter];
+    if (!run) return;
+    event.preventDefault();
+    if (event.repeat || event.isComposing || event.keyCode===229 || panel || drag || tree.drag ||
+        tree.edit || !tree.menu.hidden || !$("#review").hidden || $("dialog[open]") ||
+        event.target.closest("input,textarea,select,[contenteditable=true]")) return;
+    run();
+  },true);
   document.onkeydown = event => {
     if (event.isComposing || event.keyCode===229 || $("dialog[open]")) return;
     if (event.key === "Escape") {
@@ -1070,10 +1103,9 @@
       }
     }
     if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
-        ["b","d","t"].includes(event.key.toLowerCase())) {
+        ["b","d"].includes(event.key.toLowerCase())) {
       event.preventDefault();
       if (event.repeat || drag || tree.drag || !tree.menu.hidden || !$("#review").hidden) return;
-      if (event.key.toLowerCase()==="t") return $("#sheet-new").click();
       if (event.key.toLowerCase()==="b") return toggleLibrary();
       const id = tab.page.mark || tab.page.selected;
       if (!id) return;
@@ -1098,7 +1130,11 @@
     if (!$("#questions").hidden) compare(code);
     else if (["demo","organize","drag","folder"].includes(code)) play(code);
     else {
-      scene(/^[1-8]$/.test(code) ? Number(code) : 6);
+      scene(code==="keys" ? 7 : /^[1-8]$/.test(code) ? Number(code) : 6);
+      if (code==="keys") {
+        cue("캔버스 단축키","Ctrl+S 저장 · Ctrl+Shift+S 다른 이름으로 저장 · Ctrl+T 새 탭 · Ctrl+Shift+E 탐색기 열기/닫기",
+          "다른 이름으로 저장",()=>saveCurrent({copy:true}));
+      }
       if (code==="files") {
         const folder=tree.find("archive");
         movePair(folder);

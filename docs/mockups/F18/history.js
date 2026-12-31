@@ -33,8 +33,8 @@ class CanvasHistory {
     return JSON.stringify(this.tree.entries().map(item=>[item.id,item.name,item.parent]));
   }
 
-  checkEdits() {
-    if (this.future.length && this.revision()!==this.redoBase) {
+  checkEdits(layoutSaved=false) {
+    if (this.future.length && (layoutSaved || this.revision()!==this.redoBase)) {
       this.future=[];
       this.update();
     }
