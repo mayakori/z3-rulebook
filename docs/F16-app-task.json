@@ -4,7 +4,7 @@
   "scope": {
     "allowed_paths": [
       "src/", "src-tauri/src/", "tests/ci/", "tests/frontend/",
-      "docs/F16-app-task.json", "docs/F16.md", "docs/DECISIONS.md",
+      "docs/F16-app-task.json", "docs/F16.md", "docs/F09-A.md", "docs/DECISIONS.md",
       "docs/mockups/index.html", "docs/mockups/f16/", "docs/mockups/F16 · 세부 문서 윈도우 구체화.html"
     ]
   },
@@ -14,6 +14,7 @@
     "표시된 Markdown을 직접 고치고 문서별로 저장한다. 원본 변경이나 저장 실패가 있어도 다른 내용으로 조용히 덮지 않으며 미저장 초안을 보호한다.",
     "Ctrl+D 고정, Ctrl+E 전환, Ctrl+Tab과 역방향 순환, Ctrl+클릭과 링크 메뉴를 지원한다. 휠 슬라이더와 검증 패널을 독립적으로 조절하고 다시 열어 두 폭을 확인한다.",
     "문서 기본색과 대안 조합, Blue Topaz와 로컬 테마 CSS를 외형 설정에서 선택한다. 문서 밖의 서식과 입력을 보호한다.",
+    "F09-A의 공용 검색 모듈이 메인, 상세 문서의 열린 탭과 링크 자동완성의 일치 위치와 순위를 계산한다. ㅊㄽㅎ, ㅊㄹㅅㅎ, cftg 모두 출력 상한을 찾고 원래 입력을 보존한다.",
     "실앱 검사는 프로젝트의 비활성 데스크톱에서 수행한다. 피드백은 예시 데이터의 전용 사본으로 진행한다."
   ],
   "required_checks": ["tests", "lint", "rust", "frontend"],

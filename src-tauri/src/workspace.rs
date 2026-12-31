@@ -1094,6 +1094,7 @@ pub async fn refresh_folder(
     force: bool,
     project: String,
     revision: u64,
+    confirm_personal: Option<String>,
 ) -> Result<Option<View>, String> {
     main_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -1119,10 +1120,16 @@ pub async fn refresh_folder(
         {
             folder.update()?
         }
-        if !force && folder.id == project && folder.revision == revision {
+        if !force && confirm_personal.is_none() && folder.id == project && folder.revision == revision {
             return Ok(None);
         }
-        Ok(Some(folder.view()))
+        let mut view = folder.view();
+        if let Some(key) = confirm_personal {
+            if folder.id == project && folder.personal.as_ref().is_some_and(|s| s.confirms(&key)) {
+                view.personal["confirmedKey"] = json!(key);
+            }
+        }
+        Ok(Some(view))
     })
     .await
     .map_err(|e| e.to_string())?

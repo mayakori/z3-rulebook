@@ -2,9 +2,10 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {installThemeControls} from "../../src/markdown/theme-controls.js";
 import {afterEach, beforeEach, expect, test, vi} from "vitest";
+import {findTargets} from "../../src/palette-model.js";
 import {
-  mountEditor, parseMarkdown, readOffset, readRange, renderMarkdown, resolveAnchor,
-  searchMarkdown, sourceOffset, sourcePoint,
+  markdownBlocks, markdownHit, mountEditor, parseMarkdown, readOffset, readRange,
+  renderMarkdown, resolveAnchor, sourceOffset, sourcePoint,
 } from "../../src/reader-markdown.js";
 import {
   documentThemeOf, importDocumentTheme, obsidianSheet, palettes, scopedSelector, safeThemeValue, watchReaderTheme,
@@ -16,6 +17,14 @@ const documents = [
   {id:"d", kind:"note", name:"강화", file:"자료/강화.md", conflict:true},
 ];
 const part = (body, extra) => ({...documents[0], documents, body, bodyStart:8, project:"test", ...extra});
+function searchMarkdown(doc, text) {
+  const blocks=markdownBlocks(doc);
+  const sections=new Map([[doc.id,{doc,blocks}]]);
+  return findTargets({docs:[{...doc,kind:"note"}],sections,mode:"find"},text)
+    .flatMap(row=>row.hits).filter(hit=>hit.block!=null)
+    .map(hit=>markdownHit(blocks[hit.block],hit));
+}
+const excerpt = hit => [...hit.text].slice(hit.indices[0],hit.indices.at(-1)+1).join("");
 // CodeMirror measures the caret after a completion transaction.
 Range.prototype.getClientRects ||= () => [];
 Range.prototype.getBoundingClientRect ||= () => new DOMRect();
@@ -51,18 +60,47 @@ test("maps visible Markdown to Unicode source positions and skips hidden syntax"
   for (const q of ["감춤","**","강화 효과","warning"]) expect(searchMarkdown(doc,q)).toEqual([]);
   expect(searchMarkdown(doc,"별칭")[0].from).toBe(doc.body.indexOf("별칭"));
   expect(searchMarkdown(doc,"검토")[0].line).toBe(14);
-  expect(searchMarkdown(doc,"130kW")[0].text).toBe("130 kW");
+  expect(excerpt(searchMarkdown(doc,"130kW")[0])).toBe("130 kW");
   expect(searchMarkdown(doc,"13kW")[0].segments.map(s=>doc.body.slice(s.from,s.to))).toEqual(["13","kW"]);
   expect(parseMarkdown(doc).runs.find(r=>r.from===at)).toMatchObject({line:10,column:5,text:"출력"});
 
-  const named = {id:"a", name:"A very very long title", file:"a.md"};
+  const heading=part("## 😀 **출력** [[강화 효과|상한]]\n\n출력 상한\n\n😀 가가가\n\n100 kW × 1.3 = 130 kW");
+  for (const query of ["ㅊㄽㅎ","ㅊㄹㅅㅎ","cftg"]) {
+    const hits=searchMarkdown(heading,query);
+    expect(hits).toMatchObject([{field:"heading",indices:[2,3,5,6],line:8,column:8}]);
+    expect(hits[0].segments.map(s=>heading.body.slice(s.from,s.to))).toEqual(["출력","상한"]);
+  }
+  const first=heading.body.indexOf("가가");
+  expect(searchMarkdown(heading,"가가")).toMatchObject([
+    {from:first,to:first+2,line:12,column:3},{from:first+1,to:first+3,line:12,column:4},
+  ]);
+  const tight=heading.body.lastIndexOf("13");
+  expect(searchMarkdown(heading,"13kW")).toMatchObject([{
+    from:tight,segments:[{from:tight,to:tight+2},{from:tight+4,to:tight+6}],
+  }]);
+  const separated=part("앞 **글자** [[강화 효과|뒷글자]]\n\n다른 문단\n\n| 한칸 | 두칸 |\n|---|---|\n| 100 | kW |");
+  expect(searchMarkdown(separated,"글자뒷글자")).toHaveLength(1);
+  for(const q of ["뒷글자다른문단","100kW","   "]) expect(searchMarkdown(separated,q)).toEqual([]);
+
+  const wrapped=part("문단의 **첫줄**\n둘째 글자");
+  const sections=new Map([[wrapped.id,{blocks:markdownBlocks(wrapped)}]]);
+  const rows=findTargets({docs:[{...wrapped,kind:"note"}],sections,mode:"find"},"둘째");
+  expect(rows[0].hits[0].line).toBe(9);
+  expect(searchMarkdown(wrapped,"첫줄둘째")[0].segments.map(s=>wrapped.body.slice(s.from,s.to)))
+    .toEqual(["첫줄","둘째"]);
+
+  const named = {id:"a", name:"😀 A very very long title", file:"a.md"};
   for (const token of ["[[id:a]]", "[](rulegraph:a)"]) {
     const linked = part("앞\n😀 "+token+" 다음",{documents:[...documents,named]});
     const from=linked.body.indexOf(token), to=from+token.length;
     renderMarkdown(linked,host);
     const hit=searchMarkdown(linked,"title")[0];
-    expect(hit).toMatchObject({line:9,column:3,from,to,text:"title",segments:[{from,to}]});
+    expect(excerpt(hit)).toBe("title");
+    expect(hit).toMatchObject({line:9,column:3,from,to,segments:[{from,to}]});
     expect(readRange(host,from,to).toString()).toBe(named.name);
+    expect(readRange(host,from,to,hit.segments[0]).toString()).toBe("title");
+    expect(searchMarkdown(linked,"ile")[0].segments.map(s=>readRange(host,s.from,s.to,s).toString()))
+      .toEqual(["i","le"]);
     const label=host.querySelector("[data-doc-link=a] span").firstChild;
     expect(readOffset(label,label.length)).toBe(to);
     expect(searchMarkdown(linked,"다음")[0].from).toBe(linked.body.indexOf("다음"));
@@ -140,6 +178,10 @@ async function editLink(text, head=text.length) {
 
 test("ranks link completions like search and highlights only matched document fields", async () => {
   const docs = [...documents,
+    {kind:"node",id:"en",name:"CFTG",file:"en.md"},
+    {kind:"node",id:"g",name:"가치",file:"g.md"},
+    {kind:"node",id:"gg",name:"까치",file:"gg.md"},
+    {kind:"node",id:"kw",name:"100 kW × 1.3 = 130 kW",file:"kw.md"},
     {kind:"node",id:"sum",name:"총출력",file:"sum.md"},
     {kind:"note",id:"power",name:"출력",file:"power.md"},
     {kind:"definition",id:"drop",name:"출력 감쇠",file:"drop.md"},
@@ -165,6 +207,23 @@ test("ranks link completions like search and highlights only matched document fi
   expect(marked(options()[0].querySelector("small"))).toBe("");
   key("Tab");
   expect(view.state.doc.toString()).toBe("[[출력 상한]]");
+  await editLink("[[ㅊㄹㅅㅎ");
+  expect(titles()).toEqual(["출력 상한"]);
+  await editLink("[[c ftg");
+  expect(titles()).toEqual(["CFTG","출력 상한"]);
+  expect(options().map(marked)).toEqual(["CFTG","출력상한"]);
+  expect(view.state.doc.toString()).toBe("[[c ftg");
+  key("ArrowDown");
+  key("Enter");
+  expect(view.state.doc.toString()).toBe("[[출력 상한]]");
+  await editLink("[[rc");
+  expect(titles()).toEqual(["가치"]);
+  await editLink("[[Rc");
+  expect(titles()).toEqual(["까치","가치"]);
+  await editLink("[[13kW");
+  const numeric=options()[0].querySelector("span");
+  expect(marked(numeric)).toBe("13kW");
+  expect(numeric.firstChild.textContent).toBe("100 kW × 1.3 = ");
   await editLink("[[ㄽ");
   expect(marked(options()[0])).toBe("력상");
   await editLink("[[p Wl");
@@ -245,6 +304,15 @@ test("keeps link suggestions visible across spaces and confirms the latest match
 test("protects composing input, aliases and editor shortcuts during link completion", async () => {
   view = mountEditor(part(""),host);
   view.focus();
+  view.contentDOM.dispatchEvent(new Event("compositionstart"));
+  await editLink("[[ㅊ");
+  expect(titles()).toEqual(["출력 상한"]);
+  expect(marked(options()[0])).toBe("출");
+  for (const k of ["Tab","Enter"]) key(k,{isComposing:true,keyCode:229});
+  expect(view.state.doc.toString()).toBe("[[ㅊ");
+  view.contentDOM.dispatchEvent(new Event("compositionend"));
+  await frame();
+  expect(completion().hidden).toBe(true);
   await editLink("[[강");
   for (const modifiers of [{ctrlKey:true},{shiftKey:true},{ctrlKey:true,shiftKey:true}])
     expect(key("Tab",modifiers)).toBe(true);

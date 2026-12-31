@@ -109,7 +109,7 @@ async function expectAllTabs(page, row) {
   await selected(page, "c");
   await page.keyboard.press("Control+f");
   const query = page.locator("#palette-query");
-  for (const spelling of ["ㅊㄽㅎ", "ㅊㄹㅅㅎ"]) {
+  for (const spelling of ["ㅊㄽㅎ", "ㅊㄹㅅㅎ", "cftg"]) {
     await query.fill(spelling);
     const title = page.locator("#palette-results [data-result=c] .palette-name");
     await title.waitFor();
@@ -117,13 +117,16 @@ async function expectAllTabs(page, row) {
     assert.equal(await query.inputValue(), spelling);
   }
   await query.fill("공급망");
-  const target = page.locator("#palette-results [data-result=supply]");
+  const target = page.locator("#palette-results [data-result=supply]:has(.palette-snippet)");
   await target.waitFor();
   row.query = await page.locator("#palette-results [data-result]").evaluateAll(
     results => results.map(node => node.dataset.result).sort());
-  assert.deepEqual(row.query, ["c", "supply"]);
+  assert.deepEqual(row.query, ["c", "supply", "supply"]);
   assert.match(await target.innerText(), /공급망/);
-  assert.equal(await current(page), "c");
+  assert.equal(await page.locator("#palette-results [data-result=supply] .palette-name mark").count(),3);
+  await target.hover();
+  await selected(page,"supply");
+  assert.equal(await query.evaluate(el=>el===document.activeElement),true);
   await screenshot(page, "search");
   await target.click();
   await selected(page, "supply");
@@ -194,7 +197,12 @@ async function typeDocumentLinks(page) {
   await active.filter({hasText:"증기터빈"}).waitFor();
   await page.keyboard.press("Enter");
   await menu.waitFor({state: "hidden"});
-  await page.keyboard.insertText(" / [[ㅊㄽㅎ");
+  // The same F09-A alternate keyboard spelling must resolve in the link picker.
+  await page.keyboard.insertText(" / [[cftg");
+  await active.filter({hasText:"출력 상한"}).waitFor();
+  assert.equal((await active.locator("mark").allTextContents()).join(""), "출력상한");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.insertText("ㅊㄽㅎ");
   await active.filter({hasText:"출력 상한"}).waitFor();
   assert.equal((await active.locator("mark").allTextContents()).join(""), "출력상한");
   await screenshot(page, "clustered-initials");

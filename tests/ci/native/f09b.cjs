@@ -70,6 +70,28 @@ single("F09B.PALETTE",async(app,row)=>{
   const bar=await page.locator("#command-palette").boundingBox();
   row.aligned=Math.abs(rect.x-bar.x)<1 && Math.abs(rect.width-bar.width)<1;
   await capture(page,"commands");
+  // Deliver provisional text to this isolated WebView without sending OS keys.
+  await q.press("Tab");
+  assert.equal(await mode(),"find");
+  const ime=await page.context().newCDPSession(page);
+  try {
+    for (const text of ["ㅈ","ㅈㄱ","ㅈㄱㅌ","ㅈㄱㅌㅂ"]) {
+      await ime.send("Input.imeSetComposition",{text,selectionStart:text.length,selectionEnd:text.length});
+      assert.equal(await q.inputValue(),text);
+      assert.equal(await page.locator("[data-result=t]").count(),1);
+      assert.deepEqual(await visible(),[]);
+    }
+    row.initials=await page.locator("[data-result]").evaluateAll(rows=>rows.map(r=>r.dataset.result));
+    assert.deepEqual(row.initials,["t","def-t"]);
+    await capture(page,"find-initials");
+    await ime.send("Input.insertText",{text:"ㅈㄱㅌㅂ"});
+    assert.equal(await q.inputValue(),"ㅈㄱㅌㅂ");
+  } finally {
+    await ime.detach();
+  }
+  await q.press("Escape");
+  await page.keyboard.press("Control+p");
+  await focus(page);
   await q.fill("공급망");
   await q.press("End");
   const editing=await q.boundingBox();
@@ -116,37 +138,153 @@ single("F09B.PALETTE",async(app,row)=>{
   assert.equal(await q.inputValue(),"공급망");
   await q.press("Escape");
   row.cancel=await visible();
+  await page.keyboard.press("Control+f");
+  await focus(page);
+  await q.fill("wrxq");
+  row.englishInitials=await page.locator("[data-result]").evaluateAll(els=>els.map(el=>el.dataset.result));
+  assert.deepEqual(row.englishInitials,["t","def-t"]);
+  assert.equal(await q.inputValue(),"wrxq");
+  assert.deepEqual(await visible(),[]);
+  await capture(page,"english-initials");
+  await q.press("Escape");
   const other=reader.page;
   await other.locator(".reading").focus();
   await other.keyboard.press("Control+f");
   await focus(other);
   const local=other.locator("#palette-query");
   await local.fill("공급망");
-  // F16-032: every open description is searchable, even when its tab is hidden.
-  await other.locator("[data-result=supply]").waitFor();
-  const matches = () => other.locator("[data-result]").evaluateAll(rows =>
-    rows.map(row => row.dataset.result).sort());
-  assert.deepEqual(await matches(), ["c", "supply"]);
-  const switchMode = async (via, mode, value) => {
-    if (via === "click") await other.locator("#palette-tool").click();
-    else await local.press(via);
-    assert.equal(await other.locator("#command-palette").getAttribute("data-mode"), mode);
-    assert.equal(await local.inputValue(), value);
-    assert.ok(await local.evaluate(el => document.activeElement === el));
-    assert.ok(await closed(), "Cycling the reader prompt must not open the command palette on main");
+  const localMode=()=>other.locator("#command-palette").getAttribute("data-mode");
+  const localIds=()=>other.locator("[data-result]").evaluateAll(els=>els.map(el=>el.dataset.result).sort());
+  // The reader mounts a single pane. Count every matched occurrence on its
+  // own tab and verify title ranges independently from the visible body.
+  const highlighted=(selector=".markdown-host")=>other.evaluate(selector=>
+    [...CSS.highlights.get("rulegraph-reader-find") || []]
+      .filter(range=>range.startContainer.parentElement.closest(selector))
+      .map(range=>range.toString()).join(""),selector);
+  const tab=()=>other.locator("#document-tabs [aria-selected=true]").getAttribute("data-id");
+  const onTab=async (id,expected)=>{
+    await other.locator('[data-result="'+id+'"]:has(.palette-snippet)').last().hover();
+    await other.locator('.markdown-host[data-document-id="'+id+'"]').waitFor();
+    await focus(other);
+    assert.equal(await tab(),id);
+    assert.equal(await highlighted(), expected);
   };
-  await switchMode("Tab", "codex", "");
-  await local.fill("독립 초안");
-  await switchMode("Tab", "find", "공급망");
-  await switchMode("Shift+Tab", "codex", "독립 초안");
-  await switchMode("click", "find", "공급망");
-  await switchMode("click", "codex", "독립 초안");
-  await switchMode("Shift+Tab", "find", "공급망");
-  await local.fill("130kW");
-  await other.locator("[data-result=simulation]").waitFor();
-  assert.ok((await matches()).includes("c"));
-  assert.equal(await other.locator("#document-tabs [aria-selected=true]").getAttribute("data-id"), "c");
+  row.readerBody=await localIds();
+  assert.deepEqual(row.readerBody,["c","supply","supply"]);
+  assert.equal(await highlighted("#document-tabs"),"공급망");
+  await onTab("supply","공급망");
+  await onTab("c","공급망");
+  await local.press("Tab");
+  assert.equal(await localMode(),"codex");
+  await local.fill("문서 초안");
+  await local.press("Tab");
+  assert.equal(await localMode(),"find");
+  assert.equal(await local.inputValue(),"공급망");
+  await other.locator("#palette-tool").click();
+  assert.equal(await localMode(),"codex");
+  assert.equal(await local.inputValue(),"문서 초안");
+  await other.locator("#palette-tool").click();
+  assert.equal(await localMode(),"find");
+  await focus(other);
+  await local.press("Shift+Tab");
+  assert.equal(await localMode(),"codex");
+  assert.equal(await local.inputValue(),"문서 초안");
+  await local.press("Shift+Tab");
+  assert.equal(await localMode(),"find");
+  assert.equal(await local.inputValue(),"공급망");
+  assert.ok(await closed(), "Reader mode switches must leave the main palette closed");
+  await other.locator("[data-result=c]").click();
+  assert.equal(await highlighted(),"공급망");
+  assert.equal(await highlighted("#document-tabs"),"공급망");
+  await capture(other,"reader-text");
+  await local.fill("20%");
+  assert.deepEqual(await localIds(),["simulation"]);
+  await local.press("Enter");
+  assert.equal(await highlighted(),"20%");
+  await capture(other,"reader-table");
+  await local.fill("이 창에는 없는 문구");
+  assert.deepEqual(await localIds(),[]);
   await local.press("Escape");
+  const readingPosition=()=>other.evaluate(()=>["#body",".reading",".facts"].map(s=>document.querySelector(s).scrollTop));
+  const startPosition=await readingPosition();
+  const originalTab=await tab();
+  assert.equal(originalTab,"simulation");
+  await other.keyboard.press("Control+f");
+  await focus(other);
+  // Measure the actual matched line while the results are still open,
+  // including the stacked, 200% reader where the list covers the first lines.
+  async function shownAt(selector,option) {
+    const measure=selector=>{
+      const popup=document.querySelector("#palette-popup");
+      const match=selector===".facts" ? document.querySelector(".facts .palette-hit") :
+        [...CSS.highlights.get("rulegraph-reader-find") || []].find(range=>
+          range.startContainer.parentElement.closest(selector));
+      const line=match?.getClientRects()[0];
+      const box=document.querySelector("#body").getBoundingClientRect();
+      const menu=popup.getBoundingClientRect();
+      const covered=line && line.left<menu.right && line.right>menu.left;
+      const top=Math.max(box.top,covered ? menu.bottom : 0);
+      return {selector,top,bottom:box.bottom,match:[line?.top,line?.bottom],
+        option:popup.querySelector("[aria-selected=true]")?.dataset.option,
+        focus:document.activeElement.id,open:!popup.hidden};
+    };
+    const visible=location=>location.open && location.option===String(option) && location.focus==="palette-query" &&
+      location.match[0]!=null && location.match[0]>=location.top-1 && location.match[1]<=location.bottom+1;
+    const until=Date.now()+3000;
+    let location;
+    do {
+      await other.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+      location=await other.evaluate(measure,selector);
+    } while (!visible(location) && Date.now()<until);
+    (row.locations??=[]).push(location);
+    if (!visible(location)) {
+      await capture(other,"follow-failure");
+      assert.fail("Reader preview outside visible area "+JSON.stringify(location));
+    }
+  }
+  await local.fill("130kW");
+  assert.deepEqual(await localIds(),["c","c","simulation"]);
+  assert.equal(await highlighted(),"130kW");
+  assert.equal((await other.locator(".facts mark.palette-hit").allTextContents()).join(""),"130kW");
+  await shownAt(".markdown-host[data-document-id=simulation] td",0);
+  await local.press("ArrowDown");
+  await shownAt(".facts",1);
+  await other.locator("[data-result=c]").nth(1).hover();
+  await shownAt(".markdown-host[data-document-id=c] p",2);
+  assert.equal(await highlighted(),"130kW");
+  await capture(other,"reader-follow-text");
+  await other.locator("[data-result=simulation]").hover();
+  await shownAt(".markdown-host[data-document-id=simulation] td",0);
+  assert.equal(await highlighted(),"130kW");
+  await capture(other,"reader-follow-table");
+  await local.press("Escape");
+  assert.equal(await tab(),originalTab);
+  await other.waitForFunction(start=>["#body",".reading",".facts"].every(
+    (sel,i)=>document.querySelector(sel).scrollTop===start[i]),startPosition);
+  assert.deepEqual(await readingPosition(),startPosition);
+  row.followed=["table","formula","paragraph","table","restored"];
+  await other.keyboard.press("Control+f");
+  await focus(other);
+  await local.fill("석유");
+  const oil=other.locator("[data-result=c]");
+  row.oilMatches=await localIds();
+  assert.deepEqual(row.oilMatches,["c","c","c","c","c","simulation","supply","supply"]);
+  const linked=oil.first().locator(".palette-name small");
+  row.nodeNames=await linked.textContent();
+  assert.equal(row.nodeNames,"증기터빈 · 석유 발전기");
+  assert.ok(await linked.isVisible());
+  assert.equal(await other.locator("[data-more]").count(),0);
+  await capture(other,"reader-oil-results");
+  assert.equal(await highlighted("#document-tabs"),"석유");
+  await onTab("supply","석유");
+  await onTab("simulation","석유");
+  await onTab("c","석유".repeat(3));
+  await oil.first().click();
+  assert.equal(await highlighted(),"석유".repeat(3));
+  assert.equal(await highlighted("#document-tabs"),"석유");
+  await capture(other,"reader-oil-all");
+  await local.press("Escape");
+  assert.equal(await highlighted(),"");
   await other.evaluate(()=>{
     window.addEventListener("rulegraph-palette-return",()=>{document.body.dataset.returned="true";},{once:true});
   });
@@ -165,5 +303,29 @@ single("F09B.PALETTE",async(app,row)=>{
   await page.keyboard.press("Control+z");
   row.undone=await visible();
   assert.deepEqual(row.undone,[]);
+  // Follow a confirmed read-only result on the empty sheet. The first
+  // reader already has the same document and must not receive the match.
+  await page.keyboard.press("Control+f");
+  await focus(page);
+  await q.fill("130kW");
+  await page.locator("[data-result=c]").waitFor();
+  await q.press("Enter");
+  await page.locator("#palette-popup[hidden]").waitFor({state:"attached"});
+  const matched=await openReader(app,"#palette-evidence [data-open=c]");
+  await matched.page.locator(".facts .palette-hit").first().waitFor({timeout:8000});
+  row.found=(await matched.page.locator(".facts .palette-hit").allTextContents()).join("");
+  assert.equal(row.found,"130kW");
+  assert.equal(await other.locator(".facts .palette-hit").count(),0);
+  await capture(matched.page,"find-reader");
+  // F16 removed the return button. The caption close invokes the same
+  // native restore_origin path as an active close without global input.
+  await closeReader(app,matched,true);
+  await focus(page);
+  await page.locator("#palette-popup [data-result=c][aria-selected=true]").waitFor();
+  row.returnedQuery=await q.inputValue();
+  assert.equal(row.returnedQuery,"130kW");
+  assert.deepEqual(await visible(),[]);
+  await capture(page,"find-return");
+  await q.press("Escape");
   await closeReader(app,reader);
 });

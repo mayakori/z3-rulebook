@@ -614,6 +614,42 @@ impl Store {
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default()
     }
+    // A lost IPC reply is ambiguous. Only attest bytes still present at the
+    // active location, never an old view or a pending replacement.
+    pub(crate) fn confirms(&self, key: &str) -> bool {
+        if self.blocked || self.current().is_err() {
+            return false;
+        }
+        let slot = match key {
+            "appZoom" | "appearance" | "documentTheme" => Settings,
+            "workspace" => Workspace,
+            "keybindings" => Keybindings,
+            _ => return self.confirms_profile(key),
+        };
+        let location = if self.on_pc {
+            &self.local
+        } else {
+            self.portable.as_ref().unwrap()
+        };
+        self.matches_files(location, &self.files, &[slot])
+    }
+
+    fn matches_files(&self, location: &Location, files: &Files, slots: &[Slot]) -> bool {
+        let Ok(Some(dir)) = location.dir(false) else {
+            return false;
+        };
+        let matches = |slot: Slot| {
+            files.get(&slot).is_some_and(|expected| {
+                optional(&dir, slot.name(), MAX_FILE)
+                    .is_ok_and(|actual| actual.as_ref() == Some(expected))
+            })
+        };
+        matches!(transaction::pending(&dir), Ok(false))
+            && (self.portable.is_none() || matches(Profile))
+            && slots.iter().copied().all(matches)
+            && matches!(transaction::pending(&dir), Ok(false))
+    }
+
     fn notice(&self) -> String {
         let mut notice = self.notice.trim().to_owned();
         if self.pins.visits_damaged {

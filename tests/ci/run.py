@@ -16,8 +16,8 @@ from hashlib import sha256
 from pathlib import Path
 from xml.etree import ElementTree
 
+from . import lessons, trend, win_dev, windows_cases
 from . import policy as p
-from . import trend, win_dev, windows_cases
 
 
 def command(args, cwd=p.ROOT, timeout=600):
@@ -394,6 +394,12 @@ def main():
     records = p.decisions()
     reviewed = json.loads((p.HERE / "reviewed.json").read_text("utf-8"))
     audit = p.audit(data, records, reviewed)
+    plans = {}
+    try:
+        plans = lessons.prepare(lessons.load())
+        audit.extend(lessons.issues(plans))
+    except (ValueError, KeyError, OSError) as error:
+        audit.append(f"D11: {error}")
     if options.review:
         current = p.fingerprints(data, records)
         print(
@@ -488,6 +494,7 @@ def main():
         "extended": extended,
         "harness": harness,
         "issues": issues,
+        "lessons": lessons.results(plans, evidence),
         "ci": ci,
         "retention": data["retention"],
         "release": release,

@@ -268,7 +268,7 @@ def validate(name, row):
     if name == "WIN.F16.READING":
         expected = {
             "order": ["c", "simulation", "supply"],
-            "query": ["c", "supply"],
+            "query": ["c", "supply", "supply"],
             "found": "supply",
             "roundtrip": "c",
             "warning": True,

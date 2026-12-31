@@ -1,6 +1,6 @@
 import {catalog, targets} from "./links.js";
 import {markdownParser} from "./syntax.js";
-import {compareTargets, match, normalize} from "../palette-model.js";
+import {searchQuery} from "../palette-model.js";
 
 const wikiText = value => value && value===value.trim() && !/[\[\]#|\r\n]/.test(value);
 function linkTarget(part,doc) {
@@ -19,19 +19,6 @@ function linkable(part) {
   return [...unique.values()].filter(doc=>doc?.id?.trim() && doc.name && !doc.unavailable &&
     ["node","relation","definition","note"].includes(doc.kind) &&
     ((wikiText(doc.id) && !doc.id.includes("\\")) || linkTarget(part,doc)));
-}
-
-function suggestions(docs,needle) {
-  const rows=[];
-  for (const doc of docs) {
-    const hit=!needle ? null : [
-      ...match(doc.name,"name",needle),
-      ...match(doc.file,"file",needle),
-      ...match(needle.startsWith("id:") ? "id:"+doc.id : doc.id,"id",needle),
-    ].sort((a,b)=>a.rank-b.rank)[0];
-    if (!needle || hit) rows.push({doc,id:doc.id,hit,rank:hit?.rank ?? 0});
-  }
-  return rows.sort(compareTargets);
 }
 
 function labelText(el,text,hit) {
@@ -105,19 +92,23 @@ export function installCompletion(view,part) {
       if (n.name==="TableCell") limit=Math.max(head,n.to);
       if (["InlineCode","FencedCode","CodeBlock","Link","Image","HTMLBlock","Comment","BlockComment","InlineMath","DisplayMath"].includes(n.name)) return close();
     }
-    const needle=normalize(token[1]);
-    const changed=menu.hidden || start!==at || query!==needle;
+    const next=searchQuery(token[1],{composing});
+    const changed=menu.hidden || start!==at || query!==next.key;
     if (changed) {
       docs ??= linkable(part);
-      const results=suggestions(docs,needle);
+      const results=next.rank(docs,(doc,match)=>({hits:[
+        ...match(doc.name,"name"),
+        ...match(doc.file,"file"),
+        ...match(next.normalized.startsWith("id:") ? "id:"+doc.id : doc.id,"id"),
+      ]}));
       if (!results.length) {
         if (!composing) close();
         return;
       }
       start=at;
-      query=needle;
+      query=next.key;
       items=results;
-      menu.replaceChildren(...items.map(({doc,hit},i)=>{
+      menu.replaceChildren(...items.map(({doc,hits:[hit]},i)=>{
         const li=document.createElement("li"), label=document.createElement("span"), path=document.createElement("small");
         li.setAttribute("role","option");
         li.id=menu.id+"-"+i;

@@ -157,6 +157,132 @@ test("F03 serializes edits and retries the newest failed snapshot before switchi
   expect(find("#retry-save").hidden).toBe(true);
 });
 
+test("D11 a lost save acknowledgement keeps only the queued newer edit for retry", async () => {
+  const { personalWriter } = await import("../../src/personal.js");
+  const first = Promise.withResolvers();
+  const writes = [];
+  ipc.mockImplementation(async (cmd, { change } = {}) => {
+    if (cmd !== "save_personal") return null;
+    writes.push(change.appZoom);
+    if (writes.length === 1) return first.promise;
+    return {};
+  });
+  const status = vi.fn();
+  const writer = personalWriter(folder("lost-ack"), status);
+  writer.edit("appZoom", 120);
+  writer.edit("appZoom", 140);
+  expect(writes).toEqual([120]);
+  first.reject(new Error("lost acknowledgement"));
+  expect(await writer.flush()).toBe(false);
+  expect(status).toHaveBeenLastCalledWith(expect.stringContaining("저장 안 됨"), true);
+  expect(writes).toEqual([120]);
+  await writer.retry();
+  expect(await writer.flush()).toBe(true);
+  await writer.retry();
+  expect(writes).toEqual([120, 140]);
+  expect(status).toHaveBeenLastCalledWith("", false);
+});
+
+function confirmed(project, appZoom) {
+  const view = folder(project, null, appZoom);
+  view.personal.confirmedKey = "appZoom";
+  return view;
+}
+
+test("D11 confirming the same project's applied edit prevents a duplicate write", async () => {
+  const { personalWriter } = await import("../../src/personal.js");
+  const project = "committed";
+  let stored = 100;
+  ipc.mockImplementation(async (cmd, args) => {
+    if (cmd === "save_personal") {
+      stored = args.change.appZoom;
+      throw new Error("lost acknowledgement");
+    }
+    if (cmd === "refresh_folder") return confirmed(project, stored);
+  });
+  const writer = personalWriter(folder(project), vi.fn());
+  writer.edit("appZoom", 120);
+  expect(await writer.flush()).toBe(true);
+  expect(ipc).toHaveBeenCalledWith("refresh_folder", {
+    project, revision: 0, force: false, confirmPersonal: "appZoom",
+  });
+  await writer.retry();
+  expect(stored).toBe(120);
+  expect(saves()).toHaveLength(1);
+});
+
+test("D11 an unconfirmed zoom cannot discard a return to the original value", async () => {
+  const { personalWriter } = await import("../../src/personal.js");
+  for (const when of ["queued", "after", "stale"]) {
+    ipc.mockReset();
+    const first = Promise.withResolvers();
+    const status = vi.fn();
+    let stored = 100;
+    ipc.mockImplementation(async (cmd, args) => {
+      if (cmd === "refresh_folder") {
+        if (when === "stale") return folder(when);
+        return when === "queued" ? confirmed(when, stored) : confirmed("other", 100);
+      }
+      if (cmd === "save_personal") {
+        stored = args.change.appZoom;
+        if (saves().length === 1) return first.promise;
+      }
+    });
+    const writer = personalWriter(folder(when), status);
+    writer.edit("appZoom", 120);
+    if (when !== "after") writer.edit("appZoom", 100);
+    first.reject(new Error("lost acknowledgement"));
+    expect(await writer.flush()).toBe(false);
+    if (when === "after") writer.edit("appZoom", 100);
+    expect(await writer.flush()).toBe(false);
+    expect(stored).toBe(120);
+    expect(status).toHaveBeenLastCalledWith(expect.stringContaining("저장 안 됨"), true);
+    await writer.retry();
+    expect(await writer.flush()).toBe(true);
+    expect(stored).toBe(100);
+    expect(saves().map(call => call.change.appZoom)).toEqual([120, 100]);
+    expect(status).toHaveBeenLastCalledWith("", false);
+  }
+});
+
+test("D11 a confirmed rollback clears the error without rewriting the original", async () => {
+  const { personalWriter } = await import("../../src/personal.js");
+  const status = vi.fn();
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "save_personal") throw new Error("rollback");
+    if (cmd === "refresh_folder") return confirmed("rollback", 100);
+  });
+  const writer = personalWriter(folder("rollback"), status);
+  writer.edit("appZoom", 120);
+  expect(await writer.flush()).toBe(false);
+  writer.edit("appZoom", 100);
+  expect(await writer.flush()).toBe(true);
+  expect(saves()).toHaveLength(1);
+  expect(status).toHaveBeenLastCalledWith("", false);
+});
+
+test("D11 acknowledgement matches reordered object keys and preserves array order", async () => {
+  const { personalWriter } = await import("../../src/personal.js");
+  const data = folder("settings");
+  const first = { command: "graph.fit", key: "F" };
+  const second = { command: "graph.hide", key: "H" };
+  ipc.mockImplementation(async (cmd) => {
+    if (cmd === "save_personal") throw new Error("lost acknowledgement");
+    if (cmd === "refresh_folder") return {
+      ...data,
+      personal: {
+        confirmedKey: "keybindings",
+        keybindings: [{ key: "F", command: "graph.fit" }, second],
+      },
+    };
+  });
+  const writer = personalWriter(data, vi.fn());
+  writer.edit("keybindings", [first, second]);
+  expect(await writer.flush()).toBe(true);
+  writer.edit("keybindings", [second, first]);
+  expect(await writer.flush()).toBe(false);
+});
+
 test("F03 an unregistered picker stays usable without issuing writes", async () => {
   let data = { ...folder("unbound"), personal: { available: false, notice: "프로필 확인 필요" } };
   ipc.mockImplementation(async (cmd) => {

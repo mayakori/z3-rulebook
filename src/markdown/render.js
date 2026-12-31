@@ -1,7 +1,6 @@
 import {esc, markdownParser, footnoteIndex, codeParts, diagramHtml, tokenRanges,
   tableLayout, referenceBadge, calloutInfo, taskInfo, taskBox, highlightStyle} from "./syntax.js";
 import {inlineContent, mountAssets} from "./links.js";
-import {match, normalize} from "../palette-model.js";
 
 const glyphs = {warn:"!",check:"✓",star:"☆",plan:"❞",page:"ⓘ",right:"›"};
 const ic = name => '<span aria-hidden="true" class="callout-icon">'+glyphs[name]+'</span>';
@@ -218,13 +217,13 @@ export function mediaLoader(part, measure) {
   },measure);
 }
 
-// Build search fields from visible, mapped spans only. Joining spans within a
-// cell preserves a match across bold/italic boundaries without indexing syntax.
+// Join visible spans inside a paragraph, heading or cell. The matcher sees the
+// displayed text, while positions map each code point back to Markdown.
 function indexMarkup(part, parsed) {
   const template = document.createElement("template");
   template.innerHTML = parsed.html;
-  const runs=[], fields=[];
-  let field, cell;
+  const runs=[], blocks=[];
+  let block, container;
   for (const el of template.content.querySelectorAll("[data-md-from]")) {
     if (el.closest(".note-embed")) continue;
     const from=+el.dataset.mdFrom, text=el.textContent;
@@ -234,20 +233,23 @@ function indexMarkup(part, parsed) {
     // literal bookmark text or advance past the actual source token.
     const token = el.hasAttribute("data-md-to") ? {from,to:+el.dataset.mdTo} : null;
     if (!token) runs.push({from,text,...point});
-    const parent=el.closest("td,th");
-    if (!field || field.line!==point.line || parent!==cell) {
-      cell=parent;
-      field={line:point.line,original:"",positions:[]};
-      fields.push(field);
+    const parent=el.closest("p,h1,h2,h3,h4,h5,h6,li,pre,td,th,blockquote,.callout-title,.callout-content");
+    if (!block || parent!==container) {
+      container=parent;
+      block={line:point.line,text:"",positions:[],heading:/^H[1-6]$/.test(parent?.tagName)};
+      blocks.push(block);
     }
-    field.original+=text;
-    let offset=from;
+    block.text+=text;
+    let offset=0, column=point.column;
     for (const char of text) {
-      field.positions.push(token || {from:offset,to:offset+char.length});
-      offset+=char.length;
+      const end=offset+char.length;
+      block.positions.push(token
+        ? {...token,...point,displayFrom:offset,displayTo:end}
+        : {from:from+offset,to:from+end,line:point.line,column:column++});
+      offset=end;
     }
   }
-  return {runs,fields};
+  return {runs,blocks};
 }
 
 const parsedParts = new WeakMap();
@@ -261,31 +263,29 @@ export function parseMarkdown(part) {
   let index;
   const parsed = {text,tree,html,bodyStart:part.bodyStart,file:part.file,documents:part.documents,
     get runs() { return (index ??= indexMarkup(part,parsed)).runs; },
-    get fields() { return (index ??= indexMarkup(part,parsed)).fields; }};
+    get blocks() { return (index ??= indexMarkup(part,parsed)).blocks; }};
   parsedParts.set(part,parsed);
   return parsed;
 }
 
-export function searchMarkdown(part, query) {
-  const needle=normalize(query);
-  if (!needle || !part.body || part.conflict || part.error) return [];
-  const found=[];
-  for (const {original,positions} of parseMarkdown(part).fields) {
-    for (const {indices,rank} of match(original,"body",needle)) {
-      const chars=Array.from(original), start=indices[0], end=indices.at(-1)+1;
-      const segments=[];
-      for (const i of indices) {
-        const pos=positions[i], previous=segments.at(-1);
-        if (previous && pos.from<=previous.to) previous.to=Math.max(previous.to,pos.to);
-        else segments.push({...pos});
-      }
-      const from=segments[0].from;
-      found.push({rank,indices,original,segments,from,to:segments.at(-1).to,...sourcePoint(part,from),
-        before:chars.slice(Math.max(0,start-18),start).join(""),text:chars.slice(start,end).join(""),
-        after:chars.slice(end,end+28).join("")});
-    }
+export function markdownBlocks(part) {
+  return part.body && !part.conflict && !part.error ? parseMarkdown(part).blocks : [];
+}
+
+export function markdownHit(block, hit) {
+  const segments=[];
+  for (const i of hit.indices) {
+    const {from,to,displayFrom,displayTo}=block.positions[i], previous=segments.at(-1);
+    // Generated labels share one source token. Keep only the actual matched
+    // glyphs selected, even if the match skips part of the displayed label.
+    if (displayFrom!=null) {
+      if (previous?.from===from && previous.displayTo===displayFrom) previous.displayTo=displayTo;
+      else segments.push({from,to,displayFrom,displayTo});
+    } else if (previous?.to===from && previous.displayTo==null) previous.to=to;
+    else segments.push({from,to});
   }
-  return found.sort((a,b)=>a.rank-b.rank || a.from-b.from);
+  const {from,line,column}=block.positions[hit.indices[0]];
+  return {...hit,segments,from,to:segments.at(-1).to,line,column};
 }
 
 export function renderMarkdown(part,host) {
@@ -307,7 +307,7 @@ export function readOffset(node, offset) {
   return +span.dataset.mdFrom+within;
 }
 
-export function readRange(host, from, to=from) {
+export function readRange(host, from, to=from, segment) {
   if (from==null || to==null || to<from) return null;
   let start, end;
   for (const el of host.querySelectorAll("[data-md-from]")) {
@@ -315,6 +315,12 @@ export function readRange(host, from, to=from) {
     if (node?.nodeType!==Node.TEXT_NODE || el.closest(".note-embed")) continue;
     const token=el.hasAttribute("data-md-to");
     const limit=token ? +el.dataset.mdTo : at+node.length;
+    if (token && at===from && limit===to && segment?.displayFrom!=null) {
+      if (segment.displayTo>node.length) return null;
+      start={node,offset:segment.displayFrom};
+      end={node,offset:segment.displayTo};
+      break;
+    }
     const offset=pos=>token ? (pos===limit ? node.length : 0) : pos-at;
     if (from>=at && from<=limit) start={node,offset:offset(from)};
     if (to>=at && to<=limit) end={node,offset:offset(to)};

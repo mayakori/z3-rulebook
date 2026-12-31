@@ -47,6 +47,45 @@ fn personal(view: &View) -> Value {
 }
 
 #[test]
+fn personal_confirmation_rejects_stale_bytes_and_unfinished_transactions() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let view = f.open(&app);
+    save(&app, &view, json!({"appZoom":100})).unwrap();
+    let theme = json!({"theme":"rulegraph","palette":"teal","highlight":"theme","files":[]});
+    save(&app, &view, json!({"documentTheme":theme})).unwrap();
+    save(&app, &view, json!({"pins":pin_data("old")})).unwrap();
+    let state = app.current.lock().unwrap();
+    let store = state.as_ref().unwrap().personal.as_ref().unwrap();
+    assert!(store.confirms("appZoom"));
+    assert!(store.confirms("documentTheme"));
+    assert!(store.confirms("pins"));
+    assert!(!store.confirms("../settings.json"));
+    let pending = f.data().join(".pending.json");
+    fs::write(&pending, "unfinished").unwrap();
+    assert!(!store.confirms("appZoom"));
+    assert!(!store.confirms("documentTheme"));
+    fs::remove_file(pending).unwrap();
+    let file = f.data().join("settings.json");
+    let mut edited = store.view()["documentTheme"].clone();
+    edited["palette"] = json!("violet");
+    let changed = json!({"version":1,"appZoom":100,"documentTheme":edited}).to_string();
+    fs::write(&file, &changed).unwrap();
+    assert_eq!(store.view()["documentTheme"], theme);
+    assert!(!store.confirms("documentTheme"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+    let external = r#"{"version":1,"appZoom":120}"#;
+    fs::write(&file, external).unwrap();
+    assert_eq!(store.view()["appZoom"], 100);
+    assert!(!store.confirms("appZoom"));
+    assert_eq!(fs::read_to_string(file).unwrap(), external);
+    assert!(store.confirms("pins"));
+    let bookmarks = f.data().join(f.id.to_string()).join("bookmarks.json");
+    fs::write(bookmarks, "external").unwrap();
+    assert!(!store.confirms("pins"));
+}
+
+#[test]
 fn f09_search_history_is_profile_bound_and_rejects_invalid_data() {
     let f = Fixture::new();
     let app = Workspace::default();

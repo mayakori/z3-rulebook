@@ -9,7 +9,7 @@ export function readerScrollHost() {
 
 // The native window owns the root ID. A tab visit changes only the right
 // pane. Both sorts of visit belong to the same pair of history stacks.
-export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked}) {
+export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch}) {
   const back=[], forward=[], tabs=new Map(), children=new Map();
   let changing=false,channel,project,generation=0;
   const pending=()=>changing;
@@ -40,9 +40,9 @@ export function installReaderNavigation({current, selected, parts, capture, disp
       sessionStorage.setItem(key,"1");
     }
   }
-  function remember(){
+  function remember(element=document.activeElement){
     const part=selected();
-    return {...capture(),root:current().doc.id,id:part.id,name:part.name,link:identify(document.activeElement)};
+    return {...capture(),root:current().doc.id,id:part.id,name:part.name,link:identify(element)};
   }
   function record(previous,dir){
     generation++;
@@ -52,8 +52,9 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     stack(dir==="back"?"forward":"back").push(previous);
     controls();
   }
-  function tab(id,{dir,search=false,locate=false}={}){
+  function tab(id,{dir,locate=false}={}){
     if(!canMove())return false;
+    closeSearch();
     const part=parts().find(x=>x.id===id);
     if(!selectable(part)){
       notify(part?.error || "문서를 확인할 수 없습니다.");
@@ -64,13 +65,35 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     const last=dir ? stack(dir).at(-1) : tabs.get(tabKey(previous.root,id));
     const position=dir ? last : {...last,link:null,expanded:previous.expanded,facts:previous.facts};
     if(!locate)record(previous,dir);
-    select(part,position,{search});
+    select(part,position);
     if(!dir && !locate)visit(id);
-    if(!search && !locate)restoreFocus(position?.link);
+    if(!locate)restoreFocus(position?.link);
     return true;
+  }
+  // Preview mounts the real tab, but never updates its saved visit, the
+  // forward stack or the recent list. A confirmed switch records just once.
+  function search(previous){
+    let origin=remember(previous);
+    function show(id=origin.id){
+      if(current().doc.id!==origin.root)return false;
+      if(selected().id===id)return true;
+      const target=parts().find(p=>p.id===id);
+      if(!selectable(target))return false;
+      select(target,id===origin.id ? origin : {...tabs.get(tabKey(origin.root,id)),
+        expanded:origin.expanded,facts:origin.facts});
+      return true;
+    }
+    function commit(){
+      if(selected().id===origin.id || current().doc.id!==origin.root)return;
+      record(origin);
+      visit(selected().id);
+      origin=remember();
+    }
+    return {show,commit,origin:()=>origin,focus:()=>linkTarget(origin.link)};
   }
   async function navigate(id,{dir,anchor}={}){
     if(!id || !canMove())return;
+    closeSearch();
     const position=dir ? stack(dir).at(-1) : null;
     if(id===current().doc.id || (!dir && id===selected().id)){
       if(tab(position?.id || id,{dir}) && anchor)jump(anchor);
@@ -112,13 +135,16 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     return {kind,id,anchor:el.dataset.anchor,index:matches.indexOf(el)};
   }
   function same(el,id,anchor){return (el.dataset.docLink || el.dataset.id)===id && el.dataset.anchor===anchor;}
-  function restoreFocus(link){
+  function linkTarget(link){
     if(link){
       const parent=link.kind==="facts"?".facts":link.kind==="body"?".markdown-host":"#"+link.kind;
-      const button=$$(parent+" :is("+selector+")").filter(b=>same(b,link.id,link.anchor))[link.index];
-      if(button){button.focus({preventScroll:true});return;}
+      return $$(parent+" :is("+selector+")").filter(b=>same(b,link.id,link.anchor))[link.index];
     }
-    focus();
+  }
+  function restoreFocus(link){
+    const button=linkTarget(link);
+    if(button)button.focus({preventScroll:true});
+    else focus();
   }
   function opener(){
     const link=identify(document.activeElement);
@@ -164,6 +190,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
   for(const [command,title,step] of [["reader.next","다음 탭",1],["reader.previous","이전 탭",-1]]){
     shortcuts.commands.register({id:command,title,enabled:canSwitch,allowInInput,
       run(){
+        closeSearch();
         const list=parts().filter(selectable);
         if(!list.length)return;
         const index=list.findIndex(x=>x.id===selected().id);
@@ -184,5 +211,5 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     const command=READER_TAB_COMMANDS[index];
     if(command && selectable(parts()[index]))return shortcuts.localKeys(command)[0];
   }
-  return {bind,pending,opener,tab,tabShortcut,activate,generation:()=>generation};
+  return {bind,pending,opener,tab,tabShortcut,activate,search,generation:()=>generation};
 }

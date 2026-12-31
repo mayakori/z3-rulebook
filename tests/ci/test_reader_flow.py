@@ -5,7 +5,7 @@ def test_reader_flow_requires_complete_matching_observations():
     tag = "WIN.F16.READING"
     complete = {
         "order": ["c", "simulation", "supply"],
-        "query": ["c", "supply"],
+        "query": ["c", "supply", "supply"],
         "found": "supply",
         "roundtrip": "c",
         "warning": True,

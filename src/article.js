@@ -47,8 +47,8 @@ window.addEventListener("blur",()=>root.classList.add("window-blurred"));
 window.addEventListener("focus",()=>root.classList.remove("window-blurred"));
 const navigation=installReaderNavigation({
   current:()=>current,parts:()=>parts,selected,capture:position.capture,display,notify,blocked,focus,jump,
-  select(next,page,{search}){
-    if(!search)palette.close();
+  closeSearch:()=>palette.close(),
+  select(next,page){
     menu.close();
     part=next;
     mount(page);
@@ -58,9 +58,9 @@ const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || nav
   view:()=>view,dirty:editor.dirty,selectTab:id=>navigation.tab(id,{locate:true}),revealPoint:position.reveal,
 });
 const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify});
-const search=installReaderSearch({parts:()=>parts,selected,visible:editor.visible,tab:navigation.tab,position});
+const search=installReaderSearch({parts:()=>parts,selected,visible:editor.visible,navigation,position});
 const palette=installPalette({
-  reader:true,readerSearch:search,current:()=>({data:current}),menu,notify,
+  readerSearch:search,current:()=>({data:current}),menu,notify,
   blocked:()=>!revision || blocked() || navigation.pending(),
 });
 

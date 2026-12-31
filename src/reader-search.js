@@ -1,51 +1,173 @@
-import { $ } from "./common.js";
-import { match, normalize } from "./palette-model.js";
-import { searchMarkdown } from "./reader-markdown.js";
+import { $, $$ } from "./common.js";
+import { highlightText } from "./palette-view.js";
+import { markdownBlocks, markdownHit } from "./reader-markdown.js";
 
-// Search only source spans rendered by this reader. The CSS Highlight API
-// leaves the mapped DOM and CodeMirror's text and undo state untouched.
-export function installReaderSearch({parts,selected,visible,tab,position}){
-  const key="reader-search";
-  let paint;
-  function rows(text,targets){
-    const items=parts().filter(p=>!p.error);
-    const root=items[0];
-    if(root?.kind==="note"){
-      const hits=match(root.name,"name",normalize(text));
-      if(hits.length)targets.push({id:root.id,doc:root,hits,kind:"세부 문서",context:root.file});
+const name="rulegraph-reader-find";
+const blockSelector="p,h1,h2,h3,h4,h5,h6,li,pre,td,th,summary,.cm-line";
+
+// A matched line can be much further down than its paragraph. A short
+// document may need temporary room above its first line while the list is open.
+function revealReaderMatch(element,location=element){
+  const pane=element.closest(".reading,.facts,#statement");
+  if(!pane)return;
+  for(let node=element;node && node!==pane;node=node.parentElement)
+    if(node.tagName==="DETAILS")node.open=true;
+  element.scrollIntoView?.({block:"center",inline:"nearest",behavior:"instant"});
+  const line=()=>location.getClientRects?.()[0] || location.getBoundingClientRect?.();
+  if(!line()?.height)return;
+  for(const el of [element,pane]){
+    const box=el.getBoundingClientRect(),point=line();
+    if(point.left<box.left || point.right>box.right)el.scrollLeft+=point.left-box.left-box.width/2;
+  }
+  const point=line(),box=pane.getBoundingClientRect();
+  const popup=$("#palette-popup");
+  const menu=!popup.hidden && popup.getBoundingClientRect();
+  const covered=menu && point.left<menu.right && point.right>menu.left;
+  const top=covered ? Math.max(box.top,menu.bottom+4) : box.top;
+  pane.scrollTop+=(point.top+point.bottom-top-box.bottom)/2;
+  const gap=top-line().top;
+  if(covered && gap>0 && pane.scrollTop===0){
+    const saved=pane.style.paddingTop;
+    pane.style.paddingTop=(parseFloat(getComputedStyle(pane).paddingTop) || 0)+Math.ceil(gap)+"px";
+    pane.scrollTop=0;
+    return ()=>{pane.style.paddingTop=saved;};
+  }
+}
+
+// Title offsets count Unicode code points. A DOM range counts UTF-16 units.
+function titleRanges(el,hit){
+  const offsets=[0],ranges=[];
+  for(const ch of hit.text)offsets.push(offsets.at(-1)+ch.length);
+  const {indices}=hit;
+  for(let i=0;i<indices.length;){
+    const start=indices[i++];
+    while(indices[i]===indices[i-1]+1)i++;
+    const range=document.createRange();
+    range.setStart(el.firstChild,offsets[start]);
+    range.setEnd(el.firstChild,offsets[indices[i-1]+1]);
+    ranges.push(range);
+  }
+  return ranges;
+}
+
+// Only the original, the node's own definition and actual comparisons are
+// indexed. Other documents named in the evidence are not search targets.
+function paintFacts(rows,chosen){
+  const hits=rows.filter(row=>!row.section?.title).flatMap(row=>row.hits).filter(hit=>hit.block==null);
+  let destination;
+  for(const [field,selector] of [["name","#document-title"],["text","#statement .original,.facts > .line > .value + p"],
+      ["formula",".facts .verdict .comparison"]]){
+    for(const el of $$(selector)){
+      const local=hits.filter(hit=>hit.field===field && hit.text===el.textContent);
+      if(local.length)destination=highlightText(el,local,chosen) || destination;
     }
-    for(const part of items){
+  }
+  if(!destination && hits.includes(chosen)){
+    const box=document.createElement("div");
+    box.id="palette-evidence";
+    box.textContent=chosen.text;
+    $(".facts").prepend(box);
+    destination=highlightText(box,[chosen],chosen);
+  }
+  return destination;
+}
+
+export function installReaderSearch({parts,selected,visible,navigation,position}){
+  const cache=new WeakMap();
+  let session,redraw,restoreInset;
+  // Keep the index tied to the same source snapshot as the Markdown mapping.
+  // Drafts replace only their own section, including in an inactive tab.
+  function sections(){
+    const result=new Map();
+    for(const [index,part] of parts().entries()){
+      if(part.error || part.conflict)continue;
       const source=visible(part);
-      const hits=searchMarkdown(source,text).map(h=>({...h,text:h.original,field:"body"}));
-      if(!hits.length)continue;
-      const name=part===root ? "기본 설명":part.name;
-      targets.push({id:part.id,kind:"본문",body:true,hits,context:"",
-        doc:{name,file:part.file,id:part.id,version:part.contentVersion}});
+      let section=cache.get(part);
+      if(!section || section.part.body!==source.body){
+        const {id,name,file,kind,intro,nodes,text,contentVersion}=part;
+        section={doc:{id,name,file,kind,intro,nodes,text,contentVersion},part:source,
+          title:index!==0,blocks:markdownBlocks(source)};
+        cache.set(part,section);
+      }
+      result.set(part.id,section);
     }
-    return targets;
+    return result;
+  }
+  function begin(previous){
+    session=navigation.search(previous);
   }
   function clear(){
-    paint=null;
-    window.CSS?.highlights?.delete(key);
+    redraw=null;
+    globalThis.CSS?.highlights?.delete(name);
     $(".markdown-host")?.removeAttribute("data-match-line");
+    restoreInset?.();
+    restoreInset=null;
   }
-  function preview(item,scroll,spot){
-    if(!item.body)return false;
-    if(scroll && !tab(item.id,{search:true}))return true;
-    if(selected().id!==item.id)return true;
-    const focus=item.hits[spot] || item.hits[0];
+  function reset(){
+    if(session?.show())position.reset(session.origin());
+  }
+  function cancel(){
+    reset();
+    const target=session?.focus();
+    session=null;
+    return target;
+  }
+  function paint(results,chosen,scroll){
+    const rows=results.filter(row=>row.doc && !row.disabled);
+    const current=rows.find(row=>row.hits.includes(chosen));
+    if(!current)return;
+    if(scroll && session){
+      const tab=chosen.block!=null || current.section?.title ? current.id : undefined;
+      if(!session.show(tab))return;
+      position.cancel();
+    }
+    const fact=paintFacts(rows,chosen);
+    const id=selected().id;
+    const body=[],titles=[];
+    let focus;
+    for(const row of rows){
+      const {section}=row;
+      if(!section)continue;
+      for(const hit of row.hits){
+        if(hit.field==="name" && section.title){
+          const label=$$(".doc-tab").find(el=>el.dataset.id===row.id)?.querySelector("span");
+          if(label)titles.push(...titleRanges(label,hit));
+        }else if(hit.block!=null && row.id===id){
+          const match=markdownHit(section.blocks[hit.block],hit);
+          body.push(match);
+          if(hit===chosen)focus=match;
+        }
+      }
+    }
     const host=$(".markdown-host");
-    if(scroll)position.reveal(focus.from);
-    const draw=()=>{
-      if(host!==$(".markdown-host") || item.id!==selected().id)return;
+    if(focus){
       host.dataset.matchLine=String(focus.line);
-      if(!window.CSS?.highlights || !window.Highlight)return;
-      const ranges=item.hits.flatMap(hit=>hit.segments.map(s=>position.range(s.from,s.to))).filter(Boolean);
-      CSS.highlights.set(key,new Highlight(...ranges));
+      if(scroll)position.showMatch(focus.from);
+    }
+    // Repaint without editing mapped Markdown nodes or CodeMirror state.
+    redraw=follow=>{
+      if(selected().id!==id || host!==$(".markdown-host"))return;
+      const paint=globalThis.CSS?.highlights && new Highlight();
+      for(const range of titles)paint?.add(range);
+      let location;
+      for(const match of body){
+        for(const segment of match.segments){
+          const range=position.range(segment.from,segment.to,segment);
+          if(!range)continue;
+          const el=range.startContainer.parentElement;
+          if(paint)paint.add(range);
+          else el?.classList.add("palette-found");
+          if(focus===match)location??=range;
+        }
+      }
+      if(paint?.size)CSS.highlights.set(name,paint);
+      if(follow && location){
+        const el=location.startContainer.parentElement;
+        restoreInset=revealReaderMatch(el.closest(blockSelector) || el,location);
+      }
     };
-    paint=draw;
-    draw();
-    return true;
+    redraw(scroll);
+    if(scroll && fact)restoreInset=revealReaderMatch(fact);
   }
-  return {clear,preview,rows,refresh:()=>paint?.()};
+  return {sections,begin,reset,cancel,commit:()=>session?.commit(),clear,paint,refresh:()=>redraw?.(false)};
 }

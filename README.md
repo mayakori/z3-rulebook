@@ -169,6 +169,8 @@ Rust만 실행할 때는 `cargo test --locked --no-default-features --manifest-p
 
 ## Codex 하네스
 
+저장·IPC 작업을 시작할 때는 [D11 재발 방지 절차](docs/D11.md)에서 관련 유형을 골라 작업 계약에 반영합니다. `uv run --locked python -m tests.ci.lessons check`로 현재 계약과 테스트 연결을 확인할 수 있습니다.
+
 프로젝트 루트에서 Git, uv, Python 3.11 이상을 사용합니다. [Codex Harness 0.11.0](Tools/Packages/codex_harness-0.11.0-py3-none-any.whl)을 프로젝트에 포함하고 [uv.lock](uv.lock)에 버전을 고정했습니다.
 
 ```powershell

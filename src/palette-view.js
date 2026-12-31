@@ -1,10 +1,11 @@
 import { $, $$, e, ic } from "./common.js";
 
 // Encoded before insertion. Match offsets always refer to the source text.
-function snippet(hit) {
+function snippet(hit,cache) {
   const points = new Set(hit.indices);
-  const text = [...hit.text];
-  const start = Math.max(0,hit.indices[0]-32);
+  const text = cache?.get(hit.text) || [...hit.text];
+  cache?.set(hit.text,text);
+  const start = Math.max(0,hit.indices[0]-(cache ? 12 : 32));
   const end = Math.min(text.length,hit.indices.at(-1)+48);
   return (start ? "…" : "") + text.slice(start,end).map((ch,i) =>
     points.has(start+i) ? "<mark>"+e(ch)+"</mark>" : e(ch)).join("") + (end<text.length ? "…" : "");
@@ -105,6 +106,8 @@ export function mountPalette(reader) {
   function show(rows, mode, text, expanded) {
     if (mode==="find") count.textContent = text.trim() ? "고급 검색 · "+rows.filter(r=>!r.disabled).length+"건" : "최근 검색";
     const offset = list.scrollTop;
+    // A long paragraph can contribute many rows. Split it into code points once.
+    const excerpts = reader ? new Map() : null;
     list.innerHTML = rows.map((r,i)=>{
       const attr = `id="palette-opt-${i}" role="option" data-option="${i}" aria-selected="false" aria-disabled="${!!r.disabled}"`;
       if (r.command || r.previous) {
@@ -118,17 +121,20 @@ export function mountPalette(reader) {
         </div>`;
       }
       const [first,...others] = r.hits;
-      const opened = expanded.has(r.body ? "body:"+r.id : r.id);
-      const excerpt=(hit,index)=>'<span class="palette-snippet" data-spot="'+index+'">'+
-        (hit.line ? hit.line+"행 · " : "")+snippet(hit)+'</span>';
-      const title = first?.field==="name" ? snippet(first) : e(r.doc.name);
+      const opened = expanded.has(r.id);
+      const title = first?.field==="name" ? snippet(first,excerpts) : e(r.doc.name);
+      const hint = r.context && r.context!==r.doc.file ? r.context+" · "+r.doc.file : r.doc.file;
+      const line = first?.line;
+      const position = [line && line+"행", r.occurrences>1 && (r.occurrence+1)+" / "+r.occurrences]
+        .filter(Boolean).join(" · ");
       const extra = r.disabled ? "삭제됨" : others.length ?
-        `<button type="button" data-more tabindex="-1" aria-expanded="${opened}">${opened?"접기":"외 "+others.length+"곳"}</button>` : "";
+        `<button type="button" data-more tabindex="-1" aria-expanded="${opened}">${opened?"접기":"외 "+others.length+"곳"}</button>` :
+        position ? "<small>"+e(position)+"</small>" : "";
       return `<div ${attr} data-result="${e(r.id)}" class="palette-option">
         <span class="palette-group">${mode==="remove" ? "시트에서 제거" : r.kind}</span>
-        <span class="palette-name" title="${e(r.doc.file)}">${title}<small>${e(r.context)}</small></span>${extra}
-        ${first && first.field!=="name" ? excerpt(first,0) : ""}
-        ${opened ? others.map((hit,index)=>excerpt(hit,index+1)).join("") : ""}
+        <span class="palette-name" title="${e(hint)}">${title}<small>${e(r.context)}</small></span>${extra}
+        ${first && first.field!=="name" ? '<span class="palette-snippet" data-hit="0">'+snippet(first,excerpts)+'</span>' : ""}
+        ${opened ? others.map((hit,i)=>'<span class="palette-snippet" data-hit="'+(i+1)+'">'+snippet(hit)+'</span>').join("") : ""}
         </div>`;
     }).join("") || '<div class="palette-none">'+(text.trim() ? "결과 없음" : "검색어를 입력하세요")+"</div>";
     list.scrollTop=offset;
@@ -159,55 +165,53 @@ export function clearMatches() {
   $("#palette-evidence")?.remove();
 }
 
-function highlightText(container,hits,whole=false) {
+// A reader's statement can contain node buttons and particles. The offsets
+// in an exact field span those child text nodes and count Unicode code points.
+export function highlightText(container,hits,chosen) {
+  let destination, before=0;
+  const text=container.textContent;
   const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT);
   const parts=[];
   while (walker.nextNode()) parts.push(walker.currentNode);
-  let before=0;
   for (const node of parts) {
+    const chars=[...node.data];
     const targets=new Set();
+    let start;
     for (const hit of hits) {
-      if(whole){
-        for(const i of hit.indices)if(i>=before && i<before+[...node.data].length)targets.add(i-before);
-        continue;
+      let offset=-before;
+      if (hit.text!==text) {
+        const at=node.data.indexOf(hit.text);
+        if (at<0) continue;
+        offset=[...node.data.slice(0,at)].length;
       }
-      const at=node.data.indexOf(hit.text);
-      if (at<0) continue;
-      const offset=[...node.data.slice(0,at)].length;
-      for(const i of hit.indices) targets.add(offset+i);
+      for(const i of hit.indices) if (offset+i>=0 && offset+i<chars.length) targets.add(offset+i);
+      if (hit===chosen) start=offset+hit.indices[0];
     }
-    if(whole)before+=[...node.data].length;
+    before+=chars.length;
     if (!targets.size) continue;
     const fragment=document.createDocumentFragment();
     let child;
-    for (const [i,ch] of [...node.data].entries()) {
+    for (const [i,ch] of chars.entries()) {
       const tag=targets.has(i);
-      if (!child || tag!==(child.nodeType===Node.ELEMENT_NODE)) {
+      if (!child || i===start || tag!==(child.nodeType===Node.ELEMENT_NODE)) {
         child = tag ? document.createElement("mark") : document.createTextNode("");
         if (tag) child.className="palette-hit";
         fragment.append(child);
       }
+      if (i===start) destination=child;
       child.textContent+=ch;
     }
     node.replaceWith(fragment);
   }
+  return destination;
 }
 
-export function highlightResult(row,reader,scroll,spot=0) {
+export function highlightResult(row,scroll,spot=0) {
   const {id,doc,hits}=row;
+  const chosen=hits[spot] || hits[0];
   const target = (selector,key)=>$$(selector).find(el=>el.dataset[key]===id);
   const destinations=[];
-  if (reader) {
-    const statement=$("#statement .original");
-    const selected=hits[spot] || hits[0];
-    if(selected?.field==="text" && statement?.textContent===selected.text){
-      // Original-text offsets span the node buttons and Korean particles.
-      highlightText(statement,scroll?[selected]:hits.filter(hit=>hit.field==="text"),true);
-      if(scroll)statement.querySelector(".palette-hit")?.scrollIntoView?.({block:"nearest"});
-      return;
-    }
-    destinations.push($("#document-title"),$(".facts"),$("#statement .original"));
-  } else if (doc.kind==="node") {
+  if (doc.kind==="node") {
     const elements=$("#elements-tab")?.getAttribute("aria-selected")==="true";
     destinations.push(target("[data-el]","el") || (elements && target("[data-list]","list")));
   } else {
@@ -216,23 +220,37 @@ export function highlightResult(row,reader,scroll,spot=0) {
   }
   // A folded library keeps its buttons in the DOM. They cannot show a hit.
   const found=destinations.filter(el=>el && !el.closest("[hidden]"));
-  for(const el of found) {
-    el.classList.add("palette-found");
-    if (el instanceof HTMLElement) highlightText(el,hits);
+  for(const el of found) el.classList.add("palette-found");
+  // Never treat a repeated card value, a graph label or a table cell as
+  // the source of a match. Offsets belong to one indexed field.
+  let destination;
+  function paint(el,field) {
+    if (!el) return;
+    const local=hits.filter(hit=>hit.field===field);
+    if (local.length) destination=highlightText(el,local,chosen) || destination;
   }
-  const panel=reader ? $(".facts") : $("#rg-inspect-body");
+  if (doc.kind==="node") {
+    for (const el of found) paint(el.querySelector(".rg-node-name,.entry-name"),"name");
+  } else {
+    const rule=found.find(el=>el.hasAttribute("data-rule"));
+    paint(rule?.querySelector(".rg-rule-line"),"name");
+    paint(rule?.querySelector(".rg-rule-caption"),"text");
+  }
+  const panel=$("#rg-inspect-body");
   // A match can belong to an unplaced node or to another representative.
   // Render the original excerpt without changing the selection.
-  if (panel && !found.some(el=>el.querySelector(".palette-hit"))) {
+  if (panel && !destination) {
     const box=document.createElement("div");
     box.id="palette-evidence";
     const title=hits.find(hit=>hit.field==="name");
-    const match=hits.find(hit=>hit.field!=="name");
+    const match=chosen.field==="name" ? hits.find(hit=>hit.field!=="name") : chosen;
     const detail=match ? snippet(match) : e(doc.kind==="node" ? doc.intro?.definition || doc.file : doc.text);
-    box.innerHTML=`<strong>${title ? snippet(title) : e(doc.name)}</strong><div>${detail}</div>`;
-    if (!reader) box.innerHTML+=`<button type="button" ${doc.kind==="node"?"data-node-open":"data-open"}="${e(id)}" aria-label="상세 창 열기">${ic("pop")}</button>`;
+    box.innerHTML=`<strong>${title ? snippet(title) : e(doc.name)}</strong><div>${detail}</div>
+      <button type="button" ${doc.kind==="node"?"data-node-open":"data-open"}="${e(id)}" aria-label="상세 창 열기">${ic("pop")}</button>`;
     panel.prepend(box);
   }
-  if (scroll) ($("#palette-evidence") || panel?.querySelector(".palette-hit") || found.at(-1))
-    ?.scrollIntoView?.({block:"nearest"});
+  if (scroll) {
+    const target=$("#palette-evidence") || destination || found.at(-1);
+    if (!target?.closest("#rg-board")) target?.scrollIntoView?.({block:"nearest"});
+  }
 }

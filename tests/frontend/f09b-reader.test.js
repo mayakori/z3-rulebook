@@ -5,7 +5,8 @@ const ipc = mount("article.html","reader-a");
 test("F09B reader sends Ctrl P to main and finds text in every open description", async () => {
   ipc.mockImplementation(async (cmd,args)=>cmd==="read_article" && !args.revision ? {
     revision:1, project:"abc", doc:{id:"c",file:"c.md",kind:"relation",name:"출력 상한",text:"터빈은 130 kW 이하",nodes:[],notes:[]},
-    nodes:[], related:[], extras:[{id:"sim",title:"계산",file:"sim.md",body:"공급망 계산",bodyStart:8}],
+    nodes:[], related:[{id:"other",name:"강화 효과",text:"다른 문서에만 있는 구절"}],
+    extras:[{id:"sim",title:"계산",file:"sim.md",body:"공급망 계산",bodyStart:8}],
     report:{state:"none",issues:[],checks:{}}, body:"석유 공급망",bodyStart:6,appZoom:100,
   } : null);
   await import("../../src/article.js");
@@ -17,6 +18,7 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   const type=text=>{input.value=text;input.dispatchEvent(new Event("input"));};
   expect(document.activeElement).toBe(input);
   type("공급망");
+  expect(find("[data-result=c] .palette-snippet")?.textContent).toBe("석유 공급망");
   expect(find("[data-result=c]").textContent).toContain("6행");
   expect(find("[data-result=sim]").textContent).toContain("8행");
   expect(document.querySelectorAll("[data-result]")).toHaveLength(2);
@@ -53,6 +55,8 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   expect(host.getAttribute("aria-label")).toBe("고급 검색, Codex 입력");
   expect(find("#palette-key-tip").textContent).not.toContain("명령");
   expect(input.getAttribute("aria-keyshortcuts")).toContain("Shift+Tab");
+  type("다른 문서에만 있는 구절");
+  expect(find("[data-result]")).toBeNull();
   type("130kW");
   expect(find("[data-result=c]")).toBeTruthy();
   press("Enter");

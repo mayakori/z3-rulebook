@@ -129,7 +129,6 @@
 }
 /* Saved positions still use this invisible anchor for scrollIntoView. */
 #rg-workbench.article .favorite-caret { visibility:hidden; }
-#rg-workbench.article ::highlight(reader-search) { background:var(--tealbg); color:var(--teal); text-decoration:underline; }
 #rg-workbench.article #pin-tools { min-height:35px; padding:3px 8px; gap:5px; flex:none; }
 #rg-workbench.article #pin-tools > button { padding:4px 6px; color:var(--main); border-radius:3px; flex:none; }
 #rg-workbench.article #article-state:not(.notice) { max-width:20%; color:var(--soft); }

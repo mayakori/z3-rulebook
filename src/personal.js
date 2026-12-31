@@ -45,12 +45,40 @@ export function snapshotSheet(state, board, previous, index) {
   };
 }
 
+// Native JSON may return object properties in a different order. List order matters.
+function sameValue(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
+}
+
 // One writer per open project, at most one waiting snapshot per file.
 // Changes to a failed file stay in memory until the user explicitly retries.
 export function personalWriter({ project, personal }, update) {
   const queued = new Map(), failures = new Map();
   const saved = new Map(Object.entries(personal));
   let notice = personal.notice || "", running = null;
+  function matchesSaved(key, value) {
+    return saved.has(key) && sameValue(saved.get(key), value);
+  }
+  async function confirmSaved(key) {
+    saved.delete(key);
+    try {
+      const view = await invoke("refresh_folder", {
+        project, revision: 0, force: false, confirmPersonal: key,
+      });
+      const current = view?.project === project ? view.personal : null;
+      if (current?.confirmedKey === key && Object.hasOwn(current, key)) {
+        saved.set(key, current[key]);
+        notice = current.notice ?? notice;
+      }
+    } catch {
+      // The original save error and latest edit remain pending for retry.
+    }
+  }
   function status() {
     const error = failures.values().next().value;
     update(error ? "저장 안 됨 · 종료 시 변경분이 사라집니다. " + error : notice, !!error);
@@ -66,10 +94,13 @@ export function personalWriter({ project, personal }, update) {
         saved.set(key, value);
         if (result?.notice != null) notice = result.notice;
       } catch (err) {
+        // The write may have committed before the reply was lost. Only a fresh
+        // snapshot for this project can confirm an edit or a return to the old value.
+        await confirmSaved(key);
         if (!queued.has(key)) queued.set(key, value);
         failures.set(key, String(err));
       }
-      if (queued.has(key) && JSON.stringify(queued.get(key)) === JSON.stringify(saved.get(key))) {
+      if (queued.has(key) && matchesSaved(key, queued.get(key))) {
         queued.delete(key);
         failures.delete(key);
       }
@@ -86,7 +117,7 @@ export function personalWriter({ project, personal }, update) {
   return {
     edit(key, value) {
       queued.set(key, value);
-      if (failures.has(key) && JSON.stringify(saved.get(key)) === JSON.stringify(value)) {
+      if (failures.has(key) && matchesSaved(key, value)) {
         failures.delete(key);
         queued.delete(key);
       }

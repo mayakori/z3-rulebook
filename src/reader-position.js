@@ -9,15 +9,22 @@ import { parseMarkdown, readOffset, readRange, sourceOffset, sourcePoint } from 
 export function readerPosition({part,view,active}){
   let restore;
   const pane=()=>$(".reading"),host=()=>$(".markdown-host");
-  function range(from,to=from){
+  function range(from,to=from,segment){
     const cm=view();
-    if(!cm)return readRange(host(),from,to);
+    if(!cm)return readRange(host(),from,to,segment);
     if(!Number.isInteger(from) || !Number.isInteger(to) || from<0 || to<from || to>cm.state.doc.length)return null;
     const a=cm.domAtPos(from),b=cm.domAtPos(to);
     const r=document.createRange();
     r.setStart(a.node,a.offset);
     r.setEnd(b.node,b.offset);
     return r;
+  }
+  function showMatch(from){
+    const cm=view();
+    if(!cm || from>=cm.viewport.from && from<=cm.viewport.to)return;
+    // Bring a virtualized line into the viewport without replacing the
+    // editor selection. The viewport listener repaints the resulting ranges.
+    cm.dispatch({effects:cm.constructor.scrollIntoView(from,{y:"center"})});
   }
   function selection(){
     if(view()){
@@ -62,7 +69,9 @@ export function readerPosition({part,view,active}){
     return {from,inset:rect.top-top,point:run?pointAt(run,point.column-run.column,runs):null};
   }
   function capture(){
-    return {reading:pane().scrollTop,top:$("#body").scrollTop,windowTop:readerScrollHost()?.scrollTop,
+    return {reading:pane().scrollTop,left:pane().scrollLeft,top:$("#body").scrollTop,windowTop:readerScrollHost()?.scrollTop,
+      statement:$("#statement").scrollTop,statementLeft:$("#statement").scrollLeft,
+      factsLeft:$(".facts").scrollLeft,bodyLeft:$("#body").scrollLeft,
       facts:$(".facts").scrollTop,expanded:$$(".facts details").map(d=>d.open),
       folds:$$(".markdown-host details").map(d=>d.open),anchor:anchor(),selection:selection(),
       active:active(),version:part().contentVersion};
@@ -81,6 +90,11 @@ export function readerPosition({part,view,active}){
     if(position.expanded)$$(".facts details").forEach((d,i)=>d.open=!!position.expanded[i]);
     if(same && position.folds)$$(".markdown-host details").forEach((d,i)=>d.open=position.folds[i] ?? d.open);
     $(".facts").scrollTop=position.facts || 0;
+    $(".facts").scrollLeft=position.factsLeft || 0;
+    $("#statement").scrollTop=position.statement || 0;
+    $("#statement").scrollLeft=position.statementLeft || 0;
+    scroll.scrollLeft=position.left || 0;
+    $("#body").scrollLeft=position.bodyLeft || 0;
     $("#body").scrollTop=position.top || 0;
     const outer=readerScrollHost();
     if(outer)outer.scrollTop=position.windowTop || 0;
@@ -127,5 +141,5 @@ export function readerPosition({part,view,active}){
   $("#body").addEventListener("load",ev=>{
     if(ev.target.closest(".markdown-host") && !ev.target.matches(".cm-widgetBuffer"))restore?.();
   },true);
-  return {capture,range,reset,selection,preserve,reveal,cancel};
+  return {capture,range,reset,selection,preserve,reveal,showMatch,cancel};
 }

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { emptySearch, findTargets, match, normalize, recordSearch } from "../../src/palette-model.js";
+import { emptySearch, findTargets, normalize, recordSearch, searchQuery } from "../../src/palette-model.js";
+
+const match=(value,field,text,options)=>searchQuery(text,options).match(value,field);
 
 test("F09B ranks title initials and arithmetic without matching descriptions",()=>{
   const docs=[
@@ -22,8 +24,24 @@ test("F09B ranks title initials and arithmetic without matching descriptions",()
   })) expect(match(title,"name",key),key).toMatchObject([{rank:0,indices:[0,1]}]);
   expect(match("까따빠싸짜","name","ㄲㄸㅃㅆㅉ")).toMatchObject([{rank:0,indices:[0,1,2,3,4]}]);
   expect(match("가가","name","ㄲ")).toEqual([]);
-  for (const field of ["text","formula","body","id","file"])
+  for (const field of ["text","formula","body","id","file"]) {
     expect(match("출력 상한",field,"ㅊㄽㅎ")).toEqual([]);
+    expect(match("출력 상한",field,"cftg")).toEqual([]);
+    expect(match("출력 상한",field,"ㅊ",{composing:true})).toEqual([]);
+  }
+  for (const field of ["name","heading"]) {
+    expect(match("출력 상한",field,"ㅊ")).toEqual([]);
+    expect(match("출력 상한",field,"ㅊ",{composing:true})).toMatchObject([{indices:[0]}]);
+    expect(match("😀 출력 상한",field,"C FTG")).toMatchObject([{indices:[2,3,5,6]}]);
+    expect(match("출력 상한",field," \t")).toEqual([]);
+  }
+  expect(match("공급", "body","공급망")).toMatchObject([{rank:5,indices:[0,1]}]);
+  expect(match("100 kW × 1.3 = 130 kW","formula","13kW")).toMatchObject([{indices:[15,16,19,20]}]);
+  expect(match("가가가","body","가가",{all:true})).toMatchObject([{indices:[0,1]},{indices:[1,2]}]);
+  const repeated=[...docs,{id:"e",kind:"node",name:"CFTG"}];
+  expect(findTargets({docs:repeated,mode:"find"},"cftg").map(row=>row.id)).toEqual(["e","c"]);
+  expect(findTargets({docs,mode:"find"},"   ")).toEqual([]);
+  expect(findTargets({docs,mode:"add"}," ").filter(row=>row.hits.length)).toEqual([]);
   expect(match("문서ㄽ","text","문서ㄽ")).toMatchObject([{indices:[0,1,2]}]);
   expect(normalize("ㅊ ㄽㅎ")).toBe("ㅊㄽㅎ");
   expect(recordSearch(emptySearch(),"ㅊㄽㅎ").items[0].text).toBe("ㅊㄽㅎ");

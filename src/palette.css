@@ -82,6 +82,11 @@
 }
 #rg-workbench .palette-option mark, #rg-workbench #palette-evidence mark,
 #rg-workbench mark.palette-hit { color:var(--teal); background:var(--tealbg); text-decoration:underline; text-underline-offset:2px; }
+#rg-workbench.article ::highlight(rulegraph-reader-find) {
+  color:var(--teal);
+  background-color:var(--tealbg);
+  text-decoration:underline;
+}
 #rg-workbench .palette-option mark { color:var(--accent); background:none; font-weight:700; }
 #rg-workbench #palette-evidence { padding:8px 12px; overflow-wrap:anywhere; color:var(--ink); background:var(--tealbg); border-left:2px solid var(--teal); }
 #rg-workbench #palette-evidence { position:relative; padding-right:36px; }
@@ -103,6 +108,7 @@
 #rg-workbench #palette-confirm [data-yes] { color:white; background:var(--brand); }
 @container palette (max-width:420px) {
   #rg-workbench .palette-name small, #rg-workbench #palette-key { display:none; }
+  #rg-workbench.article .palette-option[data-result] .palette-name small { display:inline; }
   #rg-workbench .palette-group { width:auto; }
   #rg-workbench .palette-snippet { padding-left:0; }
   #rg-workbench .palette-option { padding-inline:6px; }
