@@ -1,9 +1,9 @@
-import { $, ic, shortcuts } from "./common.js";
+import { $, ic, root, shortcuts } from "./common.js";
 import { waitForZoom } from "./app-zoom.js";
 import { pinKey, pointAt, relocate, shortcut } from "./favorite-model.js";
 import { parseMarkdown, readOffset, readRange, sourcePoint, sourceOffset } from "./reader-markdown.js";
 
-export function installFavoriteReader(history, editing, {view,dirty,selectTab}) {
+export function installFavoriteReader(history, editing, {view,dirty,selectTab,revealPoint}) {
   const title = $("#article-star"),
     tools = $("#pin-tools"),
     button = $("#position-star"),
@@ -317,13 +317,15 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab}) 
     }
     if (msg.type === "locate") {
       if(msg.item.id!==part.id && !selectTab(msg.item.id))return;
+      $(".markdown-host").focus({preventScroll:true});
+      if(document.hasFocus())root.classList.remove("window-blurred");
       if (msg.item.lost || !locate(msg.item)) {
         active = range = null;
         repair = msg.item;
         title.disabled = true;
         paint();
         layout();
-      }
+      }else revealPoint(sourceOffset(part,active.point));
       send({ type: "located", point: active?.point, lost: !active });
     }
   }

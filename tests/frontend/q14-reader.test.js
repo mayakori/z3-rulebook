@@ -98,7 +98,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
     point: { line: 12, column: 3 },
   });
   acknowledge();
-  const restored = sent.at(-2).item || sent.at(-1).item;
+  const restored = sent.at(-1).item;
   find("[role=tab][data-id=r]").click();
   state(1, [JSON.stringify(["position", "r", 8, 7])]);
   find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -107,6 +107,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
   find(".favorite-caret").scrollIntoView = reveal;
   channel.onmessage({ data: { type: "locate", item: restored } });
   expect(find("[role=tab][aria-selected=true]").dataset.id).toBe("guide");
+  expect(document.activeElement).toBe(find(".markdown-host"));
   await vi.waitFor(() => expect(reveal.mock.calls.length).toBeGreaterThan(1));
   expect(sent.at(-1)).toMatchObject({ type: "located", point: restored.point, lost: false });
   state(1, [], true);

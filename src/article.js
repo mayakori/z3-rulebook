@@ -17,7 +17,7 @@ import { watchReaderTheme } from "./reader-theme.js";
 
 const body=$("#body"),status=$("#article-state");
 const bindAppearance=readerAppearance(shortcuts);
-const states=new Map();
+const states=new Map(),carets=new Map();
 let current,project="",revision=0,parts=[],part,view,stopTheme,widths,busy=false,unavailable=false;
 const selected=()=>part;
 const visible=()=>part && editor.visible(part);
@@ -32,7 +32,7 @@ function focus(){
 const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
 const editor=installReaderHistory({
   current:()=>current,selected,display,paintTabs,notify,
-  forget(id){states.delete(id);},
+  forget(id){states.delete(id);carets.delete(id);},
   redraw(){
     const page=position.capture();
     palette.close();
@@ -54,7 +54,7 @@ const navigation=installReaderNavigation({
   },
 });
 const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || navigation.pending() || unavailable,{
-  view:()=>view,dirty:editor.dirty,selectTab:id=>navigation.tab(id,{locate:true}),
+  view:()=>view,dirty:editor.dirty,selectTab:id=>navigation.tab(id,{locate:true}),revealPoint:position.reveal,
 });
 const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify});
 const search=installReaderSearch({parts:()=>parts,selected,visible:editor.visible,tab:navigation.tab,position});
@@ -64,8 +64,9 @@ const palette=installPalette({
 });
 
 function setup(){
-  body.innerHTML=`<aside class="facts" aria-label="문서 정보"></aside>
-    <div id="reader-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="검증 패널 폭"></div>
+  body.innerHTML=`<aside class="facts" id="reader-facts" aria-label="문서 정보"></aside>
+    <div id="reader-divider" role="separator" tabindex="0" aria-orientation="vertical"
+      aria-controls="reader-facts" aria-label="검증 패널 폭"></div>
     <section class="documents">
       <div class="tab-bar">
         <button id="prev-tabs" aria-label="이전 탭 보기" hidden>${ic("left")}</button>
@@ -132,17 +133,20 @@ function paintTabs(){
     fitTabs(true);
   }
 }
-let mountedId;
+let mountedId,mountedVersion;
 function mount(page={}){
   position.cancel();
   if(view){
     if(editor.dirty(mountedId))states.set(mountedId,view.state);
+    if(view.state.selection.main.empty)
+      carets.set(mountedId,{version:mountedVersion,anchor:view.state.selection.main.head});
     view.destroy();
     view=null;
   }
   document.getSelection()?.removeAllRanges();
   const source=visible();
   mountedId=part.id;
+  mountedVersion=source.contentVersion;
   const text=part.kind==="node" && part.intro?.description;
   $(".node-description").hidden=!text;
   $(".node-description").textContent=text || "";
@@ -153,8 +157,10 @@ function mount(page={}){
   if(editing){
     const caret=page.active && sourceOffset(source,page.active.point);
     const selection=page.version===source.contentVersion ? page.selection : null;
+    const saved=carets.get(part.id);
+    const previous=saved?.version===source.contentVersion ? saved : undefined;
     view=mountEditor(source,host,{
-      selection:selection || (caret!=null?{anchor:caret}:undefined),state:states.get(part.id),
+      selection:selection || (caret!=null?{anchor:caret}:previous),state:states.get(part.id),
       onChange(text){
         editor.input(part,text);
         search.clear();
@@ -163,7 +169,7 @@ function mount(page={}){
       onViewport:()=>requestAnimationFrame(()=>search.refresh()),
     });
   }else if(typeof source.body==="string")renderMarkdown(source,host);
-  else host.innerHTML=source.html || '<p class="muted">작성된 세부 설명이 없습니다.</p>';
+  else host.textContent="원본을 확인할 수 없습니다.";
   for(const link of host.querySelectorAll("[data-doc-link]")){
     link.setAttribute("aria-haspopup","menu");
     link.title="클릭은 현재 창에서, Ctrl+클릭은 새 창에서 열기";
@@ -210,6 +216,7 @@ function display(data,page){
   if(!sameProject){
     stopTheme?.();
     states.clear();
+    carets.clear();
     stopTheme=watchReaderTheme($(".reading"),data.documentTheme);
   }
   current=data;
@@ -290,9 +297,10 @@ export async function readerControl({command,args,project:target}){
   }
   if(command!=="locate")throw Error("UNSUPPORTED_COMMAND");
   if(args.line){
-    const block=$$(".markdown-host [data-row]").find(el=>+el.dataset.row===args.line)
-      || $$(".markdown-host [data-k]").find(el=>el.dataset.k==="row-"+args.line);
+    const block=$$(".markdown-host [data-row],.markdown-host [data-k]").find(el=>
+      !el.closest(".note-embed") && (+el.dataset.row===args.line || el.dataset.k==="row-"+args.line));
     if(!block)throw Error("APPLY_UNCONFIRMED:source block mismatch");
+    for(let el=block;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;
     block.classList.add("cli-location");
     block.scrollIntoView({block:"center"});
     body.addEventListener("click",()=>block.classList.remove("cli-location"),{once:true});
