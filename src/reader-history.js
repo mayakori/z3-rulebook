@@ -13,7 +13,7 @@ export function articleParts(data){
 export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,composing,unavailable,notify,forget,confirmBody}){
   const drafts=new Map();
   const edit=$("#body-edit"),message=$("#body-message"),retry=$("#body-retry"),compare=$("#reader-conflict");
-  let project,editing=false,epoch=0,registered=false,registration=Promise.resolve(true);
+  let project,editing=false,epoch=0,registered,registration=Promise.resolve(true);
   let timer,writer,closing=false,refreshPending=false,arming=false;
   const history=workHistory({
     controls:true,commands:shortcuts.commands,
@@ -26,16 +26,21 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     const draft=drafts.get(part.id);
     return draft?{...draft.base,body:draft.text,documents:part.documents}:part;
   };
-  function protect(next=hasChanges() || editing){
-    if(next===registered)return registration;
+  function register(next,reset=false){
     registered=next;
-    registration=registration.then(()=>invoke("set_article_editing",{editing:next})).then(()=>true,error=>{
-      registered=!next;
+    registration=registration.then(()=>invoke("set_article_editing",{editing:next,...(reset && {reset})})).then(()=>true,error=>{
+      if(registered===next)registered=undefined;
       notify("편집 상태 등록 실패 · "+error);
       return false;
     });
     return registration;
   }
+  function protect(next=hasChanges() || editing){
+    return next===registered ? registration : register(next);
+  }
+  // Reloading replaces the JS editor, but the native window survives with
+  // its prior guard and possibly an unanswered close request.
+  register(false,true);
   function state(d){
     if(!d)return "";
     if(d.missing)return "원본 확인 불가";
@@ -279,6 +284,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   window.addEventListener("finish-body-edit",async ev=>{
     if(closing)return;
     closing=true;
+    const action=ev.detail || "reader";
     let proceed=false;
     try{
       // A navigation can be waiting for this writer. Only the close path
@@ -294,12 +300,20 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
           editing=false;
           redraw();
         }
-        proceed=await protect() && !hasChanges();
+        // A native prompt is evidence that the guard may still be armed,
+        // even if a previous registration already reported a clean editor.
+        if(!hasChanges())proceed=await register(false) && !hasChanges();
       }
     }catch(error){notify(String(error));}
     try{
-      await invoke("finish_article_edit",{action:ev.detail || "reader",proceed});
-    }catch(error){notify(String(error));}
+      await invoke("finish_article_edit",{action,proceed});
+    }catch(error){
+      // A failed reply can leave the native request pending and block every
+      // later close. Only cancel it, never retry an unconfirmed approval.
+      try{await invoke("finish_article_edit",{action,proceed:false});}
+      catch{/* The first reply may already have consumed this request. */}
+      notify(String(error));
+    }
     finally{
       closing=false;
       tools();
@@ -335,6 +349,11 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   });
   window.addEventListener("pagehide",()=>clearTimeout(timer),{once:true});
   return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,
+    async savePending(){
+      if(blocked() || navigating() || composing())return false;
+      await flush();
+      return !hasChanges() && !blocked() && !navigating() && !composing();
+    },
     status:id=>state(drafts.get(id)),editing:()=>editing,epoch:()=>epoch,
     writing:()=>!!writer,beforeNavigate:()=>writer,refreshing:()=>refreshPending};
 }

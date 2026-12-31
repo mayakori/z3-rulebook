@@ -220,6 +220,17 @@ impl Workspace {
             .unwrap_or(false)
     }
 
+    // Reloading a WebView discards its pending JS callback, not its HWND.
+    // Cancel only that callback, never grant a previous close or folder switch.
+    pub(super) fn reset_editor(&self, label: &str) -> Result<(), String> {
+        let mut pending = self.resolutions.lock().map_err(|_| LOCK_ERROR)?;
+        self.set_editing(label, false)?;
+        if let Some(old) = pending.remove(label) {
+            let _ = old.answer.send(false);
+        }
+        Ok(())
+    }
+
     pub(super) fn begin_resolution(
         &self,
         label: &str,

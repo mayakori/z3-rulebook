@@ -3,7 +3,7 @@ use super::*;
 
 const CHANGED: &str = "원본이 변경되거나 ID가 겹칩니다. 최신 문서를 확인하세요.";
 
-fn replace_body(doc: &Document, raw: &str, body: &str) -> Result<String, String> {
+pub(super) fn body_offset<'a>(doc: &Document, raw: &'a str) -> (usize, &'a str) {
     // parse() counts normalized lines. Walk the original bytes to retain the
     // exact frontmatter including BOM, comments and mixed line endings.
     let mut start = 0;
@@ -23,6 +23,11 @@ fn replace_body(doc: &Document, raw: &str, body: &str) -> Result<String, String>
         };
         start += newline.len();
     }
+    (start, newline)
+}
+
+fn replace_body(doc: &Document, raw: &str, body: &str) -> Result<String, String> {
+    let (start, newline) = body_offset(doc, raw);
     let mut next = raw[..start].to_owned();
     if !next.ends_with(['\n', '\r']) && !body.is_empty() {
         next.push_str(newline);
@@ -337,10 +342,16 @@ pub fn release_article_edit(window: WebviewWindow, ticket: String) -> Result<(),
 }
 
 #[tauri::command]
-pub fn set_article_editing(window: WebviewWindow, editing: bool) -> Result<(), String> {
-    window
-        .state::<Workspace>()
-        .set_editing(window.label(), editing)
+pub fn set_article_editing(
+    window: WebviewWindow,
+    editing: bool,
+    reset: Option<bool>,
+) -> Result<(), String> {
+    let workspace = window.state::<Workspace>();
+    if !editing && reset == Some(true) {
+        return workspace.reset_editor(window.label());
+    }
+    workspace.set_editing(window.label(), editing)
 }
 
 #[tauri::command]

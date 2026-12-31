@@ -882,6 +882,7 @@ test("F16 autosave keeps search previews and waits for navigation and IME",async
 
 test("F16 closing drains in-flight changes without a save dialog",async()=>{
   const first=Promise.withResolvers(),second=Promise.withResolvers();
+  const registrations=command("set_article_editing").length;
   write=()=>command("save_article_body").length===1 ? first.promise : second.promise;
   key("e");
   await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
@@ -900,7 +901,7 @@ test("F16 closing drains in-flight changes without a save dialog",async()=>{
   expect(command("finish_article_edit")).toEqual([]);
   second.resolve(publish(command("save_article_body")[1]));
   await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
-  expect(command("set_article_editing")).toEqual([{editing:true},{editing:false}]);
+  expect(command("set_article_editing").slice(registrations)).toEqual([{editing:true},{editing:false}]);
   expect(find("dialog[open]")).toBeNull();
 });
 

@@ -70,7 +70,9 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   expect(input.value).toBe(draft);
   press("Escape");
   expect(document.activeElement).toBe(find(".reading"));
-  expect(ipc.mock.calls.filter(([cmd])=>cmd!=="read_article")).toEqual([]);
+  expect(ipc.mock.calls.filter(([cmd])=>cmd!=="read_article")).toEqual([
+    ["set_article_editing",{editing:false,reset:true}],
+  ]);
   press("p",{ctrlKey:true});
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"abc"});
 });

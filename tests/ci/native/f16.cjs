@@ -52,6 +52,27 @@ async function closeAfterTyping(app, reader, dir, escape) {
   assert.ok(after.startsWith(saved) && after.endsWith(last), "closing must flush the last edit");
 }
 
+async function expectCaptionAfterReload(app) {
+  // Development reloads replace JS while the native window keeps its identity.
+  const reader = await openReader(app);
+  const {page} = reader;
+  await page.locator("#body-edit").click();
+  await page.locator(".cm-content").waitFor();
+  await page.reload();
+  await page.locator(".reading .markdown-host").first().waitFor();
+  await page.locator("#body-edit[aria-pressed=false]:enabled").waitFor();
+  try {
+    await closeReader(app, reader, true);
+  } catch (e) {
+    if (!page.isClosed()) {
+      const notice = await page.locator("#article-state").innerText();
+      throw new Error("caption after reload: " + notice + " · " + e.message);
+    }
+    throw e;
+  }
+  assert.ok(!app.page.isClosed());
+}
+
 async function expectReadingFocus(page, row) {
   const pane = page.locator(".reading");
   const text = pane.locator("p [data-row]").first();
@@ -183,53 +204,38 @@ async function expectUninterruptedSearch(page) {
   await selected(page, "c");
 }
 
-// Compare the displayed pixels with the two endpoints at exactly the same
-// coordinates. Neither opacity nor a mask changes layout or hit testing.
-async function verifyOverlap(page) {
+// Changing a highlighted word behind the popup must not affect its pixels.
+async function verifyOpaqueResults(page) {
   const { PNG } = require(path.resolve("A/tests/frontend/node_modules/playwright-core/lib/utilsBundle.js"));
-  const host = page.locator("#command-palette");
-  const hit = page.locator("#statement .palette-hit").first();
-  const box = await hit.boundingBox();
-  const count = await page.locator("#palette-count").evaluate(el => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const {left,right} = range.getBoundingClientRect();
-    return {left,right};
-  });
-  assert.ok(box.x + box.width <= count.left || box.x >= count.right, "the result count needs clear space");
-  const mid = await hit.evaluate(el => {
+  const mark = page.locator("#statement .palette-hit").first();
+  const overlap = await mark.evaluate(el => {
     const r=el.getBoundingClientRect();
-    return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)?.closest("#palette-popup") != null;
+    const host=document.querySelector("#command-palette");
+    const menu=host.querySelector("#palette-popup");
+    const box=menu.getBoundingClientRect();
+    const style=getComputedStyle(host);
+    return {left:Math.max(box.left+1,r.left), top:Math.max(box.top+1,r.top),
+      right:Math.min(box.right-1,r.right), bottom:Math.min(box.bottom-1,r.bottom),
+      opaque:style.maskImage==="none" && style.opacity==="1" && !document.querySelector("#reader-find-mask"),
+      scale:devicePixelRatio};
   });
-  assert.ok(mid, "statement must be under the interactive popup");
-  const client = await page.context().newCDPSession(page);
-  const pixels = async () => PNG.sync.read(Buffer.from((await client.send("Page.captureScreenshot")).data, "base64"));
-  const style = await host.getAttribute("style");
+  assert.ok(overlap.opaque && overlap.right>overlap.left && overlap.bottom>overlap.top, JSON.stringify(overlap));
+  const cdp = await page.context().newCDPSession(page);
+  const screenshotPixels = async () => PNG.sync.read(Buffer.from((await cdp.send("Page.captureScreenshot")).data,"base64"));
+  const old = await mark.getAttribute("style");
   try {
-    const visible = await pixels();
-    await host.evaluate(el => el.style.setProperty("mask-image", "none", "important"));
-    const opaque = await pixels();
-    await host.evaluate(el => el.style.opacity="0");
-    const underneath = await pixels();
-    const scale = visible.width / await page.evaluate(() => innerWidth);
-    function delta(left, width) {
-      let change=0, distance=0;
-      for (let y=Math.ceil((box.y+2)*scale); y<(box.y+box.height-2)*scale; y++)
-        for (let x=Math.ceil(left*scale); x<(left+width)*scale; x++)
-          for (let c=0; c<3; c++) {
-            const i=4*(y*visible.width+x)+c;
-            change += Math.abs(visible.data[i]-opaque.data[i]);
-            distance += Math.abs(underneath.data[i]-opaque.data[i]);
-          }
-      assert.ok(distance>500, "sample must contain contrasting text");
-      return change/distance;
+    const first=await screenshotPixels();
+    await mark.evaluate(el=>el.style.setProperty("background", "#ff00ff", "important"));
+    const second=await screenshotPixels();
+    const scale=first.width / await page.evaluate(()=>innerWidth);
+    for(let y=Math.ceil(overlap.top*scale);y<Math.floor(overlap.bottom*scale);y++){
+      const offset=4*y*first.width;
+      const strip=img=>img.data.subarray(offset+4*Math.ceil(overlap.left*scale),offset+4*Math.floor(overlap.right*scale));
+      assert.deepEqual(strip(first),strip(second),"no highlight bleed through the results list");
     }
-    const through = delta(box.x+2,box.width-4);
-    assert.ok(through>0.55 && through<0.97, "limited transparency at the match: "+through);
-    assert.ok(delta(box.x+box.width+5,22)<0.05, "neighboring popup content must stay opaque");
   } finally {
-    await host.evaluate((el,style) => el.setAttribute("style",style), style);
-    await client.detach();
+    await mark.evaluate((el,old)=>old==null ? el.removeAttribute("style") : el.setAttribute("style",old),old);
+    await cdp.detach();
   }
 }
 
@@ -249,9 +255,9 @@ async function expectStatementSearch(page) {
   const initial = await popup.boundingBox();
   await statement.hover();
   await page.waitForFunction(() => document.querySelector('#palette-results [aria-selected="true"]')?.textContent.includes("대당 최대"));
-  await page.waitForFunction(() => getComputedStyle(document.querySelector("#command-palette")).maskImage !== "none");
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
   await screenshot(page, "statement-hover");
-  await verifyOverlap(page);
+  await verifyOpaqueResults(page);
   assert.deepEqual(await metrics(), normal, "hover must leave the statement height and the body in place");
   assert.deepEqual(await popup.boundingBox(), initial);
   assert.equal(await row.locator(".palette-hit").first().textContent(), "석유");
@@ -625,6 +631,7 @@ single("F16.READING", async (app, row) => {
   await app.page.keyboard.press("Control+0");
   await app.page.waitForFunction(() =>
     document.documentElement.style.getPropertyValue("--app-zoom") === "1");
+  await expectCaptionAfterReload(app);
   const first = await openReader(app), page = first.page;
   const errors = [];
   page.on("pageerror", e => errors.push(e.name));
