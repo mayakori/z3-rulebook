@@ -5,6 +5,7 @@
   grid-template-rows: auto minmax(432px, 1fr) auto;
   background: var(--surface);
   --border: 1px solid var(--stroke);
+  --canvas-highlight-width: 2px;
 }
 .f18 #rg-workbench > .rg-window {
   grid-area: 2/1;
@@ -14,7 +15,11 @@
   --minimum: 0px;
 }
 #rg-workbench :is(.rg-main,.rg-library,.rg-scene,.rg-board,.rg-side,#library) { min-height: 0 }
-#rg-workbench :is(button,input,select):focus-visible { outline: 2px solid var(--main); outline-offset: -2px }
+#rg-workbench :is(button,input,select):focus-visible,
+#rg-workbench .tour-focus {
+  outline: var(--canvas-highlight-width) solid var(--main);
+  outline-offset: calc(-1 * var(--canvas-highlight-width));
+}
 #guide, #questions { font-size: 13px; background: var(--surface); line-height: 1.45 }
 #rg-workbench :is(#guide,#questions) button {
   min-height: 28px;
@@ -166,8 +171,14 @@
 /* A canvas draws its stripe on the row, a folder on the button itself.
    Apply selection and deselection immediately in both cases. */
 #rg-workbench #tree .rg-folder { transition-property: color }
+#rg-workbench #tree .rg-lib-row.is-active,
 #rg-workbench #tree .rg-folder.is-active:not(.drop-target,.ghost-blocked) {
-  box-shadow: inset 2px 0 var(--main);
+  box-shadow: inset var(--canvas-highlight-width) 0 var(--main);
+}
+#rg-workbench #explorer .drop-target,
+#rg-workbench #tree.drop-root,
+#rg-workbench #tree .canvas-marquee {
+  box-shadow: inset 0 0 0 var(--canvas-highlight-width) var(--main);
 }
 /* Keep the receiving list behind the precise insert line. Neither moves a row
    or intercepts a pointer. The folder button retains its own inside outline. */
@@ -183,13 +194,17 @@
   z-index: 3;
   pointer-events: none;
   background: color-mix(in srgb,var(--main) 9%,transparent);
-  border: 1px solid color-mix(in srgb,var(--main) 55%,transparent);
+  border: var(--canvas-highlight-width) solid color-mix(in srgb,var(--main) 55%,transparent);
 }
-/* Match the full-width 2px insert edge in the app's favorites tree. */
+/* Share the folder's lower edge instead of stacking two borders. */
+#rg-workbench #tree h3:has(> .rg-folder:is(.drop-target,.tour-focus)) + .drop-list::after {
+  top: calc(-1 * var(--canvas-highlight-width));
+}
+/* Match the full-width insert edge in the app's favorites tree. */
 #rg-workbench #tree .canvas-insertion {
   position: absolute;
   inset-inline: 0;
-  height: 2px;
+  height: var(--canvas-highlight-width);
   z-index: 4;
   pointer-events: none;
   background: var(--main);
@@ -199,8 +214,6 @@
 
 /* Playback points at the actual controls and leaves them available for use. */
 #rg-workbench .tour-focus {
-  outline: 2px solid var(--main);
-  outline-offset: -2px;
   background-color: var(--wash);
   color: var(--main);
 }
@@ -214,7 +227,7 @@
   padding-top: 4px;
   background: color-mix(in srgb,var(--paper) 96%,transparent);
   color: var(--ink);
-  border: 1px solid var(--main);
+  border: var(--canvas-highlight-width) solid var(--main);
   border-radius: 5px;
   font-size: 13px;
   font-weight: 550;
@@ -256,10 +269,10 @@
 #rg-workbench #canvas-ghost[data-kind=blocked] { border-color: var(--hot) }
 #rg-workbench #canvas-ghost[data-kind=blocked] .ghost-action { background: var(--hotbg); color: var(--hot) }
 #rg-workbench #canvas-ghost .ghost-action .rg-i { color: inherit }
-#rg-workbench #explorer .ghost-blocked { box-shadow: inset 0 0 0 2px var(--hot) }
+#rg-workbench #explorer .ghost-blocked { box-shadow: inset 0 0 0 var(--canvas-highlight-width) var(--hot) }
 #rg-workbench .dragging-entries [data-entry][aria-pressed=true] { opacity: .65 }
 #rg-workbench .dragging-entries #tree { cursor: grabbing }
-#rg-workbench #canvas-drop { z-index: 7 }
+#rg-workbench #canvas-drop { z-index: 7; border-width: var(--canvas-highlight-width) }
 /* Keep the graph tools in hit testing as the pointer crosses the board. */
 #rg-workbench #rg-board:has(#canvas-drop:not([hidden])) :is(.rg-align,.rg-zoom) { visibility: visible }
 @media (prefers-reduced-motion: no-preference) {
