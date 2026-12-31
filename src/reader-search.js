@@ -11,40 +11,81 @@ function overlap(a,b){
   if(left<right && top<bottom)return {left,top,right,bottom};
 }
 
+// Cache only live DOM references between redraws. A single initial can
+// highlight every syllable, even within one long, wrapped text node.
+function matchGroups(){
+  const ranges=globalThis.CSS?.highlights?.get(name) || [];
+  const groups=[[null,$$("mark.palette-hit")]],size=64;
+  for(const [node,hits] of Map.groupBy(ranges,r=>r.startContainer===r.endContainer ? r.startContainer : null)){
+    if(!node || hits.length<=size){
+      groups.push([node?.parentElement,hits]);
+      continue;
+    }
+    for(let i=0;i<hits.length;i+=size){
+      const batch=hits.slice(i,i+size),span=document.createRange();
+      span.setStart(node,Math.min(...batch.map(r=>r.startOffset)));
+      span.setEnd(node,Math.max(...batch.map(r=>r.endOffset)));
+      groups.push([span,batch]);
+    }
+  }
+  return groups;
+}
+
 // The palette itself paints an opaque background behind the list. Mask both
 // in one layer so hit testing, focus and the caption stay unchanged.
 function readerMatchMask(){
   const host=$("#command-palette"),popup=$("#palette-popup"),list=$("#palette-results");
+  const count=$("#palette-count"),label=document.createRange();
   $("svg > defs").insertAdjacentHTML("beforeend",`<mask id="reader-find-mask" maskContentUnits="objectBoundingBox"
     style="forced-color-adjust:none"><rect width="1" height="1" fill="white"/>
     <path fill="#333" stroke="#aaa" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/></mask>`);
   const path=$("#reader-find-mask path");
-  let frame;
+  let frame,groups;
   function clear(){
     if(frame)cancelAnimationFrame(frame);
     frame=null;
+    groups=null;
+    count.style.removeProperty("text-align");
     host.style.removeProperty("mask-image");
+  }
+  function* candidates(menu){
+    for(const [source,hits] of groups??=matchGroups()){
+      const bounds=source?.getBoundingClientRect?.();
+      if(!bounds?.height || bounds.bottom>menu.top && bounds.top<menu.bottom)yield* hits;
+    }
   }
   function draw(){
     frame=null;
     const box=host.getBoundingClientRect(),menu=popup.getBoundingClientRect();
     if(popup.hidden || !box.width || !box.height)return clear();
+    // Project both alignments from the same measurements to avoid flipping
+    // the count back and forth as the highlights move behind it.
+    label.selectNodeContents(count);
+    const text=label.getBoundingClientRect?.(),bar=count.getBoundingClientRect();
+    const width=text && text.width+parseFloat(getComputedStyle(count).paddingLeft)+2;
+    let startCovered=false,endCovered=false;
     let d="";
-    const ranges=globalThis.CSS?.highlights?.get(name) || [];
-    for(const hit of [...$$("mark.palette-hit"),...ranges]){
+    const clips=new Map();
+    for(const hit of candidates(menu)){
       for(const line of hit.getClientRects?.() || []){
         let area=overlap(line,menu);
         // Client rects include scrolled-out lines and truncated tab labels.
         for(let el=(hit.startContainer || hit).parentElement;area && el;el=el.parentElement){
-          if(/auto|scroll|hidden|clip/.test(getComputedStyle(el).overflow))
-            area=overlap(area,el.getBoundingClientRect());
+          if(!clips.has(el))clips.set(el,/auto|scroll|hidden|clip/.test(getComputedStyle(el).overflow)
+            && el.getBoundingClientRect());
+          if(clips.get(el))area=overlap(area,clips.get(el));
         }
         if(!area)continue;
         const {left,top,right,bottom}=area;
+        if(text && top<text.bottom && bottom>text.top){
+          startCovered ||= left<bar.left+width;
+          endCovered ||= right>bar.right-width;
+        }
         d+=`M${left-box.left} ${top-box.top}h${right-left}v${bottom-top}H${left-box.left}Z`;
       }
     }
-    if(!d)return clear();
+    count.style.textAlign=startCovered && !endCovered ? "end" : "";
+    if(!d)return host.style.removeProperty("mask-image");
     path.setAttribute("transform",`scale(${1/box.width} ${1/box.height})`);
     path.setAttribute("d",d);
     host.style.maskImage="url(#reader-find-mask)";
@@ -62,7 +103,7 @@ function readerMatchMask(){
     window.removeEventListener("scroll",schedule,true);
     window.removeEventListener("app-zoom",schedule);
   },{once:true});
-  return {schedule,clear};
+  return {refresh(){groups=null;schedule();},clear};
 }
 
 // A matched line can be much further down than its paragraph. A short
@@ -282,7 +323,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
         const el=location.startContainer.parentElement;
         restoreInset=revealReaderMatch(el.closest(blockSelector) || el,location);
       }
-      (mask??=readerMatchMask()).schedule();
+      (mask??=readerMatchMask()).refresh();
     };
     redraw();
     if(scroll && fact){

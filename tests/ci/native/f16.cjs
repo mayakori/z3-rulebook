@@ -190,6 +190,13 @@ async function verifyOverlap(page) {
   const host = page.locator("#command-palette");
   const hit = page.locator("#statement .palette-hit").first();
   const box = await hit.boundingBox();
+  const count = await page.locator("#palette-count").evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const {left,right} = range.getBoundingClientRect();
+    return {left,right};
+  });
+  assert.ok(box.x + box.width <= count.left || box.x >= count.right, "the result count needs clear space");
   const mid = await hit.evaluate(el => {
     const r=el.getBoundingClientRect();
     return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)?.closest("#palette-popup") != null;

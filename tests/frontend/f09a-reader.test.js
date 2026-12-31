@@ -10,7 +10,8 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     revision:1, project:"reader-test", appZoom:100,
     doc:{id:"c",kind:"relation",name:"출력 상한",file:"c.md",nodes:["power"],notes:[],text},
     report:{state:"none",issues:[],checks:{}},related:[],nodes:[{id:"power",name:"총출력"}],
-    extras:[],body:"총출력",bodyStart:9,contentVersion:"v1",
+    extras:[{id:"many",name:"설비",title:"설비",file:"many.md",bodyStart:1,contentVersion:"m1",body:"가".repeat(256)}],
+    body:"총출력",bodyStart:9,contentVersion:"v1",
   } : null);
   await import("../../src/article.js");
   await vi.waitFor(()=>expect(find("#statement .original")?.textContent).toBe(text));
@@ -23,6 +24,7 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     new KeyboardEvent("keydown",{key,ctrlKey,bubbles:true,cancelable:true}));
   const scrolled=[];
   const old=Element.prototype.scrollIntoView;
+  const rangeBox=Range.prototype.getBoundingClientRect;
   Element.prototype.scrollIntoView=function(){scrolled.push(this);facts.scrollTop=120;statement.scrollTop=40;};
   const palette=find("#command-palette"),popup=find("#palette-popup");
   const hostBox=vi.spyOn(palette,"getBoundingClientRect").mockReturnValue(new DOMRect(100,0,340,240));
@@ -80,7 +82,31 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     expect(document.activeElement).toBe(reading);
     expect(find(".palette-hit")).toBeNull();
     expect(palette.style.maskImage).toBe("");
+
+    // A single initial can match every syllable of one long, wrapped run.
+    press("f",true);
+    input.dispatchEvent(new CompositionEvent("compositionstart"));
+    input.dispatchEvent(new CompositionEvent("compositionupdate",{data:"ㄱ"}));
+    const many=CSS.highlights.get("rulegraph-reader-find");
+    expect(many.size).toBe(256);
+    let y=500;
+    const row=offset=>y+Math.floor(offset/16)*20;
+    Range.prototype.getBoundingClientRect=function(){
+      return new DOMRect(120,row(this.startOffset),280,row(this.endOffset)-row(this.startOffset)+20);
+    };
+    const measure=vi.fn(function(){return [this.getBoundingClientRect()];});
+    for(const hit of many)hit.getClientRects=measure;
+    await new Promise(requestAnimationFrame);
+    expect(measure).not.toHaveBeenCalled();
+    y=190;
+    reading.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(()=>expect(palette.style.maskImage).toContain("url("));
+    expect(measure.mock.calls.length).toBeLessThan(many.size);
+    input.dispatchEvent(new CompositionEvent("compositionend"));
+    press("Escape");
   } finally {
+    if(rangeBox)Range.prototype.getBoundingClientRect=rangeBox;
+    else delete Range.prototype.getBoundingClientRect;
     for(const spy of [lines,rowBox,menuBox,hostBox])spy.mockRestore();
     statement.style.removeProperty("overflow");
     if (old) Element.prototype.scrollIntoView=old;
