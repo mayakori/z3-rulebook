@@ -42,7 +42,7 @@
           <span id="body-message" role="status"></span>
           <button id="copy-draft" hidden>초안 복사</button>
           <button id="body-compare" hidden>비교</button>
-          <button id="body-save" title="현재 문서 저장 · Ctrl+S" hidden>저장</button>
+          <button id="body-retry" hidden>다시 시도</button>
           <div class="work-tools" role="group" aria-label="세부 문서 작업">
             <button id="work-undo" aria-label="실행 취소" disabled><i data-rg-icon="undo"></i></button>
             <button id="work-redo" aria-label="다시 실행" disabled><i data-rg-icon="redo"></i></button>
@@ -54,15 +54,6 @@
           </rg-number-slider>
         </footer>
         <div id="reader-menu" role="menu" hidden></div>
-        <dialog id="reader-close" aria-labelledby="close-title">
-          <h2 id="close-title">변경한 문서를 저장할까요?</h2>
-          <ul></ul><p role="alert"></p>
-          <div>
-            <button id="save-close">저장 후 닫기</button>
-            <button id="discard-close">변경 버리기</button>
-            <button id="keep-editing" autofocus>계속 편집</button>
-          </div>
-        </dialog>
         <dialog id="reader-conflict" aria-labelledby="compare-title">
           <h2 id="compare-title">원본 변경</h2>
           <p></p>

@@ -48,8 +48,9 @@ test("F08 the reader alternates body edits and pin changes, retaining failed und
   input.dispatchEvent(new KeyboardEvent("keydown",{key:"p",ctrlKey:true,bubbles:true,cancelable:true}));
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"F08"});
   expect(input.textContent).toBe("수정");
-  find("#body-save").click();
-  await vi.waitFor(()=>expect(find("#body-save").hidden).toBe(true));
+  await vi.waitFor(()=>expect(ipc).toHaveBeenCalledWith("save_article_body",expect.objectContaining({body:"수정"})));
+  await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
+  expect(find(".cm-content")).toBe(input);
   find("#body-edit").click();
   await vi.waitFor(()=>expect(find(".cm-content")).toBeNull());
   await vi.waitFor(()=>expect(find(".markdown-host").textContent).toContain("수정"));

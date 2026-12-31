@@ -5,8 +5,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { wait } = require("./native.cjs");
-const { single, example, openReader, closeReader } = require("./windows.cjs");
+const { wait, fmt } = require("./native.cjs");
+const { single, example, openReader, closeReader, readers } = require("./windows.cjs");
 
 const activeTab = "#document-tabs [role=tab][aria-selected=true]";
 const noteSelector = id => '#document-tabs [role=tab][data-id="' + id + '"]';
@@ -21,6 +21,35 @@ async function screenshot(page, file) {
   } finally {
     await client.detach();
   }
+}
+
+async function escapeWindow(app, reader) {
+  const {page, hwnd, win} = reader;
+  const handles = () => readers(app).map(w => fmt(w.h)).sort();
+  const before = handles();
+  assert.ok(before.includes(hwnd));
+  global.checkDesktop("reader-close",win.h,app.pid,{hwnd});
+  // Verify actual HWND teardown, not a tab switch or a hidden editor.
+  await page.keyboard.press("Escape").catch(error => { if (!page.isClosed()) throw error; });
+  await wait("Escape closes the current reader", () => page.isClosed() && !handles().includes(hwnd), 10000, 20);
+  assert.deepEqual(handles(), before.filter(h => h !== hwnd));
+  assert.ok(!app.page.isClosed());
+}
+
+async function closeAfterTyping(app, reader, dir, escape) {
+  const {page} = reader;
+  const file = path.join(dir, "자료", "강화율별 시뮬레이션.md");
+  const saved = fs.readFileSync(file, "utf8").trimEnd();
+  const last = escape ? "Esc 직전 입력" : "닫기 직전 입력";
+  await page.keyboard.press("Control+e");
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText(last);
+  if (escape) await escapeWindow(app, reader);
+  else await closeReader(app, reader, true);
+  const after = fs.readFileSync(file, "utf8").trimEnd();
+  assert.ok(after.startsWith(saved) && after.endsWith(last), "closing must flush the last edit");
 }
 
 async function expectReadingFocus(page, row) {
@@ -52,7 +81,10 @@ async function expectReadingFocus(page, row) {
   assert.ok(row.typing, JSON.stringify({ articleRing, paneRing }));
   assert.equal(await text.innerText(), before);
   assert.equal(await pane.locator(".cm-editor").count(), 0);
+  await text.click({button:"right"});
+  await page.locator("#reader-menu").waitFor();
   await page.keyboard.press("Escape");
+  await page.locator("#reader-menu").waitFor({state:"hidden"});
   const firstTab = page.locator(activeTab);
   await firstTab.focus();
   assert.ok(await firstTab.evaluate(el =>
@@ -82,7 +114,8 @@ async function expectStatement(app, page, row) {
       viaMenu ? "#reader-menu [data-menu=new]" : link,
       {id, name, modifiers: viaMenu ? [] : ["Control"]});
     assert.equal(await current(page), "c");
-    await closeReader(app, other, true);
+    if (viaMenu) await closeReader(app, other, true);
+    else await escapeWindow(app, other);
     await page.waitForFunction(wanted => document.activeElement?.dataset.docLink === wanted, id);
     row.compared.push(other.id);
   }
@@ -451,18 +484,17 @@ async function expectCommit(page, dir, row) {
   await input.waitFor();
   await page.keyboard.press("Control+Tab");
   await selected(page, "supply");
-  assert.equal(read(active).toString("utf8"), initial);
+  await wait("inactive simulation auto-saved", () => read(active).toString("utf8").trimEnd().endsWith(mark), 8000);
+  assert.equal(await current(page), "supply");
   await page.keyboard.press("Control+Shift+Tab");
   await selected(page, "simulation");
-  await page.keyboard.press("Control+s");
-  await wait("saved simulation only", () => read(active).toString("utf8").trimEnd().endsWith(mark), 8000);
   const saved = read(active).toString("utf8");
   assert.ok(saved.startsWith(initial.trimEnd()));
   assert.ok(saved.includes("[[석유 발전기]] / [[증기터빈]] / [[출력 상한]]"), "all three links committed in place");
   row.unchanged = files.every((file, index) => read(file).equals(originals[index]));
   assert.ok(row.unchanged);
   row.saved = await current(page);
-  await page.locator("#body-save").waitFor({state: "hidden"});
+  assert.equal(await page.locator("#body-save, #reader-close").count(), 0);
   if (await input.count()) await page.keyboard.press("Control+e");
   await host.locator("h2").filter({hasText: mark.slice(3)}).waitFor();
   await expectHeadingLevel(page, "h1", "h2");
@@ -533,7 +565,7 @@ single("F16.READING", async (app, row) => {
   await page.locator("#body-edit").click();
   await page.locator(".cm-content").waitFor();
   await expectUninterruptedSearch(page);
-  assert.equal(await page.locator("#body-save").isVisible(), false);
+  assert.equal(await page.locator("#body-save, #reader-close").count(), 0);
   await page.locator("#body-edit").click();
   await page.locator(".cm-content").waitFor({state:"detached"});
   await expectAllTabs(page, row);
@@ -554,6 +586,10 @@ single("F16.READING", async (app, row) => {
   row.restored = true;
   await second.page.locator(noteSelector("simulation")).click();
   await second.page.locator(".markdown-host h2").filter({hasText:"출력 차이 재확인"}).waitFor();
-  await closeReader(app, second);
+  await closeAfterTyping(app, second, dir, true);
+  const third = await openReader(app);
+  await third.page.locator(noteSelector("simulation")).click();
+  await third.page.locator(".markdown-host").filter({hasText:"Esc 직전 입력"}).waitFor();
+  await closeAfterTyping(app, third, dir, false);
   assert.deepEqual(errors, []);
 });

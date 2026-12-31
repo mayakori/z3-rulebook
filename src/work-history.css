@@ -66,5 +66,5 @@
   font-size:13px;
 }
 #rg-workbench #body-form button { padding:5px 9px; border-radius:3px; }
-#rg-workbench #body-save { background:var(--wash); color:var(--main); }
+#rg-workbench #body-retry { background:var(--wash); color:var(--main); }
 #rg-workbench #body-message { flex:1; color:var(--soft); overflow-wrap:anywhere; }

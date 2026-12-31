@@ -42,9 +42,11 @@ single("F08.UNDO", async (app,row)=>{
   await input.focus();
   for (const key of ["Control+End", "Enter", "Enter"]) await a.page.keyboard.press(key);
   await a.page.keyboard.insertText("**F08 확인**");
-  await a.page.locator("#body-save").click();
+  // Wait for the other window to observe the actual file without Ctrl+S.
+  const editing = await input.elementHandle();
   await b.page.locator(".markdown-host strong").filter({hasText:"F08 확인"}).waitFor();
   assert.ok(fs.readFileSync(doc,"utf8").includes("**F08 확인**"));
+  assert.ok(await editing.evaluate(el => el.isConnected && el === document.activeElement));
   await a.page.keyboard.press("Control+e");
   await input.waitFor({state:"detached"});
   await pinned(b,false);

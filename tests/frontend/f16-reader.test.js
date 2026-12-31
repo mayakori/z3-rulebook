@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
+import CM from "../../src/markdown/vendor/codemirror.min.js";
 import { mount, find } from "./fixture.js";
 
 const ipc = mount("article.html", "reader-f16");
@@ -26,6 +27,20 @@ const tab=()=>find("#document-tabs [aria-selected=true]")?.dataset.id;
 const command=(name)=>ipc.mock.calls.filter(([cmd])=>cmd===name).map(([,args])=>args);
 const refresh=()=>window.dispatchEvent(new Event("focus"));
 const close=()=>window.dispatchEvent(new CustomEvent("finish-body-edit",{detail:"reader"}));
+const discardDraft=()=>{
+  expect(find("#body-compare").hidden).toBe(false);
+  find("#body-compare").click();
+  expect(find("#reader-conflict").open).toBe(true);
+  find("#compare-discard").click();
+};
+const editor=()=>CM.EditorView.findFromDOM(find(".cm-content"));
+function publish({id,body}){
+  const revision=data.revision+1,contentVersion=id+revision;
+  const patch=id===data.doc.id ? {body,contentVersion} :
+    {extras:data.extras.map(x=>x.id===id?{...x,body,contentVersion}:x)};
+  data={...data,...patch,revision};
+  return {ticket:"edit-"+revision,id,detail:data,contentVersion};
+}
 const paste=async text=>{
   await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
   clipboard.readText.mockResolvedValueOnce(text);
@@ -153,7 +168,7 @@ test("F16 tab search preserves context and restores history after image layout",
   window.dispatchEvent(new CustomEvent("finish-body-edit",{detail:"folder"}));
   await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toEqual({action:"folder",proceed:true}));
   expect(command("set_article_editing").at(-1)).toEqual({editing:false});
-  expect(find("#reader-close").open).toBe(false);
+  expect(find("#reader-close, dialog[open]")).toBeNull();
 });
 
 test("F16 search previews inactive drafts without a visit and restores editor selection on Escape",async()=>{
@@ -165,8 +180,12 @@ test("F16 search previews inactive drafts without a visit and restores editor se
   select("sim").click();
   key("e");
   await paste("제작비");
+  key("s");
+  await vi.waitFor(()=>expect(find("#body-retry").hidden).toBe(false));
   select("c").click();
   await paste("초안");
+  key("s");
+  await vi.waitFor(()=>expect(select("c").textContent).toContain("자동 저장 실패"));
   const reading=find(".reading");
   reading.scrollTop=61;
   find(".facts").scrollTop=19;
@@ -188,6 +207,8 @@ test("F16 search previews inactive drafts without a visit and restores editor se
   expect([reading.scrollTop,find(".facts").scrollTop]).toEqual([61,19]);
   expect(document.activeElement).toBe(find(".cm-content"));
   expect(events.filter(x=>["record","visit"].includes(x.type))).toEqual([]);
+  expect(command("save_article_body").map(x=>x.id)).toEqual(["sim","c"]);
+  write=publish;
   await paste("유지");
   expect(find(".cm-content").textContent).toContain("초안유지기본");
   key("f");
@@ -196,10 +217,10 @@ test("F16 search previews inactive drafts without a visit and restores editor se
   key("Escape",{ctrlKey:false});
   key("Tab");
   expect(find(".cm-content").textContent).toContain("제작비");
-  expect(command("save_article_body")).toHaveLength(0);
+  find("#body-retry").click();
+  await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
   close();
-  find("#discard-close").click();
-  await vi.waitFor(()=>expect(find("#reader-close").open).toBe(false));
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
 });
 
 test("F16 search commits one visit across previews and keeps Ctrl Tab on the real history",()=>{
@@ -501,8 +522,14 @@ test("F16 closing a preview never retargets a draft action to another tab",async
   select("sim").click();
   key("e");
   await paste("계산초안");
+  key("s");
+  await vi.waitFor(()=>expect(select("sim").textContent).toContain("자동 저장 실패"));
   select("c").click();
   await paste("기본초안");
+  key("s");
+  await vi.waitFor(()=>expect(select("c").textContent).toContain("자동 저장 실패"));
+  const writes=command("save_article_body");
+  expect(writes.map(x=>x.id)).toEqual(["sim","c"]);
   const pressControl=selector=>{
     find(".cm-content").focus();
     key("f");
@@ -520,19 +547,19 @@ test("F16 closing a preview never retargets a draft action to another tab",async
   find("#palette-tool").focus();
   key("s");
   await new Promise(resolve=>setTimeout(resolve,0));
-  expect(command("save_article_body")).toEqual([]);
+  expect(command("save_article_body")).toEqual(writes);
   key("e");
   expect(find(".cm-content").textContent).toContain("계산초안");
   key("Escape",{ctrlKey:false});
   key("f");
   query("계산초안");
-  find("#body-save").click();
+  find("#body-retry").click();
   await new Promise(resolve=>setTimeout(resolve,0));
   expect(tab()).toBe("c");
-  expect(command("save_article_body")).toEqual([]);
-  pressControl("#body-save");
+  expect(command("save_article_body")).toEqual(writes);
+  pressControl("#body-retry");
   await new Promise(resolve=>setTimeout(resolve,0));
-  expect(command("save_article_body")).toEqual([]);
+  expect(command("save_article_body")).toEqual(writes);
   pressControl("#body-edit");
   expect(find(".cm-content").textContent).toContain("기본초안");
   data={...data,revision:2,contentVersion:"c2",extras:[{...data.extras[0],contentVersion:"s2"}]};
@@ -544,26 +571,30 @@ test("F16 closing a preview never retargets a draft action to another tab",async
   expect(find("#reader-conflict").open).toBe(false);
   find("#copy-draft").click();
   expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("기본초안"));
+  discardDraft();
+  discardDraft();
   close();
-  find("#discard-close").click();
-  await vi.waitFor(()=>expect(find("#reader-close").open).toBe(false));
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
 });
 
 test("F16 editing retains drafts during navigation and guards clipboard races",async()=>{
+  write=publish;
   data={...data,revision:2,body:data.body+"\n\n- [ ] 확인 전"};
   refresh();
   await vi.waitFor(()=>expect(find(".markdown-host input[data-task]")).toBeTruthy());
   find(".markdown-host input[data-task]").click();
   await vi.waitFor(()=>expect(find(".markdown-host input[data-task]").checked).toBe(true));
   expect(command("set_article_editing").at(-1)).toEqual({editing:true});
-  expect(select("c").getAttribute("aria-label")).toContain("저장 안 됨");
+  await vi.waitFor(()=>expect(command("save_article_body")[0].body).toContain("- [x] 확인 전"));
   find(".markdown-host input[data-task]").click();
   await vi.waitFor(()=>expect(find(".markdown-host input[data-task]").checked).toBe(false));
-  expect(command("set_article_editing").at(-1)).toEqual({editing:false});
+  await vi.waitFor(()=>expect(command("save_article_body")[1].body).toContain("- [ ] 확인 전"));
+  await vi.waitFor(()=>expect(command("set_article_editing").at(-1)).toEqual({editing:false}));
+  write=()=>{throw Error("권한 없음");};
   find(".reading").focus();
   key("e");
   await paste("작성중");
-  expect(select("c").getAttribute("aria-label")).toContain("저장 안 됨");
+  await vi.waitFor(()=>expect(select("c").getAttribute("aria-label")).toContain("자동 저장 실패"));
   key("f");
   const input=find("#palette-query");
   input.value="작성중";
@@ -584,7 +615,8 @@ test("F16 editing retains drafts during navigation and guards clipboard races",a
   key("e");
   expect(find(".markdown-host").textContent).toContain("작성중");
   expect(find(".markdown-host").textContent).not.toContain("버리기");
-  expect(command("save_article_body")).toHaveLength(0);
+  expect(command("save_article_body")).toHaveLength(3);
+  expect(command("save_article_body").at(-1).body).not.toContain("버리기");
   key("e");
   await vi.waitFor(()=>expect(find(".cm-content")).toBeTruthy());
   read=()=>{throw Error("폴더 오류");};
@@ -597,21 +629,24 @@ test("F16 editing retains drafts during navigation and guards clipboard races",a
   refresh();
   await vi.waitFor(()=>expect(find(".cm-content")?.textContent).toContain("작성중"));
   close();
-  expect(find("#reader-close").textContent).toContain(data.doc.name);
-  find("#discard-close").click();
+  await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:false}));
+  expect(find("dialog[open]")).toBeNull();
+  expect(find("#body-message").textContent).toContain("권한 없음");
+  discardDraft();
+  close();
   await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:true}));
 });
 
 test("F16 save protects late edits and pending confirmation before close",async()=>{
   select("sim").click();
   key("e");
-  await paste("초안");
   const saving=Promise.withResolvers();
   // While the write is published the forced refresh cannot supply a new
   // snapshot yet, even if the reader poll fires before the next command.
   const available=read;
   read=()=>null;
   write=()=>saving.promise;
+  await paste("초안");
   key("s");
   await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
   const request=command("save_article_body")[0];
@@ -621,46 +656,42 @@ test("F16 save protects late edits and pending confirmation before close",async(
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
   data={...data,revision:2,extras:[{...data.extras[0],body:request.body,contentVersion:"s2"}]};
   read=available;
-  key("s");
-  await vi.waitFor(()=>expect(find("#body-message").textContent).not.toContain("갱신 대기"));
-  expect(command("save_article_body")).toHaveLength(1);
-  expect(find(".cm-content").textContent).toContain("추가");
   write=()=>{throw Error("권한 없음");};
   key("s");
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("권한 없음"));
+  expect(command("save_article_body")).toHaveLength(2);
+  expect(find(".cm-content").textContent).toContain("추가");
   expect(command("save_article_body").at(-1)).toMatchObject({version:"s2",id:"sim"});
   close();
-  find("#save-close").click();
-  await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(3));
-  expect(find("#reader-close").open).toBe(true);
-  expect(command("finish_article_edit").some(x=>x.proceed)).toBe(false);
-  find("#keep-editing").click();
-  await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:false}));
-  await vi.waitFor(()=>expect(find("#reader-close").open).toBe(false));
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:false}]));
+  expect(find("dialog[open]")).toBeNull();
+  expect(find("#body-retry").hidden).toBe(false);
+  expect(command("set_article_editing").at(-1)).toEqual({editing:true});
   write=args=>{
     data={...data,revision:3,extras:[{...data.extras[0],body:args.body,contentVersion:"s3"}]};
     return {ticket:"second",id:"sim",detail:data,contentVersion:"s3"};
   };
-  find(".cm-content").focus();
-  key("s");
-  await vi.waitFor(()=>expect(find("#body-save").hidden).toBe(true));
-  await paste("!");
-  expect(find(".cm-content").textContent).toBe("초안추가!공급망과 공급망");
+  find("#body-retry").click();
+  await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
+  expect(data.extras[0].body).toBe("초안추가공급망과 공급망");
   read=()=>null;
   write=()=>({ticket:"third",id:"sim",detail:null,contentVersion:null});
-  key("s");
+  await paste("!");
+  expect(find(".cm-content").textContent).toBe("초안추가!공급망과 공급망");
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
+  close();
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toHaveLength(2));
+  expect(command("finish_article_edit")[1].proceed).toBe(false);
   data={...data,revision:4,extras:[{...data.extras[0],body:"다른 창이 나중에 저장",contentVersion:"s5"}]};
   read=available;
   key("s");
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("원본 변경"));
   expect(find(".cm-content").textContent).toContain("초안추가!");
-  expect(command("save_article_body")).toHaveLength(5);
+  expect(command("save_article_body")).toHaveLength(4);
   find("#body-compare").click();
   expect(find("#reader-conflict").textContent).toContain("다른 창이 나중에 저장");
-  find("#compare-cancel").click();
+  find("#compare-discard").click();
   close();
-  find("#discard-close").click();
   await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:true}));
 });
 
@@ -685,19 +716,82 @@ test("F16 conflicts retain inactive drafts with explicit recovery and discard",a
   refresh();
   await vi.waitFor(()=>expect(select("sim").getAttribute("aria-label")).toContain("확인 불가"));
   close();
-  expect(find("#reader-close").textContent).toContain("계산");
-  find("#keep-editing").click();
-  await vi.waitFor(()=>expect(find("#reader-close").open).toBe(false));
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:false}]));
+  expect(find("dialog[open]")).toBeNull();
+  expect(find("#body-message").textContent).toContain("계산");
   select("sim").click();
   find("#copy-draft").click();
   await vi.waitFor(()=>expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("보존")));
-  close();
-  find("[data-discard=sim]").click();
+  discardDraft();
   expect(select("sim")).toBeNull();
-  expect(find("#reader-close").open).toBe(true);
-  find("#discard-close").click();
+  close();
   await vi.waitFor(()=>expect(command("finish_article_edit").at(-1)).toMatchObject({proceed:true}));
   expect(command("save_article_body")).toHaveLength(0);
+});
+
+test("F16 autosave preserves the live editor and serializes edits across tabs",async()=>{
+  const first=Promise.withResolvers();
+  write=args=>command("save_article_body").length===1 ? first.promise : publish(args);
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  editor().dispatch({changes:{from:0,insert:"설"},selection:{anchor:1}});
+  editor().dispatch({changes:{from:1,insert:"계"},selection:{anchor:2}});
+  await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
+  const request=command("save_article_body")[0];
+  expect(request).toEqual({project:data.project,id:"c",version:"c1",body:"설계기본 **공급망**"});
+  editor().dispatch({changes:{from:2,insert:" 중"},selection:{anchor:4,head:0}});
+  key("2",{code:"Digit2"});
+  expect(tab()).toBe("sim");
+  const view=editor();
+  view.dispatch({changes:{from:0,insert:"[[증기"},selection:{anchor:4}});
+  await vi.waitFor(()=>expect(find(".document-completion").hidden).toBe(false));
+  const completion=find(".document-completion");
+  expect(command("save_article_body")).toHaveLength(1);
+  first.resolve(publish(request));
+  await vi.waitFor(()=>expect(document.querySelectorAll(".draft-dot")).toHaveLength(0));
+  expect(command("save_article_body")).toHaveLength(3);
+  expect(command("save_article_body").slice(1)).toEqual(expect.arrayContaining([
+    {project:data.project,id:"c",version:"c2",body:"설계 중기본 **공급망**"},
+    {project:data.project,id:"sim",version:"s1",body:"[[증기공급망과 공급망"},
+  ]));
+  expect(editor()).toBe(view);
+  expect(document.activeElement).toBe(view.contentDOM);
+  expect(view.state.selection.main.head).toBe(4);
+  expect(find(".document-completion")).toBe(completion);
+  expect(completion.hidden).toBe(false);
+  key("Escape",{ctrlKey:false});
+  key("z");
+  expect(view.state.doc.toString()).toBe("공급망과 공급망");
+  key("1",{code:"Digit1"});
+  expect(editor().state.selection.main).toMatchObject({anchor:4,head:0});
+  expect(editor().state.doc.toString()).toBe("설계 중기본 **공급망**");
+  close();
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
+  expect(data.extras[0].body).toBe("공급망과 공급망");
+});
+
+test("F16 closing drains in-flight changes without a save dialog",async()=>{
+  const first=Promise.withResolvers(),second=Promise.withResolvers();
+  write=()=>command("save_article_body").length===1 ? first.promise : second.promise;
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  const view=editor();
+  view.dispatch({changes:{from:0,insert:"수정"},selection:{anchor:2}});
+  close();
+  close();
+  expect(find("#reader-close, #body-save, dialog[open]")).toBeNull();
+  await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
+  view.dispatch({changes:{from:0,to:2,insert:""}});
+  expect(command("finish_article_edit")).toEqual([]);
+  first.resolve(publish(command("save_article_body")[0]));
+  await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(2));
+  expect(editor()).toBe(view);
+  expect(command("save_article_body")[1]).toMatchObject({version:"c2",body:"기본 **공급망**"});
+  expect(command("finish_article_edit")).toEqual([]);
+  second.resolve(publish(command("save_article_body")[1]));
+  await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
+  expect(command("set_article_editing")).toEqual([{editing:true},{editing:false}]);
+  expect(find("dialog[open]")).toBeNull();
 });
 
 test("F16 widths commit only one preference and leave Ctrl wheel to zoom",async()=>{

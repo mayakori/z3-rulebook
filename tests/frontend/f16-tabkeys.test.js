@@ -30,7 +30,13 @@ async function openReader(project, ids, keybindings = []) {
       contentVersion: id, ...(id === "missing" && {error: "원본 확인 불가"})})),
   };
   let first = true;
-  ipc.mockImplementation(async command => {
+  ipc.mockImplementation(async (command,args) => {
+    if (command === "save_article_body") {
+      const part = args.id===data.doc.id ? data : data.extras.find(x=>x.id===args.id);
+      part.body = args.body;
+      part.contentVersion = "v" + ++data.revision;
+      return {id:args.id,ticket:"edit-" + data.revision,detail:data,contentVersion:part.contentVersion};
+    }
     if (command !== "read_article" || !first) return null;
     first = false;
     return data;
@@ -85,9 +91,9 @@ test("F16 numbered tab shortcuts respect composition dialogs overrides and zoom"
   window.dispatchEvent(new Event("compositionstart"));
   expect(press("3")).toBe(true);
   window.dispatchEvent(new Event("compositionend"));
-  find("#reader-close").open = true;
+  find("#reader-conflict").open = true;
   expect(press("3")).toBe(true);
-  find("#reader-close").open = false;
+  find("#reader-conflict").open = false;
   for (const key of ["1", "2", "5", "6", "9"]) expect(press(key)).toBe(true);
   expect(press("PageDown", {code: "Numpad3"})).toBe(true);
   expect(press("4")).toBe(false);
@@ -131,6 +137,10 @@ test("F16 numbered tab shortcuts retain drafts and selections while editing", as
   expect(document.querySelectorAll("#document-tabs .draft-dot")).toHaveLength(2);
   expect(ipc.mock.calls.some(([name]) => name === "save_article_body")).toBe(false);
   window.dispatchEvent(new CustomEvent("finish-body-edit", {detail: "reader"}));
-  find("#discard-close").click();
-  await vi.waitFor(() => expect(find("#reader-close").open).toBe(false));
+  await vi.waitFor(() => expect(ipc).toHaveBeenCalledWith("finish_article_edit",{action:"reader",proceed:true}));
+  expect(ipc.mock.calls.filter(([name]) => name === "save_article_body").map(([,args])=>args)).toEqual([
+    {id:"cap",version:"v1",body:"작성중 기본 설명",project:"초안"},
+    {id:"sim",version:"sim",body:"추가 설계 근거",project:"초안"},
+  ]);
+  expect(find(".draft-dot, dialog[open]")).toBeNull();
 });

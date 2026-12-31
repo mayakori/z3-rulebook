@@ -32,6 +32,7 @@ function focus(){
 const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
 const editor=installReaderHistory({
   current:()=>current,selected,display,paintTabs,notify,
+  composing:()=>!!view?.composing,
   redisplay:()=>display(current,undefined,unavailable),
   forget(id){states.delete(id);carets.delete(id);},
   redraw(){
@@ -54,7 +55,7 @@ const navigation=installReaderNavigation({
     mount(page);
   },
 });
-const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || navigation.pending() || unavailable,{
+const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || editor.writing() || navigation.pending() || unavailable,{
   view:()=>view,dirty:editor.dirty,selectTab:id=>navigation.tab(id,{locate:true}),revealPoint:position.reveal,
 });
 const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify});
@@ -128,7 +129,7 @@ function paintTabs(){
       aria-label="${e([name,note].filter(Boolean).join(" · "))}" aria-haspopup="menu"
       ${key?`aria-keyshortcuts="${e(key.replace(/\bCtrl\b/i,"Control"))}"`:""} title="${e(hint)}">
       <span>${e(name)}</span>${state?'<i class="draft-dot"></i>':""}
-      ${note && note!=="저장 안 됨"?`<small class="warn">${e(note)}</small>`:""}</button>`;
+      ${note && note!=="자동 저장 중"?`<small class="warn">${e(note)}</small>`:""}</button>`;
   }).join("");
   if(rail.dataset.content!==content){
     rail.innerHTML=content;
@@ -142,7 +143,7 @@ let mountedId,mountedVersion;
 function mount(page={}){
   position.cancel();
   if(view){
-    if(editor.dirty(mountedId))states.set(mountedId,view.state);
+    if(states.has(mountedId))states.set(mountedId,view.state);
     if(view.state.selection.main.empty)
       carets.set(mountedId,{version:mountedVersion,anchor:view.state.selection.main.head});
     view.destroy();
@@ -167,6 +168,7 @@ function mount(page={}){
     view=mountEditor(source,host,{
       selection:selection || (caret!=null?{anchor:caret}:previous),state:states.get(part.id),
       onChange(text){
+        states.set(part.id,view.state);
         editor.input(part,text);
         search.clear();
         favorites.clear();
@@ -211,12 +213,13 @@ function display(data,page,locked=false){
   if(!sameProject && editor.hasChanges()){
     return lockSource("폴더 변경 · 기존 창의 초안을 복사하거나 버리세요.");
   }
-  const restoreFocus=!page && same && !!document.activeElement?.closest(".reading");
+  const refresh=!page && same;
+  const restoreFocus=refresh && !!document.activeElement?.closest(".reading");
   const editingText=view?.state.doc.toString();
-  if(!page && same)page={...position.capture(),id:part.id};
+  if(refresh)page={...position.capture(),id:part.id};
   if(!same || page?.root)palette.close();
   else palette.suspend();
-  menu.close();
+  if(!refresh || !view)menu.close();
   if(!widths)setup();
   if(!sameProject){
     stopTheme?.();
@@ -243,15 +246,20 @@ function display(data,page,locked=false){
     $("#reader-verdict").hidden=true;
     notify("원본 확인 불가 · "+doc.file);
   }
-  // A confirmed save changes the version and flushes editor history. Keep
-  // the selection on the same text, including input made during publication.
-  if(page && page.id===part.id && editingText!=null && editingText===visible().body)
-    page.version=visible().contentVersion;
+  // A new source version for the text already in CodeMirror must not
+  // replace its DOM, undo stack, IME session, caret or link completion.
+  const keepEditor=refresh && view && !locked && !part.error && page.id===part.id && editingText===visible().body;
   navigation.bind(data);
   palette.bind();
-  mount(part.id===page?.id?page:{});
+  if(keepEditor){
+    mountedVersion=page.version=visible().contentVersion;
+    editor.tools();
+    favorites(current,visible(),page.active,page.repair);
+    widths(current);
+    position.reset(page);
+  }else mount(part.id===page?.id?page:{});
   palette.refresh();
-  if(restoreFocus)focus();
+  if(restoreFocus && !keepEditor)focus();
   if(!page && data.fragment)jump(data.fragment);
 }
 body.addEventListener("change",ev=>{
@@ -272,9 +280,9 @@ body.addEventListener("change",ev=>{
   });
 });
 async function reload(){
-  if(busy || navigation.pending() || blocked() || view?.composing)return;
+  if(busy || navigation.pending() || blocked() || editor.writing() || view?.composing)return;
   const generation=navigation.generation(),epoch=editor.epoch();
-  const changed=()=>generation!==navigation.generation() || epoch!==editor.epoch() || blocked();
+  const changed=()=>generation!==navigation.generation() || epoch!==editor.epoch() || blocked() || editor.writing();
   busy=true;
   try{
     const data=await invoke("read_article",{revision:unavailable || editor.refreshing()?0:revision});
@@ -296,7 +304,7 @@ shortcuts.setContext(()=>({
 }));
 registerArticleCommand({project:()=>project,opener:navigation.opener,onError:notify});
 export async function readerControl({command,args,project:target}){
-  if(editor.blocked() || view || editor.dirty(part?.id))throw Error("BUSY");
+  if(editor.blocked() || editor.writing() || view || editor.dirty(part?.id))throw Error("BUSY");
   if(!current || unavailable || target!==project || part.id!==args.documentId || revision!==args.revision)
     throw Error("TARGET_CHANGED");
   if(command==="selection"){
