@@ -778,6 +778,6 @@ export function installPalette({readerSearch, codexSelection, sourceChanged, cur
     update(text);
     return true;
   }
-  return {codexAction:codex.action,bind,close,refresh,suspend,forReader,isOpen:()=>!!session,find,
+  return {codexAction:codex.action,bind,close,refresh,suspend,forReader,isOpen:()=>!!session,isCodex:()=>mode()==="codex",find,
     findQuery:()=>mode()==="find" ? session.text : ""};
 }

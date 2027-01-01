@@ -628,10 +628,15 @@ test("F09C connects explicitly and submits one question to the bound folder",asy
   expect(calls).toHaveLength(1);
   expect(calls[0][1]).toMatchObject({project:data.project,threadId,question:"질문",references:[]});
   calls[0][1].receipt.onmessage("turn");
-  expect(find("#codex-status").textContent).toContain("질문 접수");
+  expect(find("#codex-status").textContent).toContain("요청 접수");
   answer.resolve({threadId,answer:"<b>완료</b>"});
   await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("<b>완료</b>"));
   expect(find("#codex-status b")).toBeNull();
+  const line=find("#codex-status .codex-session");
+  expect(line.querySelector("#codex-open")).toBeTruthy();
+  expect(line.querySelector(".codex-id").textContent).toBe(threadId.slice(0,8));
+  expect(line.querySelector(".codex-notice").textContent).toContain("답변 완료");
+  expect(line.contains(find(".codex-answer"))).toBe(false);
   find("#codex-open").click();
   expect(ipc).toHaveBeenCalledWith("codex_open",{project:data.project,threadId});
   expect(field().value).toBe("질문");
@@ -754,4 +759,16 @@ test("F09C cancels automatic send when composition starts during connection",asy
 
 test("F09C reopening a closed draft never revives a pending send",async()=>{
   await cancelConnection(show=>{press("Escape");show();});
+});
+
+test("F09C app controls keep the editing session visible during a node move",async()=>{
+  await open();
+  press("P",{ctrlKey:true,shiftKey:true});
+  input("배치");
+  expect(find("#codex-status").textContent).toContain("앱 제어");
+  await control({command:"node.show",project:data.project,args:{ids:["t"]}});
+  await control({command:"node.move",project:data.project,args:{id:"t",x:124,y:100}});
+  expect(find("#codex-tray").hidden).toBe(false);
+  expect(field().value).toBe("배치");
+  expect(find("[data-el=t]").style.left).toBe("124px");
 });

@@ -1166,7 +1166,7 @@ export async function control({command, args, project}) {
     dialogOpen: shortcutSettings.isOpen() || !!document.querySelector("dialog[open]"),
   });
   if (command === "state") return snapshot();
-  if (command !== "flush") palette.close();
+  if (command !== "flush" && !palette.isCodex()) palette.close();
   if (command === "dialog.close") {
     if (args.dialog === "settings" && shortcutSettings.isOpen()) await shortcutSettings.close();
     else if (args.dialog === "help" && $("#help-sheet").open) $("#help-sheet").close();

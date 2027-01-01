@@ -1088,3 +1088,60 @@ fn review_unreadable_report_keeps_folder_and_document_access() {
         .as_bool()
         .unwrap());
 }
+
+#[test]
+fn codex_controls_the_bound_app_and_edits_the_original_by_version() {
+    use crate::workspace::codex::agent::dispatch;
+    let f = Fixture::new();
+    let call = |cmd: &str, args: Value, rev: Value| {
+        dispatch(
+            f.svc.id,
+            &f.project,
+            &json!({"command":cmd,"argsJson":args.to_string(),"revision":rev}),
+            |q| Ok(f.send(q)),
+        )
+    };
+    let old = f.version("supply");
+    let state = call("app.state", json!({}), Value::Null);
+    let shown = call(
+        "document.open",
+        json!({"documentId":"c"}),
+        state["revision"].clone(),
+    );
+    assert_eq!(shown["result"]["windowId"], "reader-1");
+    let edit = json!({"operations":[{"op":"update","id":"supply","documentVersion":old,"appendParagraph":"조작 검증"}]});
+    let saved = call("change.apply", edit.clone(), shown["revision"].clone());
+    assert_eq!(saved["exitCode"], 0);
+    assert_ne!(old, f.version("supply"));
+    let stale = call("change.apply", edit, saved["revision"].clone());
+    assert_ne!(stale["exitCode"], 0);
+    let result = call(
+        "change.restore",
+        json!({"changeId":saved["result"]["changeId"]}),
+        saved["revision"].clone(),
+    );
+    assert_eq!(result["exitCode"], 0);
+    assert_eq!(f.version("supply"), old);
+    f.ws.select(f.root.clone()).unwrap();
+    assert_eq!(
+        call("app.state", json!({}), Value::Null)["error"]["code"],
+        "TARGET_CHANGED"
+    );
+}
+
+#[test]
+fn codex_rejects_foreign_targets_and_unversioned_writes() {
+    use crate::workspace::codex::agent::dispatch;
+    for args in [
+        json!({"command":"verification.clear","argsJson":"{\"runId\":\"x\"}","revision":0}),
+        json!({"command":"folder.open","argsJson":"{}","revision":0}),
+        json!({"command":"plan.apply","argsJson":"{}","revision":0}),
+        json!({"command":"node.show","argsJson":"{}","sessionId":"other","revision":0}),
+        json!({"command":"node.show","argsJson":"{\"ids\":[\"t\"]}"}),
+    ] {
+        let denied = dispatch(Uuid::new_v4(), "project", &args, |_| {
+            panic!("unexpected control")
+        });
+        assert_ne!(denied["exitCode"], 0);
+    }
+}

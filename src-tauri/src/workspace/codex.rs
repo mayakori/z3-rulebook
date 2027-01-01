@@ -1,6 +1,7 @@
 //! One writer per open Folder. The webview cannot choose an executable,
 // working directory, account or arbitrary existing Codex thread.
 use super::*;
+pub(crate) mod agent;
 mod transport;
 use transport::Session;
 #[cfg(test)]
@@ -228,6 +229,74 @@ fn validate_refs(folder: &Folder, refs: &[Value], versions: &Value) -> Result<()
     Ok(())
 }
 
+// Use the same authenticated process endpoint and state checks as the CLI.
+#[cfg(all(windows, feature = "desktop", not(test)))]
+fn control_app(window: &WebviewWindow, project: &str, input: &Value) -> Value {
+    let id = window
+        .try_state::<crate::dev::Profile>()
+        .map(|p| p.session_id)
+        .or_else(|| {
+            window
+                .try_state::<crate::sessions::StartupScript>()
+                .map(|s| s.1)
+        });
+    let Some(id) = id else {
+        return crate::api::error("SESSION_UNAVAILABLE");
+    };
+    if connection(&window.state::<Workspace>(), window.label(), project).is_err() {
+        return crate::api::error("TARGET_CHANGED");
+    }
+    let result = agent::dispatch(id, project, input, |q| {
+        crate::pipe::exchange(&crate::pipe::directory()?, id, &q)
+    });
+    if connection(&window.state::<Workspace>(), window.label(), project).is_err() {
+        return crate::api::error("TARGET_CHANGED");
+    }
+    result
+}
+
+#[cfg(not(all(windows, feature = "desktop", not(test))))]
+fn control_app(_: &WebviewWindow, _: &str, _: &Value) -> Value {
+    crate::api::error("SESSION_UNAVAILABLE")
+}
+
+#[derive(Default)]
+struct Changes {
+    saved: Vec<String>,
+    partial: bool,
+    modified: bool,
+}
+impl Changes {
+    fn observe(&mut self, cmd: &str, out: &Value) {
+        if let Some(id) = out["result"]["changeId"].as_str() {
+            self.saved.push(id.to_string());
+        }
+        self.partial |=
+            out["result"]["outcome"] == "partial" || out["error"]["code"] == "APPLY_UNCONFIRMED";
+        self.modified |= crate::api::mutates(cmd) && out["exitCode"] == 0;
+    }
+    fn summary(&self) -> String {
+        let mut text = String::new();
+        if !self.saved.is_empty() {
+            text.push_str(&format!("저장된 변경 ID · {}", self.saved.join(", ")))
+        }
+        if self.partial {
+            text.push_str(" · 화면 반영과 저장 상태를 확인하세요.")
+        }
+        text
+    }
+    fn failure(&self, error: &str) -> String {
+        if self.modified || self.partial || !self.saved.is_empty() {
+            format!(
+                "{error} 이미 실행된 작업이 있을 수 있습니다. 다시 요청하기 전에 확인하세요. {}",
+                self.summary()
+            )
+        } else {
+            error.to_owned()
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn codex_send(
     window: WebviewWindow,
@@ -275,18 +344,23 @@ pub async fn codex_send(
             validate_refs(f, &references, &versions)?;
             Ok(session.start_turn(&text))
         })?;
+        let mut changes = Changes::default();
         let result = sent.and_then(|_| session.receipt()).and_then(|turn| {
             let _ = receipt.send(turn.clone());
-            session.finish(&turn)
+            session.finish(&turn, |args| {
+                let result = control_app(&window, &project, args);
+                changes.observe(args["command"].as_str().unwrap_or(""), &result);
+                result
+            })
         });
         match result {
             Ok(answer) => {
                 connection(&ws, label, &project)?;
-                Ok(json!({"threadId":thread_id,"answer":answer}))
+                Ok(json!({"threadId":thread_id,"answer":answer,"changes":changes.summary()}))
             }
             Err(e) => {
                 *lock = None;
-                Err(e.into())
+                Err(changes.failure(e))
             }
         }
     })
@@ -392,6 +466,41 @@ mod tests {
         assert!(validate_refs(&folder, &[check.clone()], &versions).is_ok());
         check["runId"] = json!("older");
         assert!(validate_refs(&folder, &[check], &versions).is_err());
+    }
+
+    #[test]
+    fn retains_partial_edits_when_the_answer_fails() {
+        let mut log = Changes::default();
+        log.observe(
+            "change.apply",
+            &json!({"exitCode":7,"result":{"changeId":"change-1","outcome":"partial"}}),
+        );
+        let notice = log.failure("응답 중단");
+        assert!(notice.contains("change-1") && notice.contains("저장") && notice.contains("화면"));
+    }
+
+    #[test]
+    fn only_current_turn_can_execute_a_tool_once() {
+        let mut seen = std::collections::HashSet::new();
+        let msg = json!({"id":1,"params":{"threadId":"t","turnId":"v","callId":"cmd1","tool":"rulegraph","arguments":{}}});
+        let reject = |_: &Value| panic!("misdirected call");
+        assert_eq!(
+            transport::tool_reply(&msg, "other", "v", &mut seen, reject)["result"]["success"],
+            false
+        );
+        assert_eq!(
+            transport::tool_reply(&msg, "t", "old", &mut seen, reject)["result"]["success"],
+            false
+        );
+        assert_eq!(
+            transport::tool_reply(&msg, "t", "v", &mut seen, |_| json!({"exitCode":0}))["result"]
+                ["success"],
+            true
+        );
+        assert_eq!(
+            transport::tool_reply(&msg, "t", "v", &mut seen, reject)["result"]["success"],
+            false
+        );
     }
 
     #[test]

@@ -50,15 +50,17 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   function status(){
     const box=$("#codex-status");
     if (!box || tray.hidden) return;
-    box.replaceChildren();
+    const line=document.createElement("div");
+    line.className="codex-session";
+    box.replaceChildren(line);
     const id=session.threadId;
     if (!id && !session.busy) {
       const connect=document.createElement("button");
       connect.id="codex-connect";
       connect.textContent="Codex 연결";
-      connect.title="현재 폴더 전용 대화 만들기 · ChatGPT 한도 확인 후 전송 · 한도 도달 시 계정 크레딧이 사용될 수 있습니다";
+      connect.title="현재 폴더 전용 앱 제어·데이터 편집 대화 만들기 · ChatGPT 한도 확인 후 전송 · 한도 도달 시 계정 크레딧이 사용될 수 있습니다";
       connect.onclick=()=>void connectSession();
-      box.append(connect);
+      line.append(connect);
     } else if (id && !session.busy) {
       const link=document.createElement("button");
       link.id="codex-open";
@@ -74,11 +76,20 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
           status();
         }
       };
-      box.append(link);
+      line.append(link);
     }
-    const label=id ? id.slice(0,8) : !session.busy && !session.notice ? "첫 전송 시 자동 연결" : "";
+    if (id) {
+      const code=document.createElement("span");
+      code.className="codex-id";
+      code.textContent=id.slice(0,8);
+      code.title=id;
+      line.append(code);
+    }
+    const notice=document.createElement("span");
+    notice.className="codex-notice";
     const warning=stale()?"원본이 변경됐습니다. 해당 첨부를 해제하고 다시 선택하세요.":"";
-    box.append(document.createTextNode([label,session.notice,warning].filter(Boolean).join(" · ")));
+    notice.textContent=[session.notice || (id?"앱 제어":"앱 제어 · 첫 전송 시 자동 연결"),warning].filter(Boolean).join(" · ");
+    line.append(notice);
     if (session.answer) {
       const answer=document.createElement("div");
       answer.className="codex-answer";
@@ -87,7 +98,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       box.append(answer);
     }
     const target=$("#codex-target");
-    if (target) target.textContent=destination()+" · ChatGPT 한도 도달 시 크레딧 사용 가능";
+    if (target) target.textContent=destination()+" · 앱 제어 및 데이터 편집 가능 · ChatGPT 한도 도달 시 크레딧 사용 가능";
   }
   // A sibling reader may already have established the connection. A status
   // query never starts a process, creates a conversation or sends a turn.
@@ -125,7 +136,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       if (session!==state || project()!==token) return;
       if (!result?.threadId) throw Error();
       state.threadId=result.threadId;
-      state.notice="연결됨 · Enter로 전송";
+      state.notice="앱 제어 연결됨 · Enter로 전송";
       // Recheck the original intent after the asynchronous login. Closing
       // or editing the draft invalidates it, even if later restored.
       if (auto && (!state.auto || input.value!==draft || !ready() || current().data.revision!==revision || stale())) {
@@ -155,7 +166,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       const receipt=Channel ? new Channel() : {};
       receipt.onmessage=()=>{
         if (state===session && state.busy && state.epoch===epoch) {
-          state.notice="질문 접수 · 답변 작성 중…";
+          state.notice="요청 접수 · 작업 중…";
           status();
         }
       };
@@ -163,7 +174,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
         const result=await invoke("codex_send",{...payload,threadId,versions,
           project:data.project,revision:data.revision,receipt});
         if (result?.threadId!==threadId || !result.answer) throw Error();
-        state.answer=result.answer;
+        state.answer=[result.answer,result.changes].filter(Boolean).join("\n\n");
         return "답변 완료";
       } catch (err) {
         return typeof err==="string"?err:"전송 결과를 확인하지 못했습니다. 대화 내역을 확인하세요.";

@@ -330,6 +330,16 @@ single("F09B.PALETTE",async(app,row)=>{
       hint.fontFamily.includes("Noto Sans KR");
   });
   assert.ok(aligned,"Codex uses the caption height, palette edges and shortcut font");
+  const controlsAligned=await page.locator("#codex-status").evaluate(box=>{
+    const button=box.querySelector("#codex-connect");
+    const notice=box.querySelector(".codex-notice");
+    const toggle=document.querySelector(".codex-toggle");
+    const rect=el=>el.getBoundingClientRect();
+    return rect(button).height===rect(toggle).height && rect(button).height===41 &&
+      rect(button).top===rect(box).top && rect(notice).right===rect(box).right &&
+      getComputedStyle(button).padding===getComputedStyle(toggle).padding;
+  });
+  assert.ok(controlsAligned,"Codex session controls follow the right edge and review button geometry");
   await q.press("ArrowDown");
   assert.ok(await page.locator("#codex-preview").isVisible());
   await page.keyboard.press("Escape");
