@@ -2388,3 +2388,19 @@ cases = [
   { key="CANCEL", test="D13 queued install can be cancelled before exit", input="종료 전 취소", expected="예약된 설치 취소" },
   { key="AUTO", test="D13 automatic checks respect preference and cooldown", input="꺼짐과 중복 확인", expected="설정과 일일 주기 적용" },
 ]
+
+[[behavior]]
+id = "PARALLEL_CI"
+scope = "D03"
+decisions = ["Q28-002","Q28-004","Q28-026"]
+runner = "pytest"
+source = "tests/ci/test_parallel.py"
+dependencies = ["tests/ci/run.py","tests/ci/jenkins.ps1","tests/ci/build_harness.py","harness.toml"]
+given = "동기화 지점에서 서로 기다리는 필수 검사와 사례별 실행기"
+keep = "필수 검사를 모두 실행하며 실패와 누락을 유지한다."
+cases = [
+  { key="CHECKS", test="test_required_checks_overlap", input="필수 검사 네 개 중 lint 실패", expected="동시 진입, 선언 순서로 보고, 전체 실패" },
+  { key="RUNNERS", test="test_runner_overlap_and_repeats", input="네 실행기 두 번씩, 첫 회 실패와 예외", expected="실행기 간 병렬, 반복은 순차, 실패와 차단 보존" },
+  { key="WHEEL", test="test_locked_wheel_matches_source", input="원본 휠과 병렬 실행 변경", expected="다시 만든 패키지와 저장된 휠의 바이트 일치" },
+  { key="SERIAL", test="test_main_job_is_serial", input="Jenkins 작업 정의", expected="main 동시 빌드 금지" },
+]

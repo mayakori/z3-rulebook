@@ -11,6 +11,7 @@ import sys
 import tempfile
 import tomllib
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -215,70 +216,84 @@ def runtime():
 def collect(cases, tmp, commands):
     results = defaultdict(list)
     issues = []
-    for runner in p.AUTOMATED:
-        required = [c for c in cases if c["runner"] == runner]
-        for index in range(1, max(c["repeats"] for c in required) + 1):
-            start = datetime.now(UTC).isoformat()
-            try:
-                code, rows = confirm(runner, tmp, commands, index)
-            except (
-                OSError,
-                ValueError,
-                KeyError,
-                ElementTree.ParseError,
-                subprocess.TimeoutExpired,
-            ) as exc:
+    with ThreadPoolExecutor(max_workers=len(p.AUTOMATED)) as pool:
+        jobs = [
+            pool.submit(collect_runner, runner, cases, tmp, commands)
+            for runner in p.AUTOMATED
+        ]
+        for job in jobs:
+            events, problems = job.result()
+            results.update(events)
+            issues.extend(problems)
+    return results, issues
+
+
+def collect_runner(runner, cases, tmp, commands):
+    results = defaultdict(list)
+    issues = []
+    required = [c for c in cases if c["runner"] == runner]
+    for index in range(1, max(c["repeats"] for c in required) + 1):
+        start = datetime.now(UTC).isoformat()
+        try:
+            code, rows = confirm(runner, tmp, commands, index)
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            ElementTree.ParseError,
+            subprocess.TimeoutExpired,
+        ) as exc:
+            issues.append(
+                {
+                    "status": "BLOCKED",
+                    "runner": runner,
+                    "attempt": index,
+                    "reason": type(exc).__name__,
+                }
+            )
+            continue
+        if code or not rows:
+            issues.append(
+                {
+                    "status": "FAIL" if code else "BLOCKED",
+                    "runner": runner,
+                    "attempt": index,
+                    "reason": f"exit {code}, {len(rows)} tests",
+                }
+            )
+        seen = set()
+        for name, status, ms, metrics in rows:
+            if name in seen:
                 issues.append(
                     {
                         "status": "BLOCKED",
                         "runner": runner,
                         "attempt": index,
-                        "reason": type(exc).__name__,
+                        "reason": "duplicate runner event",
                     }
                 )
                 continue
-            if code or not rows:
+            seen.add(name)
+            results[runner, name].append(
+                {
+                    "attempt": index,
+                    "started": start,
+                    "status": status,
+                    "duration_ms": ms,
+                    "exit": code,
+                    "values": metrics,
+                }
+            )
+        for case in required:
+            if index <= case["repeats"] and p.test_key(case) not in seen:
                 issues.append(
                     {
-                        "status": "FAIL" if code else "BLOCKED",
+                        "status": "BLOCKED",
                         "runner": runner,
                         "attempt": index,
-                        "reason": f"exit {code}, {len(rows)} tests",
+                        "reason": "missing " + case["case"],
                     }
                 )
-            seen = set()
-            for name, status, ms, metrics in rows:
-                if name in seen:
-                    issues.append(
-                        {
-                            "status": "BLOCKED",
-                            "runner": runner,
-                            "attempt": index,
-                            "reason": "duplicate runner event",
-                        }
-                    )
-                    continue
-                seen.add(name)
-                results[runner, name].append(
-                    {
-                        "attempt": index,
-                        "started": start,
-                        "status": status,
-                        "duration_ms": ms,
-                        "exit": code,
-                        "values": metrics,
-                    }
-                )
-            for case in required:
-                if index <= case["repeats"] and p.test_key(case) not in seen:
-                    issues.append(
-                        {
-                            "status": "BLOCKED",
-                            "runner": runner,
-                            "attempt": index,
-                            "reason": "missing " + case["case"],
-                        }
-                    )
     return results, issues
 
 

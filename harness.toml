@@ -49,7 +49,7 @@ allowed_write_paths = [
     "pyproject.toml",
     "uv.lock",
 ]
-protected_paths = [".env", "Tools/Packages/"]
+protected_paths = [".env", "Tools/Packages/", "tests/ci/codex_harness-0.11.0+parallel.1-py3-none-any.whl"]
 
 [review]
 mode = "risk_based"

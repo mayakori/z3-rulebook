@@ -17,13 +17,13 @@ wheels = [
 
 [[package]]
 name = "codex-harness"
-version = "0.11.0"
-source = { path = "Tools/Packages/codex_harness-0.11.0-py3-none-any.whl" }
+version = "0.11.0+parallel.1"
+source = { path = "tests/ci/codex_harness-0.11.0+parallel.1-py3-none-any.whl" }
 dependencies = [
     { name = "jsonschema" },
 ]
 wheels = [
-    { filename = "codex_harness-0.11.0-py3-none-any.whl", hash = "sha256:c780ee4c5e6f17609456c9675eafbad6566aac8f5002658e7d20ed1016e13d83" },
+    { filename = "codex_harness-0.11.0+parallel.1-py3-none-any.whl", hash = "sha256:344d47327e472f042db22744b082100d13670837b0eb7b981827d75ae7948ffd" },
 ]
 
 [package.metadata]
@@ -62,7 +62,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "codex-harness", path = "Tools/Packages/codex_harness-0.11.0-py3-none-any.whl" },
+    { name = "codex-harness", path = "tests/ci/codex_harness-0.11.0+parallel.1-py3-none-any.whl" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.9" },
 ]
