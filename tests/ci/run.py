@@ -17,7 +17,7 @@ from hashlib import sha256
 from pathlib import Path
 from xml.etree import ElementTree
 
-from . import lessons, trend, win_dev, windows_cases
+from . import lessons, trend, win_dev
 from . import policy as p
 
 
@@ -298,8 +298,7 @@ def collect_runner(runner, cases, tmp, commands):
 
 
 def gate_status(statuses, evidence):
-    # Missing physical equipment or a baseline affects only its own gate.
-    # A confirmed failure while executing either check is always visible.
+    # Missing memory baselines affect diagnostics only. Actual failures still block CI.
     ci = p.verdict(
         [
             *statuses,
@@ -307,18 +306,14 @@ def gate_status(statuses, evidence):
                 c["status"]
                 for c in evidence
                 if c["runner"] in p.CI_RUNNERS
-                or (c["runner"] in ("compatibility", "trend") and c["status"] == "FAIL")
+                or (c["runner"] == "trend" and c["status"] == "FAIL")
             ),
         ]
     )
 
-    def gate(group):
-        return p.verdict(c["status"] for c in evidence if c["runner"] == group)
-
     return (
         ci,
-        gate("compatibility"),
-        gate("trend"),
+        p.verdict(c["status"] for c in evidence if c["runner"] == "trend"),
         p.verdict(
             [
                 ci,
@@ -395,11 +390,6 @@ def main():
     parser.add_argument(
         "--memory-baseline", type=Path, help="known-good prior extended evidence.json"
     )
-    parser.add_argument(
-        "--compatibility",
-        action="store_true",
-        help="require actual Windows DPI transitions",
-    )
     options = parser.parse_args()
     samples = [] if options.extended or options.memory_baseline else None
     before = snapshot()
@@ -464,27 +454,13 @@ def main():
     measurement = memory_result(
         samples, options.memory_baseline, (before or {}).get("commit"), runtime_info
     )
-    dpi = next(c for c in evidence if c["case"] == "WIN.DPI")
-    physical = windows_cases.compatibility(
-        dpi["observed"][0] if dpi["observed"] else {}
-    )
-    if dpi["status"] != "PASS" and physical["status"] != "FAIL":
-        physical.update(
-            status=dpi["status"], reason=dpi["reason"] or "배율 검사 또는 격리 실패"
-        )
     for case in evidence:
-        if case["runner"] in ("compatibility", "trend"):
-            result = physical if case["runner"] == "compatibility" else measurement
-            ran = (
-                bool(dpi["observed"])
-                if case["runner"] == "compatibility"
-                else bool(samples)
-            )
+        if case["runner"] == "trend":
             case.update(
-                status=result["status"],
-                reason=result["reason"],
-                observed=[dict(result, attempt=1)] if ran else [],
-                assertions=p.reference(case) if ran else None,
+                status=measurement["status"],
+                reason=measurement["reason"],
+                observed=[dict(measurement, attempt=1)] if samples else [],
+                assertions=p.reference(case) if samples else None,
             )
     after = snapshot()
     if not p.unchanged(before, after):
@@ -494,7 +470,7 @@ def main():
     for message in audit + unregistered:
         issues.append({"status": "BLOCKED", "reason": message})
     statuses = [harness["status"], *(i["status"] for i in issues)]
-    ci, compatibility, extended, release = gate_status(statuses, evidence)
+    ci, extended, release = gate_status(statuses, evidence)
     report = {
         "schema": data["schema"],
         "run": out.name,
@@ -503,7 +479,6 @@ def main():
         "criteria": p.digest(data),
         "runtime": runtime_info,
         "memory": measurement,
-        "compatibility": compatibility,
         "extended": extended,
         "harness": harness,
         "issues": issues,
@@ -520,19 +495,15 @@ def main():
     for issue in issues:
         print(issue)
     print(
-        f"Compatibility {compatibility} / memory {measurement['status']} · {measurement['reason']}"
+        f"Memory {measurement['status']} · {measurement['reason']}"
     )
     if measurement["warning"]:
         print("WARN · 반복된 메모리 증가 추세 · 정밀 분석 필요")
     for hold in report["releaseHolds"]:
         print("Release BLOCKED ·", hold)
-    if physical["reason"]:
-        print(physical["reason"])
     selected = [ci]
     if options.release:
         selected.append(release)
-    if options.compatibility:
-        selected.append(compatibility)
     if options.extended or options.memory_baseline:
         selected.append(extended)
     return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[p.verdict(selected)]

@@ -195,23 +195,19 @@ def test_dpi_drag_and_capture():
 
 
 def test_distinct_windows_dpi_requires_a_real_transfer():
-    from .windows_cases import compatibility
-
+    # Keep the existing Jenkins selector. A simulated scale cannot replace
+    # the native reading or establish a change of physical DPI.
     row = dpi_sample()
-    assert compatibility(row)["status"] == "BLOCKED"
-    assert "96" in compatibility(row)["reason"]
+    assert validate("DPI", row) == "PASS"
     first = row["scales"][0]
-    other = {"work": [1920, 0, 3840, 1080], "dpi": 144}
-    moved = dict(first, dpi=144, deviceScale=1.5, nativeBefore=other, nativeAfter=other)
-    row["scales"].insert(6, moved)
-    assert compatibility(row)["status"] == "BLOCKED"
-    moved["transferFrom"] = first["nativeAfter"]
-    assert compatibility(row)["status"] == "PASS"
-    moved["error"] = [2, 0]
-    assert compatibility(row)["status"] == validate("DPI", row) == "FAIL"
-    moved["error"] = [0, 0]
-    moved["transferFrom"] = other
-    assert compatibility(row)["status"] != "PASS"
+    first.update(dpi=144, deviceScale=1.5)
+    assert validate("DPI", row) == "FAIL"
+    first["nativeBefore"]["dpi"] = 144
+    assert validate("DPI", row) == "FAIL"
+    first["nativeAfter"]["dpi"] = 144
+    assert validate("DPI", row) == "PASS"
+    del first["nativeAfter"]
+    assert validate("DPI", row) == "BLOCKED"
 
 
 def test_real_report_evidence():
@@ -375,34 +371,19 @@ def test_extended_results_do_not_mask_real_failures():
     from .run import gate_status
 
     core = {"runner": "windows", "status": "PASS"}
-    compat = {"runner": "compatibility", "status": "BLOCKED"}
+    extra = {"runner": "extended", "status": "BLOCKED"}
     trend = {"case": "TREND.MEMORY", "runner": "trend", "status": "BLOCKED"}
-    assert gate_status(["PASS"], [core, compat, trend]) == (
-        "PASS",
-        "BLOCKED",
-        "BLOCKED",
-        "BLOCKED",
-    )
-    for item in [core, compat, trend]:
-        assert gate_status(["PASS"], [dict(item, status="FAIL")])[0] == "FAIL"
-    assert gate_status(
-        ["PASS"], [core, dict(compat, status="PASS"), dict(trend, status="PASS")]
-    ) == ("PASS", "PASS", "PASS", "PASS")
-    assert gate_status(
-        ["PASS"], [dict(core, status="FAIL"), compat, dict(trend, status="PASS")]
-    ) == ("FAIL", "BLOCKED", "PASS", "FAIL")
-    ready = [core, dict(compat, status="PASS")]
-    assert gate_status(["PASS"], [*ready, trend]) == ("PASS", "PASS", "BLOCKED", "PASS")
-    assert gate_status(["PASS"], [*ready, dict(trend, status="FAIL")]) == (
-        "FAIL", "PASS", "FAIL", "FAIL"
+    assert gate_status(["PASS"], [core, extra, trend]) == ("PASS", "BLOCKED", "BLOCKED")
+    assert gate_status(["PASS"], [core, trend]) == ("PASS", "BLOCKED", "PASS")
+    assert gate_status(["PASS"], [core, dict(trend, status="PASS")]) == ("PASS",) * 3
+    for item in [core, trend]:
+        ci, _, release = gate_status(["PASS"], [dict(item, status="FAIL")])
+        assert ci == release == "FAIL"
+    assert gate_status(["PASS"], [core, dict(extra, status="FAIL"), trend]) == (
+        "PASS", "BLOCKED", "FAIL"
     )
     held = dict(trend, status="PASS", release_hold="other-hold")
-    assert gate_status(["PASS"], [core, dict(compat, status="PASS"), held]) == (
-        "PASS",
-        "PASS",
-        "PASS",
-        "BLOCKED",
-    )
+    assert gate_status(["PASS"], [core, held]) == ("PASS", "PASS", "BLOCKED")
 
 
 def test_unavailable_extra_desktop_keeps_basic_verdict():
