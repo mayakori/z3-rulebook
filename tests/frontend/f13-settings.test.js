@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { find, mount } from "./fixture.js";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
-const workspace = await import("../../src/workspace.js");
-const { shortcuts } = await import("../../src/common.js");
+const ipc = mountPage("workspace.html", "main");
+let workspace, shortcuts;
 const sheet = () => find("#settings-sheet");
 const all = (s) => [...document.querySelectorAll(s)];
 const ids = () => all("#settings-sheet [data-command]:not([hidden])").map((el) => el.dataset.command);
@@ -34,7 +33,9 @@ function open() {
   expect(sheet().open).toBe(true);
   find("#shortcut-tab").click();
 }
-beforeEach(() => {
+beforeEach(async () => {
+  workspace = await import("../../src/workspace.js");
+  ({ shortcuts } = await import("../../src/common.js"));
   // jsdom supplies the dialog element, without a native focus trap.
   if (sheet()) {
     sheet().showModal = function () { this.open = true; };

@@ -1,8 +1,19 @@
-import { expect, test, vi } from "vitest";
-import { mount, find } from "./fixture.js";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("article.html","reader-a");
+const ipc = mountPage("article.html","reader-a");
+
+function mockClipboard(writeText) {
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  onTestFinished(() => {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else delete navigator.clipboard;
+  });
+}
+
 test("F09B reader sends Ctrl P to main and finds text in every open description", async () => {
+  mockClipboard(vi.fn().mockRejectedValue(new Error("clipboard permission denied")));
   ipc.mockImplementation(async (cmd,args)=>cmd==="read_article" && !args.revision ? {
     revision:1, project:"abc", doc:{id:"c",file:"c.md",kind:"relation",name:"출력 상한",text:"터빈은 130 kW 이하",nodes:[],notes:[]},
     nodes:[], related:[{id:"other",name:"강화 효과",text:"다른 문서에만 있는 구절"}],
@@ -46,7 +57,8 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
     expect(input.value).toBe(draft);
     press("Enter");press("Enter",{ctrlKey:true});
     await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
-    expect(find("#codex-status").textContent).toContain("복사하지 못했습니다");
+    await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("복사하지 못했습니다"));
+    expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_focus")).toBe(false);
     cycle();
     expect(host.dataset.mode).toBe("find");
     expect(document.activeElement).toBe(input);
@@ -110,7 +122,7 @@ test("F09B reader sends Ctrl P to main and searches only the displayed document"
   expect(find(".original .palette-hit")).toBeTruthy();
   press("Escape");
   const writeText=vi.fn(async()=>{});
-  Object.defineProperty(navigator,"clipboard",{value:{writeText},configurable:true});
+  mockClipboard(writeText);
   ipc.mockImplementation(async()=>null);
   press("f",true);press("Tab");
   await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());

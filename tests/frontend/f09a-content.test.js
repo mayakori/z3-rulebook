@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import CM from "../../src/markdown/vendor/codemirror.min.js";
 import { findTargets, searchQuery } from "../../src/palette-model.js";
-import { find, mount } from "./fixture.js";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc = mount("article.html","reader-body");
+const ipc = mountPage("article.html","reader-body");
 const article = {
   project:"body", revision:1, report:{state:"none",issues:[],checks:{}}, related:[], appZoom:100,
   nodes:[{id:"o",name:"석유 발전기"},{id:"t",name:"증기터빈"}],

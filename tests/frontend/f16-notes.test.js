@@ -1,8 +1,8 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import CM from "../../src/markdown/vendor/codemirror.min.js";
-import { find, mount } from "./fixture.js";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc=mount("article.html","reader-notes");
+const ipc=mountPage("article.html","reader-notes");
 vi.stubGlobal("__RULEGRAPH_CAPTION__","상세");
 HTMLDialogElement.prototype.showModal ||= function(){this.open=true;};
 HTMLDialogElement.prototype.close ||= function(){this.open=false;};
@@ -27,7 +27,11 @@ const selected=()=>find("#document-tabs [aria-selected=true]");
 const titleOfTab=()=>selected().querySelector("span").textContent;
 const editor=()=>CM.EditorView.findFromDOM(find(".cm-content"));
 const accept=name=>{input().value=name;key("Enter");};
-let data,save,edit,serial=0;
+let data,save,edit,serial;
+beforeEach(() => {
+  serial = 0;
+  data = save = edit = undefined;
+});
 
 function detach(title,body,contentVersion){
   const note={id:"detached",kind:"note",file:"notes/first.md",title,body,bodyStart:8,contentVersion};

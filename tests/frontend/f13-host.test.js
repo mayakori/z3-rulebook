@@ -1,7 +1,7 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { find, mount } from "./fixture.js";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
+const ipc = mountPage("workspace.html", "main");
 vi.stubGlobal("__RULEGRAPH_CAPTION__", "설정");
 vi.stubGlobal("__RULEGRAPH_SESSION_ID__", "f13-host");
 vi.stubGlobal("__RULEGRAPH_DEV_SUFFIX__", " [F13]");
@@ -11,10 +11,15 @@ vi.stubGlobal("BroadcastChannel", class {
   postMessage = vi.fn();
   close = vi.fn();
 });
-ipc.mockImplementation(cmd => cmd === "dev_zoom" ? 200 : null);
-const { control, shortcutSettings, flushPersonal } = await import("../../src/workspace.js");
-const { currentZoom, waitForZoom } = await import("../../src/app-zoom.js");
-await waitForZoom();
+let control, shortcutSettings, flushPersonal, currentZoom, waitForZoom;
+beforeEach(async () => {
+  channel = undefined;
+  ipc.mockImplementation(cmd => cmd === "dev_zoom" ? 200 : null);
+  ({ control, shortcutSettings, flushPersonal } = await import("../../src/workspace.js"));
+  ({ currentZoom, waitForZoom } = await import("../../src/app-zoom.js"));
+  await waitForZoom();
+  ipc.mockReset();
+});
 const send = (type, project, data = {}) => channel.onmessage({data:{type, project, ...data}});
 const messages = type => channel.postMessage.mock.calls.map(([m]) => m).filter(m => m.type === type);
 const catalog = (project, appearance) => ({

@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import CM from "../../src/markdown/vendor/codemirror.min.js";
-import { mount, find } from "./fixture.js";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("article.html", "reader-f16");
+const ipc = mountPage("article.html", "reader-f16");
 const events = [];
 const channels=new Map();
-let data, serial = 0, read, write, navigate, clipboard;
+let data, read, write, navigate, clipboard;
 vi.stubGlobal("BroadcastChannel",class {
   constructor(name){this.name=name;channels.set(name,this);}
   postMessage(m) { events.push(m); }
@@ -64,11 +64,12 @@ const pressPointer=el=>{
     el.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:7,button:0,detail:1}));
 };
 beforeEach(async()=>{
+  channels.clear();
   clipboard={readText:vi.fn(),writeText:vi.fn().mockResolvedValue(undefined)};
   Object.defineProperty(navigator,"clipboard",{value:clipboard,configurable:true});
   data={
-    project:"f16-"+ ++serial, revision:1, appZoom:100,
-    doc:{id:"c",kind:"relation",file:"c.md",name:"출력 상한 "+serial,text:"증기터빈의 총출력과 증기의 총출력",nodes:["s","t"]},
+    project:"f16", revision:1, appZoom:100,
+    doc:{id:"c",kind:"relation",file:"c.md",name:"출력 상한",text:"증기터빈의 총출력과 증기의 총출력",nodes:["s","t"]},
     body:"기본 **공급망**", bodyStart:9, contentVersion:"c1", runs:[{line:9,column:1,text:"기본 "}],
     nodes:[{id:"s",name:"증기",kind:"node"},{id:"t",name:"증기터빈",kind:"node",value:"130 kW"}],
     report:{state:"complete",issues:[{targets:["c"],kind:"violation",related:[],message:"초과",evidence:"130 kW > 125 kW"}],
@@ -90,7 +91,6 @@ beforeEach(async()=>{
     return null;
   });
   await import("../../src/article.js");
-  if(serial>1) refresh();
   await vi.waitFor(()=>expect(title()).toBe(data.doc.name));
   events.length=0;
 });
@@ -1162,7 +1162,9 @@ test("F16 autosave keeps search previews and waits for navigation and IME",async
   saving.resolve(publish(command("save_article_body")[1]));
   await vi.waitFor(()=>expect(command("navigate_article")).toHaveLength(1));
   expect(command("finish_article_edit")).toHaveLength(1);
-  moving.resolve({...data,doc:data.nodes[1],body:"노드 설명",extras:[]});
+  // A subsequent focus or polling read must see the document we navigated to.
+  data={...data,doc:data.nodes[1],body:"노드 설명",extras:[]};
+  moving.resolve(data);
   await vi.waitFor(()=>expect(command("finish_article_edit")[1]).toEqual({action:"reader",proceed:true}));
   expect(command("save_article_body")[2]).toMatchObject({id:"c",version:"c4",body:"초안기본 **공급망**"});
   expect(title()).toBe("증기터빈");
