@@ -23,6 +23,22 @@ async function screenshot(page, file) {
   }
 }
 
+async function checkSearchFrame(page, searching, term) {
+  const state=await page.locator("#command-palette").evaluate(el=>{
+    const frame=getComputedStyle(el,"::after");
+    const matches=[...CSS.highlights.get("rulegraph-reader-find") || []]
+      .filter(range=>range.startContainer.parentElement.closest(".markdown-host"));
+    return {
+      framed:frame.content!=="none" && frame.display!=="none" && frame.borderTopStyle==="solid",
+      text:matches.map(range=>range.toString()).join("").replace(/\s/g,""),
+      query:el.querySelector("#palette-query").value,
+    };
+  });
+  assert.equal(state.framed,searching);
+  assert.equal(state.query,term);
+  assert.ok(state.text.includes(term.replace(/\s/g,"")),JSON.stringify(state));
+}
+
 async function escapeWindow(app, reader) {
   const {page, hwnd, win} = reader;
   const handles = () => readers(app).map(w => fmt(w.h)).sort();
@@ -142,9 +158,11 @@ async function expectIndependentNotes(app, dir) {
     await result.waitFor();
     await selected(page,id);
     assert.ok(await search.evaluate(el=>el===document.activeElement));
+    await checkSearchFrame(page,true,term);
     if(click)await result.click();
     else await page.keyboard.press("Enter");
     assert.ok(await page.locator(".cm-content").evaluate(el=>el===document.activeElement));
+    await checkSearchFrame(page,false,term);
     await page.keyboard.insertText(insert);
     await wait("edit at search match",async()=>await contents()==="## "+term+insert,8000);
     assert.ok(await page.locator(".cm-content").evaluate(el=>el===document.activeElement));
@@ -476,10 +494,13 @@ async function expectAllTabs(page, row) {
   await target.hover();
   await selected(page,"supply");
   assert.equal(await query.evaluate(el=>el===document.activeElement),true);
+  await checkSearchFrame(page,true,"공급망");
   await screenshot(page, "search");
   await target.click();
   await selected(page, "supply");
   assert.ok(await page.locator(".reading").evaluate(el=>el===document.activeElement));
+  await checkSearchFrame(page,false,"공급망");
+  await screenshot(page,"search-confirmed");
   row.found = await current(page);
   await page.keyboard.press("Escape");
   await page.locator("#article-back").click();

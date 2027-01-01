@@ -393,6 +393,36 @@ test("F16 search keeps input focus and IME selection across reading and editing 
   }
 });
 
+test("F16 confirming a reader search restores the idle frame and keeps the matched text highlighted",()=>{
+  vi.stubGlobal("CSS",{...globalThis.CSS,highlights:new Map()});
+  vi.stubGlobal("Highlight",Set);
+  const style=document.createElement("style");
+  style.textContent=readFileSync(resolve(import.meta.dirname,"../../src/palette.css"),"utf8")+
+    "#rg-workbench{--stroke:gray;--hair:1px solid var(--stroke)}";
+  document.head.append(style);
+  const border=()=>getComputedStyle(find(".palette-line")).borderBottomColor;
+  const idle=border();
+  try{
+    find(".reading").focus();
+    for(const click of [false,true]){
+      key("f");
+      query("공급망");
+      expect(document.activeElement).toBe(find("#palette-query"));
+      expect(border()).not.toBe(idle);
+      if(click)find("[data-result=sim]").click();
+      else key("Enter",{ctrlKey:false});
+      expect(document.activeElement).toBe(find(".reading"));
+      expect(find("#palette-popup").hidden).toBe(true);
+      expect(find("#palette-query").value).toBe("공급망");
+      expect([...CSS.highlights.get("rulegraph-reader-find")].map(r=>r.toString())).toEqual(["공급망","공급망"]);
+      expect(border()).toBe(idle);
+    }
+  }finally{
+    key("Escape",{ctrlKey:false});
+    style.remove();
+  }
+});
+
 test("F16 confirmed search places the caret after the exact occurrence and typing stays in the editor",async()=>{
   write=publish;
   find(".reading").focus();
