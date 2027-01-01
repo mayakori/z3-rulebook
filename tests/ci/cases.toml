@@ -170,7 +170,7 @@ id = "F16_NOTES"
 scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-notes.test.js"
-dependencies = ["src/article.html","src/article.js","src/keymap.js","src/shortcuts.js","src/reader-notes.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-search.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/markdown/editor.js","src-tauri/src/workspace/notes.rs","src/common.js","src/appearance.js","src-tauri/src/workspace/reader.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/control/data.rs"]
+dependencies = ["tests/frontend/page-fixture.js","src/article.html","src/article.js","src/keymap.js","src/shortcuts.js","src/reader-notes.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-search.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/markdown/editor.js","src-tauri/src/workspace/notes.rs","src/common.js","src/appearance.js","src-tauri/src/workspace/reader.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/control/data.rs"]
 decisions = ["F16-019","F16-061","F16-063","F16-065","F16-066","F16-067","F16-069","F16-070","F16-071","F16-075"]
 given = "명제나 노드 또는 별도로 연 세부 문서에서 현재 탭을 열람하거나 편집한다."
 keep = "메인 창 단축키, 원래 문서의 ID·정의와 다른 탭의 초안을 유지한다."
@@ -221,7 +221,7 @@ id = "F16_CLOSE"
 scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-close.test.js"
-dependencies = ["src/article.html","src/article.js","src/reader-navigation.js","src/reader-history.js","src/titlebar.js","src/favorite-reader.js","src/keymap.js","src/shortcuts.js","src/reader-menu.js","src/markdown/completion.js","src/palette.js","src-tauri/src/caption.rs","src-tauri/src/workspace/reader.rs","src/reader-width.js","src/number-slider.js","src/markdown/editor.js","src/reader-notes.js","src/common.js","src/reader-delete.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/article.html","src/article.js","src/reader-navigation.js","src/reader-history.js","src/titlebar.js","src/favorite-reader.js","src/keymap.js","src/shortcuts.js","src/reader-menu.js","src/markdown/completion.js","src/palette.js","src-tauri/src/caption.rs","src-tauri/src/workspace/reader.rs","src/reader-width.js","src/number-slider.js","src/markdown/editor.js","src/reader-notes.js","src/common.js","src/reader-delete.js"]
 decisions = ["F16-015","F16-050","F16-061","F16-062","F16-063","F16-065","F16-076","F16-077"]
 given = "상세 창에 여러 문서 탭과 현재 작업이 있다."
 keep = "창의 기존 닫기 처리와 입력기·메뉴·검색의 취소 동작을 보존한다."
@@ -235,7 +235,7 @@ id = "F16_WINDOW"
 scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-reader.test.js"
-dependencies = ["src/article.html","src/article.js","src/keymap.js","src/common.js","src/reader-history.js","src/reader-navigation.js","src/favorite-reader.js","src/palette.js","src/palette-view.js","src/styles.css","src/workspace.css","src/titlebar.css","src/reader.css","src/reader-facts.js","src/reader-menu.js","src/reader-position.js","src/reader-width.js","src/reader-search.js","src/reader-theme.js","src/reader-markdown.js","src/number-slider.css","src/number-slider.js","src/palette-model.js","src/reader-markdown.css","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src/palette.css","src/reader-verdict.js","src/verification.js","src/work-history.js","src/work-history.css","src-tauri/src/workspace/body.rs","src/reader-notes.js","src-tauri/src/workspace/notes.rs","src/reader-delete.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/article.html","src/article.js","src/keymap.js","src/common.js","src/reader-history.js","src/reader-navigation.js","src/favorite-reader.js","src/palette.js","src/palette-view.js","src/styles.css","src/workspace.css","src/titlebar.css","src/reader.css","src/reader-facts.js","src/reader-menu.js","src/reader-position.js","src/reader-width.js","src/reader-search.js","src/reader-theme.js","src/reader-markdown.js","src/number-slider.css","src/number-slider.js","src/palette-model.js","src/reader-markdown.css","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src/palette.css","src/reader-verdict.js","src/verification.js","src/work-history.js","src/work-history.css","src-tauri/src/workspace/body.rs","src/reader-notes.js","src-tauri/src/workspace/notes.rs","src/reader-delete.js"]
 decisions = ["F16-001","F16-002","F16-003","F16-004","F16-005","F16-006","F16-007","F16-008","F16-009","F16-010","F16-011","F16-012","F16-013","F16-014","F16-015","F16-016","F16-018","F16-019","F16-020","F16-021","F16-022","F16-030","F16-031","F16-032","F16-033","F16-034","F16-035","F16-036","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","Q14-017","Q15-013","F08-002","F16-044","F16-045","F16-046","F16-049","F16-052","F16-055","F16-056","F16-059","F16-060","F16-061","F16-062","F16-063","F16-065","F16-066","F16-067","F16-064","F16-073","F16-074","F16-075","F16-076","F16-077"]
 given = "한 명제의 상세 창에서 원문과 여러 설명 탭을 오가며 읽고 쓴다."
 keep = "초안과 방문 위치는 문서별로 유지한다. 원문·개인 설정·다른 창은 별개로 취급한다."
@@ -261,7 +261,7 @@ cases = [
   { key="REMOVED_BACK", test="F16 returning to a removed source via history never arms a fallback note", input="편집 중 다른 원본에 갔다가 기존 본문이 사라진 문서로 복귀", expected="자동 선택된 보통 문서에는 편집 포커스를 넘기지 않는다." },
   { key="LEGACY_FRAGMENT", test="F16 old owner anchors resolve only in the identified migrated document", input="같은 제목이 있는 두 탭에서 이전 문단 링크 선택", expected="분리한 탭의 ID가 명확할 때만 문단으로 이동한다. 불확실하면 안내한다." },
   { key="AUTOSAVE", test="F16 autosave preserves the live editor and serializes edits across tabs", input="여러 탭에서 연속 입력하고 첫 저장 중에 더 입력", expected="편집기·입력 위치를 유지하고 문서마다 최신 본문을 순서대로 자동 저장한다." },
-  { key="SAVE_SEARCH", test="F16 autosave keeps search previews and waits for navigation and IME", input="검색 미리보기 중 저장 완료, 다른 문서로 이동하며 닫기, 한글 조합", expected="저장된 동일 본문의 미리보기를 유지하고 조합이나 이동이 끝나면 최신 입력을 반영한다." },
+  { key="SAVE_SEARCH", test="F16 autosave keeps search previews and waits for navigation and IME", input="검색 미리보기 중 저장 완료, 이동 후 재조회에 같은 문서 반환, 닫기와 한글 조합", expected="저장된 동일 본문의 미리보기를 유지하고 조합이나 이동이 끝나면 최신 입력을 반영한다." },
   { key="PARTIAL", test="F16 autosave keeps confirmed versions through partial responses and external changes", input="새 버전만 돌아온 저장, 외부 교체 뒤 원복, 병합과 링크 목록 갱신", expected="저장한 버전을 기준으로 다음 입력을 처리하고 외부 변경을 덮지 않으며 새 링크 대상을 반영한다." },
   { key="FLUSH", test="F16 closing drains in-flight changes without a save dialog", input="입력 직후 또는 저장 중 닫기", expected="최신 입력까지 저장을 확인한 뒤 대화상자 없이 닫는다. 실패하면 초안을 보존한다." },
   { key="SAVE", test="F16 save protects late edits and pending confirmation before close", input="저장 도중 추가 입력·쓰기 뒤 재조회 지연", expected="늦은 입력은 유지하고 확인 전 닫기를 보류한다." },
@@ -525,7 +525,7 @@ id = "F09A_CONTENT"
 scope = "F09A"
 runner = "vitest"
 source = "tests/frontend/f09a-content.test.js"
-dependencies = ["src/palette.js","src/palette-model.js","src/palette-view.js","src/reader-search.js","src/palette.css","src/article.js","src/reader-navigation.js","src/favorite-reader.js","src/reader-position.js","src/reader-history.js","src/article.html","src/reader-facts.js","src/reader-markdown.js","src/markdown/render.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/reader-verdict.js","src/reader-notes.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/reader-search.js","src/palette.css","src/article.js","src/reader-navigation.js","src/favorite-reader.js","src/reader-position.js","src/reader-history.js","src/article.html","src/reader-facts.js","src/reader-markdown.js","src/markdown/render.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/reader-verdict.js","src/reader-notes.js"]
 decisions = ["Q02-009","Q06-003","Q06-006","Q15-013","F16-002","F16-006","F16-030","F16-032","F16-051","F16-055","F16-056","F16-059","F16-060","F16-061","F16-065","F16-066","F16-067","F16-064","F16-075"]
 given = "출력 상한 상세 창의 설계 의도, 추가 문서와 세부 문서 링크"
 keep = "메인 입력 순서와 검색 범위, 본문 링크와 고정 위치, 검색어와 초안 분리"
@@ -562,7 +562,7 @@ id = "F09C_CHECK"
 scope = "F09C"
 runner = "vitest"
 source = "tests/frontend/f16-reader.test.js"
-dependencies = ["docs/F09-C.md", "src/palette.css", "src/palette.js", "src/palette-view.js", "src/codex.js", "src/reader-codex.js", "src/article.js", "src/reader-menu.js", "src/reader-facts.js", "src/reader-verdict.js", "src/verification.js"]
+dependencies = ["tests/frontend/page-fixture.js","docs/F09-C.md", "src/palette.css", "src/palette.js", "src/palette-view.js", "src/codex.js", "src/reader-codex.js", "src/article.js", "src/reader-menu.js", "src/reader-facts.js", "src/reader-verdict.js", "src/verification.js"]
 decisions = ["Q13-003", "Q13-021"]
 given = "상세 창의 검사 실행과 반례"
 keep = "기존 검색·선택과 입력 초안 분리, 저장이나 외부 호출 없음"
@@ -588,7 +588,7 @@ id = "F09C_READER"
 scope = "F09C"
 runner = "vitest"
 source = "tests/frontend/f09a-content.test.js"
-dependencies = ["docs/F09-C.md", "src/palette.css", "src/palette.js", "src/palette-view.js", "src/codex.js", "src/reader-codex.js", "src/article.js", "src/reader-menu.js", "src/reader-markdown.js", "src/markdown/render.js"]
+dependencies = ["tests/frontend/page-fixture.js","docs/F09-C.md", "src/palette.css", "src/palette.js", "src/palette-view.js", "src/codex.js", "src/reader-codex.js", "src/article.js", "src/reader-menu.js", "src/reader-markdown.js", "src/markdown/render.js"]
 decisions = ["Q13-003", "Q13-019", "Q13-021"]
 given = "같은 내용이 반복되는 문서와 시뮬레이션 표"
 keep = "기존 검색·선택과 입력 초안 분리, 저장이나 외부 호출 없음"
@@ -722,7 +722,7 @@ id = "F09B_READER"
 scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b-reader.test.js"
-dependencies = ["src/codex.js","src/article.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/palette.css","src/titlebar.js","src-tauri/src/workspace/navigation.rs","src/reader-search.js","src/markdown/render.js","src/reader-facts.js","src/reader-position.js","src/reader-navigation.js","src/reader-history.js","src/article.html","src/reader-markdown.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/favorite-reader.js","src/reader-verdict.js","src/reader-notes.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/codex.js","src/article.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/palette.css","src/titlebar.js","src-tauri/src/workspace/navigation.rs","src/reader-search.js","src/markdown/render.js","src/reader-facts.js","src/reader-position.js","src/reader-navigation.js","src/reader-history.js","src/article.html","src/reader-markdown.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/favorite-reader.js","src/reader-verdict.js","src/reader-notes.js"]
 decisions = ["Q02-004","Q02-005","Q05-009","F16-030","F16-031","F16-032","F16-051","F16-055","F16-056","F16-068"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
@@ -827,7 +827,7 @@ id = "Q14_MAIN"
 scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14.test.js"
-dependencies = ["src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md","src/project.js","src/styles.css","src/panes.js","src/library-tabs.js","src/visits.css","src/shortcuts.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md","src/project.js","src/styles.css","src/panes.js","src/library-tabs.js","src/visits.css","src/shortcuts.js"]
 decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q10-033","Q15-019","Q14-014","Q14-015","Q14-016","Q14-017","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022","Q14-023","Q14-024","Q15-018","F16-067","F16-075"]
 given = "개인 설정 대역과 노드·명제·본문 위치, 혼합 선택과 폴더"
 keep = "ID로 대상 구분, 원본과 기존 고정 보존"
@@ -1397,7 +1397,7 @@ id = "F15_VIEW"
 scope = "F15"
 runner = "vitest"
 source = "tests/frontend/f15-titlebar.test.js"
-dependencies = ["src/palette.js","src-tauri/src/caption.rs","src/workspace.css","src/canvases.css","src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/recent.js","src/workspace.html","src/graph-menu.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/palette.js","src-tauri/src/caption.rs","src/workspace.css","src/canvases.css","src/titlebar.js","src/titlebar.css","src/workspace.js","src/shortcut-settings.js","src/settings-window.js","src/workspace-page.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/recent.js","src/workspace.html","src/graph-menu.js"]
 decisions = ["B00-009","Q20-002","Q28-002"]
 given = "개발판 작업명, 메인 창, 별도 설정 채널과 저장기 대역"
 keep = "다른 창이나 이전 프로젝트가 현재 폴더에 쓰지 않는다."
@@ -1560,12 +1560,26 @@ cases = [
 ]
 
 [[behavior]]
+id = "FRONTEND_ISOLATION"
+scope = "F01"
+decisions = ["Q28-002","Q28-028"]
+runner = "vitest"
+source = "tests/frontend/isolation.test.js"
+dependencies = ["tests/frontend/page-fixture.js","src/workspace.js"]
+given = "같은 파일에서 워크스페이스를 초기화하고 창·문서 이벤트와 저장소, 버튼, IPC 상태 변경"
+keep = "정순·역순·단독 실행에서 같은 초기 상태"
+cases = [
+  {key="FIRST", test="fresh workspace after another case first", input="첫 사례 또는 역순의 후속 사례", expected="새 모듈과 DOM, 이전 이벤트·저장소·IPC 없음"},
+  {key="SECOND", test="fresh workspace after another case second", input="두 번째 사례 또는 역순의 첫 사례", expected="새 모듈과 DOM, 이전 이벤트·저장소·IPC 없음"},
+]
+
+[[behavior]]
 id = "DOC"
 scope = "F01"
 decisions = ["B00-002","Q04-009","Q04-027","F16-048","F16-057","F16-075"]
 runner = "vitest"
 source = "tests/frontend/article.test.js"
-dependencies = ["src/article.js","src/reader-facts.js","src/reader-verdict.js","src/verification.js","src/reader-notes.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/article.js","src/reader-facts.js","src/reader-verdict.js","src/verification.js","src/reader-notes.js"]
 given = "모의 문서와 연관 명제가 있는 상세 창"
 keep = "외부 문자열을 실행하지 않는다."
 cases = [
@@ -1824,7 +1838,7 @@ scope = "F01"
 decisions = ["F08-007", "Q01-021","Q10-035","Q10-036","Q10-037","B01-003","B00-002","Q14-013","F16-067","F16-075"]
 runner = "vitest"
 source = "tests/frontend/workspace.test.js"
-dependencies = ["src/workspace.js","src/workspace.html","src/workspace.css","src/library.js","src/board.js","src/project.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js","src-tauri/src/catalog.rs"]
+dependencies = ["tests/frontend/page-fixture.js","src/workspace.js","src/workspace.html","src/workspace.css","src/library.js","src/board.js","src/project.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js","src-tauri/src/catalog.rs"]
 given = "모의 폴더 선택과 문서 목록, 베어본 메인 화면"
 keep = "원본을 삭제하거나 충돌 ID를 추측하지 않는다."
 cases = [
@@ -2122,7 +2136,7 @@ id = "F05_WORKSPACE"
 scope = "F05"
 runner = "vitest"
 source = "tests/frontend/f05-workspace.test.js"
-dependencies = ["src/keymap.js","src/shortcuts.js","src/workspace.js","src/library.js","src/board.js","src/issue-dropdown.js","src/panes.js","src/verification.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/keymap.js","src/shortcuts.js","src/workspace.js","src/library.js","src/board.js","src/issue-dropdown.js","src/panes.js","src/verification.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
 decisions = ["F08-006", "B00-002","B00-003","B00-009","Q01-021","Q09-012","Q10-037","Q20-002","Q28-024","Q14-023","Q14-024"]
 given = "선택한 증기터빈, 연결된 출력 상한과 검증 메뉴가 있는 메인 윈도우"
 keep = "외부 AI 결과를 읽기만 하고 원본 문서를 변경하지 않는다."
@@ -2214,7 +2228,7 @@ id = "F13_SETTINGS"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-settings.test.js"
-dependencies = ["src/keymap.js","src/workspace.html","src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/settings-window.js","src/library.js","src/graph-history.js","src/navigation.js","src/favorites.js"]
+dependencies = ["tests/frontend/page-fixture.js","src/keymap.js","src/workspace.html","src/workspace.js","src/shortcut-settings.js","src/shortcut-map.js","src/shortcut-settings.css","src/workspace.css","src/styles.css","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src/settings-window.js","src/library.js","src/graph-history.js","src/navigation.js","src/favorites.js"]
 decisions = ["Q20-001","Q20-002","Q20-004","Q20-007","Q28-002","Q28-024","Q28-046","B00-009","F13-030","F13-032","Q14-001","Q14-023","Q14-024"]
 given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연계와 전역 가능 명령은 대역으로 검증한다."
 keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
@@ -2447,7 +2461,7 @@ id = "F13_HOST"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-host.test.js"
-dependencies = ["src/keymap.js","src/workspace.js","src/settings-window.js","src/appearance.js","src/settings-ui.js","src/shortcut-settings.js","src/personal.js","src/app-zoom.js","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/window_snap.rs","src-tauri/src/tray.rs","src/graph-history.js","src/recent.js","src/favorites.js","src-tauri/src/workspace/control.rs","src/navigation.js","src/project.js","src/workspace.html"]
+dependencies = ["tests/frontend/page-fixture.js","src/keymap.js","src/workspace.js","src/settings-window.js","src/appearance.js","src/settings-ui.js","src/shortcut-settings.js","src/personal.js","src/app-zoom.js","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/window_snap.rs","src-tauri/src/tray.rs","src/graph-history.js","src/recent.js","src/favorites.js","src-tauri/src/workspace/control.rs","src/navigation.js","src/project.js","src/workspace.html"]
 decisions = ["F13-001", "F13-028", "F13-029", "F13-032", "F13-033"]
 given = "개발판 메인 창, 개인 저장·설정 창 통신 대역, 앱 배율 200%"
 keep = "문서 갱신은 설정 편집을 중단하지 않고 이전 폴더의 변경은 무시한다."

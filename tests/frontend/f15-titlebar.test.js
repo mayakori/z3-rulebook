@@ -1,9 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { mount, find } from "./fixture.js";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
+const ipc = mountPage("workspace.html", "main");
 const title = "F15-P01 <제목 표시줄> · 개발";
 vi.stubGlobal("__RULEGRAPH_CAPTION__", title);
 vi.stubGlobal("__RULEGRAPH_SESSION_ID__", "test-session");
@@ -13,9 +13,14 @@ vi.stubGlobal("BroadcastChannel", class {
   postMessage = vi.fn();
   close = vi.fn();
 });
-const { control, shortcutSettings } = await import("../../src/workspace.js");
-const { changeZoom } = await import("../../src/app-zoom.js");
-const { shortcuts } = await import("../../src/common.js");
+let control, shortcutSettings, changeZoom, shortcuts;
+beforeEach(async () => {
+  channels.length = 0;
+  ({ control, shortcutSettings } = await import("../../src/workspace.js"));
+  ({ changeZoom } = await import("../../src/app-zoom.js"));
+  ({ shortcuts } = await import("../../src/common.js"));
+  ipc.mockClear(); // Only count actions after the initial caption state query.
+});
 
 test("F15 the outer frame uses the quiet divider in both activation states", () => {
   const style = document.createElement("style");

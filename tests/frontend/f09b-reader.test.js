@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
-import { mount, find } from "./fixture.js";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("article.html","reader-a");
+const ipc = mountPage("article.html","reader-a");
 test("F09B reader sends Ctrl P to main and finds text in every open description", async () => {
   ipc.mockImplementation(async (cmd,args)=>cmd==="read_article" && !args.revision ? {
     revision:1, project:"abc", doc:{id:"c",file:"c.md",kind:"relation",name:"출력 상한",text:"터빈은 130 kW 이하",nodes:[],notes:[]},

@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
-import { find, mount } from "./fixture.js";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc=mount("article.html","reader-escape");
+const ipc=mountPage("article.html","reader-escape");
 vi.stubGlobal("__RULEGRAPH_CAPTION__","상세");
 Range.prototype.getClientRects ||= () => [];
 Range.prototype.getBoundingClientRect ||= () => new DOMRect();

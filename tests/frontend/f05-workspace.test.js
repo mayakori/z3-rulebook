@@ -1,11 +1,14 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { find, mount } from "./fixture.js";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
-await import("../../src/workspace.js");
-const common = await import("../../src/common.js");
-const board = find("#rg-board");
-const input = find("#palette-query");
+const ipc = mountPage("workspace.html", "main");
+let common, board, input;
+beforeEach(async () => {
+  await import("../../src/workspace.js");
+  common = await import("../../src/common.js");
+  board = find("#rg-board");
+  input = find("#palette-query");
+});
 const open = { project: "power", id: "c" };
 const press = (el, key, opts = {}) => {
   const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...opts });

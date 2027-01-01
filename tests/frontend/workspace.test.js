@@ -1,8 +1,8 @@
-import { expect, test, vi } from "vitest";
-import { mount, find } from "./fixture.js";
+import { beforeEach, expect, test, vi } from "vitest";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
-await import("../../src/workspace.js");
+const ipc = mountPage("workspace.html", "main");
+beforeEach(async () => { await import("../../src/workspace.js"); });
 const { locate, vacant } = await import("../../src/board.js");
 const nodes = ["a", "b", "d", "e"].map((id, i) => ({
   id,

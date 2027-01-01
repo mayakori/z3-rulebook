@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
-import { mount, find } from "./fixture.js";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("article.html", "reader-any");
+const ipc = mountPage("article.html", "reader-any");
 const doc = {
   id: "c",
   name: "출력 상한",
@@ -103,6 +103,7 @@ test("node details keep the original description, explanations and linked claims
       { id: "d", name: "터빈 정의", text: "정의 원문", kind: "definition" },
     ],
   });
+  await import("../../src/article.js");
   window.dispatchEvent(new Event("focus"));
   await vi.waitFor(() =>
     expect(find(".facts").textContent).toContain("증기로 발전합니다."),

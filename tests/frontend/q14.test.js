@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { mount, find } from "./fixture.js";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
-const { flushPersonal, control } = await import("../../src/workspace.js");
+const ipc = mountPage("workspace.html", "main");
+let flushPersonal, control, board;
 const all = (s) => [...document.querySelectorAll(s)];
 const key = (el, k, flags = { ctrlKey: true }) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...flags }));
@@ -25,7 +25,6 @@ const docs = [
   doc("d", "다"),
   { ...doc("c", "출력 상한"), kind: "relation", nodes: ["a", "b"], text: "조건" },
 ];
-const board = find("#rg-board");
 const pointer = (target, event, x, y, button = 0) =>
   target.dispatchEvent(
     new PointerEvent("pointer" + event, {
@@ -184,6 +183,8 @@ test("Q14 compact tabs retain a single element heading and keep both source cont
 });
 const fav = () => find("#favorites-tab").click();
 beforeEach(async () => {
+  ({ flushPersonal, control } = await import("../../src/workspace.js"));
+  board = find("#rg-board");
   await open();
 });
 afterEach(async () => {
