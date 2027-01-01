@@ -56,8 +56,7 @@ async function expectIndependentNotes(app, dir) {
   const reader = await openReader(app);
   const {page} = reader;
   const tab = page.locator(activeTab);
-  const dialog = page.locator("#reader-note-dialog");
-  const name = page.locator("#reader-note-name");
+  const name = page.locator("#document-tabs #reader-note-name");
   const owner = path.join(dir,"명제","출력 상한.md");
   const report = path.join(dir,".gamerules","verification.json");
   const original = fs.readFileSync(owner,"utf8");
@@ -65,21 +64,31 @@ async function expectIndependentNotes(app, dir) {
   const read = () => page.evaluate(() => window.__TAURI__.core.invoke("read_article",{revision:0}));
   const initial = await read();
   assert.ok(!initial.primaryNote);
+  const labelEdit = async title => {
+    await name.waitFor({timeout:4000});
+    assert.equal(await page.locator("dialog[open]").count(),0);
+    assert.deepEqual(await name.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,document.activeElement===el]),
+      [title,0,title.length,true]);
+    const box=await name.boundingBox(), rail=await page.locator("#document-tabs").boundingBox();
+    assert.ok(box.y>=rail.y-1 && box.y+box.height<=rail.y+rail.height+1);
+    assert.ok(box.x>=rail.x-1 && box.x+box.width<=rail.x+rail.width+1);
+  };
   const submit = async title => {
-    await name.fill(title);
+    // Insert at the current selection so the test also exercises select-all.
+    await page.keyboard.insertText(title);
     await page.keyboard.press("Enter");
-    await dialog.waitFor({state:"hidden", timeout:8000}).catch(async () => {
+    await name.waitFor({state:"hidden", timeout:8000}).catch(async () => {
       throw new Error("note could not be saved: " + await page.locator("#reader-note-error").innerText());
     });
     await tab.locator("span").filter({hasText:title}).waitFor();
   };
   await page.keyboard.press("F2");
-  await dialog.waitFor();
-  assert.equal(await name.inputValue(),"기본 설명");
+  await labelEdit("기본 설명");
   await page.keyboard.press("Escape");
-  await dialog.waitFor({state:"hidden"});
+  await name.waitFor({state:"hidden"});
   assert.equal(fs.readFileSync(owner,"utf8"),original);
   await page.keyboard.press("F2");
+  await labelEdit("기본 설명");
   await submit("전환 조건");
   const detached = await read();
   assert.equal(detached.doc.id,initial.doc.id);
@@ -92,17 +101,26 @@ async function expectIndependentNotes(app, dir) {
   assert.equal(header + fs.readFileSync(physical,"utf8").split(/\r?\n---\r?\n/).slice(1).join("\n---\n"),original);
   await page.locator('.markdown-host img.note-image[src^="data:image/"]').first().waitFor();
   await page.keyboard.press("Control+t");
-  await dialog.waitFor();
-  await screenshot(page,"create-note");
-  await submit("비상 운전");
-  await page.locator(".cm-content").waitFor();
-  assert.ok(await page.locator(".cm-content").evaluate(el=>el===document.activeElement));
+  await page.locator(".cm-content:focus").waitFor({timeout:8000});
+  assert.equal(await page.locator("#reader-note-dialog,dialog[open],#reader-note-name").count(),0);
+  assert.equal(await tab.locator("span").innerText(),"새 문서");
   const id=await current(page);
   assert.ok(id && !["c","simulation","supply",detached.primaryNote.id].includes(id));
+  assert.equal((await read()).extras.find(note=>note.id===id)?.title,"새 문서");
+  await screenshot(page,"create-note");
+  await tab.locator("span").click();
+  await labelEdit("새 문서");
+  await page.keyboard.insertText("비상 운전");
+  await page.locator(noteSelector("c")+" span").click();
+  await selected(page,"c");
+  await page.locator(noteSelector(id)+" span").click();
+  await selected(page,id);
+  assert.equal(await name.count(),0);
+  assert.equal(await tab.locator("span").innerText(),"비상 운전");
+  await page.locator(".cm-content").focus();
   await page.keyboard.insertText("## 시험 조건");
   await page.keyboard.press("F2");
-  await dialog.waitFor();
-  assert.equal(await name.inputValue(),"비상 운전");
+  await labelEdit("비상 운전");
   await screenshot(page,"rename-note");
   await submit("비상 운전 기록");
   const updated=await read();
@@ -117,6 +135,7 @@ async function expectIndependentNotes(app, dir) {
   await closeReader(app, reader,true);
   const reopened = await openReader(app);
   await reopened.page.locator(noteSelector(id)).click();
+  assert.equal(await reopened.page.locator(activeTab+" span").innerText(),"비상 운전 기록");
   await reopened.page.locator(".markdown-host h2").filter({hasText:"시험 조건"}).waitFor();
   assert.equal(await reopened.page.locator(noteSelector("c")+" span").innerText(),"전환 조건");
   await screenshot(reopened.page,"independent-notes");

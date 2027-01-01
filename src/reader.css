@@ -115,6 +115,7 @@
 #rg-workbench .tab-bar { display:flex; min-width:0; background:var(--surface); box-shadow:inset 0 -1px var(--stroke); }
 #rg-workbench #document-tabs { display:flex; flex:1; min-width:0; overflow-x:auto; scrollbar-width:none; }
 #rg-workbench .tab-bar > button { width:27px; flex:none; color:var(--soft); border-inline:var(--hair); }
+#rg-workbench .tab-slot { position:relative; display:flex; flex:none; max-width:100%; }
 #rg-workbench .doc-tab {
   display:flex; align-items:center; flex:none; gap:4px; border-right:var(--hair); color:var(--soft);
   font-size:13px; font-weight:530; padding:0 12px; max-width:100%;
@@ -174,16 +175,18 @@
 #rg-workbench.article dialog > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:12px; }
 #rg-workbench.article dialog button { padding:6px 10px; border:1px solid var(--line); border-radius:3px; }
 #rg-workbench.article dialog button:hover { color:var(--main); background:var(--wash); }
-#rg-workbench.article #reader-note-dialog {
-  width:min(360px,94vw); max-height:calc(100dvh - var(--bar) - 8px);
-}
+/* The button sizes the tab while its label is being edited. */
 #rg-workbench.article #reader-note-name {
-  width:100%; padding:6px 8px; user-select:text; border:1px solid var(--line); border-radius:3px;
+  position:absolute; top:5px; left:5px; height:25px; width:calc(100% - 10px);
+  padding:0 6px; user-select:text; border:1px solid var(--main); border-radius:3px;
+  font:680 13px/1.3 var(--font); color:var(--ink); background:var(--paper);
 }
-#rg-workbench.article #reader-note-name:focus { border-color:var(--main); outline:1px solid var(--main); }
-#rg-workbench.article #reader-note-error:not(:empty) { color:var(--hot); margin-top:6px; font-size:13px; }
-#rg-workbench.article #reader-note-submit { background:var(--brand); color:white; border-color:transparent; }
-#rg-workbench.article #reader-note-dialog button:disabled { opacity:.6; }
+#rg-workbench.article #reader-note-name:focus { outline:1px solid var(--main); }
+#rg-workbench.article #reader-note-error:empty { display:none; }
+#rg-workbench.article #reader-note-error:not(:empty) {
+  flex:none; padding:4px 10px; max-height:20dvh; overflow:auto; overflow-wrap:anywhere;
+  color:var(--hot); font-size:13px; border-top:var(--hair);
+}
 #rg-workbench.article dialog .versions section { flex:1; min-width:0; }
 #rg-workbench.article dialog pre { white-space:pre-wrap; overflow:auto; max-height:27dvh; }
 #rg-workbench.article #merged-body { width:100%; background:var(--paper); color:var(--ink); min-height:20dvh; border:var(--hair); padding:8px; }

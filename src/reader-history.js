@@ -12,16 +12,16 @@ export function articleParts(data){
 
 // Draft identity is independent of the claim hosting a tab. Files and
 // versions always come from a successful native read, never from a label.
-export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,composing,unavailable,notify,forget,confirmBody}){
+export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,composing,unavailable,notify,forget,confirmBody,noteActive,noteWriting,finishNote}){
   const drafts=new Map();
   const edit=$("#body-edit"),message=$("#body-message"),retry=$("#body-retry"),compare=$("#reader-conflict");
   let project,editing=false,epoch=0,registered,registration=Promise.resolve(true);
   let timer,writer,closing=false,refreshPending=false,arming=false;
   const history=workHistory({
     controls:true,commands:shortcuts.commands,
-    allowed:ctx=>ctx.detailView && !ctx.searchPreview && !!current() && !writer && !closing && !navigating() && !refreshPending,
+    allowed:ctx=>ctx.detailView && !ctx.searchPreview && !!current() && !writer && !closing && !noteActive() && !navigating() && !refreshPending,
   });
-  const blocked=()=>history.busy() || closing || arming;
+  const blocked=()=>history.busy() || closing || arming || noteActive();
   const dirty=id=>drafts.has(id);
   const hasChanges=()=>!!drafts.size;
   const visible=part=>{
@@ -37,7 +37,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     });
     return registration;
   }
-  function protect(next=hasChanges() || editing){
+  function protect(next=hasChanges() || editing || noteActive()){
     return next===registered ? registration : register(next);
   }
   // Reloading replaces the JS editor, but the native window survives with
@@ -225,7 +225,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
 
   // Coalesce a short burst, without postponing publication indefinitely
   // while typing. Each next write uses the previous confirmed version.
-  const ready=d=>!d.missing && !d.latest && !d.error && (!d.pending || d.retry);
+  const ready=d=>!noteWriting() && !d.missing && !d.latest && !d.error && (!d.pending || d.retry);
   function schedule(){
     if(timer || closing || writer || ![...drafts.values()].some(ready))return;
     timer=setTimeout(()=>flush(),150);
@@ -291,6 +291,9 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     const action=ev.detail || "reader";
     let proceed=false;
     try{
+      // A caption click may arrive before blur or while that same rename
+      // is waiting for the final body save. Join it before releasing the guard.
+      const noteSaved=!noteActive() || await finishNote();
       // A navigation can be waiting for this writer. Only the close path
       // waits for navigation, never the writer itself.
       const deadline=Date.now()+5500;
@@ -299,7 +302,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
       await flush();
       if(composing())notify("입력을 마친 뒤 다시 닫으세요.");
       else if(hasChanges() && (navigating() || history.busy()))notify("문서 작업이 끝난 뒤 다시 닫으세요.");
-      if(!hasChanges() && !composing() && !compare.open){
+      if(noteSaved && !noteActive() && !hasChanges() && !composing() && !compare.open){
         if(editing){
           editing=false;
           redraw();
@@ -353,10 +356,36 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   });
   window.addEventListener("pagehide",()=>clearTimeout(timer),{once:true});
   return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,
+    updateNoteState(){protect();schedule();},
+    confirmRename({id,version},detail){
+      // Typing can resume in the body while the name is being published.
+      // Only the receipt for our own rename can advance that draft's base.
+      const d=drafts.get(id);
+      if(!d || problem(d) || d.saving || d.base.contentVersion!==version)return;
+      const next=articleParts(detail).find(p=>p.id===id);
+      if(next?.contentVersion && !next.error && !next.conflict &&
+        next.kind===d.base.kind && next.body===d.base.body)d.base=next;
+    },
     async savePending(){
-      if(blocked() || navigating() || composing())return false;
+      // A note command owns the guard, including when closing waits on it.
+      const canSave=()=>noteActive() && !history.busy() && !arming && !navigating() && !composing();
+      if(!canSave() || !await protect())return false;
       await flush();
-      return !hasChanges() && !refreshPending && !blocked() && !navigating() && !composing();
+      if(hasChanges() || !canSave())return false;
+      if(refreshPending){
+        // A body receipt can identify the new bytes without a complete
+        // catalog. Read once and verify those bytes before renaming.
+        const before=current(),target=selected(),stamp=epoch;
+        const data=await invoke("read_article",{revision:0});
+        if(!canSave() || current()!==before || selected()!==target || epoch!==stamp || hasChanges() ||
+           data?.project!==before.project || data.doc?.id!==before.doc.id || data.revision<before.revision)return false;
+        const next=articleParts(data).find(p=>p.id===target.id);
+        if(!next || next.error || next.conflict || next.kind!==target.kind ||
+           next.contentVersion!==target.contentVersion || next.body!==target.body)
+          throw Error("문서가 변경되었습니다. Esc로 취소하고 최신 문서를 확인하세요.");
+        display(data);
+      }
+      return canSave() && !refreshPending && !hasChanges();
     },
     status:id=>state(drafts.get(id)),editing:()=>editing,epoch:()=>epoch,
     writing:()=>!!writer,beforeNavigate:()=>writer,refreshing:()=>refreshPending};

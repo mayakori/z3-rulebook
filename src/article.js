@@ -33,6 +33,7 @@ function focus(){
 const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
 const editor=installReaderHistory({
   current:()=>current,selected,display,paintTabs,notify,
+  noteActive:()=>notes.active(),noteWriting:()=>notes.writing(),finishNote:()=>notes.commit(),
   composing:()=>!!view?.compositionStarted,
   unavailable:()=>unavailable,
   confirmBody({id,body,contentVersion}){
@@ -63,6 +64,7 @@ window.addEventListener("focus",()=>root.classList.remove("window-blurred"));
 const navigation=installReaderNavigation({
   current:()=>current,parts:()=>parts,selected,capture:position.capture,display,notify,blocked,focus,jump,
   beforeNavigate:editor.beforeNavigate,
+  tabClick:(tab,event)=>notes.tabClick(tab,event),
   closeSearch:()=>palette.close({restore:true}),pendingRepair:()=>favorites.pendingRepair(),
   select(next,page){
     menu.close();
@@ -79,9 +81,10 @@ const palette=installPalette({
   readerSearch:search,current:()=>({data:current}),menu,notify,
   blocked:()=>!revision || blocked() || navigation.pending(),
 });
-installReaderNotes({
-  current:()=>current,parts:()=>parts,selected,editor,navigation,display,focus,notify,
-  blocked:()=>blocked() || navigation.pending() || unavailable || !!view?.compositionStarted,
+const notes=installReaderNotes({
+  current:()=>current,parts:()=>parts,selected,editor,navigation,display,paintTabs,focus,notify,
+  revealTab:()=>fitTabs(true),
+  blocked:()=>blocked() || navigation.pending() || unavailable || !!view?.compositionStarted || palette.isOpen() || menu.visible(),
 });
 
 function setup(){
@@ -104,8 +107,13 @@ function setup(){
   for(const [id,sign] of [["prev-tabs",-1],["next-tabs",1]])
     $("#"+id).onclick=()=>{rail.scrollLeft+=sign*rail.clientWidth*.8;fitTabs();};
   rail.onscroll=()=>fitTabs();
+  // Keep the label mounted through click, even if a blur could finish
+  // saving before the pointer is released on a different tab.
+  rail.onmousedown=ev=>{
+    if(notes.renaming() && ev.button===0 && ev.target.closest(".doc-tab"))ev.preventDefault();
+  };
   rail.onkeydown=ev=>{
-    if(ev.ctrlKey || ev.altKey || ev.metaKey)return;
+    if(ev.target.matches("input") || ev.ctrlKey || ev.altKey || ev.metaKey)return;
     const tabs=parts.filter(p=>!p.error || p.recovery);
     const i=tabs.indexOf(part);
     const targets={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1};
@@ -133,7 +141,9 @@ function fitTabs(reveal=false){
   next.disabled=rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-1;
 }
 function paintTabs(){
-  if(!part)return;
+  // Replacing this rail on a body autosave would blur the name input and
+  // commit half a Korean syllable. Repaint once the label edit finishes.
+  if(!part || notes.renaming())return;
   const rail=$("#document-tabs");
   const prior=rail.scrollLeft;
   const content=parts.map((p,i)=>{
@@ -143,12 +153,12 @@ function paintTabs(){
     const note=state || p.error;
     const key=navigation.tabShortcut(i);
     const hint=[p.file || p.name,key,"Ctrl+클릭으로 새 창에서 열기"].filter(Boolean).join(" · ");
-    return `<button class="doc-tab" role="tab" data-id="${e(p.id)}" id="reader-tab-${i}"
+    return `<div class="tab-slot" role="presentation"><button class="doc-tab" role="tab" data-id="${e(p.id)}" id="reader-tab-${i}"
       aria-selected="${selected}" aria-controls="reader-pane" tabindex="${selected?0:-1}"
       aria-label="${e([name,note].filter(Boolean).join(" · "))}" aria-haspopup="menu"
       ${key?`aria-keyshortcuts="${e(key.replace(/\bCtrl\b/i,"Control"))}"`:""} title="${e(hint)}">
       <span>${e(name)}</span>${state?'<i class="draft-dot"></i>':""}
-      ${note && note!=="자동 저장 중"?`<small class="warn">${e(note)}</small>`:""}</button>`;
+      ${note && note!=="자동 저장 중"?`<small class="warn">${e(note)}</small>`:""}</button></div>`;
   }).join("");
   if(rail.dataset.content!==content){
     rail.innerHTML=content;
@@ -168,7 +178,7 @@ function mount(page={}){
     view.destroy();
     view=null;
   }
-  position.clearSelection();
+  if(!notes.renaming())position.clearSelection();
   const source=visible();
   mountedId=part.id;
   mountedVersion=source.contentVersion;
@@ -261,6 +271,7 @@ function display(data,page,locked=false){
   renderFacts(data);
   parts=editor.bind(data);
   part=parts.find(x=>x.id===page?.id && (!x.error || x.recovery)) || parts[0];
+  notes.refresh();
   if(locked){
     editor.missing("원본 확인 불가");
     $("#reader-verdict").hidden=true;
@@ -269,7 +280,8 @@ function display(data,page,locked=false){
   // A new source version for the text already in CodeMirror must not
   // replace its DOM, undo stack, IME session, caret or link completion.
   const keepEditor=refresh && view && !locked && !part.error && page.id===part.id &&
-    previous.kind===part.kind && previous.name===part.name && previous.intro?.description===part.intro?.description &&
+    previous.kind===part.kind && (part.kind==="note" || previous.name===part.name) &&
+    previous.intro?.description===part.intro?.description &&
     editingText===visible().body;
   navigation.bind(data);
   palette.bind();

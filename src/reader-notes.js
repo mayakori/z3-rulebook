@@ -26,113 +26,188 @@ function confirmedId(before,detail,{create,id,rootId,name},receipt){
   if(note?.name===name && (!before.primaryNote || before.primaryNote.id===note.id))return id;
 }
 
-export function installReaderNotes({current,parts,selected,editor,navigation,display,focus,notify,blocked}){
-  const dialog=$("#reader-note-dialog"),input=$("#reader-note-name"),error=$("#reader-note-error");
-  const cancel=$("#reader-note-cancel"),submit=$("#reader-note-submit");
-  let prompt,composing=false;
+export function installReaderNotes({current,parts,selected,editor,navigation,display,paintTabs,revealTab,focus,notify,blocked}){
+  const error=$("#reader-note-error");
+  const activeTab=()=>$("#document-tabs .doc-tab[aria-selected=true]");
+  let request;
 
-  function open(create){
-    const data=current(),part=selected(),title=noteTitle(part);
-    // Like the workspace dialogs, leave the native caption controls usable.
-    const siblings=$$(".rg-window > :not(.titlebar,dialog),.titlebar > header,.titlebar > #command-palette")
-      .filter(el=>!el.inert);
-    prompt={create,project:data.project,rootId:data.doc.id,id:part.id,title,
-      version:sourceVersion(create,data,part),saving:editor.dirty(create?data.doc.id:part.id),
-      primary:part.primaryNote?.id,origin:document.activeElement,siblings};
-    $("#reader-note-title").textContent=create?"새 세부 문서":"세부 문서 이름 변경";
-    submit.textContent=create?"만들기":"변경";
-    input.value=create?suggestedName(data,parts()):title;
-    error.textContent="";
-    composing=submit.disabled=cancel.disabled=input.readOnly=false;
-    for(const el of siblings)el.inert=true;
-    if(window.__RULEGRAPH_CAPTION__)dialog.show();
-    else dialog.showModal();
-    input.focus();
-    input.select();
+  function sameTarget(task){
+    const data=current(),part=selected();
+    return request===task && data?.project===task.project && data.doc.id===task.rootId &&
+      part?.id===task.id && !part.error && !part.conflict && noteTitle(part)===task.title &&
+      (task.saving || sourceVersion(task.create,data,part)===task.version) &&
+      (!task.primary || task.primary===part.primaryNote?.id);
   }
-  function close(){
-    const {origin,siblings}=prompt;
-    prompt=null;
-    dialog.close();
-    for(const el of siblings)el.inert=false;
-    if(origin?.isConnected)origin.focus({preventScroll:true});
+  function end(task,restore,detail){
+    request=null;
+    if(task.create)$(".reading").inert=false;
+    if(task.input){
+      task.input.onblur=null;
+      task.input.remove();
+    }
+    if(detail)display(detail);
+    else paintTabs();
+    editor.updateNoteState();
+    if(!restore)return;
+    const origin=task.origin;
+    if(origin?.matches(".doc-tab"))activeTab()?.focus({preventScroll:true});
+    else if(origin?.isConnected && !origin.matches("body,.cm-content"))origin.focus({preventScroll:true});
     else focus();
   }
-  function dismiss(){
-    if(prompt && !cancel.disabled && !composing)close();
-  }
-  function sameTarget(request){
-    const data=current(),part=selected();
-    return request===prompt && data?.project===request.project && data.doc.id===request.rootId &&
-      part?.id===request.id && !part.error && !part.conflict && noteTitle(part)===request.title &&
-      (request.saving || sourceVersion(request.create,data,part)===request.version) &&
-      (!request.primary || request.primary===part.primaryNote?.id);
-  }
-  async function apply(){
-    if(!prompt || composing || submit.disabled)return;
-    const request=prompt,name=input.value.trim();
-    if(!name || [...name].length>120){
-      error.textContent="문서 이름을 1~120자로 입력하세요.";
-      input.focus();
-      return;
+  function refresh(){
+    if(!request)return;
+    // A body write can detach the primary note or remove this tab from
+    // the latest snapshot. Never attach the name input to the fallback tab.
+    if(!sameTarget(request)){
+      error.textContent="문서가 변경되었습니다. 최신 문서를 확인하세요.";
+      end(request,false);
+    }else if(request.saving && !editor.dirty(request.create?request.rootId:request.id)){
+      request.saving=false;
+      request.version=sourceVersion(request.create,current(),selected());
+      request.primary=selected().primaryNote?.id;
     }
-    error.textContent="";
-    submit.disabled=input.readOnly=true;
+  }
+  function showError(task,message){
+    error.textContent=message;
+    task.next=null;
+    task.pending=null;
+    if(task.input){
+      task.input.readOnly=false;
+      task.input.focus({preventScroll:true});
+    }else end(task,true);
+    return false;
+  }
+  function complete(task,restore,detail){
+    end(task,restore && !task.next && !task.create,detail);
+    if(task.next){
+      const {id,newWindow}=task.next;
+      const target=$$("#document-tabs .doc-tab").find(tab=>tab.dataset.id===id);
+      if(target)navigation.activate(target,newWindow);
+      else notify("이동할 문서를 확인할 수 없습니다.");
+    }
+    return true;
+  }
+  async function save(task,name,restore){
     try{
-      // A flush may replace the selected part or detach its body. Resolve the
-      // version afterwards, but never transfer this prompt to another tab.
       const saved=await editor.savePending();
-      if(prompt!==request)return;
-      if(!saved)throw Error("자동 저장 상태를 확인한 뒤 다시 시도하세요.");
-      if(!sameTarget(request))throw Error("문서가 변경되었습니다. 취소한 뒤 다시 확인하세요.");
-      const {project,rootId,create}=request,before=current();
-      const id=create?rootId:request.id;
+      if(task!==request)return false;
+      if(!saved)return showError(task,"자동 저장 상태를 확인한 뒤 다시 시도하세요.");
+      if(!sameTarget(task)){
+        refresh();
+        return false;
+      }
+      const {project,rootId,create}=task,before=current();
+      const id=create?rootId:task.id;
       const version=sourceVersion(create,before,selected());
       const args={project,rootId,id,version,name,create};
-      cancel.disabled=true;
+      task.sent=true;
       const result=await invoke("edit_article_note",args).catch(e=>({error:e?.message || String(e)}));
       const detail=result?.detail || await invoke("read_article",{revision:0}).catch(()=>null);
-      const fresh=sameTarget(request) && detail?.project===project && detail.doc?.id===rootId &&
+      if(task!==request)return false;
+      const fresh=sameTarget(task) && detail?.project===project && detail.doc?.id===rootId &&
         detail.revision>=current().revision;
       const confirmed=fresh && confirmedId(before,detail,args,result?.id);
       if(!confirmed){
-        if(fresh)display(detail);
-        cancel.disabled=false;
-        error.textContent=[result?.error,"변경 여부를 확인하지 못했습니다. 취소한 뒤 문서 목록을 확인하세요."].filter(Boolean).join(" ");
-        return;
+        end(task,restore,fresh?detail:null);
+        error.textContent=[result?.error,"변경 여부를 확인하지 못했습니다. 문서 목록을 확인하세요."].filter(Boolean).join(" ");
+        return false;
       }
-      close();
-      display(detail);
+      if(!create && result?.id===id && result.detail)editor.confirmRename(args,detail);
+      complete(task,restore,detail);
       if(create && navigation.tab(confirmed) && !editor.editing())await shortcuts.commands.run("reader.edit");
       if(result?.error)notify("최신 문서에서 변경을 확인했습니다.");
+      return true;
     }catch(reason){
-      if(request!==prompt)return notify(String(reason));
-      error.textContent=reason?.message || String(reason);
-      if(!cancel.disabled)submit.disabled=input.readOnly=false;
-      cancel.disabled=false;
-      input.focus();
+      const message=reason?.message || String(reason);
+      if(task===request && !task.sent)return showError(task,message);
+      if(task===request)end(task,restore);
+      error.textContent=message;
+      return false;
     }
   }
-  input.addEventListener("compositionstart",()=>{composing=true;});
-  input.addEventListener("compositionend",()=>{composing=false;});
-  input.oninput=()=>{error.textContent="";};
-  cancel.onclick=dismiss;
-  submit.onclick=apply;
-  dialog.oncancel=event=>{event.preventDefault();dismiss();};
-  window.addEventListener("keydown",event=>{
-    if(!prompt || composing || shortcuts.widgetBlocked(event))return;
-    if(event.key==="Escape"){event.preventDefault();dismiss();}
-    else if(event.key==="Enter" && event.target===input){
-      event.preventDefault();
-      if(!event.repeat)void apply();
+  function commit(restore=false){
+    const task=request;
+    if(!task || task.composing)return false;
+    if(task.pending)return task.pending;
+    const name=task.create?suggestedName(current(),parts()):task.input.value.trim();
+    if(!name || [...name].length>120)return showError(task,"문서 이름을 1~120자로 입력하세요.");
+    error.textContent="";
+    // Even a no-op rename would detach legacy inline Markdown on disk.
+    if(!task.create && name===task.title)return complete(task,restore);
+    if(task.input)task.input.readOnly=true;
+    return task.pending=save(task,name,restore);
+  }
+  function open(create,origin=document.activeElement){
+    const data=current(),part=selected();
+    error.textContent="";
+    const task=request={create,project:data.project,rootId:data.doc.id,id:part.id,title:noteTitle(part),
+      version:sourceVersion(create,data,part),saving:editor.dirty(create?data.doc.id:part.id),
+      primary:part.primaryNote?.id,origin};
+    revealTab();
+    if(create){
+      // The old editor must not receive text intended for the new note.
+      activeTab().focus({preventScroll:true});
+      $(".reading").inert=true;
+      return commit(true);
     }
-  });
+    editor.updateNoteState();
+    const input=task.input=document.createElement("input");
+    input.id="reader-note-name";
+    input.setAttribute("aria-label","문서 이름");
+    input.setAttribute("aria-describedby","reader-note-error");
+    input.autocomplete="off";
+    input.spellcheck=false;
+    input.value=task.title;
+    input.oninput=()=>{error.textContent="";};
+    input.addEventListener("compositionstart",()=>{task.composing=true;});
+    input.addEventListener("compositionend",()=>{
+      task.composing=false;
+      if(task.blurred)queueMicrotask(()=>{if(request===task && task.blurred)void commit();});
+    });
+    input.onfocus=()=>{task.blurred=false;};
+    input.onblur=()=>{
+      task.blurred=true;
+      if(!task.composing)void commit();
+    };
+    input.onkeydown=event=>{
+      if(!["Escape","Enter"].includes(event.key))return;
+      event.stopPropagation();
+      if(task.composing || shortcuts.widgetBlocked(event))return;
+      event.preventDefault();
+      if(event.repeat || task.sent)return;
+      if(event.key==="Enter")void commit(true);
+      else{
+        error.textContent="";
+        end(task,true);
+      }
+    };
+    activeTab().after(input);
+    input.focus({preventScroll:true});
+    input.select();
+  }
+
+  const available=()=>!blocked() && !!selected()?.contentVersion && !selected().error && !selected().conflict;
+  function tabClick(tab,event){
+    const id=tab.dataset.id;
+    if(request){
+      if(request.input && (id!==request.id || event.ctrlKey)){
+        request.next={id,newWindow:event.ctrlKey};
+        if(request.composing)request.input.blur();
+        else void commit();
+      }
+      return true;
+    }
+    if(event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||
+       !event.target.closest(".doc-tab span") || id!==selected()?.id || !available())return false;
+    open(false,tab);
+    return true;
+  }
   for(const [id,title,create] of [["reader.newNote","새 세부 문서",true],["reader.renameNote","세부 문서 이름 변경",false]]){
     shortcuts.commands.register({id,title,
-      enabled:ctx=>ctx.detailView && !ctx.searchOpen && !ctx.menuOpen && !ctx.dialogOpen && !blocked() &&
-        !!selected()?.contentVersion && !selected().error && !selected().conflict,
+      enabled:ctx=>ctx.detailView && !ctx.dialogOpen && available(),
       allowInInput:key=>(key==="f2" || key.includes("+")) && !!document.activeElement?.closest(".cm-content"),
       run:()=>open(create),
     });
   }
+  return {active:()=>!!request,writing:()=>!!request?.sent,renaming:()=>!!request?.input,commit,refresh,tabClick};
 }

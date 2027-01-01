@@ -9,7 +9,7 @@ export function readerScrollHost() {
 
 // The native window owns the root ID. A tab visit changes only the right
 // pane. Both sorts of visit belong to the same pair of history stacks.
-export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch, pendingRepair, beforeNavigate}) {
+export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch, pendingRepair, beforeNavigate, tabClick}) {
   const back=[], forward=[], tabs=new Map(), children=new Map();
   let changing=false,channel,project,generation=0;
   const pending=()=>changing;
@@ -203,6 +203,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     if(!link)return;
     ev.preventDefault();
     ev.stopPropagation();
+    if(link.matches("[role=tab]") && tabClick?.(link,ev))return;
     if(!ev.ctrlKey && link.matches("[role=tab]"))tab(link.dataset.id);
     else activate(link,ev.ctrlKey);
   },true);
