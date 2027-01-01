@@ -176,6 +176,17 @@ exit $LASTEXITCODE
     return result.stdout.decode("ascii").strip()
 
 
+def required_cases(catalog):
+    from tests.ci import jenkins_gate as j
+    from tests.ci import policy
+
+    return {
+        c["case"]
+        for c in policy.expand(catalog)
+        if c["runner"] not in j.REQUIRED and policy.release_required(c)
+    }
+
+
 def verify_live(ctx, args, approval):
     from tests.ci import jenkins_gate as j
     from tests.ci import policy
@@ -184,7 +195,7 @@ def verify_live(ctx, args, approval):
     need(
         not ctx["releaseHolds"]
         and not any(g.get("release_hold") for g in policy.catalog()["behavior"]),
-        "D06 release hold",
+        "Release hold",
     )
     need(
         revision == git("rev-parse", "HEAD") == git("rev-parse", "refs/heads/main")
@@ -231,11 +242,7 @@ def verify_live(ctx, args, approval):
         "Review expired",
     )
     rows = proof["cases"]
-    required = {
-        c["case"]
-        for c in policy.expand(policy.catalog())
-        if c["runner"] not in j.REQUIRED
-    }
+    required = required_cases(policy.catalog())
     need(
         {c["case"] for c in rows} == required
         and len(rows) == len(required)

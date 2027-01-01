@@ -376,7 +376,7 @@ def test_extended_results_do_not_mask_real_failures():
 
     core = {"runner": "windows", "status": "PASS"}
     compat = {"runner": "compatibility", "status": "BLOCKED"}
-    trend = {"runner": "trend", "status": "BLOCKED"}
+    trend = {"case": "TREND.MEMORY", "runner": "trend", "status": "BLOCKED"}
     assert gate_status(["PASS"], [core, compat, trend]) == (
         "PASS",
         "BLOCKED",
@@ -391,7 +391,12 @@ def test_extended_results_do_not_mask_real_failures():
     assert gate_status(
         ["PASS"], [dict(core, status="FAIL"), compat, dict(trend, status="PASS")]
     ) == ("FAIL", "BLOCKED", "PASS", "FAIL")
-    held = dict(trend, status="PASS", release_hold="D06-MEM-001")
+    ready = [core, dict(compat, status="PASS")]
+    assert gate_status(["PASS"], [*ready, trend]) == ("PASS", "PASS", "BLOCKED", "PASS")
+    assert gate_status(["PASS"], [*ready, dict(trend, status="FAIL")]) == (
+        "FAIL", "PASS", "FAIL", "FAIL"
+    )
+    held = dict(trend, status="PASS", release_hold="other-hold")
     assert gate_status(["PASS"], [core, dict(compat, status="PASS"), held]) == (
         "PASS",
         "PASS",

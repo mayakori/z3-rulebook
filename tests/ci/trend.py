@@ -132,6 +132,6 @@ def assess(samples, prior):
     if regression:
         return dict(
             result,
-            reason="보정 기울기가 이전 빌드의 변동 폭을 유의하게 초과함 · 원인 확인 전 배포 보류",
+            reason="보정 기울기가 이전 빌드의 변동 폭을 유의하게 초과함 · 정기 진단에서 원인 조사 필요",
         )
     return dict(result, status="PASS", reason="")

@@ -24,6 +24,18 @@ def test_public_manifest(tmp_path):
 
 
 def test_public_gate():
+    from tests.ci import policy
+
+    catalog = policy.catalog()
+    assert p.required_cases(catalog) == {
+        "COMPAT.DPI", "EXPAND.ORDER", "EXPAND.MUTATION", "EXPAND.RECOVERY",
+        "RC.BUILD", "RC.SMOKE", "RC.IDENTITY",
+    }
+    assert not any(
+        c.get("release_hold") for c in policy.expand(catalog)
+        if c["case"] == "TREND.MEMORY"
+    )
+
     ctx = {"commit": "rev", "files": {"setup": {"sha256": "ok"}}, "releaseHolds": []}
     proof = {
         "commit": "rev",

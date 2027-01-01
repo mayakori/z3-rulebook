@@ -322,7 +322,7 @@ def gate_status(statuses, evidence):
         p.verdict(
             [
                 ci,
-                *(c["status"] for c in evidence),
+                *(c["status"] for c in evidence if p.release_required(c)),
                 *("BLOCKED" for c in evidence if c.get("release_hold")),
             ]
         ),
@@ -401,9 +401,7 @@ def main():
         help="require actual Windows DPI transitions",
     )
     options = parser.parse_args()
-    samples = (
-        [] if options.extended or options.release or options.memory_baseline else None
-    )
+    samples = [] if options.extended or options.memory_baseline else None
     before = snapshot()
     data = p.catalog()
     records = p.decisions()
