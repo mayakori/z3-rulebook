@@ -1363,7 +1363,7 @@ decisions = ["B00-007","B00-009","Q28-002","Q14-017"]
 given = "실제 배율과 제목 표시줄 검사의 관측값 대역"
 keep = "모든 창·배율 조합과 자원 해제를 요구한다."
 cases = [
-  { key="BOUNDARY", test="test_f15_caption_evidence", input="세 창별 세 배율, 문서 고정 전후 상세 창 도구 수, 히트와 버튼 치수, 잔존 및 누락", expected="도구 3→4 및 기존 검증 정상 PASS, 누락 BLOCKED, 불일치 FAIL" },
+  { key="BOUNDARY", test="test_f15_caption_evidence", input="세 활성 창별 최대화 대상·증거 누락, 세 창별 세 배율, 문서 고정 전후 상세 창 도구 수, 히트와 버튼 치수, 잔존 및 누락", expected="도구 3→4 및 기존 검증 정상 PASS, 누락 BLOCKED, 불일치 FAIL" },
 ]
 
 [[behavior]]

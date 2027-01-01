@@ -216,6 +216,19 @@ def caption_verdict(row):
     required = {(v, p) for v in views for p in (50, 100, 200)}
     if not {"remaining", "controls", "measurements", "readerToolCounts"} <= row.keys():
         return "BLOCKED"
+    activation = row.get("activation")
+    if not isinstance(activation, list) or len(activation) != 3:
+        return "BLOCKED"
+    seen = set()
+    for i, sample in enumerate(activation):
+        if not isinstance(sample, dict) or not {"active", "focus", "states"} <= sample.keys():
+            return "BLOCKED"
+        hwnd = sample["active"]
+        if not isinstance(hwnd, str) or not hwnd or hwnd in seen or not sample["focus"]:
+            return "FAIL"
+        seen.add(hwnd)
+        if sample["states"] != [j == i for j in range(3)]:
+            return "FAIL"
     if row["readerToolCounts"] != [3, 4]:
         return "FAIL"
     if type(row["remaining"]) is not int:

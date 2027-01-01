@@ -347,11 +347,17 @@ async function activeWindows(app, reader) {
       return root;
     });
     const focus = ffi.decode(info,16,"void*");
-    assert.ok(post(active,0x112,0xf030,0)); // SC_MAXIMIZE
-    await wait("active maximized",()=>maximized(active));
+    const command = code => {
+      assert.ok(send(active,0x112,code,0,2,3000,Buffer.alloc(8)));
+      note("system command",code,fmt(active),handles.map(w=>!!maximized(w)));
+    };
+    command(0xf030); // SC_MAXIMIZE
+    await wait("active maximized "+fmt(active),()=>maximized(active));
+    await page.locator('.titlebar [data-action=toggle][title="복원"]').waitFor();
     const states = handles.map(w=>!!maximized(w));
     assert.deepEqual(states,handles.map(w=>fmt(w)===fmt(h)));
-    assert.ok(post(active,0x112,0xf120,0));
+    command(0xf120); // SC_RESTORE
+    await page.locator('.titlebar [data-action=toggle][title="최대화"]').waitFor();
     await wait("restore active",()=>handles.every(w=>!maximized(w) && !iconic(w)));
     observations.push({active:fmt(active),focus:fmt(focus),states});
   }
