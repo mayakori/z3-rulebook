@@ -40,6 +40,37 @@ pub(super) fn valid_visits(v: &Value) -> bool {
         })
 }
 
+// An untouched sheet has no saved board. Keep that distinction even when
+// a reader is the first window to publish a workspace preference.
+pub(super) fn split_workspace(mut value: Value) -> (Value, Value) {
+    let widths = value.as_object_mut().and_then(|v| v.remove("readerWidths"))
+        .unwrap_or_else(|| json!({}));
+    if value == json!({"version":1}) {
+        value = Value::Null;
+    }
+    (value, widths)
+}
+
+pub(super) fn patch_width(value: &mut Value, field: WidthField, width: Option<u32>) -> Result<(), String> {
+    if value.is_null() {
+        *value = json!({"version":1});
+    }
+    let name = match field {
+        WidthField::Panel => "panel",
+        WidthField::Document => "document",
+    };
+    if value.get("readerWidths").is_none() {
+        value["readerWidths"] = json!({});
+    }
+    let widths = value["readerWidths"].as_object_mut().ok_or(RECOVERY)?;
+    match width {
+        Some(0) => return Err(WRITE_ERROR.into()),
+        Some(px) => { widths.insert(name.into(), json!(px)); }
+        None => { widths.remove(name); }
+    }
+    Ok(())
+}
+
 // The v1 root is still the current sheet for existing project consumers.
 // Only the live ancestry of each tab is durable. A flat array avoids recursive
 // deserialization and keeps the graph undo limit independent of sheet depth.
@@ -47,6 +78,17 @@ pub(super) fn valid_workspace(mut value: Value) -> bool {
     let Some(fields) = value.as_object_mut() else {
         return false;
     };
+    if let Some(widths) = fields.remove("readerWidths") {
+        if !widths.as_object().is_some_and(|entries| entries.iter().all(|(name, v)| {
+            matches!(name.as_str(), "panel" | "document")
+                && v.as_u64().is_some_and(|w| (1..=u32::MAX as u64).contains(&w))
+        })) {
+            return false;
+        }
+        if fields.len() == 1 && fields.get("version") == Some(&json!(1)) {
+            return true;
+        }
+    }
     if let Some(nav) = fields.remove("navigation") {
         let Some(tabs) = nav["tabs"].as_array() else {
             return false;

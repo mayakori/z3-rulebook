@@ -43,7 +43,7 @@
   font-weight: 660;
   box-shadow: inset 3px 0 var(--main);
 }
-#preferences, #editor {
+#preferences, #appearance-panel, #editor {
   min-width: 0;
   display: flex;
   flex: 1;
@@ -468,6 +468,66 @@
 #rg-workbench.settings-window #shortcut-list { max-height: none; }
 #rg-workbench #settings-sheet .ks-bottom { flex-wrap: wrap; }
 #rg-workbench .settings-layout :is(.appearance-scroll,.ks-map-box,#shortcut-panel,#editor) { min-width: 0; }
+
+/* F16 opens a second page inside Appearance without increasing the height
+   of the initial F13 panel. Both pages keep its status and retry controls. */
+#rg-workbench .theme-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+}
+#rg-workbench .theme-heading button {
+  font-size:13px; line-height:1.45; color:var(--main); gap:3px;
+}
+#rg-workbench .theme-heading button:hover { text-decoration:underline; }
+#rg-workbench #reader-theme-panel {
+  flex:1; min-height:0; min-width:0; overflow:auto; scrollbar-gutter:stable;
+  padding:18px 24px;
+}
+#reader-theme-panel .theme-heading { margin-bottom:16px; }
+#reader-theme-panel :is(.theme-select,.palette-options) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px;
+}
+#reader-theme-panel .theme-select:has(#default-highlight) { margin-top:18px; justify-content:space-between; }
+#reader-theme-panel #document-theme { flex:1 1 160px; }
+#rg-workbench #reader-theme-panel :is(.theme-select,.palette-options) :is(button,select) {
+  border:var(--hair); min-height:32px; border-radius:4px; padding:4px 10px; font-size:13px;
+}
+#rg-workbench #reader-theme-panel .theme-select select {
+  appearance:auto; background:var(--paper); cursor:pointer; max-width:100%;
+}
+#rg-workbench #reader-theme-panel :is(.theme-select,.palette-options) :is(button,select):hover {
+  border-color:var(--main);
+}
+#rg-workbench #reader-theme-panel .theme-hint, #rg-workbench #theme-message {
+  margin-top:6px; font-size:13px; line-height:1.5; color:var(--soft); overflow-wrap:anywhere;
+}
+#rg-workbench #theme-message { color:var(--hot); }
+#reader-theme-panel #palette-settings { margin-top:18px; }
+#reader-theme-panel .palette-options button {
+  flex:1; --marker-6:light-dark(#b9f1df,#23574f); --marker-7:light-dark(#ffdbbd,#69422f);
+  --marker-8:light-dark(#ffef9c,#5d5025);
+}
+#reader-theme-panel .palette-options button::before {
+  content:""; width:18px; height:12px; border-radius:3px;
+  background:linear-gradient(90deg,var(--rg-title) 50%,var(--rg-mark) 50%);
+  box-shadow:inset 0 0 0 1px #8882;
+}
+#rg-workbench #reader-theme-panel .palette-options button[aria-pressed=true] {
+  border-color:var(--main); background:var(--wash); font-weight:650;
+}
+#reader-theme-panel .theme-samples {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:20px;
+}
+#reader-theme-panel .theme-preview {
+  padding:16px; border:var(--hair); border-radius:6px; min-width:0;
+}
+#reader-theme-panel .theme-preview p:last-child { margin-bottom:0; }
+@container rg (max-width:520px) {
+  #rg-workbench #reader-theme-panel { padding:12px; }
+  #reader-theme-panel .theme-samples { grid-template-columns:minmax(0,1fr); }
+}
+@media (forced-colors:active) {
+  #reader-theme-panel .palette-options button[aria-pressed=true] { outline:2px solid Highlight; }
+}
 
 #general-panel .option {
   display:flex; align-items:center; justify-content:space-between; gap:14px;

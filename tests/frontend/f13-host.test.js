@@ -250,3 +250,68 @@ test("F13 imports only after flushing and rebinds the current folder", async () 
   expect(messages("snapshot").at(-1).appearance).toMatchObject({theme:"dark",snapping:false,tray:true});
   expect(ipc).toHaveBeenCalledWith("set_window_behavior",expect.objectContaining({snapping:false,tray:true}));
 });
+
+test("F13 reader return restores the current inspector button after settings import only for the original selection", async () => {
+  const project = "reader-return";
+  const source = catalog(project);
+  source.personal.previousFolder = "source";
+  source.docs = [
+    {id:"t", kind:"node", name:"증기터빈", nodes:[]},
+    {id:"o", kind:"node", name:"석유 발전기", nodes:[]},
+    {id:"c", kind:"relation", name:"출력 상한", nodes:["t","o"], text:"상한"},
+  ];
+  let docs = source.docs;
+  ipc.mockImplementation((cmd,args) => {
+    if (cmd === "choose_folder") return source;
+    if (cmd === "open_article") return "reader-" + args.id;
+    if (cmd === "settings_window") return args.action === "open";
+    if (cmd === "import_settings") return {...source, docs,
+      personal:{...source.personal,appearance:{theme:"dark"},documentTheme:{palette:"teal"}}};
+  });
+  const inspector = selector => find("#rg-inspect-body " + selector);
+  const settings = find("#settings");
+  const returned = id => window.dispatchEvent(new CustomEvent("rulegraph-return", {detail:"reader-" + id}));
+  await choose();
+  find("[data-list=t]").click();
+  for (const selector of ["[data-node-open=t]", "[data-open=c]"]) {
+    const button = inspector(selector);
+    button.focus();
+    button.click();
+  }
+  settings.focus();
+  settings.click();
+  await send("ready");
+  await send("import-settings", project);
+  expect(ipc).toHaveBeenCalledWith("open_article", {project,id:"c"});
+  expect(messages("snapshot").at(-1).documentTheme.palette).toBe("teal");
+  window.dispatchEvent(new Event("settings-closed"));
+  expect(document.activeElement).toBe(settings);
+  returned("c");
+  expect(document.activeElement).toBe(inspector("[data-open=c]"));
+  returned("t");
+  expect(document.activeElement).toBe(inspector("[data-node-open=t]"));
+
+  find("#explore").click();
+  expect(find("#rg-inspect-body").hidden).toBe(true);
+  settings.focus();
+  returned("c");
+  expect(document.activeElement).toBe(settings);
+  find("#explore").click();
+  find("[data-list=o]").click();
+  expect(inspector("[data-node-open=o]")).toBeTruthy();
+  expect(inspector("[data-open=c]")).toBeTruthy();
+  settings.focus();
+  returned("c");
+  expect(document.activeElement).toBe(settings);
+
+  find("[data-el=t]").click();
+  expect(inspector("[data-node-open=t]")).toBeTruthy();
+  docs = source.docs.filter(doc => doc.id !== "c");
+  await send("ready");
+  await send("import-settings", project);
+  expect(inspector("[data-open=c]")).toBeNull();
+  settings.focus();
+  returned("c");
+  expect(document.activeElement).toBe(settings);
+  await flushPersonal();
+});

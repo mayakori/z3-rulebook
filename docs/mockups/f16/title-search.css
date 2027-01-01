@@ -1,0 +1,85 @@
+/* src/palette.css supplies the actual line, row, marker and responsive list
+   styles. Use classes for the app's single-window IDs in this multi-window mock. */
+#rg-workbench .titlebar { position:relative; z-index:4; }
+#rg-workbench .reader-id {
+  display:flex; min-width:0; align-items:center; gap:var(--step);
+  max-width:calc(var(--field-start,100%) - 16px);
+}
+#rg-workbench .reader-id .badge:not(.bad) { min-width:0; flex-shrink:1; }
+#rg-workbench .title-field {
+  --accent:var(--main); --tint:var(--wash);
+  position:absolute; top:0; z-index:18; background:var(--paper); color:var(--ink);
+  font-size:13px; text-align:left; font-weight:500; letter-spacing:-.018em;
+  user-select:none; container:palette / inline-size;
+}
+#rg-workbench .title-field.keys-only { display:none; }
+#rg-workbench .title-field[data-mode=find] { --accent:var(--teal); --tint:var(--tealbg); }
+#rg-workbench .title-field[data-mode=codex] { --accent:var(--lilac); }
+#rg-workbench .title-field[data-open] { z-index:21; }
+#rg-workbench .titlebar > [data-act] { position:relative; z-index:22; }
+#rg-workbench .title-field[data-open] .palette-line { border-color:transparent; }
+#rg-workbench .title-field[data-open]::after {
+  content:""; pointer-events:none; position:absolute; inset:0; border:1px solid var(--accent); z-index:1;
+}
+#rg-workbench .title-field .find-query {
+  flex:1; height:100%; color:var(--ink); outline:none; padding:0 8px 0 0;
+  font-size:13.5px; user-select:text;
+}
+#rg-workbench .title-field:not([data-open]) .palette-line { touch-action:none; }
+#rg-workbench .title-field:not([data-open]) .find-query { cursor:default; user-select:none; }
+#rg-workbench .find-query:not(:focus), #rg-workbench .reader:not(.active) .find-query { caret-color:transparent; }
+#rg-workbench .find-query::placeholder { color:var(--soft); }
+#rg-workbench .title-field .find-start { width:32px; height:100%; flex:none; color:var(--soft); padding:0; }
+#rg-workbench .title-field .find-start:hover { background:var(--subtle); }
+#rg-workbench .title-field[data-open] .find-start { color:var(--accent); }
+#rg-workbench .title-field .find-start svg { width:18px; height:18px; }
+#rg-workbench .title-field kbd {
+  display:inline-block; font:550 11px/16px var(--mono); padding:0 4px;
+  border:1px solid var(--line); color:var(--soft); border-radius:3px;
+}
+#rg-workbench .find-key { margin-right:8px; }
+#rg-workbench .find-popup { padding:0 1px 1px; background:var(--paper); }
+#rg-workbench .find-scope { padding:6px 10px; font-size:12px; color:var(--soft); border-bottom:var(--hair); }
+#rg-workbench .find-results { max-height:min(32dvh,280px); overflow-y:auto; overscroll-behavior:contain; }
+#rg-workbench .note-snippet small { margin-right:8px; color:var(--soft); font-variant-numeric:tabular-nums; }
+#rg-workbench .markdown ::highlight(f16-body-match) {
+  color:var(--teal); background-color:var(--tealbg); text-decoration:underline;
+}
+#rg-workbench .markdown ::highlight(f16-body-current) {
+  color:light-dark(#fff,#11251f); background-color:var(--teal); text-decoration:underline;
+}
+#rg-workbench .palette-option:has([aria-expanded=true]) .palette-snippet[aria-current=true] {
+  color:var(--ink); box-shadow:inset 2px 0 var(--accent);
+}
+#rg-workbench .main-head { position:relative; z-index:3; }
+#rg-workbench .main-head .title-field {
+  left:var(--left); width:calc(100% - var(--left) - var(--right));
+}
+#rg-workbench .main-head:has(.title-field) { flex-wrap:nowrap; }
+@container rg (max-width:885px) {
+  #rg-workbench .main-head .title-field { left:22%; width:56%; }
+}
+@container reader (max-width:670px) {
+  #rg-workbench .reader-id { gap:2px; }
+  #rg-workbench .reader-id .journey { gap:0; margin-right:1px; padding-right:2px; }
+  #rg-workbench .reader-id button { width:var(--tiny); }
+}
+@container reader (max-width:340px) {
+  #rg-workbench .titlebar .strip { padding:0 2px 0 0; gap:0; --tiny:20px; }
+  #rg-workbench .reader-id { max-width:calc(100% - 20px); gap:0; }
+  #rg-workbench .reader-id .journey { margin:0; padding:0; }
+  #rg-workbench .reader-id button, #rg-workbench .titlebar .strip .mode { width:20px; }
+}
+@container reader (max-width:240px) {
+  #rg-workbench .titlebar .strip { --tiny:18px; }
+  #rg-workbench .reader-id .badge { max-width:16px; }
+}
+@container palette (max-width:420px) {
+  #rg-workbench .find-key { display:none; }
+}
+@container palette (max-width:265px) {
+  #rg-workbench .title-field .find-start { width:24px; }
+}
+@media (forced-colors:active) {
+  #rg-workbench .title-field[data-open]::after { border-color:CanvasText; }
+}

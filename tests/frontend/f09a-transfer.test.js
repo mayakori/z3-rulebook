@@ -8,7 +8,7 @@ const doc={id:"c",kind:"relation",name:title,file:"c.md",text:"총출력은 상�
 const evidence="증기터빈 130 kW > 상한 125 kW";
 const data={doc,project:"isolated",revision:1,contentVersion:"v1",appZoom:100,
   report:{state:"complete",issues:[{targets:["c"],related:[],kind:"violation",evidence,message:title}],checks:{}},
-  nodes:[],related:[],extras:[],html:"<p>130 kW</p>"};
+  nodes:[],related:[],extras:[],body:"130 kW",bodyStart:9};
 
 test("F09A only the addressed reader highlights the opening comparison without a new search",async()=>{
   vi.stubGlobal("BroadcastChannel",BroadcastChannel);
@@ -19,14 +19,15 @@ test("F09A only the addressed reader highlights the opening comparison without a
     box.close();
   };
   await import("../../src/article.js");
-  await vi.waitFor(()=>expect(find(".facts .original")).toBeTruthy());
+  await vi.waitFor(()=>expect(find("#statement .original")?.textContent).toBe(doc.text));
   send("reader-other");
   await new Promise(resolve=>setTimeout(resolve,15));
   expect(find(".facts mark")).toBeNull();
   send("reader-match");
-  await vi.waitFor(()=>expect(find(".facts .palette-hit")).toBeTruthy());
+  await vi.waitFor(()=>expect(find(".facts .verdict .comparison .palette-hit")).toBeTruthy());
   expect([...document.querySelectorAll(".facts mark")].map(m=>m.textContent)).toEqual(["130","kW"]);
   expect(find(".reading mark")).toBeNull();
+  expect(find(".markdown-host").hasAttribute("data-match-line")).toBe(false);
   expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
   expect(find("#palette-query").value).toBe("");
   window.dispatchEvent(new Event("pagehide"));

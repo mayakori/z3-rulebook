@@ -125,6 +125,25 @@ test("F09A a changed comparison cannot be confirmed as its old occurrence",async
   expect(searches()).toEqual([]);
 });
 
+test("F09A moving between phrases invalidates an earlier pending confirmation",async()=>{
+  await open();
+  press("f",true);
+  type("총출력");
+  find("[data-result=c] [data-more]").click();
+  const check=Promise.withResolvers();
+  ipc.mockImplementation(async (name,args)=>name==="refresh_folder" && args.force ? check.promise : null);
+  find("[data-result=c] [data-hit='1']").click();
+  find("[data-result=c] [data-hit='0']").dispatchEvent(new PointerEvent("pointermove",{
+    bubbles:true,clientX:15,clientY:40,
+  }));
+  check.resolve(null);
+  await vi.waitFor(async()=>expect(await control({command:"flush",project:catalog.project})).toEqual({flushed:true}));
+  expect(find("#palette-popup").hidden).toBe(false);
+  expect(searches()).toHaveLength(0);
+  press("Enter");
+  await vi.waitFor(()=>expect(find("#palette-popup").hidden).toBe(true));
+});
+
 test("F09A a vanished phrase is not a confirmed empty search",async()=>{
   await open();
   press("f",true);
@@ -198,6 +217,11 @@ test("F09A Korean IME jamo forms match titles at their original syllables",()=>{
   expect(matches("ᄌᄀᄐᄇ")).toEqual([["t",[0,1,2,3]]]);
   expect(matches("ㄳ")).toEqual([["g",[0,1]]]);
   expect(matches("ㅈ")).toEqual([]);
+  const cap={...node("c","출력 상한"),kind:"relation",nodes:[]};
+  for (const query of ["ㅊㄽㅎ","ㅊㄹㅅㅎ","cftg"]) {
+    const [row]=findTargets({docs:[cap],mode:"find"},query);
+    expect(row.hits[0].indices).toEqual([0,1,3,4]);
+  }
 });
 
 test("F09A accepts Dubeolsik initials typed in English while keeping literal matches",async()=>{

@@ -1,10 +1,11 @@
 import { installAppZoom } from "./app-zoom.js";
 import { createShortcuts } from "./shortcuts.js";
+import { readerKeybindings } from "./keymap.js";
 import { installTitlebar } from "./titlebar.js";
 
 const root = document.getElementById("rg-workbench");
 if (window.__RULEGRAPH_DEV_TITLE__) document.title = window.__RULEGRAPH_DEV_TITLE__;
-export const shortcuts = createShortcuts();
+export const shortcuts = createShortcuts(root.classList.contains("article") ? {defaults:readerKeybindings()} : undefined);
 const stopShortcuts = shortcuts.start(window, installAppZoom(root, shortcuts.commands));
 if (import.meta.hot) import.meta.hot.dispose(stopShortcuts);
 const $ = (s) => root.querySelector(s);
@@ -34,6 +35,7 @@ const paths = {
   undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4",
   redo: "m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v4",
   trash: "M3 6h18M9 6V3h6v3M5 6l1.2 15h11.6L19 6M10 10v7m4-7v7",
+  bookOpen: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
   page: "M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6",
   plan: "M5 3h14a2 2 0 0 1 2 2v16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15a2 2 0 0 1 2-2h16M7 3v13m4-9h6m-6 4h4",
   pencil: "M4 16 16 4l4 4L8 20l-5 1 1-5ZM13 7l4 4M13 20h8",

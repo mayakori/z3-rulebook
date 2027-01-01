@@ -28,13 +28,14 @@ test("Q14 reader separates the title from a text position and never toggles duri
     extras: [
       {
         id: "guide",
+        body:"[이미지 열기 불가] 사진\n\n전력 비교",bodyStart:10,contentVersion:"guide-v1",
         title: "출력 계산",
         file: "guide.md",
         html: "<p>[이미지 열기 불가] 사진</p><p>전력 비교</p>",
         runs: [{ line: 12, column: 1, text: "전력 비교" }],
       },
     ],
-    html: "<p>기존 <strong>증기터빈</strong></p>",
+    body:"기존 **증기터빈**",bodyStart:8,contentVersion:"q14-v1",
     runs: [
       { line: 8, column: 1, text: "기존 " },
       { line: 8, column: 6, text: "증기터빈" },
@@ -43,7 +44,7 @@ test("Q14 reader separates the title from a text position and never toggles duri
   };
   ipc.mockImplementation(async (cmd) => (cmd === "read_article" ? data : null));
   await import("../../src/article.js");
-  await vi.waitFor(() => expect(find(".markdown strong")).toBeTruthy());
+  await vi.waitFor(() => expect(find(".markdown-host strong")).toBeTruthy());
   expect(sent.at(-1)).toMatchObject({ type: "ready", label: "reader-q14", revision: 1 });
   expect(find("#article-star").disabled).toBe(true);
   const state = (revision, keys = [], readOnly = false) =>
@@ -69,9 +70,10 @@ test("Q14 reader separates the title from a text position and never toggles duri
   send();
   expect(sent.at(-1).item).toMatchObject({ id: "r", kind: "relation" });
   acknowledge();
-  const text = find(".markdown strong").firstChild;
+  const text = find(".markdown-host strong [data-row]").firstChild;
   document.getSelection().collapse(text, 1);
-  find(".markdown strong").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  find(".markdown-host strong").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(find("#position-state").textContent).not.toContain("Esc로 위치 선택 해제");
   expect(find("#position-star").hidden).toBe(true);
   send();
   expect(sent.at(-1).item).toMatchObject({
@@ -85,7 +87,8 @@ test("Q14 reader separates the title from a text position and never toggles duri
   send({ repeat: true });
   expect(sent).toHaveLength(count);
   acknowledge();
-  const extra = find(".extra .markdown p:last-child");
+  find("[role=tab][data-id=guide]").click();
+  const extra = find(".markdown-host p:last-child [data-row]");
   document.getSelection().collapse(extra.firstChild, 2);
   extra.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   send();
@@ -96,12 +99,19 @@ test("Q14 reader separates the title from a text position and never toggles duri
     point: { line: 12, column: 3 },
   });
   acknowledge();
+  const restored = sent.at(-1).item;
+  find("[role=tab][data-id=r]").click();
   state(1, [JSON.stringify(["position", "r", 8, 7])]);
+  find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  expect(ipc).toHaveBeenCalledWith("caption_action", { action:"close" });
+  // The mocked native close leaves this test window mounted.
+  find(".reading").click();
   expect(find(".saved-position")).toBeTruthy();
   const reveal = vi.fn();
   find(".favorite-caret").scrollIntoView = reveal;
-  const restored = sent.at(-1).item;
   channel.onmessage({ data: { type: "locate", item: restored } });
+  expect(find("[role=tab][aria-selected=true]").dataset.id).toBe("guide");
+  expect(document.activeElement).toBe(find(".markdown-host"));
   await vi.waitFor(() => expect(reveal.mock.calls.length).toBeGreaterThan(1));
   expect(sent.at(-1)).toMatchObject({ type: "located", point: restored.point, lost: false });
   state(1, [], true);
@@ -126,7 +136,10 @@ test("Q14 reader separates the title from a text position and never toggles duri
   find("#position-star").click();
   expect(sent.at(-1)).toMatchObject({ type: "unpin", item: restored, pinRevision: "session-42" });
   acknowledge();
-  find("#body").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  // The reader now closes on Escape. Clear the passive text target in
+  // the reading margin before toggling the whole document instead.
+  find(".reading").click();
+  expect(find("#position-state").textContent).toContain("문서 전체 고정");
   send();
   expect(sent.at(-1)).toMatchObject({ type: "toggle", item: { id: "r", kind: "relation" } });
   acknowledge();

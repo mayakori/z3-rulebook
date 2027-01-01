@@ -1,3 +1,5 @@
+pub(crate) mod deleted;
+
 use crate::{
     report::Report,
     storage::{self, MAX_MD, MAX_REPORT},
@@ -36,6 +38,17 @@ pub struct Document {
     pub intro: Option<NodeIntro>,
     pub nodes: Vec<String>,
     pub notes: Vec<String>,
+    // A note can belong to a tab without rewriting its owner's verified YAML.
+    #[serde(skip)]
+    pub tab_owner: Option<String>,
+    #[serde(skip)]
+    pub tab_order: u64,
+    // Provenance is only for resolving a pre-split line address or bookmark.
+    // It never selects a tab, grants write access or displaces another file.
+    #[serde(skip)]
+    from_inline: bool,
+    #[serde(rename = "legacyNoteId", skip_serializing_if = "Option::is_none")]
+    pub legacy_note: Option<String>,
     pub conflict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     created: Option<u64>,
@@ -49,6 +62,10 @@ pub struct Document {
     pub path: PathBuf,
     #[serde(skip)]
     pub hash: String,
+    // Verification hashes the normalized YAML. Editing must also detect
+    // changes to the BOM, delimiters, line endings and Markdown itself.
+    #[serde(skip)]
+    pub source_version: String,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct NodeIntro {
@@ -62,6 +79,10 @@ impl Document {
     pub fn claim(&self) -> bool {
         matches!(self.kind, Kind::Definition | Kind::Relation)
     }
+
+    pub fn has_article(&self) -> bool {
+        self.kind == Kind::Note || !self.body.trim().is_empty()
+    }
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -72,6 +93,10 @@ pub struct Catalog {
     pub incomplete_scan: bool,
     pub folder: String,
     pub docs: Vec<Document>,
+    #[serde(skip)]
+    pub(crate) deleted: BTreeMap<String, deleted::DeletedNote>,
+    #[serde(skip)]
+    pub(crate) uncertain: BTreeMap<String, deleted::DeletedNote>,
     pub warnings: Vec<String>,
     pub report: Report,
 }
@@ -157,6 +182,25 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
     if name.trim().is_empty() {
         return Err("이름이 없습니다.".into());
     }
+    let (tab_owner, tab_order, from_inline) = if kind == Kind::Note {
+        let owner = |key: &str| match y.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) if !s.trim().is_empty() && *s != id => Ok(Some(s.clone())),
+            _ => Err(format!("잘못된 세부 문서 연결 · {key}")),
+        };
+        let legacy = owner("기본대상")?;
+        let extra = owner("추가대상")?;
+        if legacy.is_some() && extra.is_some() {
+            return Err("기본대상과 추가대상을 동시에 지정할 수 없습니다.".into());
+        }
+        let from_inline = legacy.is_some() || y.get("이전본문").and_then(Value::as_bool) == Some(true);
+        let target = extra.or(legacy);
+        let order = if target.is_some() {
+            y.get("탭순서").map(|n| n.as_u64().ok_or("탭순서에는 정수가 필요합니다."))
+                .transpose()?.unwrap_or_default()
+        } else { 0 };
+        (target, order, from_inline)
+    } else { (None, 0, false) };
     let mut nodes = vec![];
     let mut notes = vec![];
     let mut text = String::new();
@@ -206,6 +250,10 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         intro,
         nodes,
         notes,
+        tab_owner,
+        tab_order,
+        from_inline,
+        legacy_note: None,
         conflict: false,
         created: None,
         modified: None,
@@ -213,6 +261,7 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         body_start: rest[..len].lines().count() + 3,
         body,
         hash: digest(header),
+        source_version: digest(raw),
     }))
 }
 
@@ -501,8 +550,30 @@ impl Catalog {
                 Err(e) => warnings.push(format!("{} · {e}", p.display())),
             }
         }
-        // Unknown IDs on a partial scan may still refer to unreadable documents.
+        // Missing files with no receipt, conflicting IDs and unreadable
+        // sources must never be presented as confirmed user deletions.
+        let mut deleted = deleted::read(root).unwrap_or_else(|reason| {
+            warnings.push(reason);
+            BTreeMap::new()
+        });
         let incomplete_scan = !warnings.is_empty();
+        // A cleared inline body has no missing document. Its receipt only
+        // excludes the unrelated notes that were already present then.
+        let mut suppressed = BTreeMap::new();
+        deleted.retain(|id, entry| {
+            if !entry.suppressed_legacy.is_empty() {
+                suppressed.insert(id.clone(), std::mem::take(&mut entry.suppressed_legacy));
+                return false;
+            }
+            !counts.contains_key(id)
+        });
+        // The link resolver must keep old names reserved during a partial
+        // read, but no tab, write permission or link exception can use them.
+        let uncertain = if incomplete_scan {
+            std::mem::take(&mut deleted)
+        } else {
+            BTreeMap::new()
+        };
         let mut blocked = incomplete_scan;
         let mut types = BTreeMap::new();
         let mut sources = BTreeMap::new();
@@ -522,6 +593,53 @@ impl Catalog {
                 claims.insert(d.id.clone());
             }
         }
+        // Existing shared references retain their order. Sort reverse links
+        // by declared tab order and ID, independent of filesystem traversal.
+        let mut attached = BTreeMap::<String, Vec<(u64, String, bool)>>::new();
+        for receipt in deleted.values() {
+            if let Some(owner) = &receipt.tab_owner {
+                attached.entry(owner.clone()).or_default()
+                    .push((receipt.tab_order, receipt.id.clone(), receipt.from_inline));
+            }
+        }
+        for note in &docs {
+            let Some(owner) = &note.tab_owner else { continue };
+            if !types.contains_key(owner) {
+                if deleted.get(owner).is_some_and(|d| d.children.contains(&note.id)) {
+                    continue;
+                }
+                warnings.push(format!("{} · 세부 문서 연결 대상을 확인하세요 ({owner})", note.file));
+                continue;
+            }
+            attached.entry(owner.clone()).or_default()
+                .push((note.tab_order, note.id.clone(), note.from_inline));
+        }
+        for d in &mut docs {
+            let mut links = attached.remove(&d.id).unwrap_or_default();
+            if links.is_empty() && d.notes.is_empty() {
+                continue;
+            }
+            links.sort();
+            // An unreadable file could claim the same former body.
+            if !incomplete_scan && !d.has_article() {
+                let mut candidates = links.iter().filter(|(_, _, legacy)| *legacy);
+                if let Some((_, id, _)) = candidates.next() {
+                    if candidates.next().is_none() && types.get(id) == Some(&Kind::Note)
+                        && !suppressed.get(&d.id).is_some_and(|ids| ids.contains(id))
+                    {
+                        d.legacy_note = Some(id.clone());
+                    }
+                }
+            }
+            // Explicit references keep their relative order, even when the
+            // same note also points back. New tabs use positive numbers.
+            let mut seen: BTreeSet<_> = d.notes.iter().cloned().collect();
+            links.retain(|(_, id, _)| seen.insert(id.clone()));
+            let after = links.split_off(links.partition_point(|(order, _, _)| *order == 0));
+            d.notes.splice(..0, links.into_iter().map(|(_, id, _)| id));
+            d.notes.extend(after.into_iter().map(|(_, id, _)| id));
+            d.notes.retain(|id| !deleted.get(id).is_some_and(|entry| entry.hidden_in.as_ref() == Some(&d.id)));
+        }
         for d in &docs {
             for id in &d.nodes {
                 if types.get(id) != Some(&Kind::Node) {
@@ -533,7 +651,9 @@ impl Catalog {
                 }
             }
             for id in &d.notes {
-                if types.get(id) != Some(&Kind::Note) {
+                if types.get(id) != Some(&Kind::Note)
+                    && !deleted.get(id).is_some_and(|entry| entry.owners.contains(&d.id))
+                {
                     warnings.push(format!("{} · 세부 문서를 찾을 수 없습니다 ({id})", d.file))
                 }
             }
@@ -559,6 +679,8 @@ impl Catalog {
                 .to_string_lossy()
                 .into_owned(),
             docs,
+            deleted,
+            uncertain,
             warnings,
             report,
         })

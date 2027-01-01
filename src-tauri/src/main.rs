@@ -207,6 +207,9 @@ fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> R
     window
         .set_zoom(f64::from(percent) / 100.0)
         .map_err(|e| e.to_string())?;
+    if window.label() == "main" {
+        window.state::<Workspace>().app_zoom.store(percent, std::sync::atomic::Ordering::Release);
+    }
     // A failed write must not roll back a successfully applied WebView zoom.
     Ok(persist != Some(true) || save_dev_zoom(window, percent).is_ok())
 }
@@ -299,36 +302,45 @@ fn main() {
             workspace::navigation::navigate_article,
             workspace::navigation::return_to_origin,
             workspace::body::save_article_body,
+            workspace::notes::edit_article_note,
+            workspace::deletion::preview_article_delete,
+            workspace::deletion::delete_article_note,
             workspace::body::travel_article_body,
             workspace::body::release_article_edit,
             workspace::body::set_article_editing,
+            workspace::reader::article_embed,
+            workspace::reader::article_image,
+            workspace::reader::save_reader_width,
+            workspace::reader::finish_article_edit,
             workspace::navigation::palette_window,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {
             #[cfg(windows)]
+            let explicit_close = matches!(event, tauri::WindowEvent::CloseRequested { .. })
+                && w.label().starts_with("reader-")
+                && w.state::<Workspace>().take_explicit_close(w.label());
+            #[cfg(windows)]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let target = (w.label() != "main").then_some(w.label());
-                if let Some(label) = w.state::<Workspace>().draft_owner(target) {
-                    if let Some(reader) = w.get_webview_window(&label) {
+                use workspace::CloseStep;
+                let tray = w.label() == "main" && w.app_handle().tray_by_id(tray::ID).is_some();
+                match w.state::<Workspace>().close_step(w.label(), tray) {
+                    CloseStep::Hide => {
                         api.prevent_close();
-                        let _ = reader.unminimize();
-                        let _ = reader.set_focus();
-                        let _ = reader.eval("window.dispatchEvent(new Event('finish-body-edit'))");
+                        tray::hide(w.app_handle());
                         return;
                     }
-                }
-            }
-            #[cfg(windows)]
-            match event {
-                tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
-                    let workspace = w.state::<Workspace>();
-                    if workspace.flush_before_close.load(Ordering::Acquire) {
-                        if w.app_handle().tray_by_id(tray::ID).is_some() {
-                            api.prevent_close();
-                            tray::hide(w.app_handle());
-                            return;
+                    CloseStep::Edit(label, resume_main) => {
+                        api.prevent_close();
+                        if resume_main {
+                            if let Some(main) = w.get_webview_window("main") {
+                                let _ = main.eval("window.dispatchEvent(new CustomEvent('workspace-close-failed',{detail:'세부 문서 편집을 확인해 주세요.'}))");
+                            }
                         }
+                        workspace::reader::request_close(w.app_handle(), w.label(), &label);
+                        return;
+                    }
+                    CloseStep::Flush => {
                         if let Some(main) = w.get_webview_window("main") {
                             if main.eval("window.dispatchEvent(new Event('workspace-close'))").is_ok() {
                                 api.prevent_close();
@@ -336,6 +348,13 @@ fn main() {
                             }
                         }
                     }
+                    CloseStep::Proceed => {}
+                }
+            }
+            #[cfg(windows)]
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
+                    let workspace = w.state::<Workspace>();
                     if let Some(session) = w.try_state::<sessions::Session>() {
                         if let Err(reason) = session.finish() {
                             api.prevent_close();
@@ -348,7 +367,9 @@ fn main() {
                     }
                 }
                 tauri::WindowEvent::CloseRequested { .. } if w.label().starts_with("reader-") => {
-                    if w.is_focused().unwrap_or(false) {
+                    if explicit_close || w.is_focused().unwrap_or(false)
+                        || w.get_webview_window(w.label()).as_ref().is_some_and(desktop::focused)
+                    {
                         let _ = workspace::navigation::restore_origin(w.app_handle(), w.label());
                     }
                 }

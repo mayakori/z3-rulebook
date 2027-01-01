@@ -1,3 +1,25 @@
+export const READER_TAB_COMMANDS = Array.from({ length: 9 }, (_, index) => "reader.tab" + (index + 1));
+
+// A detail window has its own actions even when the canvas uses the same keys.
+const READER_KEYBINDINGS = [
+  { command: "reader.edit", key: "Ctrl+E", when: "detailView", fallback:true },
+  { command: "reader.save", key: "Ctrl+S", when: "detailView", fallback:true },
+  { command: "reader.newNote", key: "Ctrl+T", when: "detailView", fallback:true },
+  { command: "reader.renameNote", key: "F2", when: "detailView", fallback:true },
+  { command: "reader.close", key: "Escape", when: "detailView", fallback:true },
+  { command: "reader.next", key: "Ctrl+Tab", when: "detailView", fallback:true },
+  { command: "reader.previous", key: "Ctrl+Shift+Tab", when: "detailView", fallback:true },
+  ...READER_TAB_COMMANDS.map((command, index) => ({
+    command, key: "Ctrl+" + (index + 1), when: "detailView", fallback: true,
+  })),
+  { command: "reader.deleteNote", key: "Delete", when: "detailView && !inputFocused", fallback: true },
+];
+
+export function readerKeybindings(shared = DEFAULT_KEYBINDINGS) {
+  return [...READER_KEYBINDINGS, ...shared.map(binding =>
+    binding.command === "favorites.toggle" ? {...binding, when:"dataFolderOpen"} : binding)];
+}
+
 // Ctrl+9 follows the last tab even when there are more than nine tabs.
 export const CANVAS_TAB_KEYS = Array.from({length:8}, (_,i) => ({
   command: "canvas.tab"+(i+1), key: "Ctrl+"+(i+1),
@@ -6,6 +28,7 @@ export const CANVAS_TAB_KEYS = Array.from({length:8}, (_,i) => ({
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
+  { command: "node.add", key: "Shift+A", when: "rulesView && !inputFocused", fallback: true },
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
@@ -78,6 +101,7 @@ export function keyEventToSpec(event) {
   } else if (key === "-" || code === "Minus" || code === "NumpadSubtract") {
     key = "Minus";
   } else if (code === "Digit0" && !shiftKey) key = "0";
+  else if (shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && code === "KeyA" && key === "ㅁ") key = "A";
   else if (key === " ") key = "Space";
   else if (key.length === 1) key = key.toUpperCase();
 

@@ -641,6 +641,22 @@ test("Q14 a lost point cannot be erased by a normal toggle and can be repaired i
   }
 });
 
+test("Q14 only an identified migration moves a pin to a peer document",async()=>{
+  const {pointAt,reconcilePins}=await import("../../src/favorite-model.js");
+  const runs=[{line:6,column:1,text:"반복"},{line:9,column:1,text:"반복"}];
+  const moved=runs.map(row=>({...row,line:row.line+3}));
+  moved[0].legacyLineDelta=3;
+  const owner={id:"c",kind:"relation",name:"출력 상한",notes:["x","y"],file:"c.md"};
+  const docs=new Map([["c",owner],...["x","y"].map(id=>[id,{id,name:"동명 문서",kind:"note",file:id+".md"}])]);
+  const original={items:[{kind:"position",id:"c",origin:"c",point:pointAt(runs[1],1,runs)},owner]};
+  const uncertain=reconcilePins(original,docs,{c:[]});
+  expect(uncertain.items[0]).toMatchObject({id:"c",lost:true});
+  docs.set("c",{...owner,legacyNoteId:"y"});
+  const updated=reconcilePins(original,docs,{c:moved});
+  expect(updated.items[0]).toMatchObject({id:"y",origin:"c",file:"y.md",point:{line:12,column:2}});
+  expect(updated.items[1]).toMatchObject({kind:"relation",id:"c"});
+});
+
 test("Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", async () => {
   const { pointAt, relocate } = await import("../../src/favorite-model.js");
   const runs = [
@@ -649,6 +665,12 @@ test("Q14 identical text keeps the chosen line while a deleted suffix cannot hij
   ];
   const pin = pointAt(runs[1], 1, runs);
   expect(relocate(pin, runs)).toMatchObject({ line: 8, column: 2 });
+  // A detached first tab has a different YAML line count. The body itself
+  // must still match in full before using this shift for duplicate snippets.
+  const moved = runs.map(r=>({...r,line:r.line+3}));
+  moved[0].legacyLineDelta=3;
+  expect(relocate(pin,moved)).toEqual(pointAt(moved[1],1,moved));
+  expect(relocate(pin,[...moved,{line:16,column:1,text:"외부 변경"}])).toBeNull();
   const end = pointAt({ line: 1, column: 1, text: "비교한다." }, 3);
   expect(relocate(end, [{ line: 5, column: 1, text: "터빈은 회전한다." }])).toBeNull();
 });

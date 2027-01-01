@@ -5,6 +5,7 @@ export const invoke = (name, args = {}) =>
 
 export function articleTarget(button) {
   const data = button?.dataset;
+  if (data?.docLink) return {id:data.docLink, ...(data.node && {node:true}), ...(data.anchor && {fragment:data.anchor})};
   if (data?.nodeOpen) return { id: data.nodeOpen, node: true };
   if (data?.open) return { id: data.open };
 }
@@ -19,9 +20,10 @@ export function registerArticleCommand({ project, selection, beforeOpen, onError
     accepts: (args) => args === undefined ||
       (typeof args?.id === "string" && !!args.id && (args.node === undefined || typeof args.node === "boolean")),
     enabled: (ctx, args) => !!project() && !!(args || target()),
-    async run({ id, node, receipt } = target()) {
+    async run({ id, node, receipt, fragment } = target()) {
       const request = { project: project(), id };
       if (node) request.node = true;
+      if (fragment) request.fragment = fragment;
       const remember = opener?.();
       beforeOpen?.();
       try {

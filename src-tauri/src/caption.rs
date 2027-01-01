@@ -58,6 +58,7 @@ pub fn caption_action(window: WebviewWindow, action: &str) -> Result<bool, Strin
         "minimize" => window.minimize(),
         "toggle" if maximized => window.unmaximize(),
         "toggle" => window.maximize(),
+        "close" if window.label().starts_with("reader-") => crate::workspace::reader::close_reader(&window),
         "close" => window.close(),
         #[cfg(all(windows, feature = "desktop", not(test)))]
         "menu" | "snap" | "leave" => native::pointer(&window, action),

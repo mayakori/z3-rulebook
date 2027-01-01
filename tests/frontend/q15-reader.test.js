@@ -27,13 +27,15 @@ const detail = (id, kind) => ({
             id: "sim",
             title: "강화",
             file: "sim.md",
-            contentVersion: "sim-version",
+            contentVersion: "sim-version",body:"공통 설명",bodyStart:8,
             runs: [{ line: 8, column: 1, text: "공통 설명" }],
             html: "<p>공통 설명</p>",
           },
         ]
       : [],
-  runs: [],
+  runs:[{line:7,column:1,text:"설명 "}],
+  body:"설명 [링크](other.md) [강화](sim.md)",bodyStart:7,
+  documents:[make("t","node"),make("other"),make("sim")],
   html: '<p>설명 <a data-doc-link="other" href="#document">링크</a></p>',
   report: { issues: [], checks: {}, state: "none" },
 });
@@ -75,10 +77,10 @@ test("Q15 readers follow document links in place and preserve position and the f
   zoom.resolve();
   await vi.waitFor(() => expect(find(".reading")).toBeTruthy());
   const status = find("#article-state");
-  expect(find("header #article-state")).toBe(status);
+  expect(find("footer #article-state")).toBe(status);
   compact.matches = true;
   compact.dispatchEvent(new Event("change"));
-  expect(find(".facts #article-state")).toBe(status);
+  expect(find("footer #article-state")).toBe(status);
   expect(status.textContent).toBe("c.md");
   const shown = async (id) => {
     await vi.waitFor(() => expect(find("#document-title").textContent).toBe(id));
@@ -101,7 +103,8 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(sent.at(-1)).toMatchObject({ type: "toggle", sourceVersion: "r1", originVersion: "r1" });
   const acknowledge=()=>pins.onmessage({data:{type:"record",label:"reader-q15",token:crypto.randomUUID(),command:"고정 추가"}});
   acknowledge();
-  const extra = find(".extra .markdown p");
+  find("#document-tabs [data-id=sim]").click();
+  const extra = find(".markdown-host p [data-row]");
   document.getSelection().collapse(extra.firstChild, 1);
   extra.click();
   expect(find("#position-star").hidden).toBe(true);
@@ -114,6 +117,8 @@ test("Q15 readers follow document links in place and preserve position and the f
   });
   acknowledge();
   document.getSelection().removeAllRanges();
+  back();
+  expect(find("#document-tabs [aria-selected=true]").dataset.id).toBe("c");
   find("#rg-workbench").scrollTop = 44;
   find(".reading").scrollTop = 76;
   find(".facts").scrollTop = 12;
@@ -126,15 +131,17 @@ test("Q15 readers follow document links in place and preserve position and the f
     set: value => { top = Math.min(value, find("#pin-tools").hidden ? 110 : 144); },
   });
   const range = document.createRange();
-  range.selectNodeContents(find(".markdown p").firstChild);
+  document.getSelection().removeAllRanges();
+  range.selectNodeContents(find(".markdown-host p [data-row]").firstChild);
   document.getSelection().addRange(range);
+  expect(document.getSelection().toString()).toBe("설명 ");
   find("[data-doc-link=sim]").click();
   await shown("sim");
-  expect(find(".facts #article-state")).toBe(status);
+  expect(find("footer #article-state")).toBe(status);
   expect(status.textContent).toBe("sim.md");
   compact.matches = false;
   compact.dispatchEvent(new Event("change"));
-  expect(find("header #article-state")).toBe(status);
+  expect(find("footer #article-state")).toBe(status);
   expect(find("#article-star").disabled).toBe(true);
   sync(3, [JSON.stringify(["note", "sim", null, null])]);
   expect(find("#article-star").disabled).toBe(false);
@@ -176,10 +183,10 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(ipc.mock.calls.some(([c]) => c === "open_article")).toBe(false);
   back();
   await shown("c");
-  const button = find("[data-open=sim]");
+  const button = find(".markdown-host [data-doc-link=sim]");
   button.focus();
   ipc.mockResolvedValueOnce("reader-child");
-  button.click();
+  button.dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
   await vi.waitFor(() =>
     expect(ipc).toHaveBeenCalledWith("open_article", { id: "sim", project: "abc" }),
   );
@@ -189,8 +196,9 @@ test("Q15 readers follow document links in place and preserve position and the f
   find("#article-back").focus();
   window.dispatchEvent(new CustomEvent("rulegraph-return", { detail: "reader-child" }));
   expect(document.activeElement).toBe(replacement);
-  ipc.mockRejectedValueOnce(Error("복귀할 창 없음"));
-  find("#article-return").click();
-  await vi.waitFor(() => expect(find("#article-state").textContent).toContain("복귀할 창 없음"));
+  expect(find("#article-return")).toBeNull();
+  ipc.mockRejectedValueOnce(Error("열 수 없는 창"));
+  replacement.dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
+  await vi.waitFor(() => expect(find("#article-state").textContent).toContain("열 수 없는 창"));
   expect(find("#article-state").title).toBe(find("#article-state").textContent);
 });

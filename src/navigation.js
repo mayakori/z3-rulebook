@@ -1,5 +1,5 @@
 import { $, e, ic, shortcuts } from "./common.js";
-import { invoke } from "./project.js";
+import { articleTarget, invoke } from "./project.js";
 import { canvasHistory } from "./canvas-history.js";
 
 // Both navigation surfaces use the normal command dispatcher and input guards.
@@ -431,10 +431,16 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     select(tabs[(tabs.indexOf(active) + (ev.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
   });
   const pending = new Map();
+  const inspector = $("#rg-inspect-body");
+  const inspectorNode = () => inspector.querySelector("[data-node-open]")?.dataset.nodeOpen;
   function opener(onReader) {
     const tab = active,
       origin = page(),
       target = document.activeElement;
+    // A settings import or a scan can rebuild the inspector while the reader
+    // is open. The same relation can also appear under a different node.
+    const detail = inspector.contains(target) && articleTarget(target);
+    const button = detail && {...detail, owner:inspectorNode()};
     return (label) => {
       if (!label || !tabs.includes(tab)) return;
       const row = target?.closest("[data-visit-id]");
@@ -442,6 +448,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
         tab: new WeakRef(tab),
         origin: new WeakRef(origin),
         target: target && new WeakRef(target),
+        button,
         visit: row?.dataset.visitId,
         resumeSearch: onReader?.(label),
       });
@@ -465,7 +472,14 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
       (row || $("#recent-tab")).focus();
       return;
     }
-    const target = entry.target?.deref();
+    let target = entry.target?.deref();
+    if (entry.button) {
+      const {owner, id, node} = entry.button;
+      if (inspector.closest("[hidden], [inert]") || owner !== inspectorNode()) return;
+      target = Array.from(inspector.querySelectorAll(".rg-open-doc:enabled")).find(
+        el => (node ? el.dataset.nodeOpen : el.dataset.open) === id,
+      );
+    }
     if (target?.isConnected) target.focus({ preventScroll: true });
   });
   window.addEventListener("rulegraph-released", (ev) => pending.delete(ev.detail));

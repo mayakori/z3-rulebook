@@ -136,7 +136,7 @@ single(
         true,
       );
     });
-    const paragraph = r.page.locator(".markdown p").first();
+    const paragraph = r.page.locator(".markdown-host p [data-row]").first();
     try {
       await paragraph.click();
       await r.page.waitForFunction(() =>
@@ -188,11 +188,18 @@ single(
     await again.page.waitForFunction(() => {
       const rect = document.querySelector(".favorite-caret").getBoundingClientRect();
       return (
-        rect.top >= 0 && rect.bottom < document.querySelector("#pin-tools").getBoundingClientRect().top
+        rect.height > 0 && rect.top >= document.querySelector(".reading").getBoundingClientRect().top && rect.bottom < document.querySelector("#pin-tools").getBoundingClientRect().top
       );
     });
-    row.caret = await again.page.locator(".favorite-caret").isVisible();
-    assert.ok(row.caret);
+    const marker = again.page.locator(".favorite-caret");
+    // The anchor remains in the viewport. Reading must never show an insertion caret.
+    await again.page.locator(".reading .markdown-host").focus();
+    assert.equal(await marker.evaluate(el => getComputedStyle(el).visibility), "hidden");
+    assert.equal(await again.page.locator("#position-star").isVisible(), true);
+    assert.equal((await again.page.locator("#position-state").innerText()).split(" · ")[0],
+      row.chosen.split(" · ")[0]);
+    row.readCaretHidden = !await marker.isVisible();
+    assert.ok(row.readCaretHidden);
     await shot(again.page, "cursor");
     await closeReader(app, again);
     const item = p.locator('[data-pin-id="t"]');

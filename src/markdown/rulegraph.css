@@ -1,0 +1,108 @@
+/* Local document theme. The same pairs color the picker, samples and paper. */
+#rg-workbench [data-palette="indigo"] {
+  --rg-title:light-dark(#3748b5,#a6b3ff);
+  --rg-section:light-dark(#116e77,#71d7cf);
+  --rg-mark:var(--marker-6);
+  --rg-edge:light-dark(#71d6ba,#49a88e);
+}
+#rg-workbench [data-palette="teal"] {
+  --rg-title:light-dark(#066b65,#65dbcc);
+  --rg-section:light-dark(#305a94,#98c6ff);
+  --rg-mark:var(--marker-7);
+  --rg-edge:light-dark(#ffa76d,#cf8356);
+}
+#rg-workbench [data-palette="violet"] {
+  --rg-title:light-dark(#7042b4,#c4a6ff);
+  --rg-section:light-dark(#a0406e,#ffa4cf);
+  --rg-mark:var(--marker-8);
+  --rg-edge:light-dark(#ebcb39,#c7a949);
+}
+
+#rg-workbench .obsidian-theme[data-palette] {
+  --h1-color:var(--ink);
+  --h2-color:var(--rg-title);
+  --h3-color:var(--rg-section);
+  --h4-color:var(--ink);
+  --h5-color:var(--rg-title);
+  --h6-color:light-dark(#525f78,#bcc6dd);
+  --h1-size:1.72em;
+  --h2-size:1.48em;
+  --h3-size:1.19em;
+  --h4-size:1.075em;
+  --h5-size:1em;
+  --h6-size:.95em;
+  --h1-weight:770;
+  --h2-weight:730;
+  --h3-weight:700;
+  --h4-weight:680;
+  --h2-line-height:1.38;
+  --h3-line-height:1.45;
+  --line-height-normal:1.7;
+  --p-spacing:.8em;
+  --file-line-width:716px;
+  --text-normal:light-dark(#29354d,#dae1f1);
+  --bold-color:var(--ink);
+  --link-color:var(--main);
+  --link-color-hover:var(--rg-title);
+  --text-highlight-bg:var(--rg-mark);
+  --table-header-background:color-mix(in srgb,var(--rg-title) 8%,var(--paper));
+  --table-header-color:var(--rg-title);
+  --table-text-size:.915em;
+  --table-cell-padding:6px 13px;
+  --code-background:var(--subtle);
+  --code-normal:var(--rg-section);
+  --blockquote-border-color:var(--rg-section);
+  --checkbox-color:var(--rg-section);
+  --checkbox-marker-color:var(--paper);
+  --italic-color:var(--rg-section);
+}
+#rg-workbench .obsidian-theme[data-palette] :is(h1,h2,h3,h4,h5,h6,.md-heading) {
+  letter-spacing:-.032em;
+  text-wrap:pretty;
+}
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(h1,.md-h1) {
+  padding-bottom:.48em !important;
+  background:
+    linear-gradient(var(--rg-title) 0 0) left bottom / 2em 2px no-repeat,
+    linear-gradient(var(--stroke) 0 0) left bottom / 100% 1px no-repeat;
+}
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(h1,h2,h3,h4,h5,h6) {
+  margin:1.55em 0 .52em;
+}
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host > :first-child { margin-top:0; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(h1,h2,h3,h4,h5,h6) + p { margin-top:0; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .md-blank { font-size:.6em; line-height:1.45; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .md-heading:not(:first-child) { padding-top:.55em !important; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host mark.quantity { white-space:nowrap; }
+#rg-workbench .obsidian-theme[data-palette] mark.highlight:not([class*="color-"]) {
+  padding:0 .12em;
+  color:var(--ink);
+  border-radius:3px;
+  font-weight:570;
+  box-decoration-break:clone;
+}
+#rg-workbench .obsidian-theme:not([data-highlight-override])[data-palette] mark.highlight:not([class*="color-"]) {
+  box-shadow:inset 0 -2px var(--rg-edge);
+}
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(table,.md-row) {
+  font-variant-numeric:tabular-nums;
+  line-height:1.55;
+}
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(th,td,.md-cell) {
+  border-width:0 0 1px;
+  margin:0;
+}
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host :is(pre,.md-code) { font-variant-numeric:tabular-nums; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .callout {
+  border:0;
+  border-left:3px solid var(--tone);
+  border-radius:0 5px 5px 0;
+  padding:11px 15px;
+  background:color-mix(in srgb,var(--tone) 8%,var(--paper));
+}
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .callout-title { line-height:1.5; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .callout-text { margin-top:4px; padding-left:24px; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .callout-text p { margin:0; }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .callout-warning { --tone:light-dark(#9c560f,#ffc17e); }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .internal-link { font-weight:560; background:var(--wash); }
+#rg-workbench .obsidian-theme.document-theme[data-palette] .markdown-host .internal-link:hover { background:color-mix(in srgb,var(--main) 17%,var(--paper)); }

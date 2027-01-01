@@ -329,6 +329,10 @@ export function installShortcutSettings(closeMenu, reportError, keysChanged, imp
     if (message.type === "zoom") void changeZoom(message.percent).catch(() => {});
     else if (message.type === "tab") preview.tab = message.tab;
     else if (message.type === "appearance") preview.appearance = message.appearance;
+    else if (message.type === "document-theme") {
+      preview.documentTheme = message.documentTheme;
+      boundWriter?.edit("documentTheme", message.documentTheme);
+    }
   });
   if (host) launcher.removeAttribute("aria-controls");
   if (editor) {
@@ -371,7 +375,8 @@ export function installShortcutSettings(closeMenu, reportError, keysChanged, imp
       project = data.project;
       received = incoming;
       host?.bind(data, writer);
-      if (changed) preview = {tab:preview.tab, folder:data.folder, appearance:data.personal?.appearance};
+      if (changed) preview = {tab:preview.tab, folder:data.folder, appearance:data.personal?.appearance,
+        documentTheme:data.personal?.documentTheme};
       if (sheet.open) editor?.refresh();
     },
     isOpen: () => host ? host.isOpen() : sheet.open,

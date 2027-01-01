@@ -33,6 +33,13 @@
   content: ""; pointer-events:none; position:absolute; inset:0; border:1px solid var(--accent);
   z-index:1;
 }
+/* The reader keeps the query and matches after focus moves to the result. */
+#rg-workbench.article #command-palette[data-open][data-mode=find]:has(#palette-popup[hidden]):not(:focus-within)::after {
+  content:none;
+}
+#rg-workbench.article #command-palette[data-open][data-mode=find]:has(#palette-popup[hidden]):not(:focus-within) .palette-line {
+  border-inline:var(--hair); border-bottom:var(--hair);
+}
 #rg-workbench #palette-query {
   flex: 1; height: 100%; color: var(--ink); outline: none; padding: 0 8px 0 0;
   font-size: 13.5px; user-select: text;
@@ -82,7 +89,7 @@
 }
 #rg-workbench .palette-option mark, #rg-workbench #palette-evidence mark,
 #rg-workbench mark.palette-hit { color:var(--teal); background:var(--tealbg); text-decoration:underline; text-underline-offset:2px; }
-#rg-workbench .reading ::highlight(rulegraph-reader-find) {
+#rg-workbench.article ::highlight(rulegraph-reader-find) {
   color:var(--teal);
   background-color:var(--tealbg);
   text-decoration:underline;

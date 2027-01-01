@@ -1,0 +1,14 @@
+#rg-workbench rg-number-slider {
+  display:inline-flex; align-items:center; gap:8px; white-space:nowrap;
+}
+#rg-workbench rg-number-slider input[type=range] {
+  appearance:auto; accent-color:var(--main); height:18px;
+  width:var(--slider-length,160px); cursor:pointer;
+}
+#rg-workbench rg-number-slider input[type=range] + button {
+  font-size:12px; font-variant-numeric:tabular-nums; color:var(--soft); min-width:46px;
+  min-height:24px; padding:0 3px; justify-content:flex-end;
+}
+#rg-workbench rg-number-slider input:focus-visible {
+  outline:2px solid var(--main); outline-offset:2px;
+}

@@ -1,119 +1,257 @@
-// Index the displayed Markdown, including inline formatting and link labels.
-// Do not split or replace its text nodes: favorites and selections use them.
-const blockSelector = "p,h1,h2,h3,h4,h5,h6,li,pre,td,th,dt,dd,blockquote,figcaption";
-const name = "rulegraph-reader-find";
-let restoreInset;
+import { $, $$ } from "./common.js";
+import { highlightText } from "./palette-view.js";
+import { markdownBlocks, markdownHit } from "./reader-markdown.js";
 
-function blocksOf(article) {
-  const blocks = [];
-  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (node.parentElement.closest('[hidden],[aria-hidden=true],button,script,style,.muted')) continue;
-    const el = node.parentElement.closest(blockSelector) || article;
-    let block = blocks.at(-1);
-    if (el !== block?.el) {
-      block = {el, text:"", nodes:[], heading:/^H[1-6]$/.test(el.tagName)};
-      blocks.push(block);
-    }
-    block.nodes.push({node, start:block.text.length});
-    block.text += node.data;
+const name="rulegraph-reader-find";
+const blockSelector="p,h1,h2,h3,h4,h5,h6,li,pre,td,th,summary,.cm-line";
+
+// A matched line can be much further down than its paragraph. A short
+// document may need temporary room above its first line while the list is open.
+function revealReaderMatch(element,location=element){
+  const pane=element.closest(".reading,.facts,#statement");
+  if(!pane)return;
+  // The original is a fixed row. Only scroll a long statement internally.
+  if(pane.id==="statement"){
+    const nearest={block:"nearest",inline:"nearest",behavior:"instant",container:"nearest"};
+    // A linked name has its own clipped label inside the scrolling row.
+    element.closest(".doc-link")?.scrollIntoView?.(nearest);
+    element.scrollIntoView?.(nearest);
+    return;
   }
-  return blocks.filter(block => block.text.trim());
-}
-
-export function readerSections(body, data) {
-  const sections = new Map();
-  body.querySelectorAll(".reading .markdown").forEach((article,i) => {
-    const extra = i ? data.extras[i-1] : null;
-    if (i && (!extra?.id || !extra.file)) return;
-    const doc = extra ? {kind:"note",id:extra.id,name:extra.title,file:extra.file} : data.doc;
-    const title = extra ? blocksOf(article.previousElementSibling)[0] : null;
-    sections.set(doc.id, {doc, title, blocks:blocksOf(article)});
-  });
-  return sections;
-}
-
-export function clearReaderMatches() {
-  globalThis.CSS?.highlights?.delete(name);
-  restoreInset?.();
-  restoreInset=undefined;
-}
-
-// At narrow widths both columns scroll in #body. At desktop widths the
-// original and the Markdown each have their own scroll position.
-export function revealReaderMatch(element, location=element) {
-  const pane=element?.closest(".reading,.facts");
-  if (!pane) return;
-  const body=pane.closest("#body");
-  const viewport=getComputedStyle(pane).overflowY==="visible" ? body : pane;
-  const popup=document.getElementById("palette-popup");
+  for(let node=element;node && node!==pane;node=node.parentElement)
+    if(node.tagName==="DETAILS")node.open=true;
   element.scrollIntoView?.({block:"center",inline:"nearest",behavior:"instant"});
-
-  // The chosen line can be far from the center of its paragraph.
   const line=()=>location.getClientRects?.()[0] || location.getBoundingClientRect?.();
-  if (!line()?.height) return;
-  for (const el of [element,viewport]) {
-    const box=el.getBoundingClientRect(), point=line();
-    if (point.left<box.left || point.right>box.right)
-      el.scrollLeft+=point.left-box.left-box.width/2;
+  if(!line()?.height)return;
+  for(const el of [element,pane]){
+    const box=el.getBoundingClientRect(),point=line();
+    if(point.left<box.left || point.right>box.right)el.scrollLeft+=point.left-box.left-box.width/2;
   }
-  const point=line(), box=viewport.getBoundingClientRect();
-  const menu=popup && !popup.hidden && popup.getBoundingClientRect();
+  const point=line(),box=pane.getBoundingClientRect();
+  const popup=$("#palette-popup");
+  const menu=!popup.hidden && popup.getBoundingClientRect();
   const covered=menu && point.left<menu.right && point.right>menu.left;
   const top=covered ? Math.max(box.top,menu.bottom+4) : box.top;
-  viewport.scrollTop+=(point.top+point.bottom-top-box.bottom)/2;
-
-  // At scrollTop zero an early match may still be behind the dropdown.
-  // Make just enough room for that line until the preview changes or closes.
+  pane.scrollTop+=(point.top+point.bottom-top-box.bottom)/2;
   const gap=top-line().top;
-  if (covered && gap>0 && viewport.scrollTop===0) {
-    const saved=viewport.style.paddingTop;
-    viewport.style.paddingTop=(parseFloat(getComputedStyle(viewport).paddingTop) || 0)+Math.ceil(gap)+"px";
-    viewport.scrollTop=0;
-    restoreInset=()=>{viewport.style.paddingTop=saved;};
+  if(covered && gap>0 && pane.scrollTop===0){
+    const saved=pane.style.paddingTop;
+    pane.style.paddingTop=(parseFloat(getComputedStyle(pane).paddingTop) || 0)+Math.ceil(gap)+"px";
+    pane.scrollTop=0;
+    return ()=>{pane.style.paddingTop=saved;};
   }
 }
 
-// Matcher offsets count Unicode code points. DOM Range boundaries count UTF-16.
-function rangeFor(block, first, last) {
-  if (!block.offsets) {
-    const offsets = [0];
-    for (const ch of block.text) offsets.push(offsets.at(-1) + ch.length);
-    block.offsets = offsets;
+// Title offsets count Unicode code points. A DOM range counts UTF-16 units.
+function titleRanges(el,hit){
+  const offsets=[0],ranges=[];
+  for(const ch of hit.text)offsets.push(offsets.at(-1)+ch.length);
+  const {indices}=hit;
+  for(let i=0;i<indices.length;){
+    const start=indices[i++];
+    while(indices[i]===indices[i-1]+1)i++;
+    const range=document.createRange();
+    range.setStart(el.firstChild,offsets[start]);
+    range.setEnd(el.firstChild,offsets[indices[i-1]+1]);
+    ranges.push(range);
   }
-  const start = block.offsets[first], end = block.offsets[last+1];
-  const a = block.nodes.findLast(part => part.start <= start);
-  const b = block.nodes.findLast(part => part.start < end);
-  const range = document.createRange();
-  range.setStart(a.node,start-a.start);
-  range.setEnd(b.node,end-b.start);
-  return range;
+  return ranges;
 }
 
-export function paintReaderMatches(rows, chosen, scroll) {
-  const paint = globalThis.CSS?.highlights && new Highlight();
-  let destination, location;
-  for (const row of rows) {
-    if (!row.section || row.disabled) continue;
-    const [hit] = row.hits;
-    const block = hit.field==="name" ? row.section.title : row.section.blocks[hit.block];
-    if (!block?.el.isConnected) continue;
-    const indices = hit.indices;
-    for (let start=0; start<indices.length;) {
-      let end = start;
-      while (indices[end+1]===indices[end]+1) end++;
-      const range = rangeFor(block,indices[start],indices[end]);
-      if (paint) paint.add(range);
-      else block.el.classList.add("palette-found");
-      if (chosen===hit && !start) {
-        destination=block.el;
-        location=range;
-      }
-      start=end+1;
+// A formatted comparison preserves source offsets on the visible parts.
+// Keep the search index and match count tied to the original report.
+function highlightComparison(el,hits,chosen){
+  const parts=[...el.querySelectorAll("[data-from]")].map(part=>{
+    const from=Number(part.dataset.from);
+    return {part,from,to:from+Number(part.dataset.length)};
+  });
+  // A hit spanning an omitted operator belongs in the full report. Never
+  // mark a partial match in the summary or count the report a second time.
+  const visible=hits.filter(hit=>hit.indices.every(i=>parts.some(p=>i>=p.from && i<p.to)));
+  let destination;
+  for(const {part,from,to} of parts){
+    let selected;
+    const mapped=[];
+    for(const hit of visible){
+      const indices=hit.indices.filter(i=>i>=from && i<to).map(i=>i-from);
+      if(!indices.length)continue;
+      const local={text:part.textContent,indices};
+      mapped.push(local);
+      if(hit===chosen && hit.indices[0]>=from)selected=local;
+    }
+    if(mapped.length)destination=highlightText(part,mapped,selected) || destination;
+  }
+  if(hits.includes(chosen) && !visible.includes(chosen)){
+    const raw=$$(".proof-details .incident > p").find(p=>p.textContent===chosen.text);
+    if(raw)return highlightText(raw,[chosen],chosen);
+  }
+  return destination;
+}
+
+// Only the original, the node's own definition and actual comparisons are
+// indexed. Other documents named in the evidence are not search targets.
+function paintFacts(rows,chosen){
+  const hits=rows.filter(row=>!row.section?.title).flatMap(row=>row.hits).filter(hit=>hit.block==null);
+  let destination;
+  for(const [field,selector] of [["name","#document-title"],["text","#statement .original,.facts > .line > .value + p"],
+      ["formula",".facts .verdict .comparison"]]){
+    for(const el of $$(selector)){
+      const original=el.dataset.evidence;
+      const local=hits.filter(hit=>hit.field===field && hit.text===(original || el.textContent));
+      const paint=original ? highlightComparison : highlightText;
+      if(local.length)destination=paint(el,local,chosen) || destination;
     }
   }
-  if (paint?.size) CSS.highlights.set(name,paint);
-  if (scroll && destination) revealReaderMatch(destination,location);
-  return !!destination;
+  if(!destination && hits.includes(chosen)){
+    const box=document.createElement("div");
+    box.id="palette-evidence";
+    box.textContent=chosen.text;
+    $(".facts").prepend(box);
+    destination=highlightText(box,[chosen],chosen);
+  }
+  return destination;
+}
+
+export function installReaderSearch({current,parts,selected,visible,navigation,position,focusBody}){
+  const cache=new WeakMap();
+  let session,redraw,restoreInset,bodyMatch,destination,proof;
+  // Keep the index tied to the same source snapshot as the Markdown mapping.
+  // Drafts replace only their own section, including in an inactive tab.
+  function sections(){
+    const result=new Map();
+    // The original and its evidence are searchable even without any notes.
+    // Inline Markdown shares its owner's ID, so index that record only once.
+    const {doc}=current();
+    if(doc.kind!=="note")result.set(doc.id,{doc,blocks:[]});
+    for(const part of parts()){
+      if(part.error || part.conflict)continue;
+      const source=visible(part);
+      let section=cache.get(part);
+      if(!section || section.part.body!==source.body){
+        const {id,name,file,kind,intro,nodes,text,contentVersion}=part;
+        section={doc:{id,name,file,kind,intro,nodes,text,contentVersion},part:source,
+          title:kind==="note",blocks:markdownBlocks(source)};
+        cache.set(part,section);
+      }
+      result.set(part.id,section);
+    }
+    return result;
+  }
+  function begin(previous){
+    // Tab can pause a search in Codex. Keep the original selection until
+    // the palette closes, even if the reader was remounted in the meantime.
+    session??=navigation.search(previous);
+  }
+  function clear(){
+    redraw=null;
+    bodyMatch=destination=null;
+    if(proof?.confirmed && session && proof.element.isConnected){
+      // The following click may belong to a link inside the expanded proof.
+      // Restore the original reading pane without closing or moving that proof.
+      const {expanded,facts,factsLeft}=position.capture();
+      Object.assign(session.origin(),{expanded,facts,factsLeft});
+    }else if(proof && !proof.wasOpen)proof.element.open=false;
+    proof=null;
+    globalThis.CSS?.highlights?.delete(name);
+    $(".markdown-host")?.removeAttribute("data-match-line");
+    restoreInset?.();
+    restoreInset=null;
+  }
+  function reset(){
+    if(session?.show())position.reset(session.origin());
+  }
+  function cancel(){
+    const page=session?.origin();
+    const target=session?.focus();
+    session=null;
+    return {target,restoreSelection:()=>position.restoreSelection(page)};
+  }
+  function paint(results,chosen,scroll){
+    const rows=results.filter(row=>row.doc && !row.disabled);
+    const current=rows.find(row=>row.hits.includes(chosen));
+    if(!current)return false;
+    if(session){
+      const tab=chosen.block!=null || current.section?.title ? current.id : undefined;
+      if(!session.show(tab))return false;
+      if(scroll)position.cancel();
+    }
+    const fact=paintFacts(rows,chosen);
+    destination=fact?.closest("button,p,.comparison,#document-title,#palette-evidence");
+    const id=selected()?.id;
+    const body=[],titles=[];
+    let focus;
+    for(const row of rows){
+      const {section}=row;
+      if(!section)continue;
+      for(const hit of row.hits){
+        if(hit.field==="name" && section.title){
+          const label=$$(".doc-tab").find(el=>el.dataset.id===row.id)?.querySelector("span");
+          if(label)titles.push(...titleRanges(label,hit));
+          if(hit===chosen)destination=label?.closest(".doc-tab");
+        }else if(hit.block!=null && row.id===id){
+          const match=markdownHit(section.blocks[hit.block],hit);
+          body.push(match);
+          if(hit===chosen)focus=match;
+        }
+      }
+    }
+    const host=$(".markdown-host");
+    if(focus){
+      bodyMatch=focus;
+      host.dataset.matchLine=String(focus.line);
+      if(scroll)position.showMatch(focus.from);
+    }
+    // Repaint without editing mapped Markdown nodes or CodeMirror state.
+    let follow=scroll;
+    redraw=()=>{
+      if(selected()?.id!==id || host!==$(".markdown-host"))return;
+      const paint=globalThis.CSS?.highlights && new Highlight();
+      for(const range of titles)paint?.add(range);
+      const rangeFor=body.length && position.ranges();
+      let location;
+      for(const match of body){
+        for(const segment of match.segments){
+          const range=rangeFor(segment);
+          if(!range)continue;
+          const el=range.startContainer.parentElement;
+          if(paint)paint.add(range);
+          else el?.classList.add("palette-found");
+          if(focus===match)location??=range;
+        }
+      }
+      if(paint?.size)CSS.highlights.set(name,paint);
+      else globalThis.CSS?.highlights?.delete(name);
+      if(follow && location){
+        follow=false;
+        const el=location.startContainer.parentElement;
+        restoreInset=revealReaderMatch(el.closest(blockSelector) || el,location);
+      }
+    };
+    redraw();
+    if(scroll && fact){
+      const element=fact.closest(".proof-details");
+      if(session && element)proof={element,wasOpen:element.open};
+      restoreInset=revealReaderMatch(fact);
+    }
+    return true;
+  }
+  const previewing=()=>!!session && session.origin().id!==selected()?.id;
+  function commit(){
+    session?.commit();
+    if(proof)proof.confirmed=true;
+    if(bodyMatch){
+      // Keep the highlights but retire the preview snapshot. Unlike a
+      // statement or proof, the body now owns the user's caret and scroll.
+      session=null;
+      focusBody(bodyMatch.to);
+      // Selecting the source can replace a rendered link or folded callout.
+      redraw?.();
+      return document.activeElement;
+    }
+    if(destination){
+      if(!destination.matches("button"))destination.tabIndex=-1;
+      destination.focus({preventScroll:true});
+    }
+  }
+  return {sections,begin,reset,cancel,previewing,commit,clear,paint,origin:()=>session?.origin(),refresh:()=>redraw?.()};
 }

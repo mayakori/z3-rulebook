@@ -1,5 +1,4 @@
 import { $, $$, e, ic } from "./common.js";
-import { clearReaderMatches, paintReaderMatches, revealReaderMatch } from "./reader-search.js";
 
 // Encoded before insertion. Match offsets always refer to the source text.
 function snippet(hit,cache) {
@@ -17,8 +16,9 @@ export function mountPalette(reader) {
   host.innerHTML = `<div class="palette-line">
     <button type="button" id="palette-tool"></button>
     <input id="palette-query" type="text" maxlength="1024" autocomplete="off" spellcheck="false"
-      aria-describedby="palette-key-tip" aria-keyshortcuts="Tab">
-    <span id="palette-key-tip" class="rg-sr">${reader ? "Tab으로 고급 검색과 Codex 입력을 전환합니다." : "Tab으로 명령, 고급 검색, Codex 입력을 순환합니다."} Esc로 닫습니다.</span>
+      aria-describedby="palette-key-tip" aria-keyshortcuts="${reader ? "Tab Shift+Tab" : "Tab"}">
+    <span id="palette-key-tip" class="rg-sr">${reader ? "Tab 또는 Shift+Tab으로 고급 검색과 Codex 입력을 전환합니다."
+      : "Tab으로 명령, 고급 검색, Codex 입력을 순환합니다."} Esc로 닫습니다.</span>
     <kbd id="palette-key"></kbd>
     </div><div id="palette-popup" hidden><div id="palette-count"></div>
     <div id="palette-results" role="listbox" aria-label="후보"></div></div>
@@ -48,6 +48,7 @@ export function mountPalette(reader) {
       } else {
         start=rect.left+rect.width/2-Math.min(room,245);
         end=rect.left+rect.width/2+Math.min(room,245);
+        bar.style.setProperty("--reader-tools-width", (start-rect.left)+"px");
       }
     } else {
       const canvas = scene.getBoundingClientRect();
@@ -71,7 +72,7 @@ export function mountPalette(reader) {
     observer.disconnect();
     window.removeEventListener("app-zoom",layout);
   },{once:true});
-  function describe(mode, shortcut, expanded) {
+  function describe(mode, shortcut, expanded, toolMode) {
     const find = mode==="find" || (!mode && reader), draft = mode==="codex";
     const name = draft ? "Codex 입력 · 초안만 작성" : find ? "고급 검색" : "커맨드 팔레트";
     host.dataset.mode=draft ? "codex" : find ? "find" : "command";
@@ -80,12 +81,12 @@ export function mountPalette(reader) {
       draft ? "요청 초안 입력" : find ? "현재 창에서 찾기" : mode==="remove" ? "시트에서 제거할 노드 선택" :
       mode==="add" ? "추가할 노드 또는 명제 선택" : "";
     tool.innerHTML=ic(draft ? "terminal" : find ? "search" : "right");
-    tool.title=reader ? (draft ? "고급 검색으로 전환" : "Codex 입력으로 전환") :
-      find || draft ? "커맨드 팔레트로 전환" : "고급 검색으로 전환";
+    tool.title=toolMode==="codex" ? "Codex 입력으로 전환" :
+      toolMode==="find" ? "고급 검색으로 전환" : "커맨드 팔레트로 전환";
     tool.setAttribute("aria-label",tool.title);
     key.hidden=!!mode || !shortcut;
     key.textContent=shortcut;
-    input.setAttribute("aria-label",!mode && reader ? "고급 검색" : name);
+    input.setAttribute("aria-label",name);
     input.setAttribute("role",draft ? "textbox" : "combobox");
     input.removeAttribute("aria-activedescendant");
     if (draft) {
@@ -123,9 +124,12 @@ export function mountPalette(reader) {
       const opened = expanded.has(r.id);
       const title = first?.field==="name" ? snippet(first,excerpts) : e(r.doc.name);
       const hint = r.context && r.context!==r.doc.file ? r.context+" · "+r.doc.file : r.doc.file;
-      const position = r.occurrences>1 ? `<small>${r.occurrence+1} / ${r.occurrences}</small>` : "";
+      const line = first?.line;
+      const position = [line && line+"행", r.occurrences>1 && (r.occurrence+1)+" / "+r.occurrences]
+        .filter(Boolean).join(" · ");
       const extra = r.disabled ? "삭제됨" : others.length ?
-        `<button type="button" data-more tabindex="-1" aria-expanded="${opened}">${opened?"접기":"외 "+others.length+"곳"}</button>` : position;
+        `<button type="button" data-more tabindex="-1" aria-expanded="${opened}">${opened?"접기":"외 "+others.length+"곳"}</button>` :
+        position ? "<small>"+e(position)+"</small>" : "";
       return `<div ${attr} data-result="${e(r.id)}" class="palette-option">
         <span class="palette-group">${mode==="remove" ? "시트에서 제거" : r.kind}</span>
         <span class="palette-name" title="${e(hint)}">${title}<small>${e(r.context)}</small></span>${extra}
@@ -152,7 +156,6 @@ export function mountPalette(reader) {
 }
 
 export function clearMatches() {
-  clearReaderMatches();
   for (const el of $$(".palette-found")) el.classList.remove("palette-found");
   for (const m of $$("mark.palette-hit")) {
     const parent=m.parentElement;
@@ -162,25 +165,33 @@ export function clearMatches() {
   $("#palette-evidence")?.remove();
 }
 
-function highlightText(container,hits,chosen) {
-  let destination;
+// A reader's statement can contain node buttons and particles. The offsets
+// in an exact field span those child text nodes and count Unicode code points.
+export function highlightText(container,hits,chosen) {
+  let destination, before=0;
+  const text=container.textContent;
   const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT);
   const parts=[];
   while (walker.nextNode()) parts.push(walker.currentNode);
   for (const node of parts) {
+    const chars=[...node.data];
     const targets=new Set();
     let start;
     for (const hit of hits) {
-      const at=node.data.indexOf(hit.text);
-      if (at<0) continue;
-      const offset=[...node.data.slice(0,at)].length;
-      for(const i of hit.indices) targets.add(offset+i);
+      let offset=-before;
+      if (hit.text!==text) {
+        const at=node.data.indexOf(hit.text);
+        if (at<0) continue;
+        offset=[...node.data.slice(0,at)].length;
+      }
+      for(const i of hit.indices) if (offset+i>=0 && offset+i<chars.length) targets.add(offset+i);
       if (hit===chosen) start=offset+hit.indices[0];
     }
+    before+=chars.length;
     if (!targets.size) continue;
     const fragment=document.createDocumentFragment();
     let child;
-    for (const [i,ch] of [...node.data].entries()) {
+    for (const [i,ch] of chars.entries()) {
       const tag=targets.has(i);
       if (!child || i===start || tag!==(child.nodeType===Node.ELEMENT_NODE)) {
         child = tag ? document.createElement("mark") : document.createTextNode("");
@@ -195,17 +206,12 @@ function highlightText(container,hits,chosen) {
   return destination;
 }
 
-export function highlightResult(row,reader,scroll,spot=0,results=[row]) {
-  const {id,doc}=row;
-  const chosen=row.hits[spot] || row.hits[0];
-  const hits=reader ? results.filter(r=>!r.disabled && !r.section?.title)
-    .flatMap(r=>r.hits).filter(h=>h.block===undefined) : row.hits;
+export function highlightResult(row,scroll,spot=0) {
+  const {id,doc,hits}=row;
+  const chosen=hits[spot] || hits[0];
   const target = (selector,key)=>$$(selector).find(el=>el.dataset[key]===id);
   const destinations=[];
-  if (reader) {
-    if (hits.some(hit=>hit.field==="name")) destinations.push($("#document-title"));
-    if (hits.some(hit=>hit.field==="text" || hit.field==="formula")) destinations.push($(".facts"));
-  } else if (doc.kind==="node") {
+  if (doc.kind==="node") {
     const elements=$("#elements-tab")?.getAttribute("aria-selected")==="true";
     destinations.push(target("[data-el]","el") || (elements && target("[data-list]","list")));
   } else {
@@ -223,19 +229,14 @@ export function highlightResult(row,reader,scroll,spot=0,results=[row]) {
     const local=hits.filter(hit=>hit.field===field);
     if (local.length) destination=highlightText(el,local,chosen) || destination;
   }
-  if (reader) {
-    paint($("#document-title"),"name");
-    paint($(".facts .original"),"text");
-    for (const el of $$(".facts .incident > p, .facts .line > p:not(.original)")) paint(el,"formula");
-    if (paintReaderMatches(results,chosen,scroll)) return;
-  } else if (doc.kind==="node") {
+  if (doc.kind==="node") {
     for (const el of found) paint(el.querySelector(".rg-node-name,.entry-name"),"name");
   } else {
     const rule=found.find(el=>el.hasAttribute("data-rule"));
     paint(rule?.querySelector(".rg-rule-line"),"name");
     paint(rule?.querySelector(".rg-rule-caption"),"text");
   }
-  const panel=reader ? $(".facts") : $("#rg-inspect-body");
+  const panel=$("#rg-inspect-body");
   // A match can belong to an unplaced node or to another representative.
   // Render the original excerpt without changing the selection.
   if (panel && !destination) {
@@ -244,13 +245,12 @@ export function highlightResult(row,reader,scroll,spot=0,results=[row]) {
     const title=hits.find(hit=>hit.field==="name");
     const match=chosen.field==="name" ? hits.find(hit=>hit.field!=="name") : chosen;
     const detail=match ? snippet(match) : e(doc.kind==="node" ? doc.intro?.definition || doc.file : doc.text);
-    box.innerHTML=`<strong>${title ? snippet(title) : e(doc.name)}</strong><div>${detail}</div>`;
-    if (!reader) box.innerHTML+=`<button type="button" ${doc.kind==="node"?"data-node-open":"data-open"}="${e(id)}" aria-label="상세 창 열기">${ic("pop")}</button>`;
+    box.innerHTML=`<strong>${title ? snippet(title) : e(doc.name)}</strong><div>${detail}</div>
+      <button type="button" ${doc.kind==="node"?"data-node-open":"data-open"}="${e(id)}" aria-label="상세 창 열기">${ic("pop")}</button>`;
     panel.prepend(box);
   }
   if (scroll) {
     const target=$("#palette-evidence") || destination || found.at(-1);
-    if (reader) revealReaderMatch(target);
-    else if (!target?.closest("#rg-board")) target?.scrollIntoView?.({block:"nearest"});
+    if (!target?.closest("#rg-board")) target?.scrollIntoView?.({block:"nearest"});
   }
 }

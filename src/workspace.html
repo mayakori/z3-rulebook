@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="work-history.css" />
     <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="shortcut-settings.css" />
+    <link rel="stylesheet" href="reader-markdown.css" />
     <link rel="stylesheet" href="window-settings.css" />
   </head>
   <body>
@@ -267,58 +268,98 @@
                   <p id="copy-result" role="status"></p>
                 </section>
               </div>
-              <div class="appearance-scroll" id="appearance-panel" role="tabpanel" aria-labelledby="appearance-tab" hidden>
-                <section>
-                  <h2>앱 테마</h2>
-                  <div class="themes" role="group" aria-label="앱 테마">
-                    <button data-theme="light" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>라이트</button>
-                    <button data-theme="dark" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>다크</button>
-                    <button data-theme="system" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>시스템 설정 따름</button>
-                  </div>
-                </section>
-                <section>
-                  <div class="font-controls">
-                    <div class="font-choice">
-                      <h2>글꼴</h2>
-                      <div id="families" role="group" aria-label="글꼴">
-                        <button data-font="Noto Sans KR">노토 산스 KR</button>
-                        <button data-font="Malgun Gothic">맑은 고딕</button>
-                        <button data-font="Gulim">굴림</button>
-                        <button data-font="Segoe UI">Segoe UI</button>
+              <div id="appearance-panel" role="tabpanel" aria-labelledby="appearance-tab" hidden>
+                <div class="appearance-scroll">
+                  <section>
+                    <div class="theme-heading">
+                      <h2>앱 테마</h2>
+                      <button id="reader-theme-open" aria-controls="reader-theme-panel" aria-expanded="false">
+                        세부 문서 테마<i data-rg-icon="right"></i>
+                      </button>
+                    </div>
+                    <div class="themes" role="group" aria-label="앱 테마">
+                      <button data-theme="light" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>라이트</button>
+                      <button data-theme="dark" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>다크</button>
+                      <button data-theme="system" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>시스템 설정 따름</button>
+                    </div>
+                  </section>
+                  <section>
+                    <div class="font-controls">
+                      <div class="font-choice">
+                        <h2>글꼴</h2>
+                        <div id="families" role="group" aria-label="글꼴">
+                          <button data-font="Noto Sans KR">노토 산스 KR</button>
+                          <button data-font="Malgun Gothic">맑은 고딕</button>
+                          <button data-font="Gulim">굴림</button>
+                          <button data-font="Segoe UI">Segoe UI</button>
+                        </div>
+                      </div>
+                      <div class="settings-line font-size">
+                        <h2><label for="size">글꼴 크기</label></h2>
+                        <div class="range">
+                          <span>8</span><input id="size" type="range" min="8" max="36" step="1" value="14" aria-describedby="size-help"><span>36</span>
+                        </div>
+                        <output id="length" for="size">14px</output>
+                        <button id="size-reset" title="14px로 복원" aria-label="글꼴 크기 14px로 복원"><i data-rg-icon="undo"></i></button>
                       </div>
                     </div>
-                    <div class="settings-line font-size">
-                      <h2><label for="size">글꼴 크기</label></h2>
-                      <div class="range">
-                        <span>8</span><input id="size" type="range" min="8" max="36" step="1" value="14" aria-describedby="size-help"><span>36</span>
+                    <div class="sample"><span>증기터빈 한 대의 출력은 130 kW입니다.</span></div>
+                    <p id="size-help"><span id="drag" role="status"></span><span>본문 글자만 조절합니다. 놓으면 2px 단위로 적용합니다.</span></p>
+                  </section>
+                  <section>
+                    <div class="settings-line">
+                      <h2><label for="zoom">앱 배율</label></h2>
+                      <div id="zoom-controls" class="step-controls" role="group" aria-label="앱 배율">
+                        <div class="stepper" title="숫자 입력 또는 휠로 조절">
+                          <button id="minus" aria-label="앱 축소"><i data-rg-icon="minus"></i></button>
+                          <label class="step-field">
+                            <input id="zoom" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                              role="spinbutton" aria-label="앱 배율" aria-describedby="zoom-help"
+                              aria-valuemin="50" aria-valuemax="200" aria-valuenow="100" value="100">
+                            <span aria-hidden="true">%</span>
+                          </label>
+                          <button id="plus" aria-label="앱 확대"><i data-rg-icon="plus"></i></button>
+                        </div>
+                        <button id="zoom-reset" title="100%로 복원" aria-label="앱 배율 100%로 복원"><i data-rg-icon="undo"></i></button>
                       </div>
-                      <output id="length" for="size">14px</output>
-                      <button id="size-reset" title="14px로 복원" aria-label="글꼴 크기 14px로 복원"><i data-rg-icon="undo"></i></button>
                     </div>
-                  </div>
-                  <div class="sample"><span>증기터빈 한 대의 출력은 130 kW입니다.</span></div>
-                  <p id="size-help"><span id="drag" role="status"></span><span>본문 글자만 조절합니다. 놓으면 2px 단위로 적용합니다.</span></p>
-                </section>
-                <section>
-                  <div class="settings-line">
-                    <h2><label for="zoom">앱 배율</label></h2>
-                    <div id="zoom-controls" class="step-controls" role="group" aria-label="앱 배율">
-                      <div class="stepper" title="숫자 입력 또는 휠로 조절">
-                        <button id="minus" aria-label="앱 축소"><i data-rg-icon="minus"></i></button>
-                        <label class="step-field">
-                          <input id="zoom" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
-                            role="spinbutton" aria-label="앱 배율" aria-describedby="zoom-help"
-                            aria-valuemin="50" aria-valuemax="200" aria-valuenow="100" value="100">
-                          <span aria-hidden="true">%</span>
-                        </label>
-                        <button id="plus" aria-label="앱 확대"><i data-rg-icon="plus"></i></button>
-                      </div>
-                      <button id="zoom-reset" title="100%로 복원" aria-label="앱 배율 100%로 복원"><i data-rg-icon="undo"></i></button>
-                    </div>
-                  </div>
-                  <p id="zoom-help">50~200%에서 10%p씩 조절합니다. 단축키는 즉시, 직접 입력·버튼·휠은 조절기를 벗어나면 적용합니다.</p>
-                </section>
+                    <p id="zoom-help">50~200%에서 10%p씩 조절합니다. 단축키는 즉시, 직접 입력·버튼·휠은 조절기를 벗어나면 적용합니다.</p>
+                  </section>
 
+                </div>
+                <div id="reader-theme-panel" hidden role="group" aria-labelledby="reader-theme-title">
+                  <header class="theme-heading">
+                    <button id="reader-theme-back"><i data-rg-icon="left"></i>외형으로</button>
+                    <button id="restore-document-theme" title="앱 테마를 시스템 설정으로, 세부 문서를 인디고 · 민트로 복원">
+                      <i data-rg-icon="undo"></i>기본값 복원
+                    </button>
+                  </header>
+                  <h2 id="reader-theme-title"><label for="document-theme">세부 문서 테마</label></h2>
+                  <div class="theme-select">
+                    <select id="document-theme"></select>
+                    <button id="import-theme">CSS 불러오기…</button>
+                    <input id="theme-file" type="file" accept=".css,text/css" hidden>
+                  </div>
+                  <p class="theme-hint">Obsidian의 theme.css 한 파일을 고르면 열람과 편집 본문에 함께 적용됩니다.</p>
+                  <p id="theme-message" role="status" hidden></p>
+                  <div id="palette-settings">
+                    <h2 id="palette-label">제목 · 하이라이트</h2>
+                    <div class="palette-options" role="group" aria-labelledby="palette-label"></div>
+                  </div>
+                  <div class="theme-select">
+                    <h2><label for="default-highlight">기본 하이라이트</label></h2>
+                    <select id="default-highlight"></select>
+                  </div>
+                  <div class="theme-samples">
+                    <div class="theme-preview" style="color-scheme:light" aria-label="라이트 미리보기">
+                      <article class="markdown-host markdown-preview-view markdown-rendered">
+                        <h2>출력 상한을 정한 이유</h2>
+                        <p>석유 발전기가 <strong>120 kW</strong>를 낸다면 증기터빈은 <mark class="highlight quantity">125 kW</mark>까지 허용된다.</p>
+                      </article>
+                    </div>
+                    <div class="theme-preview" style="color-scheme:dark" aria-label="다크 미리보기"></div>
+                  </div>
+                </div>
               </div>
               <div class="ks-bottom">
                 <span id="scope">발전 설비 · 자동 저장</span>
@@ -420,6 +461,7 @@
             <dt>마우스 휠</dt><dd>포인터 위치에서 노드 뷰 확대·축소</dd>
             <dt>Ctrl + 마우스 휠</dt><dd>앱 전체 확대·축소</dd>
             <dt data-help-command="commandPalette.open"></dt><dd>커맨드 팔레트 · 후보 한 건 미리보기 · Enter로 현재 시트에 적용</dd>
+            <dt data-help-command="node.add"></dt><dd>노드 추가 · 노드나 명제로 검색하고 Enter로 현재 시트에 배치</dd>
             <dt data-help-command="rule.find"></dt><dd>현재 창에서 찾기 · 배치 유지</dd>
             <dt>타이틀바 입력 중 Tab</dt><dd>명령 → 고급 검색 → Codex 초안 · Esc로 닫기</dd>
             <dt id="help-fit-key" data-help-command="graph.fit"></dt><dd>노드 뷰를 화면에 맞추기</dd>

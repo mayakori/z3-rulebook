@@ -248,6 +248,46 @@ impl Appearance {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentTheme {
+    theme: String,
+    palette: String,
+    highlight: String,
+    files: Vec<ThemeFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ThemeFile {
+    name: String,
+    css: String,
+}
+
+impl DocumentTheme {
+    fn valid(&self) -> bool {
+        let selected = self.theme.as_str();
+        (matches!(selected, "rulegraph" | "blue-topaz")
+            || (1..=self.files.len()).any(|i| selected == format!("file-{i}")))
+            && matches!(self.palette.as_str(), "indigo" | "teal" | "violet")
+            && (self.highlight == "theme" || matches!(self.highlight.as_bytes(), [b'0'..=b'8']))
+            && self.files.len() <= 32
+            && self.files.iter().all(|f| {
+                !f.name.trim().is_empty() && f.name.len() <= 1024
+                    && !f.name.chars().any(char::is_control)
+                    && !f.css.trim().is_empty() && !f.css.contains('\0')
+            })
+            && serde_json::to_vec(&self.files).is_ok_and(|v| v.len() <= 3 * 1024 * 1024)
+    }
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum WidthField {
+    Panel,
+    Document,
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 enum Slot {
     Profile,
@@ -291,13 +331,13 @@ impl Slot {
                     && v.get("appearance").is_none_or(|a| {
                         serde_json::from_value::<Appearance>(a.clone()).is_ok_and(|a| a.valid())
                     })
+                    && v.get("documentTheme").is_none_or(|t| {
+                        serde_json::from_value::<DocumentTheme>(t.clone()).is_ok_and(|t| t.valid())
+                    })
                     && v.get("appZoom")
                         .is_none_or(|p| p.as_u64().is_some_and(zoom))
             }
             Keybindings => v.is_array(), // F05 owns key syntax, defaults and conflict resolution.
-            Workspace if v.get("navigation").is_none() => {
-                serde_json::from_str::<Sheet>(text).is_ok_and(|s| s.valid())
-            }
             Workspace => navigation::valid_workspace(v),
             Visits => navigation::valid_visits(&v),
             Canvases => canvases::valid(v),
@@ -312,6 +352,9 @@ impl Slot {
 pub enum Change {
     Canvases(Value),
     Workspace(Value),
+    #[serde(skip)]
+    ReaderWidth(WidthField, Option<u32>),
+    DocumentTheme(DocumentTheme),
     AppZoom(u16),
     Appearance(Appearance),
     Keybindings(Vec<Value>),
@@ -604,7 +647,7 @@ impl Store {
             return false;
         }
         let slot = match key {
-            "appZoom" | "appearance" => Settings,
+            "appZoom" | "appearance" | "documentTheme" => Settings,
             "workspace" => Workspace,
             "keybindings" => Keybindings,
             _ => return self.confirms_profile(key),
@@ -664,13 +707,19 @@ impl Store {
         }))
     }
     pub fn view(&self) -> Value {
+        let (workspace, widths) = navigation::split_workspace(self.value(Workspace));
+        let settings = self.value(Settings);
         let mut value = json!({
-            "workspace":self.value(Workspace),
+            "workspace":workspace,
+            "readerWidths":widths,
             "canvases":self.value(Canvases),
             "canvasRevision":self.canvas_revision(),
             "canvasesReadOnly":self.invalid.contains(&Canvases) || self.blocked,
             "keybindings":self.value(Keybindings),
-            "appearance":self.value(Settings).get("appearance").cloned()
+            "documentTheme":settings.get("documentTheme").cloned().unwrap_or_else(|| json!({
+                "theme":"rulegraph", "palette":"indigo", "highlight":"theme", "files":[]
+            })),
+            "appearance":settings.get("appearance").cloned()
                 .unwrap_or_else(|| json!(Appearance::default())),
             "notice":self.notice(),
         });
@@ -679,9 +728,14 @@ impl Store {
             value["available"] = json!(false);
         }
         if self.portable.is_some() || self.settings_only {
-            value["appZoom"] = json!(self.value(Settings)["appZoom"].as_u64().unwrap_or(100));
+            value["appZoom"] = json!(settings["appZoom"].as_u64().unwrap_or(100));
         }
         value
+    }
+    pub(crate) fn save_reader_width(&mut self, field: WidthField, value: Option<u32>) -> Result<Value, String> {
+        self.save(Change::ReaderWidth(field, value))?;
+        // The full view can include megabytes of theme CSS unrelated to sizing.
+        Ok(self.value(Workspace)["readerWidths"].take())
     }
     pub(crate) fn can_import(&self, source: &Self) -> bool {
         self.settings_only == source.settings_only && self.identity != source.identity && !self.blocked && !source.blocked
@@ -717,8 +771,9 @@ impl Store {
         source.check_source()?;
         let mut settings = self.value(Settings);
         if settings.is_null() { settings = json!({"version":1}); }
-        let view = source.view();
+        let mut view = source.view();
         settings["appearance"] = view["appearance"].clone();
+        settings["documentTheme"] = view["documentTheme"].take();
         if self.settings_only || self.portable.is_some() { settings["appZoom"] = view["appZoom"].clone(); }
         let keys = source.files.get(&Keybindings).cloned().unwrap_or_else(|| "[]".into());
         self.commit_changes(Files::from([(Settings,settings.to_string()),(Keybindings,keys)]), Some(source))?;
@@ -726,7 +781,9 @@ impl Store {
     }
 
     pub fn save(&mut self, change: Change) -> Result<Value, String> {
-        if self.settings_only && !matches!(&change, Change::Keybindings(_) | Change::Appearance(_) | Change::AppZoom(_)) {
+        if self.settings_only && !matches!(&change,
+            Change::Keybindings(_) | Change::Appearance(_) | Change::DocumentTheme(_) | Change::AppZoom(_)
+        ) {
             return Err(WRITE_ERROR.into());
         }
         let _guard = self.settings_only.then(|| storage::scan_guard(&self.local.base))
@@ -801,7 +858,33 @@ impl Store {
             Change::Pins(v) => return self.save_pins(v),
             Change::Visits(v) => return self.save_visits(v),
             Change::Search(v) => return self.save_search(v),
-            Change::Workspace(v) => (Workspace, v),
+            Change::Workspace(mut v) => {
+                // The main sheet snapshot can predate a resize in another window.
+                // Only the dedicated reader command can replace a saved width.
+                if !v.is_object() || v.get("readerWidths").is_some() || !navigation::valid_workspace(v.clone()) {
+                    return Err(RECOVERY.into());
+                }
+                if let Some(widths) = self.value(Workspace).get("readerWidths") {
+                    v["readerWidths"] = widths.clone();
+                }
+                (Workspace, v)
+            }
+            Change::ReaderWidth(field, value) => {
+                let mut v = self.value(Workspace);
+                navigation::patch_width(&mut v, field, value)?;
+                (Workspace, v)
+            }
+            Change::DocumentTheme(theme) => {
+                if !theme.valid() {
+                    return Err(WRITE_ERROR.into());
+                }
+                let mut v = self.value(Settings);
+                if v.is_null() {
+                    v = json!({"version":1});
+                }
+                v["documentTheme"] = json!(theme);
+                (Settings, v)
+            }
             Change::Appearance(appearance) => {
                 if !appearance.valid() {
                     return Err(WRITE_ERROR.into());

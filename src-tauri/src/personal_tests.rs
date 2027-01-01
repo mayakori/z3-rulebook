@@ -52,17 +52,28 @@ fn personal_confirmation_rejects_stale_bytes_and_unfinished_transactions() {
     let app = Workspace::default();
     let view = f.open(&app);
     save(&app, &view, json!({"appZoom":100})).unwrap();
+    let theme = json!({"theme":"rulegraph","palette":"teal","highlight":"theme","files":[]});
+    save(&app, &view, json!({"documentTheme":theme})).unwrap();
     save(&app, &view, json!({"pins":pin_data("old")})).unwrap();
     let state = app.current.lock().unwrap();
     let store = state.as_ref().unwrap().personal.as_ref().unwrap();
     assert!(store.confirms("appZoom"));
+    assert!(store.confirms("documentTheme"));
     assert!(store.confirms("pins"));
     assert!(!store.confirms("../settings.json"));
     let pending = f.data().join(".pending.json");
     fs::write(&pending, "unfinished").unwrap();
     assert!(!store.confirms("appZoom"));
+    assert!(!store.confirms("documentTheme"));
     fs::remove_file(pending).unwrap();
     let file = f.data().join("settings.json");
+    let mut edited = store.view()["documentTheme"].clone();
+    edited["palette"] = json!("violet");
+    let changed = json!({"version":1,"appZoom":100,"documentTheme":edited}).to_string();
+    fs::write(&file, &changed).unwrap();
+    assert_eq!(store.view()["documentTheme"], theme);
+    assert!(!store.confirms("documentTheme"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), changed);
     let external = r#"{"version":1,"appZoom":120}"#;
     fs::write(&file, external).unwrap();
     assert_eq!(store.view()["appZoom"], 100);
@@ -130,6 +141,69 @@ fn q15_visits_survive_reopen_without_sharing_or_mutating_pin_files() {
 }
 
 #[test]
+fn f16_note_versions_and_legacy_locations_are_unambiguous() {
+    let f = Fixture::new();
+    let app = Workspace::default();
+    let owner = "---\nID: a\n종류: 노드\n이름: 터빈\n---\n";
+    let note = "---\nID: b\n종류: 세부문서\n기본대상: a\n이름: 사양\n---\n반복\n\n반복";
+    fs::write(f.root.join("a.md"), owner).unwrap();
+    fs::write(f.root.join("b.md"), note).unwrap();
+    let first = f.open(&app);
+    let pins = json!({"version":1,"folders":[],"items":[
+        {"id":"a","kind":"position","name":"터빈","folder":"","origin":"a",
+         "point":{"line":6,"column":1,"left":"","right":"반복"}}
+    ]});
+    save(&app,&first,json!({"pins":pins})).unwrap();
+    let view = f.open(&app);
+    let host = view.catalog.find("a").unwrap();
+    assert!(host.body.is_empty());
+    assert!(!host.intro.as_ref().unwrap().has_body);
+    assert!(host.intro.as_ref().unwrap().excerpt.is_empty());
+    assert_eq!(view.document_versions["a"], crate::catalog::digest(owner));
+    assert_eq!(view.document_versions["b"], crate::catalog::digest(note));
+    let runs = serde_json::to_value(&view.pin_sources["a"]).unwrap();
+    assert_eq!(runs[0]["legacyLineDelta"], 1);
+    assert_eq!(runs[0]["line"], 7);
+    {
+        let current=app.current.lock().unwrap();
+        let data=current.as_ref().unwrap().detail("a").unwrap();
+        let shown=serde_json::to_value(data).unwrap();
+        assert_eq!(shown["runs"], json!([]));
+        assert_eq!(shown["doc"]["legacyNoteId"], "b");
+        assert_eq!(shown["extras"][0]["id"],"b");
+        assert_eq!(shown["extras"][0]["runs"][0]["line"],7);
+        assert!(shown["extras"][0]["runs"][0].get("legacyLineDelta").is_none());
+        assert_eq!(shown["contentVersion"], view.document_versions["a"]);
+        assert_eq!(shown["extras"][0]["contentVersion"], view.document_versions["b"]);
+    }
+    // The unreadable file can be a second candidate. Preserve the old
+    // bookmark while the scan is incomplete, even if one note is visible.
+    fs::write(f.root.join("c.md"), "---\nID: c\n종류: 세부문서\n기본대상: a\n").unwrap();
+    let partial = f.open(&app);
+    assert!(partial.catalog.incomplete_scan);
+    let doc = serde_json::to_value(partial.catalog.find("a").unwrap()).unwrap();
+    assert_eq!(doc["notes"], json!(["b"]));
+    assert!(doc.get("legacyNoteId").is_none());
+    assert!(!partial.pin_sources.contains_key("a"));
+    assert_eq!(personal(&partial)["pins"], pins);
+    fs::write(f.root.join("c.md"), note.replace("ID: b", "ID: c")).unwrap();
+    let duplicate = f.open(&app);
+    let doc = serde_json::to_value(duplicate.catalog.find("a").unwrap()).unwrap();
+    assert_eq!(doc["notes"], json!(["b","c"]));
+    assert!(doc.get("legacyNoteId").is_none());
+    assert_eq!(duplicate.document_versions["a"], view.document_versions["a"]);
+    assert!(duplicate.pin_sources["a"].is_empty());
+    assert!(duplicate.catalog.warnings.is_empty());
+    fs::remove_file(f.root.join("c.md")).unwrap();
+    fs::write(f.root.join("a.md"),format!("{owner}다른 창의 변경")).unwrap();
+    let conflict = f.open(&app);
+    assert!(serde_json::to_value(conflict.catalog.find("a").unwrap()).unwrap().get("legacyNoteId").is_none());
+    assert_eq!(serde_json::to_value(&conflict.pin_sources["a"]).unwrap()[0]["text"], "다른 창의 변경");
+    assert_eq!(conflict.catalog.find("a").unwrap().body,"다른 창의 변경");
+    assert_eq!(fs::read_to_string(f.root.join("b.md")).unwrap(),note);
+}
+
+#[test]
 fn f08_body_save_is_bound_to_the_reader_and_exact_source_version() {
     let f = Fixture::new();
     let path = f.root.join("a.md");
@@ -138,21 +212,30 @@ fn f08_body_save_is_bound_to_the_reader_and_exact_source_version() {
     let app = Workspace::default();
     let view = f.open(&app);
     for label in ["reader-a", "reader-b"] {
-        app.readers.lock().unwrap().insert(label.into(), Reader {
-            project: view.project.clone(), id: "a".into(), kind: Kind::Node, origin: vec!["main".into()]
-        });
+        app.readers.lock().unwrap().insert(label.into(), Reader::new(
+            view.project.clone(), "a".into(), Kind::Node, vec!["main".into()], None
+        ));
     }
     let version = &view.document_versions["a"];
     let save = |label, id, version, body| app.save_body(label, &view.project, id, version, body);
     assert!(save("main", "a", version, "x").is_err());
     assert!(save("reader-a", "b", version, "x").is_err());
     let edited = save("reader-a", "a", version, "**후**\n").unwrap();
-    assert!(edited.detail.as_ref().unwrap().html.contains("<strong>후</strong>"));
-    assert_eq!(fs::read_to_string(&path).unwrap(), format!("{header}**후**\r\n"));
+    assert!(edited.detail.as_ref().unwrap().extras[0].html.contains("<strong>후</strong>"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), header);
+    let note = edited.detail.as_ref().unwrap();
+    let saved = serde_json::to_value(note).unwrap();
+    let file = f.root.join(saved["extras"][0]["file"].as_str().unwrap());
+    let note_text = fs::read_to_string(&file).unwrap();
+    assert!(note_text.ends_with("**후**\r\n"));
+    assert_eq!(note.extras[0].title, "터빈 설명");
+    assert_eq!(note.extras[0].body, "**후**\n");
     assert!(save("reader-b", "a", version, "덮어쓰기").is_err());
     assert!(app.travel_body("reader-b",&view.project,&edited.ticket,false).is_err());
     let undone = app.travel_body("reader-a",&view.project,&edited.ticket,false).unwrap().detail.unwrap();
-    assert_eq!(fs::read_to_string(&path).unwrap(), format!("{header}전\r\n"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), header);
+    assert_eq!(fs::read_to_string(&file).unwrap(), note_text.replace("**후**\r\n", "전\r\n"));
+    assert_eq!(undone.extras[0].body, "전\n");
     fs::write(f.root.join("duplicate.md"), format!("{header}전\r\n")).unwrap();
     assert!(save("reader-a", "a", &undone.content_version, "충돌").is_err());
     fs::remove_file(f.root.join("duplicate.md")).unwrap();
@@ -172,22 +255,39 @@ fn f08_replay_after_navigation_restores_the_exact_bytes_and_original_window() {
     for suffix in ["", "\r\n한 줄\n두 줄\r\n"] {
         let f = Fixture::new();
         let path = f.root.join("a.md");
-        let original = format!("---\n종류: 노드\n이름: 터빈\nID: a\n---{suffix}");
+        let (kind, label) = if suffix.is_empty() { (Kind::Note, "세부문서") } else { (Kind::Node, "노드") };
+        let original = format!("---\n종류: {label}\n이름: 터빈\nID: a\n---{suffix}");
         fs::write(&path, &original).unwrap();
         fs::write(f.root.join("b.md"),"---\n종류: 노드\n이름: 증기\nID: b\n---\n증기").unwrap();
         let app=Workspace::default();
         let view=f.open(&app);
-        app.readers.lock().unwrap().insert("reader-a".into(), Reader{
-            project:view.project.clone(), id:"a".into(), kind:Kind::Node, origin:vec!["main".into()]
-        });
+        app.readers.lock().unwrap().insert("reader-a".into(), Reader::new(
+            view.project.clone(), "a".into(), kind, vec!["main".into()], None
+        ));
         let edited=app.save_body("reader-a",&view.project,"a",&view.document_versions["a"],"내용").unwrap();
-        app.navigate("reader-a",&view.project,"a","b").unwrap();
+        app.navigate("reader-a",&view.project,"a","b",None).unwrap();
         let result=app.travel_body("reader-a",&view.project,&edited.ticket,false).unwrap();
         assert_eq!(result.detail.unwrap().doc.id,"b");
-        assert_eq!(fs::read_to_string(&path).unwrap(),original);
+        let header = original.split_once("---\r\n").map(|(prefix, _)| format!("{prefix}---\r\n"))
+            .unwrap_or_else(||original.clone());
+        assert_eq!(fs::read_to_string(&path).unwrap(),header);
+        let file = if kind == Kind::Note { path.clone() } else {
+            f.root.join(&edited.detail.as_ref().unwrap().extras[0].file)
+        };
+        let restored=fs::read_to_string(&file).unwrap();
+        let body_start=restored.rfind("---").unwrap()+3;
+        let after_delimiter=&restored[body_start..];
+        let body=after_delimiter.strip_prefix("\r\n")
+            .or_else(||after_delimiter.strip_prefix('\n')).unwrap_or(after_delimiter);
+        assert_eq!(body,suffix.strip_prefix("\r\n").unwrap_or(suffix));
         assert!(app.travel_body("reader-a",&view.project,&edited.ticket,false).is_err());
         app.travel_body("reader-a",&view.project,&edited.ticket,true).unwrap();
-        assert!(fs::read_to_string(path).unwrap().ends_with("내용"));
+        if kind == Kind::Node {
+            assert_eq!(fs::read_to_string(&path).unwrap(),header);
+        } else {
+            assert_eq!(fs::read_to_string(&path).unwrap(), format!("{original}\n내용"));
+        }
+        assert!(fs::read_to_string(file).unwrap().ends_with("내용"));
         app.set_editing("reader-a",true).unwrap();
         assert!(app.draft_owner(None).is_some());
         assert!(app.select(f.root.clone()).is_err());
@@ -204,10 +304,10 @@ fn q15_reader_rebinds_only_after_a_successful_current_project_read() {
     }
     let app=Workspace::default();
     let view=f.open(&app);
-    app.readers.lock().unwrap().insert("reader-a".into(), Reader{
-        project:view.project.clone(),id:"a".into(),kind:Kind::Node,origin:vec!["main".into()]
-    });
-    let browse=|project:&str,from:&str,id:&str|app.navigate("reader-a",project,from,id);
+    app.readers.lock().unwrap().insert("reader-a".into(), Reader::new(
+        view.project.clone(), "a".into(), Kind::Node, vec!["main".into()], None
+    ));
+    let browse=|project:&str,from:&str,id:&str|app.navigate("reader-a",project,from,id,None);
     assert!(browse("other","a","b").is_err());
     assert!(browse(&view.project,"a","gone").is_err());
     assert_eq!(app.binding("reader-a").unwrap().id,"a");
@@ -1541,8 +1641,10 @@ fn f13_import_is_scoped_and_preserves_workspace() {
     let app = Workspace::default();
     let first = a.open(&app);
     let appearance = json!({"theme":"dark","font":"Gulim","size":18,"snapDistance":45,"tray":true,"snapping":false});
+    let theme = json!({"theme":"file-1","palette":"teal","highlight":"2","files":[{"name":"문서","css":"h1 {color: blue}"}]});
     let keys = json!([{"command":"app.zoomIn","key":"F8"}]);
     save(&app,&first,json!({"appearance":appearance})).unwrap();
+    save(&app,&first,json!({"documentTheme":theme})).unwrap();
     save(&app,&first,json!({"appZoom":120})).unwrap();
     save(&app,&first,json!({"keybindings":keys})).unwrap();
     let second = b.open(&app);
@@ -1552,6 +1654,7 @@ fn f13_import_is_scoped_and_preserves_workspace() {
     let saved = personal(&b.open(&app));
     assert_eq!(saved["workspace"],sheet(22));
     assert_eq!(saved["appearance"],appearance);
+    assert_eq!(saved["documentTheme"],theme);
     assert_eq!(saved["keybindings"],keys);
     assert_eq!(saved["appZoom"],120);
     assert_eq!(personal(&a.open(&app))["workspace"],Value::Null);
@@ -1570,7 +1673,10 @@ fn f13_installed_settings_never_share_workspace() {
     let a = open("A");
     assert_eq!(personal(&a)["settingsOnly"],true);
     save(&app,&a,json!({"appZoom":140})).unwrap();
+    let theme = json!({"theme":"blue-topaz","palette":"teal","highlight":"2","files":[]});
+    save(&app,&a,json!({"documentTheme":theme})).unwrap();
     assert!(save(&app,&a,json!({"workspace":sheet(17)})).is_err());
+    assert_eq!(personal(&open("A"))["documentTheme"],theme);
     let b = open("B");
     assert_eq!(personal(&b)["previousFolder"],"A");
     let canvases = json!({"version":1,"folders":[],"items":[{"id":"t","parent":"","name":"설비","view":sheet(10)}]});
@@ -1578,6 +1684,7 @@ fn f13_installed_settings_never_share_workspace() {
     app.import_settings(&b.project).unwrap();
     let reopened = personal(&open("B"));
     assert_eq!(reopened["appZoom"],140);
+    assert_eq!(reopened["documentTheme"],theme);
     assert_eq!(reopened["canvases"],canvases);
     assert!(!t.path().join("A/.gamerules").exists());
     assert!(!t.path().join("B/.gamerules").exists());

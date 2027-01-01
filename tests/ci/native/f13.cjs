@@ -15,6 +15,56 @@ async function capture(view, name) {
   }
 }
 
+async function documentAppearance(settings, reader) {
+  const sheet = settings.locator("#settings-sheet");
+  const choose = sheet.locator("#document-theme");
+  const colorOf = selector => reader.locator(selector).first().evaluate(el => getComputedStyle(el).color);
+  const heading = ".markdown-host h2";
+  const claim = "#statement .original";
+  const initial = await colorOf(heading);
+  const ink = await colorOf(claim);
+  const active = selector => reader.locator(".reading" + selector).waitFor({timeout:8000});
+  await sheet.locator("#reader-theme-open").click();
+  await sheet.locator("#palette-settings button[data-palette=teal]").click();
+  await active('[data-reader-theme=rulegraph][data-palette=teal]');
+  assert.notEqual(await colorOf(heading), initial);
+  await capture(settings, "document-settings");
+  await choose.selectOption("blue-topaz");
+  await active('[data-reader-theme="blue-topaz"]');
+  assert.equal(await colorOf(claim), ink);
+  await capture(reader, "document-topaz");
+  // Input is local to the fixture. A deliberately broad CSS selector must
+  // have no effect on the claim, which lives outside of the reading surface.
+  await sheet.locator("#theme-file").setInputFiles({
+    name:"theme.css", mimeType:"text/css",
+    buffer:Buffer.from("body.theme-dark h2, .original { color: rgb(219, 168, 130) !important; }")
+  });
+  await active('[data-reader-theme^="file-"]');
+  assert.equal(await colorOf(heading), "rgb(219, 168, 130)");
+  assert.equal(await colorOf(claim), ink);
+  await sheet.locator("#restore-document-theme").click();
+  await active("[data-reader-theme=rulegraph][data-palette=indigo]");
+  // The appearance reset also returns the app theme to the system setting.
+  await sheet.locator("#reader-theme-back").click();
+  await sheet.locator('[data-theme=system][aria-pressed=true]').waitFor();
+  await sheet.locator('[data-theme=dark]').click();
+  await active(".theme-dark");
+  assert.equal(await colorOf(heading), initial);
+  await sheet.locator("#size").fill("20");
+  const size = selector => reader.waitForFunction(selector => {
+    const el = document.querySelector(selector);
+    return el && getComputedStyle(el).fontSize === "20px";
+  }, selector, {timeout:6000});
+  await size(".markdown-host p");
+  await reader.locator("#body-edit").click();
+  await size(".reading .cm-content");
+  await sheet.locator("#size-reset").click();
+  await reader.waitForFunction(()=>getComputedStyle(document.querySelector(".cm-content")).fontSize !== "20px");
+  await reader.locator("#body-edit").click();
+  await reader.locator(".cm-content").waitFor({state:"detached"});
+  await settings.waitForFunction(()=>document.querySelector("#appearance-status").textContent==="저장됨");
+}
+
 async function settingsBesideHelp(main) {
   return main.locator("#settings").evaluate(button => {
     const help = document.querySelector("#help").getBoundingClientRect();
@@ -83,7 +133,15 @@ single("F13.SETTINGS", async (app, row) => {
   const reader = await openReader(app);
   const open = main.locator("#settings");
   assert.equal(await open.count(), 1, "settings button in the main window");
+  // The same settings window must be reachable from a live editor too.
+  await reader.page.keyboard.press("Control+e");
+  const typingSurface = reader.page.locator(".cm-content");
+  await typingSurface.focus();
+  const openedWhileWriting = await openSettings(app, reader.page);
+  await reader.page.keyboard.press("Control+e");
+  await typingSurface.waitFor({state:"detached"});
   const fromReader = await openSettings(app, reader.page);
+  assert.equal(openedWhileWriting.page, fromReader.page);
   let { page } = await openSettings(app);
   assert.equal(fromReader.page, page, "reader shortcut and main button reuse settings");
   let sheet = page.locator("#settings-sheet");
@@ -116,6 +174,7 @@ single("F13.SETTINGS", async (app, row) => {
     await view.waitForFunction(() => document.documentElement.style.colorScheme === "dark");
     row.themes.push(await view.evaluate(() => document.documentElement.style.colorScheme));
   }
+  await documentAppearance(page, reader.page);
   row.zoomKeys = [];
   for (const [origin, key, value] of [
     [main, "Control+-", 190], [reader.page, "Control+-", 180],
@@ -129,7 +188,6 @@ single("F13.SETTINGS", async (app, row) => {
     row.zoomKeys.push(Number(await sheet.locator("#zoom").inputValue()));
   }
   assert.deepEqual(row.zoomKeys, [190,180,190,200]);
-  await closeReader(app,reader);
   await shot("appearance");
   await sheet.locator("#zoom").fill("150");
   await page.waitForTimeout(520);
@@ -227,6 +285,9 @@ single("F13.SETTINGS", async (app, row) => {
   await main.waitForFunction(() => document.activeElement.id === "settings");
   row.focus = await main.evaluate(() => document.activeElement.id);
   assert.equal(row.focus, "settings");
+  // Each caller gets the focus receipt for the window it opened.
+  await closeReader(app,reader,true);
+  await main.waitForFunction(()=>document.activeElement?.dataset.open==="c");
   await main.reload();
   await main.locator("#work:not([hidden])").waitFor();
   await main.locator("[data-camera=reset]").click();

@@ -11,17 +11,18 @@ export const shortcut = (doc) => ({
 
 // Use the original coordinates only when the ordered source runs are
 // unchanged. The stamp is a fast identity hint, not a substitute for text.
-const stamps = new WeakMap();
-function stamp(runs) {
-  if (!stamps.has(runs)) {
+const stamps = new WeakMap(), legacyStamps = new WeakMap();
+function stamp(runs, delta=0) {
+  const cache = delta ? legacyStamps : stamps;
+  if (!cache.has(runs)) {
     let value = 2166136261;
     for (const run of runs) {
-      const text = run.line + ":" + run.column + ":" + run.text + "\n";
+      const text = (run.line - delta) + ":" + run.column + ":" + run.text + "\n";
       for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 16777619);
     }
-    stamps.set(runs, value >>> 0);
+    cache.set(runs, value >>> 0);
   }
-  return stamps.get(runs);
+  return cache.get(runs);
 }
 export function pointAt(run, offset, runs) {
   const text = Array.from(run.text);
@@ -38,11 +39,16 @@ export function pointAt(run, offset, runs) {
 // A right-hand match follows the original word when text is inserted at
 // the caret. A plain numeric offset is never a fallback for removed text.
 export function relocate(point, runs) {
-  if (point.stamp === stamp(runs)) {
+  // A new note header alone shifts all lines by one constant. Only trust
+  // that offset if the full ordered text still matches the original stamp.
+  const same = point.stamp === stamp(runs);
+  const delta = runs[0]?.legacyLineDelta;
+  if (same || (Number.isSafeInteger(delta) && point.stamp === stamp(runs, delta))) {
+    const line = same ? point.line : point.line + delta;
     const run = runs.find(
       (r) =>
         !r.unmapped &&
-        r.line === point.line &&
+        r.line === line &&
         r.column <= point.column &&
         point.column <= r.column + Array.from(r.text).length,
     );
@@ -95,11 +101,18 @@ export function status(pin, byId) {
 
 export function reconcilePins(model, byId, sources = {}) {
   const items = model.items.map((p) => {
-    const doc = byId.get(p.id);
-    if (!doc || (p.kind !== "position" && doc.kind !== p.kind)) return p;
-    const next = { ...p, name: doc.name, file: doc.file || "" };
-    if (p.point && !p.lost && Object.hasOwn(sources, p.id)) {
-      const at = relocate(p.point, sources[p.id]);
+    const original = byId.get(p.id);
+    if (!original || (p.kind !== "position" && original.kind !== p.kind)) return p;
+    // Only an explicit legacy link can move an old owner position. Keep
+    // its origin for opening the reader and leave whole-document pins alone.
+    const moved = p.kind === "position" && p.origin === p.id && original.kind !== "note" &&
+      original.legacyNoteId && original.notes?.includes(original.legacyNoteId) && byId.get(original.legacyNoteId);
+    const doc = moved?.kind === "note" && !moved.conflict ? moved : original;
+    const next = { ...p, id: doc.id, name: doc.name, file: doc.file || "" };
+    // The owner entry retains the line delta for the old Markdown header.
+    const source = Object.hasOwn(sources,p.id) ? p.id : doc.id;
+    if (p.point && !p.lost && Object.hasOwn(sources, source)) {
+      const at = relocate(p.point, sources[source]);
       if (at) next.point = at;
       else next.lost = true;
     }

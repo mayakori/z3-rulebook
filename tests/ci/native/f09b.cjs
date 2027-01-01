@@ -39,6 +39,14 @@ single("F09B.PALETTE",async(app,row)=>{
   const visible=()=>page.locator("[data-el]").evaluateAll(a=>a.map(x=>x.dataset.el).sort());
   await page.locator("#sheet-new").click();
   assert.deepEqual(await visible(),[]);
+  await page.locator("#rg-board").focus();
+  await page.keyboard.press("Shift+a");
+  await focus(page);
+  row.addShortcut=await q.getAttribute("placeholder");
+  assert.equal(row.addShortcut,"추가할 노드 또는 명제 선택");
+  await page.locator("[data-result=t]").waitFor();
+  await q.press("Escape");
+  assert.deepEqual(await visible(),[]);
   await page.keyboard.press("Control+b");
   await page.locator("#library[hidden]").waitFor({state:"attached"});
   await page.waitForFunction(()=>{
@@ -155,11 +163,25 @@ single("F09B.PALETTE",async(app,row)=>{
   await local.fill("공급망");
   const localMode=()=>other.locator("#command-palette").getAttribute("data-mode");
   const localIds=()=>other.locator("[data-result]").evaluateAll(els=>els.map(el=>el.dataset.result).sort());
-  const highlighted=()=>other.evaluate(()=>[...CSS.highlights.get("rulegraph-reader-find") || []]
-    .map(range=>range.toString()).join(""));
+  // The reader mounts a single pane. Count every matched occurrence on its
+  // own tab and verify title ranges independently from the visible body.
+  const highlighted=(selector=".markdown-host")=>other.evaluate(selector=>
+    [...CSS.highlights.get("rulegraph-reader-find") || []]
+      .filter(range=>range.startContainer.parentElement.closest(selector))
+      .map(range=>range.toString()).join(""),selector);
+  const tab=()=>other.locator("#document-tabs [aria-selected=true]").getAttribute("data-id");
+  const onTab=async (id,expected)=>{
+    await other.locator('[data-result="'+id+'"]:has(.palette-snippet)').last().hover();
+    await other.locator('.markdown-host[data-document-id="'+id+'"]').waitFor();
+    await focus(other);
+    assert.equal(await tab(),id);
+    assert.equal(await highlighted(), expected);
+  };
   row.readerBody=await localIds();
   assert.deepEqual(row.readerBody,["c","supply","supply"]);
-  assert.equal(await highlighted(),"공급망".repeat(3));
+  assert.equal(await highlighted("#document-tabs"),"공급망");
+  await onTab("supply","공급망");
+  await onTab("c","공급망");
   await local.press("Tab");
   assert.equal(await localMode(),"codex");
   await local.fill("문서 초안");
@@ -172,8 +194,16 @@ single("F09B.PALETTE",async(app,row)=>{
   await other.locator("#palette-tool").click();
   assert.equal(await localMode(),"find");
   await focus(other);
+  await local.press("Shift+Tab");
+  assert.equal(await localMode(),"codex");
+  assert.equal(await local.inputValue(),"문서 초안");
+  await local.press("Shift+Tab");
+  assert.equal(await localMode(),"find");
+  assert.equal(await local.inputValue(),"공급망");
+  assert.ok(await closed(), "Reader mode switches must leave the main palette closed");
   await other.locator("[data-result=c]").click();
-  assert.equal(await highlighted(),"공급망".repeat(3));
+  assert.equal(await highlighted(),"공급망");
+  assert.equal(await highlighted("#document-tabs"),"공급망");
   await capture(other,"reader-text");
   await local.fill("20%");
   assert.deepEqual(await localIds(),["simulation"]);
@@ -185,6 +215,8 @@ single("F09B.PALETTE",async(app,row)=>{
   await local.press("Escape");
   const readingPosition=()=>other.evaluate(()=>["#body",".reading",".facts"].map(s=>document.querySelector(s).scrollTop));
   const startPosition=await readingPosition();
+  const originalTab=await tab();
+  assert.equal(originalTab,"simulation");
   await other.keyboard.press("Control+f");
   await focus(other);
   // Measure the actual matched line while the results are still open,
@@ -220,19 +252,23 @@ single("F09B.PALETTE",async(app,row)=>{
   }
   await local.fill("130kW");
   assert.deepEqual(await localIds(),["c","c","simulation"]);
-  assert.equal(await highlighted(),"130kW130kW");
+  assert.equal(await highlighted(),"130kW");
   assert.equal((await other.locator(".facts mark.palette-hit").allTextContents()).join(""),"130kW");
-  await shownAt(".extra td",0);
+  await shownAt(".markdown-host[data-document-id=simulation] td",0);
   await local.press("ArrowDown");
   await shownAt(".facts",1);
   await other.locator("[data-result=c]").nth(1).hover();
-  await shownAt(".reading > .markdown",2);
+  await shownAt(".markdown-host[data-document-id=c] p",2);
+  assert.equal(await highlighted(),"130kW");
   await capture(other,"reader-follow-text");
   await other.locator("[data-result=simulation]").hover();
-  await shownAt(".extra td",0);
-  assert.equal(await highlighted(),"130kW130kW");
+  await shownAt(".markdown-host[data-document-id=simulation] td",0);
+  assert.equal(await highlighted(),"130kW");
   await capture(other,"reader-follow-table");
   await local.press("Escape");
+  assert.equal(await tab(),originalTab);
+  await other.waitForFunction(start=>["#body",".reading",".facts"].every(
+    (sel,i)=>document.querySelector(sel).scrollTop===start[i]),startPosition);
   assert.deepEqual(await readingPosition(),startPosition);
   row.followed=["table","formula","paragraph","table","restored"];
   await other.keyboard.press("Control+f");
@@ -247,8 +283,13 @@ single("F09B.PALETTE",async(app,row)=>{
   assert.ok(await linked.isVisible());
   assert.equal(await other.locator("[data-more]").count(),0);
   await capture(other,"reader-oil-results");
+  assert.equal(await highlighted("#document-tabs"),"석유");
+  await onTab("supply","석유");
+  await onTab("simulation","석유");
+  await onTab("c","석유".repeat(3));
   await oil.first().click();
-  assert.equal(await highlighted(),"석유".repeat(6));
+  assert.equal(await highlighted(),"석유".repeat(3));
+  assert.equal(await highlighted("#document-tabs"),"석유");
   await capture(other,"reader-oil-all");
   await local.press("Escape");
   assert.equal(await highlighted(),"");
@@ -284,13 +325,9 @@ single("F09B.PALETTE",async(app,row)=>{
   assert.equal(row.found,"130kW");
   assert.equal(await other.locator(".facts .palette-hit").count(),0);
   await capture(matched.page,"find-reader");
-  // Closing a background HWND must not steal focus. Exercise the same
-  // restore_origin path as an active close using Q15's explicit return.
-  await matched.page.locator("#article-return").click();
-  await focus(page);
-  await page.locator("#palette-popup [data-result=c][aria-selected=true]").waitFor();
-  assert.equal(await q.inputValue(),"130kW");
-  await closeReader(app,matched);
+  // F16 removed the return button. The caption close invokes the same
+  // native restore_origin path as an active close without global input.
+  await closeReader(app,matched,true);
   await focus(page);
   await page.locator("#palette-popup [data-result=c][aria-selected=true]").waitFor();
   row.returnedQuery=await q.inputValue();

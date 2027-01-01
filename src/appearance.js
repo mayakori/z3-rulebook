@@ -41,6 +41,7 @@ export function readerAppearance(shortcuts) {
   // Readers share the active keymap. Only the main view may open a window.
   shortcuts.commands.register({
     id: "settings.open", title: "설정 열기",
+    allowInInput:key=>key==="ctrl+,",
     enabled: () => !!project,
     run: () => channel.postMessage({ type:"reader-open-settings", project }),
   });
@@ -48,6 +49,7 @@ export function readerAppearance(shortcuts) {
     if (data.type !== "live" || data.project !== project) return;
     live = true;
     paintAppearance(appearanceOf(data.appearance));
+    window.dispatchEvent(new CustomEvent("reader-appearance",{detail:data.documentTheme}));
     shortcuts.applyKeybindings(data.keybindings);
   };
   window.addEventListener("pagehide", () => channel.close(), {once:true});

@@ -78,7 +78,7 @@ async function measure(app, view, percent, minTitle = 38) {
     if (!(heading?.offsetWidth > 1 && heading.offsetHeight > 1)) throw Error("missing heading");
     const toolbar = el.querySelector("header");
     const [titleLeft,,titleWidth] = box(heading);
-    const content = document.querySelector("#work, .paper, #settings-sheet .settings-layout");
+    const content = document.querySelector("#work, #statement:not([hidden]), .paper, #settings-sheet .settings-layout");
     const tools = [...toolbar.querySelectorAll("button")].filter(b=>b.offsetWidth).map(b => {
       const [x,y,w,h] = box(b);
       if (y < 0 || y+h > box(el)[3]+1 || x+w > box(buttons[0])[0]+1)
@@ -208,12 +208,26 @@ async function measure(app, view, percent, minTitle = 38) {
   if (name==="reader") {
     assert.ok(await page.locator("#article-state").isVisible());
     const file = await page.locator("#article-state").evaluate(el => ({
-      inFacts: !!el.closest(".facts"), width:el.clientWidth,
+      inFooter: !!el.closest("footer"), width:el.clientWidth,
       matches: el.title === el.textContent && !!el.title,
     }));
     assert.ok(file.matches && file.width > 12);
-    assert.equal(file.inFacts,width/ratio <= 280);
-    assert.equal(data.tools.length,4); // Back, forward, return to opener and favorite.
+    assert.ok(file.inFooter);
+    const edges = await page.locator("#article-nav").evaluate(nav => {
+      const box = selector => nav.querySelector(selector).getBoundingClientRect();
+      const left = nav.closest(".titlebar").getBoundingClientRect().left;
+      const right = nav.getBoundingClientRect().right - parseFloat(getComputedStyle(nav).borderRightWidth);
+      return {
+        leading: box("#article-back").left - left,
+        trailing: right - box("#article-forward").right,
+        left: box("#article-back svg").left - left,
+        right: right - box("#article-forward svg").right,
+      };
+    });
+    assert.equal(edges.leading, 0);
+    assert.equal(edges.trailing, 0);
+    assert.ok(Math.abs(edges.left - edges.right) < 0.1, JSON.stringify(edges));
+    assert.equal(data.tools.length,4); // Back, forward, favorite removal and edit.
     assert.equal(await page.locator("#document-title").getAttribute("title"),data.heading);
     assert.ok(data.titleWidth >= minTitle*ratio, "document title needs space to drag");
   }
@@ -306,13 +320,13 @@ single("F15.CAPTION",async (app,row) => {
   const readerToolIds = () => tools.evaluateAll(buttons => buttons.map(button => button.id));
   await reader.page.waitForFunction(() =>
     document.querySelector("#position-state").textContent.includes("Ctrl+D"));
-  const navigation = ["article-back", "article-forward", "article-return"];
+  const navigation = ["article-back", "article-forward"];
   const initialTools = await readerToolIds();
-  assert.deepEqual(initialTools, navigation);
+  assert.deepEqual(initialTools, [...navigation, "body-edit"]);
   await reader.page.keyboard.press("Control+d");
   await reader.page.locator('#article-star[aria-pressed="true"]:enabled').waitFor();
   const pinnedTools = await readerToolIds();
-  assert.deepEqual(pinnedTools, [...navigation, "article-star"]);
+  assert.deepEqual(pinnedTools, [...navigation, "article-star", "body-edit"]);
   row.readerToolCounts = [initialTools.length, pinnedTools.length];
   // The common runner seeds this scenario at 200%.
   await wait("200% startup",()=>main.evaluate(()=>localStorage.getItem("rulegraph.preview.appZoom.v1")==="200"));
