@@ -981,7 +981,7 @@ id = "WIN.F09B"
 scope = "F09B"
 runner = "windows"
 source = "tests/ci/native/f09b.cjs"
-dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/workspace.html","src/article.html","src/keymap.js","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs","src/reader-search.js"]
+dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/workspace.html","src/article.html","src/keymap.js","src/board.js","src/workspace-page.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs","src/reader-search.js"]
 decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
@@ -1156,11 +1156,13 @@ scope = "D02"
 decisions = ["B00-006","Q28-012"]
 runner = "vitest"
 source = "tests/frontend/dev-session.test.js"
-dependencies = ["src/app-zoom.js","src/workspace.js","src/library.js","src/common.js","src-tauri/src/dev.rs","src-tauri/dev.mjs","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
+dependencies = ["src/app-zoom.js","src/workspace-page.js","src/workspace.js","src/library.js","src/common.js","src-tauri/src/dev.rs","src-tauri/dev.mjs","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js"]
 given = "기존 포트 저장값 80%, 해당 워크트리 배율 130%"
 keep = "다른 포트의 과거 저장값을 우선하지 않는다."
 cases = [
   { key = "RESTART", test = "worktree title and native zoom survive a change of Vite port", input = "개발 메인 창을 열고 폴더를 두 번 선택한 뒤 배율 증가", expected = "창 제목은 F13 단축키 설정으로 유지, 현재 폴더는 도구 모음에 표시, 130% 적용 후 140% 저장" },
+  { key = "START_FETCH", test = "D02 initial workspace fetch failure gets one fresh navigation and a usable manual recovery", input = "개발 창의 첫 workspace.js 요청 실패와 새로고침 성공·실패", expected = "첫 탐색에서 한 번만 자동 복구, 연속 실패 시 오류 유지와 수동 재시도" },
+  { key = "START_GUARDS", test = "D02 workspace startup recovery excludes other modules active work and settings", input = "다른 포트·모듈, 실행 오류, 이미 열린 작업, 설정 창과 설치판", expected = "자동 새로고침 없음, 기존 오류와 설정 창 분리 유지" },
 ]
 
 [[behavior]]

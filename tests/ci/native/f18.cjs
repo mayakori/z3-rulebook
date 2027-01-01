@@ -228,6 +228,7 @@ single("F18.CANVASES", async (app,row) => {
     }))));
     assert.ok(await at("#tree .drop-list").isVisible());
     assert.equal((await at(".canvas-insertion").boundingBox()).height,2);
+    await p.screenshot({path:path.join(global.runFolder,"canvas-insert.png")});
   });
   const treeOrder=()=>at("#tree [data-canvas] span").allTextContents();
   assert.deepEqual(await treeOrder(),["추가 배치","보낼 배치"]);
@@ -251,6 +252,7 @@ single("F18.CANVASES", async (app,row) => {
     assert.ok(await at("#canvas-drop").isVisible());
     assert.equal(await at("#canvas-ghost").getAttribute("data-kind"),"open");
     assert.equal(await at("[data-work-tab]").count(),beforeDrop);
+    await p.screenshot({path:path.join(global.runFolder,"canvas-open.png")});
   });
   row.openedBatch=await at("[data-work-tab]").count()-beforeDrop;
   assert.deepEqual((await at("[data-work-tab] span").allTextContents()).slice(-2),["추가 배치","보낼 배치"]);
