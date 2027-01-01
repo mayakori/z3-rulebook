@@ -774,3 +774,107 @@ test("F09C app controls keep the editing session visible during a node move",asy
   expect(field().value).toBe("배치");
   expect(find("[data-el=t]").style.left).toBe("124px");
 });
+
+test("F09C queues different questions with frozen attachments and cancels waiting turns",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const first=Promise.withResolvers(),second=Promise.withResolvers();
+  const sent=[];
+  const threadId="queue";
+  ipc.mockImplementation(async(cmd,args)=>{
+    if(cmd==="codex_status")return {threadId};
+    if(cmd==="codex_send"){
+      sent.push(args);
+      return sent.length===1 ? first.promise : second.promise;
+    }
+  });
+  press("`",{ctrlKey:true});
+  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  input("먼저");press("Enter");press("Enter");
+  input("다음");press("Enter");
+  find(".codex-item button:last-child").click();
+  input("취소");press("Enter");
+  input("편집 중");
+  expect(sent).toHaveLength(1);
+  expect(all(".codex-waiting")).toHaveLength(2);
+  expect(find("#codex-status").textContent).toContain("대기 2건");
+  all(".codex-waiting button")[1].click();
+  expect(all(".codex-waiting")).toHaveLength(1);
+  first.resolve({threadId,answer:"첫 답변"});
+  await vi.waitFor(()=>expect(sent).toHaveLength(2));
+  expect(sent[1]).toMatchObject({question:"다음",references:[{id:"t"}]});
+  second.resolve({threadId,answer:"둘째 답변"});
+  await vi.waitFor(()=>expect(find(".codex-answer")?.textContent).toContain("둘째 답변"));
+  expect(find(".codex-answer").textContent).toContain("첫 답변");
+  expect(field().value).toBe("편집 중");
+  expect(sent).toHaveLength(2);
+});
+
+test("F09C serializes requests from two windows and stops on failure",async()=>{
+  const {turnQueue}=await import("../../src/codex.js");
+  const log=[];
+  const gate=Promise.withResolvers();
+  const a=turnQueue("same"),b=turnQueue("same");
+  const first=a(async()=>{log.push(1);await gate.promise;});
+  const second=b(async()=>{log.push(2);});
+  const third=a(async()=>{log.push(3);});
+  expect(log).toEqual([1]);
+  gate.resolve();
+  await Promise.all([first,second,third]);
+  expect(log).toEqual([1,2,3]);
+  await open();
+  const failed=Promise.withResolvers();
+  ipc.mockImplementation(async cmd=>cmd==="codex_status"?{threadId:"x"}:cmd==="codex_send"?failed.promise:null);
+  press("P",{ctrlKey:true,shiftKey:true});
+  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  for(const text of ["첫 요청","이어서 수정"]){input(text);press("Enter");}
+  failed.reject("전송 결과가 불확실합니다.");
+  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("불확실"));
+  expect(find("#codex-status").textContent).toContain("미전송 1건");
+  expect(ipc.mock.calls.filter(([cmd])=>cmd==="codex_send")).toHaveLength(1);
+});
+
+test("F09C connection cancellation belongs to the original request",async()=>{
+  await open();
+  const pending=Promise.withResolvers();
+  const threadId="ready";
+  const sent=[];
+  ipc.mockImplementation(async(cmd,args)=>{
+    if(cmd==="codex_connect")return pending.promise;
+    if(cmd==="codex_send"){sent.push(args.question);return {threadId,answer:"확인"};}
+    return null;
+  });
+  const show=()=>press("P",{ctrlKey:true,shiftKey:true});
+  show();input("취소");press("Enter");press("Escape");
+  show();input("유지");press("Enter");
+  pending.resolve({threadId});
+  await vi.waitFor(()=>expect(find(".codex-answer")).toBeTruthy());
+  expect(sent).toEqual(["유지"]);
+});
+
+test("F09C failure blocks waiting jobs in sibling windows only until resubmission",async()=>{
+  const {turnQueue}=await import("../../src/codex.js");
+  const a=turnQueue("shared"),b=turnQueue("shared");
+  const log=[];
+  const first=a(async()=>false);
+  const second=b(async blocked=>log.push(blocked));
+  await Promise.all([first,second]);
+  await b(async blocked=>log.push(blocked));
+  expect(log).toEqual([true,false]);
+});
+
+test("F09C closing after auto submission cannot enqueue the same pending edit",async()=>{
+  await open();
+  const answer=Promise.withResolvers();
+  ipc.mockImplementation(async cmd=>cmd==="codex_connect"?{threadId:"active"}:
+    cmd==="codex_send"?answer.promise:null);
+  const show=()=>press("P",{ctrlKey:true,shiftKey:true});
+  show();input("수정");press("Enter");
+  await vi.waitFor(()=>expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send")).toBe(true));
+  press("Escape");show();press("Enter");
+  const count=all(".codex-waiting").length;
+  answer.resolve({threadId:"active",answer:"완료"});
+  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  expect(count).toBe(0);
+  expect(ipc.mock.calls.filter(([cmd])=>cmd==="codex_send")).toHaveLength(1);
+});

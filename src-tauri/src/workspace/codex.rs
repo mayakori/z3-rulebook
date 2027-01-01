@@ -135,8 +135,7 @@ pub async fn codex_connect(window: WebviewWindow, project: String) -> Result<Val
             if cfg!(test) || std::env::var_os("RULEGRAPH_CI_DATA_ROOT").is_some() {
                 return Err("격리 검사에서는 Codex 연결을 시작하지 않습니다.".to_owned());
             }
-            let mut session = Session::connect(&root, false)?;
-            session.name(&thread_name(&root));
+            let session = Session::connect(&root, &thread_name(&root))?;
             connection(&ws, label, &project)?;
             *lock = Some(session);
         }
@@ -328,10 +327,7 @@ pub async fn codex_send(
         let conn = connection(&ws, label, &project)?;
         let mut lock = conn.try_lock().map_err(|_| BUSY)?;
         let session = lock.as_mut().filter(|s| s.id == thread_id).ok_or(LOST)?;
-        if let Err(e) = session.verify() {
-            *lock = None;
-            return Err(e.into());
-        }
+        let mut writer = session.resume()?;
         // Validate after the network preflight. Hold the folder lock only until
         // the request enters the writer queue, never while waiting for the model.
         let sent = with_folder(&ws, label, &project, |f| {
@@ -342,12 +338,12 @@ pub async fn codex_send(
                 return Err("세부 문서 저장을 마친 뒤 첨부를 다시 확인하세요.".into());
             }
             validate_refs(f, &references, &versions)?;
-            Ok(session.start_turn(&text))
+            Ok(writer.start_turn(&text))
         })?;
         let mut changes = Changes::default();
-        let result = sent.and_then(|_| session.receipt()).and_then(|turn| {
+        let result = sent.and_then(|_| writer.receipt()).and_then(|turn| {
             let _ = receipt.send(turn.clone());
-            session.finish(&turn, |args| {
+            writer.finish(&turn, |args| {
                 let result = control_app(&window, &project, args);
                 changes.observe(args["command"].as_str().unwrap_or(""), &result);
                 result
@@ -358,10 +354,7 @@ pub async fn codex_send(
                 connection(&ws, label, &project)?;
                 Ok(json!({"threadId":thread_id,"answer":answer,"changes":changes.summary()}))
             }
-            Err(e) => {
-                *lock = None;
-                Err(changes.failure(e))
-            }
+            Err(e) => Err(changes.failure(e)),
         }
     })
     .await
@@ -385,6 +378,26 @@ mod tests {
             thread_name(Path::new("docs/examples/발전 설비 예시")),
             "Rulegraph · 발전 설비 예시"
         );
+    }
+
+    #[test]
+    fn full_access_resumes_only_the_named_thread() {
+        let path = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let cwd = path.to_str().unwrap();
+        let start = transport::thread_params(cwd, None);
+        assert_eq!(start["sandbox"], "danger-full-access");
+        assert!(start.get("environments").is_none() && start.get("config").is_none());
+        assert_eq!(start["dynamicTools"][0]["name"], "rulegraph");
+        let resume = transport::thread_params(cwd, Some("same"));
+        assert_eq!(resume["threadId"], "same");
+        assert_eq!(resume["sandbox"], "danger-full-access");
+        assert!(resume.get("dynamicTools").is_none());
+        let mut result = json!({"thread":{"id":"same"},"modelProvider":"openai","sandbox":{"type":"dangerFullAccess"},
+            "serviceTier":"default","approvalPolicy":"never","cwd":cwd});
+        assert!(transport::check_thread(&result, &path, Some("same")).is_ok());
+        assert!(transport::check_thread(&result, &path, Some("other")).is_err());
+        result["sandbox"]["type"] = json!("workspaceWrite");
+        assert!(transport::check_thread(&result, &path, Some("same")).is_err());
     }
 
     #[test]

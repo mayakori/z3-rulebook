@@ -32,6 +32,24 @@ single("F09B.PALETTE",async(app,row)=>{
   await example(app,"팔레트");
   const page=app.page;
   const reader=await openReader(app);
+  // Exercise the actual shared WebView lock without starting Codex.
+  const queueId="test-"+Date.now();
+  await page.evaluate(async id=>{
+    const {turnQueue}=await import("/codex.js");
+    const gate=Promise.withResolvers();
+    const acquired=Promise.withResolvers();
+    window.finishQueueTest=gate.resolve;
+    window.firstTurn=turnQueue(id)(async()=>{acquired.resolve();await gate.promise;return false;});
+    await acquired.promise;
+  },queueId);
+  await reader.page.evaluate(async id=>{
+    const {turnQueue}=await import("/codex.js");
+    window.waitingTurn=turnQueue(id)(blocked=>blocked);
+  },queueId);
+  await page.waitForFunction(async id=>(await navigator.locks.query()).pending.some(
+    lock=>lock.name==="rulegraph.codex."+id),queueId,{timeout:3000});
+  await page.evaluate(()=>{window.finishQueueTest();return window.firstTurn;});
+  assert.equal(await reader.page.evaluate(()=>window.waitingTurn),true);
   const q=page.locator("#palette-query");
   const focus=async p=>p.waitForFunction(()=>document.activeElement?.id==="palette-query");
   const mode=()=>page.locator("#command-palette").getAttribute("data-mode");

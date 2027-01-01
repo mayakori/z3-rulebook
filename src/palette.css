@@ -198,3 +198,13 @@
   flex:none; max-width:max(50%,112px);
 }
 #rg-workbench #codex-status .codex-notice { padding-inline:8px; overflow-wrap:anywhere; }
+
+#rg-workbench #codex-pending { max-height:calc(var(--bar) * 3); overflow:auto; }
+#rg-workbench #codex-pending .codex-waiting {
+  display:flex; align-items:center; height:var(--bar); padding-left:11px; color:var(--soft);
+}
+#rg-workbench #codex-pending .codex-waiting span {
+  flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#rg-workbench #codex-pending .codex-waiting button { padding-inline:8px; color:var(--accent); }
+#rg-workbench #codex-pending button:is(:hover,:focus-visible) { box-shadow:inset 0 0 0 1px var(--accent); }

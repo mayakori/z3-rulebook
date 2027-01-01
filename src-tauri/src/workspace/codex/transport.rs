@@ -1,5 +1,5 @@
-//! A private stdio writer. No shell arguments contain user input, no transcript
-//! is mirrored to Rulegraph logs and no existing desktop writer is resumed.
+//! A short-lived stdio client per turn. Keep only the thread identity between
+//! turns so the Codex desktop app can acquire the same conversation.
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -88,6 +88,17 @@ struct Server {
 }
 impl Drop for Server {
     fn drop(&mut self) {
+        // EOF lets App Server flush the history and release its writer lease.
+        let (closed, _) = sync_channel(0);
+        drop(std::mem::replace(&mut self.input, closed));
+        let until = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < until {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            while self.events.try_recv().is_ok() {}
+            std::thread::sleep(Duration::from_millis(25));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -203,6 +214,12 @@ impl Server {
         loop {
             let mut msg = self.next(deadline, false)?;
             if msg["id"] == self.seq {
+                if msg["error"]["message"]
+                    .as_str()
+                    .is_some_and(|m| m.to_ascii_lowercase().contains("active writer"))
+                {
+                    return Err("다른 앱에서 같은 대화를 작성 중입니다. 해당 대화를 닫은 후 다시 전송하세요.");
+                }
                 if !msg["error"].is_null() || msg["result"].is_null() {
                     return Err(OFFLINE);
                 }
@@ -250,78 +267,85 @@ impl Answer {
     }
 }
 
+pub(super) fn thread_params(cwd: &str, id: Option<&str>) -> Value {
+    let mut params = json!({
+        "cwd":cwd,"modelProvider":"openai","sandbox":"danger-full-access",
+        "approvalPolicy":"never","serviceTier":"default",
+        "developerInstructions":super::agent::INSTRUCTIONS
+    });
+    if let Some(id) = id {
+        params["threadId"] = json!(id);
+        params["excludeTurns"] = json!(true);
+    } else {
+        params["ephemeral"] = json!(false);
+        params["dynamicTools"] = json!([super::agent::spec()]);
+    }
+    params
+}
+
+pub(super) fn check_thread(result: &Value, root: &Path, expected: Option<&str>) -> Result<String> {
+    let id = result["thread"]["id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or(OFFLINE)?;
+    if expected.is_some_and(|v| v != id)
+        || result["modelProvider"] != "openai"
+        || result["sandbox"]["type"] != "dangerFullAccess"
+        || result["approvalPolicy"] != "never"
+        || result["serviceTier"] != "default"
+        || Path::new(result["cwd"].as_str().ok_or(OFFLINE)?)
+            .canonicalize()
+            .ok()
+            .as_deref()
+            != Some(root)
+    {
+        return Err("Codex 대화, 폴더 또는 전체 액세스 권한을 확인하지 못했습니다.");
+    }
+    Ok(id.to_owned())
+}
+
 pub(crate) struct Session {
-    server: Server,
+    root: PathBuf,
     owner: (String, String),
     pub(super) id: String,
 }
 impl Session {
-    pub(super) fn connect(root: &Path, ephemeral: bool) -> Result<Self> {
+    pub(super) fn connect(root: &Path, name: &str) -> Result<Self> {
         let mut server = Server::start()?;
         let owner = server.account()?;
         server.authenticated = true;
-        let cwd = root.to_str().ok_or(OFFLINE)?;
-        // Resolve both user and project layers. Copy only component names,
-        // never the contents of MCP environments or plugin settings.
-        let config = server.call(
-            "config/read",
-            json!({
-                "cwd":cwd,"includeLayers":false,"excludeOrigins":true
-            }),
+        let result = server.call(
+            "thread/start",
+            thread_params(root.to_str().ok_or(OFFLINE)?, None),
         )?;
-        let mut overrides = json!({
-            "web_search":"disabled",
-            "features":{"apps":false,"multi_agent":false,"hooks":false},
-            "shell_environment_policy":{"inherit":"none"}
-        });
-        for group in ["mcp_servers", "plugins"] {
-            if let Some(entries) = config["config"][group].as_object() {
-                for name in entries.keys() {
-                    overrides[group][name] = json!({"enabled":false});
-                }
-            }
-        }
-        drop(config);
-        let started = server.call("thread/start",json!({
-            "cwd":cwd,"ephemeral":ephemeral,
-            "modelProvider":"openai","sandbox":"workspace-write","approvalPolicy":"never","serviceTier":"default",
-            // Expose the existing project-bound app API, not a second shell writer.
-            "environments":[],"dynamicTools":[super::agent::spec()],
-            "config":overrides,"developerInstructions":super::agent::INSTRUCTIONS
-        }))?;
-        if started["modelProvider"] != "openai"
-            || started["sandbox"]["type"] != "workspaceWrite"
-            || started["thread"]["environments"] != json!([])
-            || started["sandbox"]["networkAccess"] != false
-            || started["approvalPolicy"] != "never"
-            || started["serviceTier"] != "default"
-            || Path::new(started["cwd"].as_str().ok_or(OFFLINE)?)
-                .canonicalize()
-                .ok()
-                .as_deref()
-                != Some(root)
-        {
-            return Err("Codex의 폴더 또는 앱 편집 권한을 확인하지 못했습니다.");
-        }
-        let id = started["thread"]["id"]
-            .as_str()
-            .filter(|id| !id.is_empty())
-            .ok_or(OFFLINE)?
-            .to_owned();
-        Ok(Self { server, owner, id })
+        let id = check_thread(&result, root, None)?;
+        let _ = server.call("thread/name/set", json!({"threadId":id,"name":name}));
+        Ok(Self {
+            root: root.to_owned(),
+            owner,
+            id,
+        })
     }
-    // A title is best effort. Failure must never cause a second turn.
-    pub(super) fn name(&mut self, name: &str) -> bool {
-        self.server
-            .call("thread/name/set", json!({"threadId":self.id,"name":name}))
-            .is_ok()
-    }
-    pub(super) fn verify(&mut self) -> Result<()> {
-        if self.server.account()? != self.owner {
+
+    pub(super) fn resume(&self) -> Result<Writer> {
+        let mut server = Server::start()?;
+        if server.account()? != self.owner {
             return Err("Codex 계정이 변경되어 전송하지 않았습니다.");
         }
-        Ok(())
+        server.authenticated = true;
+        let result = server.call(
+            "thread/resume",
+            thread_params(self.root.to_str().ok_or(OFFLINE)?, Some(&self.id)),
+        )?;
+        let id = check_thread(&result, &self.root, Some(&self.id))?;
+        Ok(Writer { server, id })
     }
+}
+pub(super) struct Writer {
+    server: Server,
+    id: String,
+}
+impl Writer {
     pub(super) fn start_turn(&mut self, text: &str) -> Result<()> {
         self.server
             .request(
