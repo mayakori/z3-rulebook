@@ -2576,6 +2576,7 @@ name = "rulegraph-preview"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "log",
  "notify",
  "percent-encoding",
  "pulldown-cmark",

@@ -66,12 +66,12 @@ reason = "확장 검사 전체 실행 증거 대기"
 [environment.windows]
 environment = "비활성 Win32 데스크톱 / Tauri / WebView2 / Windows 폴더 선택창"
 cleanup = "정상 종료 후 창과 자식·잠금 잔존 0건"
-shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/native.cjs","tests/ci/native/ownership.cjs","tests/ci/native/lifetime.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/ci/native/windows.cjs","tests/ci/native/listeners.cjs","tests/ci/native/reader-handles.cjs","tests/frontend/package-lock.json"]
+shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/webview.cjs","src-tauri/src/ci_webview.rs","tests/ci/native/native.cjs","tests/ci/native/ownership.cjs","tests/ci/native/lifetime.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/ci/native/windows.cjs","tests/ci/native/listeners.cjs","tests/ci/native/reader-handles.cjs","tests/frontend/package-lock.json"]
 
 [environment.win_dev]
 environment = "비활성 Win32 데스크톱 / Tauri 개발 앱 두 개 / WebView2 CDP / 네이티브 폴더 선택창"
 cleanup = "작업별 프로세스·서버·임시 파일·데스크톱 해제, 사용자 화면 전환과 테스트 포커스 0회"
-shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/native.cjs","tests/ci/native/ownership.cjs","tests/ci/native/lifetime.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/frontend/package-lock.json"]
+shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/webview.cjs","src-tauri/src/ci_webview.rs","tests/ci/native/native.cjs","tests/ci/native/ownership.cjs","tests/ci/native/lifetime.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/frontend/package-lock.json"]
 
 [environment.compatibility]
 environment = "비활성 Win32 데스크톱의 실제 모니터 간 이동 기록"
@@ -543,7 +543,7 @@ id = "F04"
 scope = "F04"
 runner = "rust"
 source = "src-tauri/src/f04_tests.rs"
-dependencies = ["src-tauri/src/sessions.rs","src-tauri/src/storage.rs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","docs/F04.md"]
+dependencies = ["src-tauri/src/sessions.rs","src-tauri/src/storage.rs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/ci_webview.rs","docs/F04.md"]
 decisions = ["B00-003","B00-006","B00-007","Q02-003","Q20-002","Q28-002","Q28-015"]
 given = "설치판의 앱별 실행 UUID와 공용 원본 폴더, 독립된 임시 복원 기록"
 keep = "동일 원본을 동시에 열고 화면과 실행 식별값을 따로 유지한다. 기존 폴더 열기와 변경을 사용한다."
@@ -552,6 +552,8 @@ cases = [
   { key="SHARED", test="f04_tests::shared_selection_and_switch_are_per_instance", input="두 앱에서 같은 폴더와 별칭을 선택하고 A만 전환·종료", expected="폴더 전환 시 실행 ID 유지, B 종료 후 B 폴더와 새 UUID 복원" },
   { key="CANCEL", test="f04_tests::empty_cancel_and_failed_selection_preserve_last_successful_folder", input="추가 빈 창과 잘못된 폴더 선택", expected="마지막 정상 선택 유지, 빈 창 복원 제외" },
   { key="CRASH", test="f04_tests::interrupted_instances_restore_duplicates_once_with_new_ids", input="같은 폴더 두 앱 동시 기록 후 비정상 종료", expected="중복 위치 두 건을 다른 새 UUID로 한 번씩 복원, 만료 요청·임의 경로 거부" },
+  { key="FOCUS", test="f04_tests::only_ticketed_main_windows_skip_initial_focus", input="세 창 중단 후 첫 앱이 두 추가 창을 복원하고 상세·설정 창과 일반·CLI 실행을 비교", expected="복원 요청을 수락한 자식의 메인 창만 초기 포커스 생략" },
+  { key="WEBVIEW", test="f04_tests::webview_failure_markers_are_scoped_and_redacted", input="여러 출처의 로그와 연속된 WebView 생성 오류", expected="최초 런타임 오류의 PID와 HRESULT만 남기고 경로·메시지는 제외" },
   { key="RACE", test="f04_tests::racing_launches_elect_one_restorer_without_reusing_windows", input="동시 기동 5회", expected="직전 기록 한 번 복원, 독립된 실행 UUID 5개" },
   { key="MISSING", test="f04_tests::invalid_or_replaced_folder_is_not_recreated_or_granted_access", input="경로 누락·같은 위치에 다른 폴더 생성", expected="교체 폴더 자동 접근 거부, 유효한 복원과 명시적 재선택 가능" },
   { key="CORRUPT", test="f04_tests::corrupt_restart_file_is_preserved", input="손상 복원 기록", expected="기존 파일 보존" },
@@ -629,7 +631,7 @@ decisions = ["B00-007","Q28-001","Q28-015","Q28-019"]
 given = "설치판 실측 증거 사본 및 비활성 데스크톱 기록"
 keep = "프로세스·복원 기록의 중복, 증거 누락, 격리 실패를 구분한다."
 cases = [
-  { key="PROOF", test="test_installed_session_evidence", input="정상 3회와 항목별 결측·원본 공유·창별 상태 불일치·클립보드 변경", expected="정상 PASS, 결측 BLOCKED, 불일치 FAIL, 반복 누락 통과 불가" },
+  { key="PROOF", test="test_installed_session_evidence", input="정상 3회와 항목별 결측·원본 공유·창별 상태 불일치·클립보드 변경 및 복원된 PID·창·세션 ID 중복", expected="정상 PASS, 결측 BLOCKED, 불일치 FAIL, 반복 누락 통과 불가" },
 ]
 
 [[behavior]]
@@ -637,12 +639,12 @@ id = "F04_NATIVE"
 scope = "F04"
 runner = "windows"
 source = "tests/ci/win_dev.py"
-dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/native/installed.cjs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/workspace.css","src/workspace.html","src/common.js","src/app-zoom.js","src/shortcuts.js","src/keymap.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/board.js","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src-tauri/src/window_snap.rs","src-tauri/src/window_snap/native.rs","src/library.js"]
+dependencies = ["tests/ci/native/settings.cjs","src/settings-window.js","src/workspace-page.js","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","tests/ci/native/installed.cjs","src-tauri/src/pipe.rs","src-tauri/src/workspace/control/desktop.rs","src/control.js","src-tauri/src/sessions.rs","src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/dev.rs","src-tauri/tauri.conf.json","src/workspace.js","src/workspace.css","src/workspace.html","src/common.js","src/app-zoom.js","src/shortcuts.js","src/keymap.js","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/board.js","src/personal.js","src/appearance.js","src/settings-ui.js","src/combinations.js","src/window-settings.css","src-tauri/src/window_snap.rs","src-tauri/src/window_snap/native.rs","src/library.js"]
 decisions = ["B00-003","B00-006","B00-007","Q02-003","Q28-001","Q28-015","Q28-029"]
 given = "전용 비활성 데스크톱·사본·LOCALAPPDATA, 번들 화면의 설치판과 두 개발판"
 keep = "사용자 입력과 저장 경로를 공유하지 않고 실제 창과 프로세스를 소유권으로 식별한다."
 cases = [
-  { key="SESSIONS", test="F04-SESSIONS", input="두 앱 동일 폴더 열기·세 창 배율 200·100·50%와 다른 앱의 100% 유지·외부 편집·보고서 교체·화면 조작·전환·중단 후 복원", expected="서로 다른 PID·HWND·실행 UUID, 두 창에서 원본 갱신, 화면별 배치·선택 유지, 취소 생성 0, 중복 경로 복원, 누락 안내, 잔존 0", repeats=3 },
+  { key="SESSIONS", test="F04-SESSIONS", input="두 앱 동일 폴더 열기·세 창 배율 200·100·50%와 다른 앱의 100% 유지·외부 편집·보고서 교체·화면 조작·전환·중단 후 복원", expected="서로 다른 PID·HWND·실행 UUID, 두 창에서 원본 갱신, 화면별 배치·선택 유지, 취소 생성 0, 중복 경로 복원과 복원된 PID·창·실행 UUID 대조 및 자식 창 입력, 누락 안내, 잔존 0", repeats=3 },
 ]
 
 [[behavior]]
@@ -1107,7 +1109,7 @@ scope = "D02"
 decisions = ["B00-006","Q28-001","Q28-015","Q28-024","Q28-025"]
 runner = "node"
 source = "tests/desktop-isolation.test.mjs"
-dependencies = ["src-tauri/dev.cmd","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","tests/ci/native/environment.cjs","tests/ci/native/ownership.cjs","tests/ci/native/lifetime.cjs","tests/ci/native/listeners.cjs","tests/ci/native/reader-handles.cjs"]
+dependencies = ["src-tauri/dev.cmd","src-tauri/dev.mjs","src-tauri/dev-runner.mjs","src-tauri/win-job.mjs","tests/ci/native/environment.cjs","tests/ci/native/ownership.cjs","tests/ci/native/lifetime.cjs","tests/ci/native/webview.cjs","tests/ci/native/listeners.cjs","tests/ci/native/reader-handles.cjs"]
 given = "Windows의 임시 개발 루트와 창 없는 앱 대역"
 keep = "다른 작업의 프로세스와 원본 설정을 건드리지 않는다."
 cases = [
@@ -1128,6 +1130,9 @@ cases = [
   { key = "EXIT_CLOCK", test = "a new server's response time is separate from original process release", input = "해제 9.8초 뒤 새 서버의 응답 0.4초, 프로세스 잔존 또는 10.2초 해제", expected = "원래 자원 해제까지의 시간과 확인 시간을 각각 보존하고 잔존 프로세스는 해제 인정 금지" },
   { key = "DRIVE_TYPES", test = "isolated drive checks require every visible type to be known", input = "목록 없음, 유형 불명, 로컬 전용, 원격 혼합", expected = "유형 불명은 증거 없음, 원격 0건은 전부 확인된 로컬 드라이브에서만 인정" },
   { key = "RESTORE_CLEANUP", test = "a lost restored HWND cannot hide the first failure or strand the CDP driver", input = "생성 프로세스 참조와 복원 중 오류, 첫 창의 데스크톱 확인 실패", expected = "실행기 잔여 참조 0개, 두 오류 기록, 모든 연결·핸들 정리, 정리만 실패해도 실패" },
+  { key = "RESTORE_OWNER", test = "restored pages belong to their native processes regardless of arrival order", input = "복원 자식이 먼저 준비되거나 등록 정보 누락·중복", expected = "PID와 세션이 맞는 두 창만 부모·자식 순으로 식별" },
+  { key = "WEBVIEW_ERROR", test = "WebView creation diagnostics identify the failing host without raw messages", input = "창 생성 오류 진단 유무와 잘못된 코드", expected = "PID와 검증된 HRESULT만 출력하고 오류가 있으면 즉시 실패" },
+  { key = "WEBVIEW_TIMEOUT", test = "WebView startup rejects stalled or late results and keeps monitoring creation errors", input = "미응답·지연·오류 기록·정상 응답", expected = "진행 중인 조회를 중복하지 않고 제한을 넘긴 응답은 실패, 대기 중 오류 즉시 확인" },
 ]
 
 [[behavior]]

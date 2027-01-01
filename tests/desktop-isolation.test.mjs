@@ -9,6 +9,72 @@ import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
 import testEnvironment from "./ci/native/environment.cjs";
 
+test("restored pages belong to their native processes regardless of arrival order", async () => {
+  const { ownedPages } = await import("./ci/native/webview.cjs");
+  await mkdir(resolve(import.meta.dirname, "../.harness"), { recursive: true });
+  const dir = await mkdtemp(resolve(import.meta.dirname, "../.harness/owners-"));
+  try {
+    const host = "11111111-1111-4111-8111-111111111111";
+    const child = "22222222-2222-4222-8222-222222222222";
+    const persist = (sessionId, pid) =>
+      writeFile(resolve(dir, sessionId + ".json"), JSON.stringify({ sessionId, pid }));
+    const lookup = (pages, owners) => ownedPages(pages, owners, dir, async page => page);
+    await persist(child, 42);
+    assert.equal(await lookup([child], [41]), undefined);
+    assert.equal(await lookup([child, host], [41, 42]), undefined);
+    await persist(host, 41);
+    assert.deepEqual(await lookup([child, host], [41]), [{ page:host, id:host }]);
+    assert.deepEqual(await lookup([child, host], [41, 42]), [
+      { page:host, id:host }, { page:child, id:child },
+    ]);
+    assert.equal(await lookup([child, child], [41, 42]), undefined);
+    assert.equal(await lookup(["../bad"], [41]), undefined);
+    await persist(child, 41);
+    assert.equal(await lookup([child, host], [41, 42]), undefined);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test("WebView startup rejects stalled or late results and keeps monitoring creation errors", async () => {
+  const { waitForView } = await import("./ci/native/webview.cjs");
+  let calls = 0;
+  const stalled = () => { calls++; return new Promise(() => {}); };
+  await assert.rejects(waitForView("hung", stalled, 60, 5, () => {}), /hung after/);
+  assert.equal(calls, 1);
+  await assert.rejects(waitForView("late", async () => {
+    await sleep(80);
+    return true;
+  }, 35, 5, () => {}), /late after/);
+  let checks = 0;
+  await assert.rejects(waitForView("marker", stalled, 1000, 5, () => {
+    if (++checks === 2) throw Error("WebView creation failed");
+  }), /WebView creation failed/);
+  assert.equal(calls, 2);
+  let ready = false;
+  assert.equal(await waitForView("ready", () => {
+    if (ready) return 42;
+    ready = true;
+    return false;
+  }, 1000, 5, () => {}), 42);
+});
+
+test("WebView creation diagnostics identify the failing host without raw messages", async () => {
+  const { checkWebview } = await import("./ci/native/webview.cjs");
+  await mkdir(resolve(import.meta.dirname, "../.harness"), { recursive: true });
+  const dir = await mkdtemp(resolve(import.meta.dirname, "../.harness/webview-"));
+  try {
+    checkWebview(dir);
+    const file = resolve(dir, "webview-error.json");
+    await writeFile(file, JSON.stringify({pid:123, hresult:"0x80070057", extra:"private"}));
+    assert.throws(() => checkWebview(dir), {message:"WebView creation failed (PID 123, HRESULT 0x80070057)"});
+    await writeFile(file, JSON.stringify({pid:321, hresult:"private"}));
+    assert.throws(() => checkWebview(dir), {message:"WebView creation failed (PID 321, HRESULT unknown)"});
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
 test("a lost restored HWND cannot hide the first failure or strand the CDP driver", async () => {
   const { withInstalledHosts, spawnInstalled } = await import("./ci/native/lifetime.cjs");
   let references = 0;

@@ -49,5 +49,7 @@ const drives = kernel.func("uint32 __stdcall GetLogicalDrives()")();
 const driveType = kernel.func("uint32 __stdcall GetDriveTypeW(str16)");
 const remoteDrives = remoteDriveCount(drives, driveType);
 checkDesktop("automation", null, process.pid, { remoteDrives });
-if (remoteDrives === 0) require("./" + op + ".cjs");
-else console.log("BLOCKED: local-only drive namespace unavailable");
+if (remoteDrives === 0) {
+  process.env.RULEGRAPH_CI_WEBVIEW_LOG = dir;
+  require("./" + op + ".cjs");
+} else console.log("BLOCKED: local-only drive namespace unavailable");
