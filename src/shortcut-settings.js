@@ -297,7 +297,7 @@ export function installShortcutEditor(commands, changed) {
   };
 }
 
-export function installShortcutSettings(closeMenu, reportError, keysChanged) {
+export function installShortcutSettings(closeMenu, reportError, keysChanged, importSettings) {
   const sheet = $("#settings-sheet"), launcher = $("#settings");
   const { commands } = shortcuts;
   let project, received, origin, boundWriter;
@@ -313,7 +313,7 @@ export function installShortcutSettings(closeMenu, reportError, keysChanged) {
     (available ? origin : launcher).focus({ preventScroll: true });
   };
   const host = window.__RULEGRAPH_CAPTION__ && settingsHost({
-    restoreFocus, reportError,
+    restoreFocus, reportError, importSettings,
     edit(keys) {
       shortcuts.applyKeybindings(keys);
       keysChanged?.();
@@ -324,7 +324,7 @@ export function installShortcutSettings(closeMenu, reportError, keysChanged) {
   const save = saveFeedback(host?.status);
   // The HTML preview can still show the very same editor in its dialog.
   const editor = host ? null : installShortcutEditor(commands, save.change);
-  let preview = {tab:"appearance"};
+  let preview = {tab:"general"};
   const ui = editor && installSettingsUI(editor, message => {
     if (message.type === "zoom") void changeZoom(message.percent).catch(() => {});
     else if (message.type === "tab") preview.tab = message.tab;

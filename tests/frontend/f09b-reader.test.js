@@ -78,3 +78,34 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   press("p",{ctrlKey:true});
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"abc"});
 });
+
+test("F09B reader sends Ctrl P to main and searches only the displayed document", async()=>{
+  // The single-document case still excludes linked claims that are not open.
+  ipc.mockImplementation(async cmd=>cmd==="read_article" ? {
+    revision:2,project:"single",appZoom:100,
+    doc:{id:"c",file:"c.md",kind:"relation",name:"출력 상한 단독",text:"터빈은 130 kW 이하",nodes:[],notes:[]},
+    nodes:[],related:[{id:"other",name:"강화 효과",text:"다른 문서에만 있는 구절"}],extras:[],
+    report:{state:"none",issues:[],checks:{}},body:"석유 공급망",bodyStart:6,contentVersion:"c1",
+  } : null);
+  await import("../../src/article.js");
+  window.dispatchEvent(new Event("focus"));
+  await vi.waitFor(()=>expect(find("#document-title").textContent).toBe("출력 상한 단독"));
+  find(".reading").focus();
+  const press=(key,ctrlKey=false)=>document.activeElement.dispatchEvent(
+    new KeyboardEvent("keydown",{key,ctrlKey,bubbles:true,cancelable:true}));
+  press("f",true);
+  const input=find("#palette-query");
+  const search=text=>{input.value=text;input.dispatchEvent(new Event("input"));};
+  expect(document.activeElement).toBe(input);
+  search("공급망");
+  expect(find("[data-result=c] .palette-snippet")?.textContent).toBe("석유 공급망");
+  expect(document.querySelectorAll("[data-result]")).toHaveLength(1);
+  search("다른 문서에만 있는 구절");
+  expect(find("[data-result]")).toBeNull();
+  search("130kW");
+  expect(find("[data-result=c]")).toBeTruthy();
+  press("Enter");
+  expect(find(".original .palette-hit")).toBeTruthy();
+  press("Escape");press("p",true);
+  expect(ipc).toHaveBeenCalledWith("palette_window",{project:"single"});
+});

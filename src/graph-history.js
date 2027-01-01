@@ -95,6 +95,8 @@ export function graphHistory({ commands, graph, list, current, render, remember 
   }
   return { snapshot, record, camera, endWheel:history.endWheel, clear:history.clear,
     recordPins: step => history.record({...step, pins:true}),
+    recordCanvas: history.record,
+    discardRedo: history.discardRedo,
     clearPins: () => history.discard(step => step.pins), refresh:history.refresh,
     discardPages: pages => history.discard(step=>pages.has(step.page)),
     closeTab(page) {

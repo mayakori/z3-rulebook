@@ -62,3 +62,6 @@ origin = "F16_WINDOW.MIGRATE_RETURN@35f9739"
 missed = "첫 저장으로 본문 ID가 바뀌는 동안 다른 문서로 이동하면 돌아온 화면 정보가 새 문서에 속할 수 있다."
 rule = "A의 첫 분리 저장 직후 다른 문서 B로 이동한다. 저장 응답의 대상 ID와 버전을 확인한 뒤 A의 이력만 이어 주고 B의 내용과 포커스를 유지한다."
 previous = "F08_MAIN.UNPIN"
+
+[task.F18]
+topics = ["loss"]

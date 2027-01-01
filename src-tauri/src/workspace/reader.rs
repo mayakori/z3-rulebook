@@ -244,6 +244,12 @@ pub enum Action {
     Folder,
 }
 
+impl Action {
+    pub(super) fn after_edit(self) -> CloseStep {
+        if self == Self::Main { CloseStep::Flush } else { CloseStep::Proceed }
+    }
+}
+
 pub(super) struct Pending {
     action: Action,
     answer: mpsc::Sender<bool>,
@@ -374,13 +380,13 @@ pub(crate) fn request_close(app: &AppHandle, target: &str, label: &str) {
         return;
     };
     tauri::async_runtime::spawn_blocking(move || {
-        // Re-enter the normal close path. This also handles another draft
-        // owner, the F03 settings flush and the F04 session checkpoint.
+        // guard_close rearmed the main page so a failed save leaves it usable.
+        // On success, repeat its exit flush. A plain close would hide to tray.
         if reply.recv().unwrap_or(false) {
-            if action == Action::Reader {
-                let _ = close_reader(&window);
+            if action.after_edit() == CloseStep::Flush {
+                let _ = window.eval("window.dispatchEvent(new Event('workspace-close'))");
             } else {
-                let _ = window.close();
+                let _ = close_reader(&window);
             }
         }
     });

@@ -13,6 +13,8 @@ mod report;
 mod sessions;
 mod storage;
 mod window_snap;
+#[cfg(all(windows, feature = "desktop", not(test)))]
+mod tray;
 mod workspace;
 #[cfg(all(windows, not(test), feature = "desktop"))]
 use workspace::control::desktop;
@@ -260,6 +262,8 @@ fn main() {
     });
     builder
         .manage(workspace)
+        .manage(tray::Hidden::default())
+        .on_menu_event(tray::menu)
         .manage(desktop::Bridge::default())
         .invoke_handler(tauri::generate_handler![
             desktop::control_ready,
@@ -268,6 +272,7 @@ fn main() {
             open_detail,
             caption::caption_action,
             window_snap::set_snap_distance,
+            window_snap::set_window_behavior,
             caption::caption_layout,
             workspace::settings_window,
             workspace::workspace_close,
@@ -277,6 +282,8 @@ fn main() {
             ai_data_guide,
             workspace::choose_folder,
             workspace::save_personal,
+            workspace::import_settings,
+            workspace::open_canvas_folder,
             workspace::refresh_folder,
             workspace::open_article,
             workspace::navigation::navigate_article,
@@ -302,22 +309,25 @@ fn main() {
                 && w.state::<Workspace>().take_explicit_close(w.label());
             #[cfg(windows)]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if let Some((label, resume_main)) = w.state::<Workspace>().guard_close(w.label()) {
-                    api.prevent_close();
-                    if resume_main {
-                        if let Some(main) = w.get_webview_window("main") {
-                            let _ = main.eval("window.dispatchEvent(new CustomEvent('workspace-close-failed',{detail:'세부 문서 편집을 확인해 주세요.'}))");
-                        }
+                use workspace::CloseStep;
+                let tray = w.label() == "main" && w.app_handle().tray_by_id(tray::ID).is_some();
+                match w.state::<Workspace>().close_step(w.label(), tray) {
+                    CloseStep::Hide => {
+                        api.prevent_close();
+                        tray::hide(w.app_handle());
+                        return;
                     }
-                    workspace::reader::request_close(w.app_handle(), w.label(), &label);
-                    return;
-                }
-            }
-            #[cfg(windows)]
-            match event {
-                tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
-                    let workspace = w.state::<Workspace>();
-                    if workspace.flush_before_close.load(Ordering::Acquire) {
+                    CloseStep::Edit(label, resume_main) => {
+                        api.prevent_close();
+                        if resume_main {
+                            if let Some(main) = w.get_webview_window("main") {
+                                let _ = main.eval("window.dispatchEvent(new CustomEvent('workspace-close-failed',{detail:'세부 문서 편집을 확인해 주세요.'}))");
+                            }
+                        }
+                        workspace::reader::request_close(w.app_handle(), w.label(), &label);
+                        return;
+                    }
+                    CloseStep::Flush => {
                         if let Some(main) = w.get_webview_window("main") {
                             if main.eval("window.dispatchEvent(new Event('workspace-close'))").is_ok() {
                                 api.prevent_close();
@@ -325,6 +335,13 @@ fn main() {
                             }
                         }
                     }
+                    CloseStep::Proceed => {}
+                }
+            }
+            #[cfg(windows)]
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
+                    let workspace = w.state::<Workspace>();
                     if let Some(session) = w.try_state::<sessions::Session>() {
                         if let Err(reason) = session.finish() {
                             api.prevent_close();

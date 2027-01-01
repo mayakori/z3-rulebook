@@ -158,6 +158,12 @@ impl Ui for AppHandle {
         }
         if let Some(session) = self.try_state::<crate::sessions::Session>() {
             session.selected(&target)?;
+            if folder.personal.is_none() {
+                folder.local_canvases = Some(crate::personal::Store::development(
+                    &target.path,
+                    session.local_root(),
+                ));
+            }
         }
         let id = folder.id.clone();
         *guard = Some(folder);

@@ -3,7 +3,6 @@ import { selectedItems } from "./selection.js";
 import { art, problemFlag } from "./project.js";
 
 const category = (doc) => doc.category || "미분류";
-const normalize = (text) => text.replace(/\s/g, "").toLocaleLowerCase();
 const ranks = (ids = []) => new Map(ids.map((id, i) => [id, i]));
 const rank = (map, key) => map.get(key) ?? Infinity;
 const movableIds = ({ docs }) => docs.filter((doc) => !doc.conflict).map((doc) => doc.id);
@@ -103,14 +102,14 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   let picks = null, anchor = null;
   const ordered = (set) => groups.flatMap(movableIds).filter((id) => set.has(id));
   const unfolded = () => visible.flatMap((g) =>
-    $("#find").value.trim() || !state.folded.has(g.key) ? g.ids : []);
+    !state.folded.has(g.key) ? g.ids : []);
 
   function paintSelection() {
     if (!state) return;
     const selected = picks ?? selectedItems(state).nodes;
     const selecting = picks !== null;
     select.setAttribute("aria-pressed", selecting);
-    select.textContent = selecting ? "취소" : "선택";
+    select.setAttribute("aria-label", selecting ? "목록 선택 취소" : "여러 노드 선택");
     select.title = selecting ? "목록 선택 취소 · Esc" : "여러 항목 선택 · Ctrl+클릭";
     submit.hidden = !selecting;
     submit.disabled = !picks?.size;
@@ -196,30 +195,25 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     state = sheet;
     index = docs;
     problems = flags;
-    const q = normalize($("#find").value);
     groups = sections(index.nodes, state.library);
     index.listOrder = groups.flatMap(movableIds);
-    const results = q ? groups.map(({ key, docs }) => ({
-      key, docs: docs.filter((doc) => normalize(doc.name).includes(q)),
-    })).filter((g) => g.docs.length) : groups;
-    visible = results.map((g) => ({ key: g.key, ids: movableIds(g) }));
-    lib.innerHTML = results.map(({ key, docs }, i) => {
-      const closed = !q && state.folded.has(key);
+    visible = groups.map((g) => ({ key: g.key, ids: movableIds(g) }));
+    lib.innerHTML = groups.map(({ key, docs }, i) => {
+      const closed = state.folded.has(key);
       const current = docs.some((doc) => !doc.conflict && doc.id === state.selected);
       return (
         '<section class="rg-group"><h3><button class="rg-folder' + (current ? " is-current" : "") +
         '" data-group="' + e(key) + '" title="' + e(key) + '" aria-expanded="' + !closed +
         '" aria-controls="rg-entries-' + i + '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' +
         ' aria-description="클릭으로 접거나 펼치고, 제목을 끌어 순서를 바꿉니다."' +
-        (q ? " disabled" : "") + ">" + ic("right") +
+        ">" + ic("right") +
         "<span>" + e(key) +
         '</span></button></h3><div class="rg-entries" id="rg-entries-' + i +
         '"' + (closed ? " hidden" : "") + ">" +
         (docs.map((doc) => row(doc, key)).join("") || '<span class="rg-folder-empty">비어 있음</span>') +
         "</div></section>"
       );
-    }).join("") || '<p class="hint">' +
-      (q ? "일치하는 노드가 없습니다." : "등록된 노드가 없습니다.") + "</p>";
+    }).join("") || '<p class="hint">등록된 노드가 없습니다.</p>';
     paintSelection();
     if (refocus) focus(refocus);
   }
@@ -267,8 +261,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
       const target = dst.ids.filter(id => !moving.has(id));
       const oldRows = groups.find(g => g.key === dst.key);
       const rest = [...new Set([...old.order, ...index.listOrder])].filter(id => !moving.has(id));
-      // Anchor the block beside a visible ID. Search-filtered and dormant
-      // rows keep their relative order, even across categories.
+      // Anchor the block beside a visible ID. Dormant rows keep their relative order, even across categories.
       const atEnd = to === target.length || (after && to > 0);
       const ref = target[atEnd ? to - 1 : to];
       const at = ref === undefined ? rest.length : rest.indexOf(ref) + Number(atEnd);
@@ -312,7 +305,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   }
   $("#library").addEventListener("keydown", (ev) => {
     if ($("#library").hidden || $("#elements-tab").getAttribute("aria-selected") !== "true") return;
-    if (drag || blocked() || shortcuts.widgetBlocked(ev) || ev.target === $("#find") ||
+    if (drag || blocked() || shortcuts.widgetBlocked(ev) ||
         ev.altKey || ev.metaKey) return;
     if (ev.ctrlKey && !ev.shiftKey && ev.key.toLowerCase() === "a") {
       picks = new Set(unfolded());

@@ -1282,6 +1282,12 @@ fn reader_navigation_size_and_draft_protection() {
     assert_eq!(ws.guard_close("main"), Some((parent.label().into(), true)));
     assert!(ws.flush_before_close.load(Ordering::Acquire));
     assert_eq!(ws.guard_close("main"), Some((parent.label().into(), false)));
+    // A main caption click with a tray is only a visibility change. It
+    // must not ask the reader to leave edit mode, even on a missing source.
+    assert_eq!(ws.close_step("main", true), CloseStep::Hide);
+    assert_eq!(ws.draft_owner(None).as_deref(), Some(parent.label()));
+    assert!(ws.flush_before_close.load(Ordering::Acquire));
+    assert_eq!(ws.close_step(parent.label(), true), CloseStep::Edit(parent.label().into(), false));
     assert!(save(&f.project).is_err());
     assert_eq!(fs::read(f.root.join("d.md")).unwrap(), before);
     ws.current.lock().unwrap().as_mut().unwrap().unavailable = false;
@@ -1309,12 +1315,43 @@ fn reader_navigation_size_and_draft_protection() {
     assert!(finish(&nested, "folder", true).is_err());
     finish(&nested, "folder", false).unwrap();
     assert!(!wait.recv().unwrap());
+    // The tray Quit command has flushed main. A failed reader save must
+    // restore the ordinary X behavior; a later Quit must check both readers.
+    ws.flush_before_close.store(false, Ordering::Release);
+    let CloseStep::Edit(label, true) = ws.close_step("main", true) else {
+        panic!("tray Quit must protect a draft and release the locked main window");
+    };
+    let wait = ws.begin_resolution(&label, reader::Action::Main).unwrap();
+    let owner = if label == parent.label() { &parent } else { &nested };
+    finish(owner, "main", false).unwrap();
+    assert!(!wait.recv().unwrap());
+    assert_eq!(ws.close_step("main", true), CloseStep::Hide);
+    assert!(ws.draft_owner(Some(&label)).is_some());
+    for _ in 0..2 {
+        ws.flush_before_close.store(false, Ordering::Release);
+        let CloseStep::Edit(label, true) = ws.close_step("main", true) else {
+            panic!("each draft must be resolved before exit");
+        };
+        let wait = ws.begin_resolution(&label, reader::Action::Main).unwrap();
+        let owner = if label == parent.label() { &parent } else { &nested };
+        register(owner, false).unwrap();
+        finish(owner, "main", true).unwrap();
+        assert!(wait.recv().unwrap());
+        assert_eq!(reader::Action::Main.after_edit(), CloseStep::Flush);
+    }
+    ws.flush_before_close.store(false, Ordering::Release);
+    assert_eq!(ws.close_step("main", true), CloseStep::Proceed);
+    ws.flush_before_close.store(true, Ordering::Release);
+    assert_eq!(ws.close_step("main", false), CloseStep::Flush);
+    register(&parent, true).unwrap();
+    register(&nested, true).unwrap();
     let wait = ws
         .begin_resolution(parent.label(), reader::Action::Reader)
         .unwrap();
     register(&parent, false).unwrap();
     finish(&parent, "reader", true).unwrap();
     assert!(wait.recv().unwrap());
+    assert_eq!(reader::Action::Reader.after_edit(), CloseStep::Proceed);
     assert!(finish(&parent, "reader", true).is_err());
     assert_eq!(ws.draft_owner(None).as_deref(), Some(nested.label()));
     ws.forget(nested.label());

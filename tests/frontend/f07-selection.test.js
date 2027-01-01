@@ -94,6 +94,82 @@ const labelLine = [["c", { x: -160, y: -100 }], ["b", { x: 0, y: -100 }], ["m", 
 const withLabels = (labels, camera = view.board.camera) =>
   ({ ...view, board: { ...view.board, labels, camera } });
 
+test("F18 a manually placed warning follows the same endpoint motion as a normal relation", async () => {
+  const call=await start(withLabels([["c",{x:20,y:-65}],["b",{x:-180,y:100}]]));
+  expect(label("c").classList.contains("rg-err")).toBe(true);
+  const original=(await call()).board;
+  down(card("t"),-180,0);
+  move(-160,-30);
+  expect(labelPoint("c")).toEqual({x:30,y:-80});
+  expect(labelPoint("b")).toEqual({x:-170,y:85});
+  expect((await call()).board).toEqual(original);
+  key("Escape");up(-160,-30);
+  expect(labelPoint("c")).toEqual({x:20,y:-65});
+  down(card("t"),-180,0);
+  move(-165,-22);
+  up(-140,-40);
+  expect(labelPoint("c")).toEqual({x:40,y:-85});
+  expect(labelPoint("b")).toEqual({x:-160,y:80});
+  key("z",ctrl);
+  expect(labelPoint("c")).toEqual({x:20,y:-65});
+  key("y",ctrl);
+  expect(labelPoint("c")).toEqual({x:40,y:-85});
+  await workspace.flushPersonal();
+  const restored=await start(saved().at(-1));
+  expect(labelPoint("c")).toEqual({x:40,y:-85});
+  await restored("node.move",{id:"o",x:200,y:0});
+  expect(labelPoint("c")).toEqual({x:50,y:-85});
+  expect(labelPoint("b")).toEqual({x:-160,y:80});
+});
+
+test("F18 both endpoints move a hand-placed warning by the full snapped displacement", async () => {
+  const call=await start();
+  down(label("c"),0,0);
+  up(8,-50);
+  click(card("o"),shift);
+  down(card("t"),-180,0);
+  up(-151,-28,ctrl);
+  const p=new Map((await call()).board.positions).get("t");
+  expect(p).toEqual({x:-144,y:-32});
+  expect(labelPoint("c")).toEqual({x:44,y:-82});
+  expect(new Map((await call()).board.labels).get("c")).toEqual(labelPoint("c"));
+});
+
+test("F18 wheel sorts related claims without taking focus or scrolling the inspector",async()=>{
+  await start();
+  const select=find("#claim-sort");
+  const side=find("#rg-inspect-body");
+  board.focus();
+  side.scrollTop=46;
+  const wheel=(deltaY,extra={})=>select.dispatchEvent(new WheelEvent("wheel",{
+    deltaY,bubbles:true,cancelable:true,...extra,
+  }));
+  const order=()=>[...side.querySelectorAll("[data-rule]")].map(el=>el.dataset.rule).join("");
+  expect(select.value).toBe("status");
+  const changes=[];
+  select.addEventListener("change",()=>changes.push(select.value));
+  for (const [delta,value,rows] of [
+    [-100,"status","cbm"],[100,"name","bmc"],[100,"modified","cbm"],[100,"created","mcb"],
+    [100,"created","mcb"],[100,"created","mcb"],[-100,"modified","cbm"],[-100,"name","bmc"],
+    [-100,"status","cbm"],[-100,"status","cbm"],
+  ]){
+    expect(wheel(delta)).toBe(false);
+    expect(find("#claim-sort")).toBe(select);
+    expect(select.value).toBe(value);
+    expect(order()).toBe(rows);
+    expect(document.activeElement).toBe(board);
+    expect(side.scrollTop).toBe(46);
+  }
+  expect(changes).toEqual(["name","modified","created","modified","name","status"]);
+  // F08 captures Ctrl+wheel for app zoom. It never advances the sort field.
+  expect(wheel(100,{ctrlKey:true})).toBe(false);
+  expect(changes).toHaveLength(6);
+  expect(wheel(0,{deltaX:100})).toBe(true);
+  expect(select.value).toBe("status");
+  expect(side.dispatchEvent(new WheelEvent("wheel",{deltaY:100,bubbles:true,cancelable:true}))).toBe(true);
+  expect(select.value).toBe("status");
+});
+
 test("F07 legacy sheets preserve graph travel at four percent beyond the viewport", async () => {
   const call = await start({ ...view, placed: ["t"], board: {
     positions: [["t", {x:0,y:0}]], fitted: false, camera: {x:0,y:0,z:0.04},
@@ -112,7 +188,7 @@ test("F07 legacy sheets preserve graph travel at four percent beyond the viewpor
 test("F07 wire context uses four screen pixels and does not leak hover or text focus", async () => {
   const call = await start();
   await call("graph.zoomSet", {percent:200});
-  find("#find").focus();
+  find("#palette-query").focus();
   move(-170,4);
   expect(label("c").classList.contains("hot")).toBe(true);
   point("over", 0, 0, {}, label("c"));
@@ -127,14 +203,14 @@ test("F07 wire context uses four screen pixels and does not leak hover or text f
   up(-170, 5, right);
   expect(find("[data-graph-action=fit]")).toBeTruthy();
   key("Escape");
-  expect(document.activeElement).toBe(find("#find"));
+  expect(document.activeElement).toBe(find("#palette-query"));
   down(board, -170, 4, right);
   up(-170, 4, right);
   expect(marked("mark")).toEqual(["c"]);
   expect(active()).toEqual([]);
   key("Escape");
   expect(marked("mark")).toEqual(["c"]);
-  expect(document.activeElement).toBe(find("#find"));
+  expect(document.activeElement).toBe(find("#palette-query"));
   await workspace.flushPersonal();
   await start(saved().at(-1));
   expect(marked("mark")).toEqual(["c"]);
@@ -283,16 +359,22 @@ test("F07 overlapping saved labels separate on render and node movement avoids m
   await start(withLabels(coincident));
   expect(separated("c","b") && separated("c","m") && separated("b","m")).toBe(true);
   expect(saved()).toHaveLength(0);
-  await start(withLabels([["b",{x:0,y:60}]]));
+  await start(withLabels([["b",{x:0,y:60}],["d",{x:0,y:255}]]));
   click(card("o"), shift);
   down(card("t"), -180, 0);
+  // b shares one endpoint. c must still detour when b is within 29px.
+  move(-180,64);
+  expect(labelPoint("b")).toEqual({x:0,y:92});
+  expect(separated("c","b")).toBe(true);
   move(-180,54);
   expect(separated("c","b")).toBe(true);
   expect(separated("m","b")).toBe(true);
   up(-180,54);
   expect(separated("c","b")).toBe(true);
-  expect(labelPoint("b")).toEqual({x:0,y:60});
+  expect(labelPoint("b")).toEqual({x:0,y:87});
+  expect(labelPoint("d")).toEqual({x:0,y:255});
   key("z", ctrl);
+  expect(labelPoint("b")).toEqual({x:0,y:60});
   expect(labelPoint("c")).toEqual({x:0,y:0});
 });
 

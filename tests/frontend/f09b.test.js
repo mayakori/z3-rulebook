@@ -49,8 +49,11 @@ test("F09B Shift A opens the add picker and only Enter places the chosen node",a
   const board=find("#rg-board");
   expect(press("a",{code:"KeyA"})).toBe(true);
   expect(press("A",{...chord,isComposing:true})).toBe(true);
-  find("#find").focus();
+  press("f",{ctrlKey:true});
+  expect(document.activeElement).toBe(field());
   expect(press("A",chord)).toBe(true);
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  press("Escape");
   board.focus();
   expect(press("A",chord)).toBe(false);
   expect(document.activeElement).toBe(field());
@@ -239,7 +242,7 @@ test("F09B drags a closed prompt as a caption and opens only on click",async()=>
     expect(dragCalls()).toHaveLength(before+1);
     expect(isOpen()).toBe(false);
   }
-  find("#find").focus();
+  find("#list-select").focus();
   send(field(),"pointerdown",80);
   send(field(),"pointerup",83);
   expect(isOpen()).toBe(false);
@@ -253,7 +256,7 @@ test("F09B drags a closed prompt as a caption and opens only on click",async()=>
   expect(dragCalls()).toHaveLength(2);
   expect(field().value).toBe("공급망");
   press("Escape");
-  expect(document.activeElement).toBe(find("#find"));
+  expect(document.activeElement).toBe(find("#list-select"));
   for (const cancel of ["pointercancel","lostpointercapture","blur"]) {
     send(field(),"pointerdown",80);
     if (cancel==="blur") window.dispatchEvent(new Event("blur"));
@@ -567,10 +570,10 @@ test("F09B restores the actual card or mark after replacing preview elements",as
     press("p",{ctrlKey:true});input("공급망");press("Escape");
     expect(document.activeElement).toBe(find(target));
   }
-  find("#find").focus();
+  find("#list-select").focus();
   pointer("pointerdown",field(),110,10);
   field().focus();input("석유");press("Escape");
-  expect(document.activeElement).toBe(find("#find"));
+  expect(document.activeElement).toBe(find("#list-select"));
 });
 
 test("F09B revalidates external deletions before committing",async()=>{

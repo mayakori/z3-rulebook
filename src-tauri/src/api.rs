@@ -167,7 +167,7 @@ const COMMANDS: &[(&str, &str, &str, &str)] = &[
         "id ids",
         "노드 선택 유지, id 또는 ids로 명제 강조 교체. 빈 배열은 해제",
     ),
-    ("search.set", "ui", "!query", "노드 리스트 검색"),
+    ("search.set", "ui", "!query", "현재 창의 고급 검색어 설정"),
     (
         "category.set",
         "ui",

@@ -16,8 +16,15 @@ const click = (id, flags = ctrl) => btn(id).dispatchEvent(new MouseEvent("click"
 const key = (el, key, flags = {}) => el.dispatchEvent(new KeyboardEvent("keydown",
   { bubbles:true, cancelable:true, key, ...flags }));
 const query = (text) => {
-  find("#find").value = text;
-  find("#find").dispatchEvent(new Event("input"));
+  key(board,"f",ctrl);
+  const field=find("#palette-query");
+  field.value = text;
+  field.dispatchEvent(new Event("input"));
+  expect(field.value).toBe(text);
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(all("#palette-results [data-result]").map(el=>el.dataset.result)).toEqual(["e"]);
+  expect(chosen()).toEqual(["d","e"]);
+  key(field,"Escape",{});
 };
 const nodes = [..."abcde"].map((id,i) => ({
   id, name:["가","나","다","라","마"][i], category:i < 3 ? "설비" : "자원",
@@ -210,7 +217,8 @@ test("F07 list multi mode skips folded or conflicting rows and keeps valid picks
   expect(find("#list-place").textContent).toContain("2");
   key(btn("e"),"Enter");
   expect(cards()).toEqual(["d","e"]);
-  expect(find("#find").value).toBe("마");
+  expect(find("#palette-query").value).toBe("");
+  expect(rows("자원")).toEqual(["d","e"]);
   expect(all("[data-list=b]:enabled")).toHaveLength(0);
 });
 

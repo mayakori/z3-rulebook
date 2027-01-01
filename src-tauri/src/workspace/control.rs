@@ -542,6 +542,9 @@ impl Service {
             use crate::personal::Change;
             let mut reload = json!({"personal":true});
             match &change {
+                // Canvas replacement and deletion are owned by the main
+                // explorer. A generic settings write cannot replace the tree.
+                Change::Canvases(_) => return Err("INVALID_REQUEST:canvases".into()),
                 Change::Workspace(_) => reload["replaceSheet"] = json!(true),
                 Change::Pins(_) => reload["replacePins"] = json!(true),
                 Change::Visits(_) => reload["replaceVisits"] = json!(true),

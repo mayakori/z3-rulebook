@@ -160,8 +160,12 @@ test("Q14 compact tabs retain a single element heading and keep both source cont
   expect(find("#elements-tab").textContent).toBe("요소");
   expect(find("#favorites-tab").textContent).toBe("즐겨찾기");
   expect(find("#library .rg-qty, #count, #favorite-count")).toBeNull();
-  expect(find("#library .filter #list-select")).toBeTruthy();
-  expect(find("#library .filter #find")).toBeTruthy();
+  expect(find("#library .library-toolbar #list-select")).toBeTruthy();
+  expect(find("#library .filter, #find, #library input[type=search]")).toBeNull();
+  key(find("#list-select"),"f");
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(document.activeElement).toBe(find("#palette-query"));
+  key(find("#palette-query"),"Escape",{});
   find("#favorites-tab").click();
   expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
   expect(find("#favorite-panel > h2")).toBeNull();
@@ -465,7 +469,7 @@ test("Q14 mixed selection adds only missing pins then removes all with one undo 
   expect(ids()).toEqual(["a"]);
   key(board, "y");
   expect(ids()).toEqual(["a", "c"]);
-  expect(key(find("#find"), "d")).toBe(true);
+  expect(key(find("#palette-query"), "d")).toBe(true);
   expect(key(board, "d", { ctrlKey: true, repeat: true })).toBe(true);
   expect(ids()).toEqual(["a", "c"]);
   await flushPersonal();

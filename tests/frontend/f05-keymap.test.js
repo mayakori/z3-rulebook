@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
-  DEFAULT_KEYBINDINGS, parseKey, keyEventToSpec, normKey, parseWhen,
+  DEFAULT_KEYBINDINGS, readerKeybindings, parseKey, keyEventToSpec, normKey, parseWhen,
   readKeybindings, resolveKeymap, buildRows, computeOverrides,
 } from "../../src/keymap.js";
+import { createShortcuts } from "../../src/shortcuts.js";
 
 afterEach(() => vi.restoreAllMocks());
 const silence = () => vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -75,12 +76,21 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 13)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 27)).toEqual([
     { command: "node.add", key: "Shift+A", when: "rulesView && !inputFocused" },
     { command: "commandPalette.open", key: "Ctrl+P" },
     { command: "rule.find", key: "Ctrl+F" },
     { command: "node.unplace", key: "Delete", aliases: ["Backspace"], when: "rulesView && boardFocused && hasSelection && !inputFocused" },
     { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
+    { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused" },
+    { command: "canvas.close", key: "Ctrl+W", when: "rulesView && !inputFocused" },
+    ...Array.from({length:8}, (_,i) => ({
+      command: "canvas.tab"+(i+1), key: "Ctrl+"+(i+1), when: "rulesView && !inputFocused",
+    })),
+    { command: "canvas.lastTab", key: "Ctrl+9", when: "rulesView && !inputFocused" },
+    { command: "canvas.save", key: "Ctrl+S", when: "rulesView && !inputFocused" },
+    { command: "canvas.saveAs", key: "Ctrl+Shift+S", when: "rulesView && !inputFocused" },
+    { command: "canvas.toggleExplorer", key: "Ctrl+Shift+E", when: "rulesView && !inputFocused" },
     { command: "settings.open", key: "Ctrl+," },
     { command: "graph.fit", key: "F" },
     { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
@@ -279,6 +289,34 @@ test("F05 uses Rulegraph defaults and reserves the Q20 restoration chord", () =>
   expect(DEFAULT_KEYBINDINGS.filter((b) => b.key === "Ctrl+B")).toHaveLength(1);
   expect(resolveKeymap(DEFAULT_KEYBINDINGS, [{ command: "favorites.toggle", key: "Ctrl+B" }])
     .filter((b) => b.key === "Ctrl+B").map((b) => b.command)).toEqual(["library.toggle", "favorites.toggle"]);
-  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+T", "Ctrl+Enter"])
+  expect(bindings.get("canvas.new")).toBe("Ctrl+T");
+  expect(bindings.get("canvas.close")).toBe("Ctrl+W");
+  for (let i=1;i<=9;i++) {
+    expect(DEFAULT_KEYBINDINGS.filter(b=>b.key==="Ctrl+"+i).map(b=>b.command))
+      .toEqual([i===9?"canvas.lastTab":"canvas.tab"+i]);
+  }
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, [{command:"graph.fit",key:"Ctrl+W"}])
+    .filter(b=>b.key==="Ctrl+W").map(b=>b.command)).toEqual(["canvas.close","graph.fit"]);
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, [{command:"graph.fit",key:"Ctrl+T"}])
+    .filter(b=>b.key==="Ctrl+T").map(b=>b.command)).toEqual(["canvas.new","graph.fit"]);
+  const sharedKeys = [
+    ["Ctrl+T", "canvas.new", "reader.newNote"],
+    ["Ctrl+S", "canvas.save", "reader.save"],
+    ...Array.from({length:9}, (_,i) => [
+      "Ctrl+" + (i+1), i===8 ? "canvas.lastTab" : "canvas.tab" + (i+1), "reader.tab" + (i+1),
+    ]),
+  ];
+  for (const detail of [false, true]) {
+    const shortcuts = createShortcuts({ defaults:detail ? readerKeybindings() : DEFAULT_KEYBINDINGS });
+    const index = detail ? 2 : 1;
+    for (const pair of sharedKeys) shortcuts.commands.register({ id:pair[index] });
+    shortcuts.commands.register({ id:"app.zoomIn" });
+    for (const pair of sharedKeys) expect(shortcuts.localKeys(pair[index])).toEqual([pair[0]]);
+    const aliases = sharedKeys.map(([key]) => key);
+    shortcuts.applyKeybindings([{ command:"app.zoomIn", key:"Ctrl+Plus", aliases }]);
+    expect(shortcuts.localKeys("app.zoomIn")).toEqual(["Ctrl+Plus", ...aliases]);
+    for (const pair of sharedKeys) expect(shortcuts.localKeys(pair[index])).toEqual([]);
+  }
+  for (const key of ["Ctrl+Alt+D", "Tab", "Shift+Tab", "1", "Ctrl+Enter"])
     expect([...bindings.values()]).not.toContain(key);
 });

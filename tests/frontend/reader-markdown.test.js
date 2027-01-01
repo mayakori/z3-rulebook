@@ -519,7 +519,10 @@ test("keeps reader appearance separate and validates local styles", async () => 
 test("shares both live theme previews and rejects invalid imports", async () => {
   const html=readFileSync(resolve(import.meta.dirname,"../../src/workspace.html"),"utf8");
   const parsed=new DOMParser().parseFromString(html,"text/html");
-  document.body.replaceChildren(parsed.getElementById("appearance-panel"));
+  // Settings starts on General. This isolated preview mounts the selected Appearance tab.
+  const appearance=parsed.getElementById("appearance-panel");
+  appearance.hidden=false;
+  document.body.replaceChildren(appearance);
   const send=vi.fn(), reset=vi.fn();
   const ui=installThemeControls(send,reset);
   const el=id=>document.getElementById(id);

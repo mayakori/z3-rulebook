@@ -2,7 +2,7 @@ import {documentThemeOf, highlights, importDocumentTheme, paintReaderTheme, pale
 
 export function installThemeControls(send, resetApp) {
   const el = id=>document.getElementById(id);
-  const app=document.querySelector(".appearance-scroll"), panel=el("reader-theme-panel");
+  const app=el("appearance-panel").querySelector(".appearance-scroll"), panel=el("reader-theme-panel");
   const open=el("reader-theme-open"), back=el("reader-theme-back");
   const theme=el("document-theme"), highlight=el("default-highlight");
   const file=el("theme-file"), choose=el("import-theme"), message=el("theme-message");
@@ -86,7 +86,7 @@ export function installThemeControls(send, resetApp) {
         revision++;
         message.hidden=true;
         display(false);
-        panel.scrollTop=0;
+        app.scrollTop=panel.scrollTop=0;
       }
       settings=documentThemeOf(value);
       paint();
