@@ -221,7 +221,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     run:()=>invoke("caption_action",{action:"close"}).catch(error=>notify("창 닫기 실패 · "+error)),
   });
   for(const [command,title,step] of [["reader.next","다음 탭",1],["reader.previous","이전 탭",-1]]){
-    shortcuts.commands.register({id:command,title,enabled:canSwitch,allowInInput,
+    shortcuts.commands.register({id:command,title,enabled:canSwitch,allowInInput,repeat:true,
       run(){
         closeSearch();
         const list=parts().filter(selectable);

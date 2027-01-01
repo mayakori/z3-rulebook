@@ -382,6 +382,25 @@ async function expectAllTabs(page, row) {
   assert.equal(await page.locator(".original").first().innerText(), claim);
   await page.keyboard.press("Control+Tab");
   await selected(page, "c");
+  // Successive keydowns before keyup deliver WebView2's repeat flag.
+  await page.keyboard.down("Control");
+  try {
+    for (const reverse of [false, true]) {
+      if (reverse) await page.keyboard.down("Shift");
+      try {
+        for (const id of reverse ? ["supply","simulation","c"] : ["simulation","supply","c"]) {
+          await page.keyboard.down("Tab");
+          await selected(page, id);
+        }
+      } finally {
+        await page.keyboard.up("Tab");
+        if (reverse) await page.keyboard.up("Shift");
+      }
+    }
+  } finally {
+    await page.keyboard.up("Control");
+  }
+  assert.equal(await current(page),"c");
   await page.keyboard.press("Control+f");
   const query = page.locator("#palette-query");
   // Markdown headings, a table and ordinary prose span three open tabs.

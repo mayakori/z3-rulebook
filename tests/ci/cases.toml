@@ -128,11 +128,12 @@ scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-tabkeys.test.js"
 dependencies = ["src/article.js","src/reader-navigation.js","src/keymap.js","src/shortcuts.js","src/reader-history.js","src/reader-position.js","src/markdown/editor.js","src/reader-notes.js"]
-decisions = ["F16-002","F16-009","F16-050","F16-061","F16-065","F16-066","F16-067"]
+decisions = ["F16-002","F16-009","F16-050","F16-061","F16-065","F16-066","F16-067","F16-072"]
 given = "서로 다른 상세 문서 탭과 본문 입력 상태"
 keep = "현재 창의 문서 순서와 초안, 기존 단축키 설정 및 앱 배율을 유지한다."
 cases = [
   { key="SELECT", test="F16 Ctrl+1 through Ctrl+9 select reader tabs in visual order and preserve navigation", input="Ctrl+숫자로 탭을 직접 선택하고 뒤로 가기", expected="해당 탭과 출발 탭으로 이동한다. 현재 번호와 없는 번호는 무시한다." },
+  { key="REPEAT", test="F16 holding Ctrl Tab cycles reader tabs in both directions until release", input="열람 중 Ctrl+Tab을 길게 누르고 편집 중 Ctrl+Shift+Tab 반복, 누락된 문서와 한글 조합 포함", expected="키 반복마다 유효한 탭 한 개씩 양방향으로 순환하고 조합 중에는 무시한다. 방문 순서와 본문 포커스를 유지한다." },
   { key="INPUT", test="F16 numbered tab shortcuts retain drafts and selections while editing", input="편집 중 다른 탭을 선택하고 돌아오기", expected="초안과 선택 범위 유지" },
   { key="PRIORITY", test="F16 numbered tab shortcuts respect composition dialogs overrides and zoom", input="조합 중, 대화상자, 사용자 단축키, Ctrl+0", expected="입력과 다른 명령을 방해하지 않는다." },
 ]
@@ -257,11 +258,11 @@ scope = "F16"
 runner = "windows"
 source = "tests/ci/native/f16.cjs"
 dependencies = ["tests/ci/native/windows.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/article.html","src/article.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-facts.js","src/reader-markdown.js","src/reader-markdown.css","src/number-slider.js","src/number-slider.css","src/palette.js","src-tauri/src/workspace.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/reader.rs","src/reader-menu.js","src/reader-position.js","src/reader-width.js","src/reader-search.js","src/reader-theme.js","src/favorite-reader.js","src/palette-view.js","src/palette-model.js","src/common.js","src/keymap.js","src/workspace.css","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src-tauri/src/main.rs","src-tauri/src/caption.rs","src-tauri/src/catalog.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/personal.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src/shortcuts.js","src/palette.css","src/reader-verdict.js","docs/examples/발전 설비 예시/.gamerules/verification.json","src/verification.js","src/project.js","src/work-history.css","tests/ci/native/native.cjs","src-tauri/src/workspace/notes.rs","src/reader-notes.js","src-tauri/src/workspace/control/data.rs"]
-decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054","F16-055","F16-056","F16-057","F16-058","F16-059","F16-060","F16-061","F16-062","F16-063","F16-065","F16-066","F16-067","F16-064","F16-069","F16-070","F16-071"]
+decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054","F16-055","F16-056","F16-057","F16-058","F16-059","F16-060","F16-061","F16-062","F16-063","F16-065","F16-066","F16-067","F16-064","F16-069","F16-070","F16-071","F16-072"]
 given = "격리한 Windows 데스크톱에서 발전 설비 사본의 ‘출력 상한’을 연다."
 keep = "다른 문서와 검증 보고서를 보존한다. 사용 중인 데스크톱, 테스트에서 열지 않은 창을 건드리지 않는다."
 cases = [
-  { key="READING", test="F16.READING", input="편집 중 재로드 후 ×, Ctrl+T 즉시 생성·활성 탭 이름 클릭·F2와 재개방, 열람 중 키 입력, 석유 검색 결과의 원문 호버·방향키 이동, 모든 탭의 본문 초성 검색, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 추가 문서 입력 직후 Esc 또는 창 닫기, 두 노드 비교, 번호·순환 키와 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="원문 행 고정, 전체 목록 불투명, 팝업 없는 생성과 탭 안의 이름 전체 선택, 첫 탭·신규 탭 분리 저장과 이름 변경, 원문과 검증 파일 보존, 다른 탭의 초성 일치 구절로 이동, 읽기 커서·외곽선·중복 경로 없음, 제목과 같은 원형 경고, 참조 명제에서 체크로 전환 및 복귀, 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 수정한 문서만 자동 저장, 팝업 없이 마지막 입력까지 저장하고 지정한 윈도우만 종료, 폭 25px 조절과 복원, 종료 잔존 없음" },
+  { key="READING", test="F16.READING", input="편집 중 재로드 후 ×, Ctrl+T 즉시 생성·활성 탭 이름 클릭·F2와 재개방, 열람 중 키 입력, 석유 검색 결과의 원문 호버·방향키 이동, 모든 탭의 본문 초성 검색, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 추가 문서 입력 직후 Esc 또는 창 닫기, 두 노드 비교, 번호·순환 키와 Ctrl+Tab·Ctrl+Shift+Tab의 누름 유지, 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="키 반복마다 탭이 한 칸씩 양방향으로 순환, 원문 행 고정, 전체 목록 불투명, 팝업 없는 생성과 탭 안의 이름 전체 선택, 첫 탭·신규 탭 분리 저장과 이름 변경, 원문과 검증 파일 보존, 다른 탭의 초성 일치 구절로 이동, 읽기 커서·외곽선·중복 경로 없음, 제목과 같은 원형 경고, 참조 명제에서 체크로 전환 및 복귀, 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 수정한 문서만 자동 저장, 팝업 없이 마지막 입력까지 저장하고 지정한 윈도우만 종료, 폭 25px 조절과 복원, 종료 잔존 없음" },
 ]
 
 [[behavior]]

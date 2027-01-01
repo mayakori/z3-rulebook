@@ -81,6 +81,26 @@ test("F16 Ctrl+1 through Ctrl+9 select reader tabs in visual order and preserve 
   expect(ipc.mock.calls.some(([name]) => ["navigate_article", "open_article"].includes(name))).toBe(false);
 });
 
+test("F16 holding Ctrl Tab cycles reader tabs in both directions until release", async () => {
+  await openReader("연속 순환", ["sim", "missing", "oil"]);
+  const cycle = (shiftKey, order) => {
+    for (const [i, id] of order.entries()) {
+      expect(press("Tab", {code:"Tab", shiftKey, repeat:i>0})).toBe(false);
+      expect(active()).toBe(id);
+    }
+    document.activeElement.dispatchEvent(new KeyboardEvent("keyup", {key:"Tab", code:"Tab", bubbles:true}));
+  };
+  cycle(false, ["sim", "oil", "cap", "sim"]);
+  expect(press("Tab", {code:"Tab", repeat:true, isComposing:true})).toBe(true);
+  expect(active()).toBe("sim");
+  press("e");
+  await vi.waitFor(() => expect(find(".cm-content")).toBe(document.activeElement));
+  cycle(true, ["cap", "oil", "sim"]);
+  expect(document.activeElement).toBe(find(".cm-content"));
+  expect(visits).toEqual(["sim", "oil", "cap", "sim", "cap", "oil", "sim"]);
+  press("e");
+});
+
 test("F16 numbered tab shortcuts respect composition dialogs overrides and zoom", async () => {
   await openReader("단축키", ["missing", "sim", "oil", "other"], [
     {command: "app.zoomIn", key: "Ctrl+4"},
