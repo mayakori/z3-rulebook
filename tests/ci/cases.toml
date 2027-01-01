@@ -412,10 +412,12 @@ scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b.test.js"
 dependencies = ["src/palette.js","src/palette-model.js","src/palette.css","src/palette-view.js","src/workspace.js","src/board.js","src/graph-movement.js","src/graph-history.js","src/work-history.js","src/titlebar.js","src/selection.js","src/navigation.js","src/personal.js","src/favorites.js","src/graph-menu.js","src/panes.js"]
-decisions = ["F08-001","Q15-007","Q02-026","Q07-022","Q07-029","Q07-033","Q07-052","Q08-003","Q07-042","Q14-017"]
+decisions = ["F08-001","Q15-007","Q02-026","Q07-022","Q07-029","Q07-033","Q07-052","Q08-003","Q07-042","Q14-017","F16-068"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
+  { key="ADD_KEY", test="F09B Shift A opens the add picker and only Enter places the chosen node", input="메인에서 Shift+A와 한글 Shift+ㅁ, 일반 A·조합 중·검색 입력, 후보 취소 후 석유 발전기 선택", expected="입력 중에는 가로채지 않고 노드 추가 목록으로 바로 진입, Esc는 취소하고 Enter로 선택한 한 노드만 배치" },
+  { key="ADD_REMAP", test="F09B add shortcut follows the active keymap in commands and help", input="노드 추가 기본 키를 확인하고 F8로 재지정", expected="팔레트와 도움말에 적용 중인 키를 표시하고 재지정 후 F8로만 목록 열기" },
   { key="PREVIEW_PIN", test="F09B favorites a temporary card by shortcut without committing the preview", input="임시 카드 메뉴에서 Esc·바깥 클릭·보고서 갱신, Ctrl+D 추가와 우클릭 해제", expected="추가 메뉴 없음, 석유만 고정·해제하고 미리보기·입력 포커스 유지, 시트 배치 없음" },
   { key="CAMERA_UNDO", test="F08 restores the committed camera before undo and redo from the palette tool", input="배율 변경 후 미리보기에서 Shift+Tab, Ctrl+Z, Esc와 다시 실행", expected="미리보기 전 실제 시점의 한 단계만 복원, 취소·다시 실행 가능 상태와 화면 일치" },
   { key="PAIR", test="F09B previews just one relation without writing and undoes the committed pair", input="한 관계 이동·확정·취소 후 다른 관계를 미리 보고 취소한 작업을 다시 실행", expected="임시 저장 없음, 두 카드 한 단계, 미리보기 취소 후에도 다시 실행 유지" },
@@ -446,11 +448,11 @@ scope = "F09B"
 runner = "vitest"
 source = "tests/frontend/f09b-reader.test.js"
 dependencies = ["src/article.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/palette.css","src/titlebar.js","src-tauri/src/workspace/navigation.rs","src/reader-search.js","src/markdown/render.js","src/reader-facts.js","src/reader-position.js","src/reader-navigation.js","src/reader-history.js","src/article.html","src/reader-markdown.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/favorite-reader.js","src/reader-verdict.js","src/reader-notes.js"]
-decisions = ["Q02-004","Q02-005","Q05-009","F16-030","F16-031","F16-032","F16-051","F16-055","F16-056"]
+decisions = ["Q02-004","Q02-005","Q05-009","F16-030","F16-031","F16-032","F16-051","F16-055","F16-056","F16-068"]
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
-  { key="SCOPE", test="F09B reader sends Ctrl P to main and finds text in every open description", input="상세 창 Ctrl+F·Tab·Shift+Tab·아이콘 클릭·Ctrl+P", expected="상세 창은 검색·Codex만 순환하고 검색어와 초안을 따로 유지한다. Ctrl+P는 메인의 명령을 연다." },
+  { key="SCOPE", test="F09B reader sends Ctrl P to main and finds text in every open description", input="상세 창 Shift+A·Ctrl+F·Tab·Shift+Tab·아이콘 클릭·Ctrl+P", expected="Shift+A는 무시하고 상세 창은 검색·Codex만 순환하고 검색어와 초안을 따로 유지한다. Ctrl+P는 메인의 명령을 연다." },
 ]
 
 [[behavior]]
@@ -1077,11 +1079,11 @@ scope = "F09B"
 runner = "windows"
 source = "tests/ci/native/f09b.cjs"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/workspace.html","src/article.html","src/keymap.js","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs","src/reader-search.js","src/markdown/render.js","src/reader-facts.js","src/reader-position.js","src/reader-navigation.js","src/reader-history.js","src/reader-markdown.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/favorite-reader.js","tests/ci/native/windows.cjs","src/reader-verdict.js","src/reader-notes.js"]
-decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029","F16-030","F16-031","F16-032","F16-051","F16-055","F16-056","F16-057","F16-059","F16-060","F16-065","F16-066","F16-067","F16-064"]
+decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029","F16-030","F16-031","F16-032","F16-051","F16-055","F16-056","F16-057","F16-059","F16-060","F16-065","F16-066","F16-067","F16-064","F16-068"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
-  { key="PALETTE", test="F09B.PALETTE", input="Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합과 wrxq 검색, 공급망 한 행씩 이동·Tab 순환, 상세에서 석유·설계 의도와 표 검색·방향키·호버·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 및 영문 키로 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 연결 노드 이름과 위치별 행, 확정 없이 표·비교식·본문 이동과 취소 복원, 본문과 추가 문서 전체 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
+  { key="PALETTE", test="F09B.PALETTE", input="Shift+A로 노드 추가 목록을 열고 Esc로 취소, Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합과 wrxq 검색, 공급망 한 행씩 이동·Tab 순환, 상세에서 석유·설계 의도와 표 검색·방향키·호버·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="검색란에 포커스하고 증기터빈 후보 표시, 취소 후 빈 시트 유지, 사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 및 영문 키로 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 연결 노드 이름과 위치별 행, 확정 없이 표·비교식·본문 이동과 취소 복원, 본문과 추가 문서 전체 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 새 창에만 비교식 강조와 원래 결과 복귀" },
 ]
 
 [[behavior]]
@@ -1777,7 +1779,7 @@ scope = "F05"
 runner = "vitest"
 source = "tests/frontend/f05-keymap.test.js"
 dependencies = ["src/keymap.js"]
-decisions = ["F08-006", "Q20-001","Q20-002","Q20-007","B00-003","B00-009","Q28-002","Q28-046","Q14-001","Q14-004","Q14-023","Q14-024","F16-063","F16-065","F16-066","F16-067"]
+decisions = ["F08-006", "Q20-001","Q20-002","Q20-007","B00-003","B00-009","Q28-002","Q28-046","Q14-001","Q14-004","Q14-023","Q14-024","F16-063","F16-065","F16-066","F16-067","F16-068"]
 given = "창 복원과 앱 배율 기본 키맵, 파일 본문 또는 개인 설정 항목"
 keep = "기본 목록과 미등록 항목 보존. 해석 중 파일 쓰기 없음."
 cases = [
@@ -1790,7 +1792,7 @@ cases = [
   { key = "MERGE", test = "F05 patches defaults in place and respects explicit fields and unbinds", input = "기존 키 교체, 추가, 해제와 잘못된 항목", expected = "위치·생략 필드 유지, 명시한 값만 변경" },
   { key = "DELTA", test = "F05 keeps custom conditions and unknown entries through edits and reset", input = "충돌·직접 편집 when·미등록 키 및 해제, 변경과 초기화", expected = "양방향 충돌 표시, 편집 때 when 유지, 초기화 때 미등록 항목 보존" },
   { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵, F를 확대로 바꾸거나 Ctrl+B를 즐겨찾기로 쓴 개인 설정", expected = "기본 F 화면 맞춤, 개인 확대 키 우선, Ctrl+D 즐겨찾기와 Ctrl+B 노드 리스트 각 한 건, 배율·배치 삭제와 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
-  { key = "SETTINGS_ORDER", test = "F13 preserves personal and alternate keys when adding settings and fit defaults", input = "다른 명령의 보조 키에 Ctrl+쉼표와 F를 지정하고 별도 명령 편집", expected = "저장 후에도 기존 개인 조합과 명시적 재지정의 우선순위 유지", decisions = ["F13-013","F13-032","Q28-046"] },
+  { key = "SETTINGS_ORDER", test = "F13 preserves personal and alternate keys when adding settings and fit defaults", input = "다른 명령의 보조 키에 Ctrl+쉼표·F·Ctrl+P·Ctrl+F·Shift+A를 지정하고 별도 명령 편집", expected = "저장 후에도 기존 개인 조합과 명시적 재지정의 우선순위 유지", decisions = ["F13-013","F13-032","Q28-046"] },
   { key = "FIT_ORDER", test = "F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", input = "화면 맞춤 Delete와 J, 확대 F 등 기존 충돌을 불러오고 다른 키를 편집 후 재적용", expected = "새 기본값으로 인해 개인 설정의 기존 승자가 바뀌지 않음" },
   { key = "Q15_PRIORITY", test = "Q15 existing history assignments win over new navigation and favorite defaults", input = "기존 실행 취소·다시 실행에 Ctrl+D와 Alt+방향키를 배정한 뒤 다른 단축키 저장", expected = "즐겨찾기·방문 기본값보다 기존 개인 배정 우선, 측면 버튼 키도 유지" },
   { key = "F07_HISTORY_PRIORITY", test = "F07 existing zoom shortcuts beat the new history keys after a settings edit", input = "확대에 Ctrl+Z, Ctrl+Y 또는 Ctrl+Shift+Z 지정 후 다른 키 수정과 저장", expected = "저장 전후 모두 기존 확대 우선" },

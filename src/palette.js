@@ -153,7 +153,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
   function options() {
     const {state, data}=current();
     const op=(command,group,name,id)=>({command,group,name,key:id && shortcut(id)});
-    const items=[op("add","노드 뷰","노드 추가…")];
+    const items=[op("add","노드 뷰","노드 추가…","node.add")];
     if (state.placed.size) items.push(op("remove","노드 뷰","시트에서 제거…"),
       op("fit","노드 뷰","화면에 맞추기","graph.fit"));
     items.push(op("normal","노드 뷰","배율 100%로 복원","graph.zoomReset"),
@@ -335,6 +335,11 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     ["commandPalette.open","커맨드 팔레트",requestCommand],
     ["rule.find","고급 검색",()=>open("find")],
   ]) commands.register({id,title,run,enabled:ready,allowInInput:key=>key.includes("+")});
+  if (!reader) commands.register({
+    id:"node.add",title:"노드 추가",
+    enabled:ctx=>ctx.rulesView && !ctx.menuOpen && ready(),
+    run:()=>open("add"),
+  });
   window.addEventListener(reader?"rulegraph-palette-return":"rulegraph-palette",({detail})=>{
     if (!project || detail?.project!==project || !detail.reader) return;
     if (reader) {

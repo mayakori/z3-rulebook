@@ -39,6 +39,14 @@ single("F09B.PALETTE",async(app,row)=>{
   const visible=()=>page.locator("[data-el]").evaluateAll(a=>a.map(x=>x.dataset.el).sort());
   await page.locator("#sheet-new").click();
   assert.deepEqual(await visible(),[]);
+  await page.locator("#rg-board").focus();
+  await page.keyboard.press("Shift+a");
+  await focus(page);
+  row.addShortcut=await q.getAttribute("placeholder");
+  assert.equal(row.addShortcut,"추가할 노드 또는 명제 선택");
+  await page.locator("[data-result=t]").waitFor();
+  await q.press("Escape");
+  assert.deepEqual(await visible(),[]);
   await page.keyboard.press("Control+b");
   await page.locator("#library[hidden]").waitFor({state:"attached"});
   await page.waitForFunction(()=>{

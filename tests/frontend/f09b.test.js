@@ -43,6 +43,60 @@ afterEach(async()=>{
   vi.restoreAllMocks();
 });
 
+test("F09B Shift A opens the add picker and only Enter places the chosen node",async()=>{
+  await open();
+  const chord={code:"KeyA",shiftKey:true};
+  const board=find("#rg-board");
+  expect(press("a",{code:"KeyA"})).toBe(true);
+  expect(press("A",{...chord,isComposing:true})).toBe(true);
+  find("#find").focus();
+  expect(press("A",chord)).toBe(true);
+  board.focus();
+  expect(press("A",chord)).toBe(false);
+  expect(document.activeElement).toBe(field());
+  expect(field().placeholder).toBe("추가할 노드 또는 명제 선택");
+  expect(find("[data-operation]")).toBeNull();
+  expect(resultIds()).toContain("t");
+  input("증기터빈");
+  expect(press("A",chord)).toBe(true);
+  expect(field().value).toBe("증기터빈");
+  expect((await snapshot()).placed).toEqual([]);
+  press("Escape");
+  expect(document.activeElement).toBe(board);
+  expect((await snapshot()).placed).toEqual([]);
+  expect(press("ㅁ",chord)).toBe(false);
+  input("석유 발전기");
+  press("Enter");
+  expect((await snapshot()).placed).toEqual(["o"]);
+});
+
+test("F09B add shortcut follows the active keymap in commands and help",async()=>{
+  await open();
+  const {shortcuts}=await import("../../src/common.js");
+  const help=find("#help-sheet");
+  const keys=()=>all("[data-operation=add] kbd").map(k=>k.textContent);
+  press("p",{ctrlKey:true});
+  expect(keys()).toEqual(["Shift","A"]);
+  press("Escape");
+  try {
+    shortcuts.applyKeybindings([{command:"node.add",key:"F8"}]);
+    expect(press("A",{shiftKey:true})).toBe(true);
+    press("p",{ctrlKey:true});
+    expect(keys()).toEqual(["F8"]);
+    press("Escape");
+    expect(press("F8")).toBe(false);
+    expect(field().placeholder).toBe("추가할 노드 또는 명제 선택");
+    press("Escape");
+    help.showModal=()=>{help.open=true;}; // jsdom lacks native dialogs
+    find("#help").click();
+    expect(find('[data-help-command="node.add"]').textContent).toBe("F8");
+  } finally {
+    help.open=false;
+    delete help.showModal;
+    shortcuts.applyKeybindings([]);
+  }
+});
+
 test("F09B favorites a temporary card by shortcut without committing the preview",async()=>{
   await open();
   find("#favorites-tab").click();

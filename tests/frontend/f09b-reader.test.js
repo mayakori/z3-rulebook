@@ -13,6 +13,8 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   await vi.waitFor(()=>expect(find(".reading")).toBeTruthy());
   find(".reading").focus();
   const press=(key,options)=>document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true,...options}));
+  expect(press("A",{shiftKey:true,code:"KeyA"})).toBe(true);
+  expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
   press("f",{ctrlKey:true});
   const input=find("#palette-query"), host=find("#command-palette"), tool=find("#palette-tool");
   const type=text=>{input.value=text;input.dispatchEvent(new Event("input"));};

@@ -22,6 +22,7 @@ export function readerKeybindings(shared = DEFAULT_KEYBINDINGS) {
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
+  { command: "node.add", key: "Shift+A", when: "rulesView && !inputFocused", fallback: true },
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
@@ -86,6 +87,7 @@ export function keyEventToSpec(event) {
     key = "Minus";
   } else if (code === "Digit0" && !shiftKey) key = "0";
   else if (ctrl && !shiftKey && code === "KeyT" && key === "ㅅ") key = "T";
+  else if (shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && code === "KeyA" && key === "ㅁ") key = "A";
   else if (key === " ") key = "Space";
   else if (key.length === 1) key = key.toUpperCase();
 
