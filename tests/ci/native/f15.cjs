@@ -2,7 +2,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
-const { single, openReader, closeReader } = require("./windows.cjs");
+const { single, openReader } = require("./windows.cjs");
 const { base, wait, fmt, children, post, note, fixture, selectFolder } = require("./native.cjs");
 const openSettings = require("./settings.cjs");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
@@ -316,55 +316,6 @@ async function controls(app,{page, h, name}) {
   return name;
 }
 
-// The input desktop stays untouched. Resolve the destination from the app
-// thread's active HWND and WebView child before issuing a system command.
-async function activeWindows(app, reader) {
-  const other = await openReader(app);
-  const handles = [app.handle, reader.win.h, other.win.h];
-  const thread = user.func("uint32 __stdcall GetWindowThreadProcessId(void*,void*)");
-  const gui = user.func("int __stdcall GetGUIThreadInfo(uint32,void*)");
-  const ancestor = user.func("void* __stdcall GetAncestor(void*,uint32)");
-  const getWindow = user.func("void* __stdcall GetWindow(void*,uint32)");
-  const tid = thread(app.handle,null);
-  assert.ok(tid);
-  const observations = [];
-  for (const h of handles) {
-    global.checkDesktop("caption",h,app.pid);
-    assert.equal(thread(h,null),tid);
-    assert.equal(getWindow(h,4),null,"unexpected GW_OWNER");
-    const page = [app.page,reader.page,other.page][handles.indexOf(h)];
-    const target = page.locator(h===app.handle ? "#rg-board" : ".reading");
-    await target.click({position:{x:8,y:8}});
-    const info = Buffer.alloc(72); // GUITHREADINFO, Win64
-    info.writeUInt32LE(info.length);
-    const active = await wait("active root and focused WebView",()=>{
-      assert.ok(gui(tid,info));
-      const root = ffi.decode(info,8,"void*");
-      const focus = ffi.decode(info,16,"void*");
-      assert.ok(root && focus);
-      assert.equal(fmt(root),fmt(h), "clicked HWND must be active");
-      assert.equal(fmt(ancestor(focus,2)),fmt(root));
-      return root;
-    });
-    const focus = ffi.decode(info,16,"void*");
-    const command = code => {
-      assert.ok(send(active,0x112,code,0,2,3000,Buffer.alloc(8)));
-      note("system command",code,fmt(active),handles.map(w=>!!maximized(w)));
-    };
-    command(0xf030); // SC_MAXIMIZE
-    await wait("active maximized "+fmt(active),()=>maximized(active));
-    await page.locator('.titlebar [data-action=toggle][title="복원"]').waitFor();
-    const states = handles.map(w=>!!maximized(w));
-    assert.deepEqual(states,handles.map(w=>fmt(w)===fmt(h)));
-    command(0xf120); // SC_RESTORE
-    await page.locator('.titlebar [data-action=toggle][title="최대화"]').waitFor();
-    await wait("restore active",()=>handles.every(w=>!maximized(w) && !iconic(w)));
-    observations.push({active:fmt(active),focus:fmt(focus),states});
-  }
-  await closeReader(app,other);
-  return observations;
-}
-
 single("F15.CAPTION",async (app,row) => {
   const main = app.page;
   const monitor=user.func("void* __stdcall MonitorFromWindow(void*,uint32)");
@@ -390,7 +341,6 @@ single("F15.CAPTION",async (app,row) => {
     && document.activeElement.id==="rg-board",null,{timeout:3000});
   const reader = await openReader(app);
   assert.ok(reader.win.title.includes("Z3 Rulebook"));
-  row.activation = await activeWindows(app,reader);
   // Q14 only exposes a removal button for an already-pinned document.
   // Verify both states, then exercise all four tools at every zoom and width.
   const tools = reader.page.locator(".titlebar header button:visible");

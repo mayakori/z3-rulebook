@@ -191,18 +191,19 @@ mod tests {
 
     #[test]
     fn dev_main_shows_only_the_task_but_readers_keep_the_document() {
-        let task = "Rulegraph · main c890073";
-        for port in [1420, 1421] {
-            let suffix = format!(" [{task} · {port}]");
-            assert_eq!(window_title("main", "Z3 Rulebook", task, &suffix), task);
-            assert_eq!(
-                window_title("main", "Z3 Rulebook — 발전 설비", task, &suffix),
-                task
-            );
-            assert_eq!(
-                window_title("reader-1", "출력 상한 — Z3 Rulebook", task, &suffix),
-                format!("출력 상한 — Z3 Rulebook{suffix}")
-            );
+        for task in ["F13 단축키 설정", "F15 제목 표시줄", "Rulegraph · main c890073"] {
+            for port in [1420, 1421] {
+                let suffix = format!(" [{task} · {port}]");
+                assert_eq!(window_title("main", "Z3 Rulebook", task, &suffix), task);
+                assert_eq!(
+                    window_title("main", "Z3 Rulebook — 발전 설비", task, &suffix),
+                    task
+                );
+                assert_eq!(
+                    window_title("reader-1", "출력 상한 — Z3 Rulebook", task, &suffix),
+                    format!("출력 상한 — Z3 Rulebook{suffix}")
+                );
+            }
         }
     }
 

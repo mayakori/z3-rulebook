@@ -15,16 +15,11 @@ pub struct Hidden(Mutex<Vec<String>>);
 pub fn hide(app: &AppHandle) {
     let state = app.state::<Hidden>();
     let mut hidden = state.0.lock().unwrap();
-    // Hiding a window can activate the next one. Snapshot the active root
-    // before hiding anything, including when WebView2 owns keyboard focus.
-    let windows = app.webview_windows();
-    let focused = windows.iter()
-        .find(|(_, window)| crate::workspace::control::desktop::focused(window))
-        .map(|(label, _)| label.clone());
-    for (label, window) in windows {
+    for (label, window) in app.webview_windows() {
         if window.is_visible().unwrap_or(false) {
+            let focused = window.is_focused().unwrap_or(false);
             if window.hide().is_ok() {
-                if focused.as_ref() == Some(&label) {
+                if focused {
                     hidden.insert(0, label);
                 } else {
                     hidden.push(label);

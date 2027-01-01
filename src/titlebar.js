@@ -58,16 +58,6 @@ function trackLayout(bar, toolbar) {
   };
 }
 
-// A WebView can receive a press while a sibling HWND is still active.
-// Never infer activation from DOM focus, which also changes during refresh.
-export function trackActivation(target, invoke) {
-  const press = event => {
-    if (event.isTrusted) void invoke("activate");
-  };
-  target.addEventListener("pointerdown", press, true);
-  return () => target.removeEventListener("pointerdown", press, true);
-}
-
 export function installTitlebar(icon) {
   if (!window.__RULEGRAPH_CAPTION__) return;
   const html = document.documentElement;
@@ -92,7 +82,6 @@ export function installTitlebar(icon) {
   html.classList.add("rg-framed");
   const stopLayout = trackLayout(bar, toolbar);
   const invoke = action => window.__TAURI__.core.invoke("caption_action", { action });
-  const stopActivation = trackActivation(window, invoke);
   function update(maximized) {
     if (typeof maximized !== "boolean") return;
     const name = maximized ? "복원" : "최대화";
@@ -125,7 +114,6 @@ export function installTitlebar(icon) {
   for (const type of events) window.addEventListener(type, syncState);
   syncState();
   window.addEventListener("pagehide", () => {
-    stopActivation();
     stopLayout();
     for (const type of events) window.removeEventListener(type, syncState);
   }, { once:true });

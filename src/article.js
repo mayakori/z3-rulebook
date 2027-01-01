@@ -332,8 +332,7 @@ function display(data,page,locked=false){
   const editingId=editor.editing() && (refresh ? search.origin()?.id ?? part?.id :
     page?.root===data.doc.id ? page.id : undefined);
   const fragment=page?.fragment || (!page && !same && data.fragment);
-  // A background WebView retains its last active element across window switches.
-  const restoreFocus=refresh && document.hasFocus() && !!document.activeElement?.closest(".reading");
+  const restoreFocus=refresh && !!document.activeElement?.closest(".reading");
   const previous=part;
   const editingText=view?.state.doc.toString();
   if(refresh)page={...position.capture(),id:part?.id};
