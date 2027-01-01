@@ -635,6 +635,8 @@ cases = [
   {key="PARTIAL", test="workspace::codex::tests::retains_partial_edits_when_the_answer_fails", input="저장 후 화면 반영과 응답 실패", expected="저장된 변경 ID와 화면 확인 안내 보존"},
   {key="RESUME", test="workspace::codex::tests::full_access_resumes_only_the_named_thread", input="전체 액세스 대화 생성과 같은 ID 재개, 다른 ID와 권한 불일치", expected="최초 생성에만 앱 도구 등록, 권한과 대상이 일치할 때만 재개"},
   {key="TOOL", test="workspace::codex::tests::only_current_turn_can_execute_a_tool_once", input="다른 스레드·턴 및 중복 호출", expected="현재 대화와 턴에 묶인 도구만 한 번 실행"},
+  {key="VIRTUAL",test="workspace::codex::focus::tests::prefer_local_codex_and_keep_the_first_shell_cloaked_fallback",input="셸 숨김 창 2개, 앱 및 상속 숨김, 현재 데스크톱 창",expected="현재 창 우선, 없으면 셸 숨김 중 가장 앞선 Codex 창만 선택"},
+  {key="FOREGROUND",test="workspace::codex::focus::tests::foreground_success_requires_a_visible_window",input="전환 요청 뒤 여전히 숨겨진 창, 포커스 거절, 정상 활성화",expected="실제로 표시된 포그라운드 창만 성공"},
   {key="FOCUS", test="workspace::codex::tests::identifies_codex_windows_by_package_not_caption", input="Windows 패키지 ID·표시 이름·다른 게시자", expected="설치된 Codex 패키지 창만 포커스 대상으로 인정"},
   {key="LINK", test="workspace::codex::tests::names_the_folder_session", input="한국어 폴더명", expected="기존 세션 제목 규칙 유지, 창 전환에 대화 링크 사용 폐기"},
   {key="REF", test="workspace::codex::tests::validates_reference_shape_and_location", input="예시 노드와 표 파일 위치·중첩 필드·버전 누락·검사 실행 ID 변경", expected="파일과 위치를 대조하고 불필요한 필드 거부"},

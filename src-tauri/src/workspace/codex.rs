@@ -61,7 +61,8 @@ pub async fn codex_focus(window: WebviewWindow, project: String) -> Result<(), S
     )?;
     #[cfg(windows)]
     if !cfg!(test) && std::env::var_os("RULEGRAPH_CI_DATA_ROOT").is_none() {
-        return focus::activate();
+        return tauri::async_runtime::spawn_blocking(focus::activate)
+            .await.map_err(|_| "Codex 창을 확인하지 못했습니다.")?;
     }
     Err("격리 검사에서는 Codex 창으로 전환하지 않습니다.".into())
 }
