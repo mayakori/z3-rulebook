@@ -245,6 +245,8 @@ def verdict(row, run_id, sha, upgrade):
         for st in states
     ):
         return "FAIL"
+    if row.get("defaultRuntimeLaunch") != "PASS":
+        return "BLOCKED"
     return "PASS" if all(isolated(state) for state in states) else "BLOCKED"
 
 

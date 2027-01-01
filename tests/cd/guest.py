@@ -66,22 +66,6 @@ def runtime():
     return ""
 
 
-def runtime_path(root, registered):
-    pattern = r"[0-9]+(?:\.[0-9]+){3}"
-    if not re.fullmatch(pattern, registered) or not root.is_dir():
-        return None
-    versions = [
-        p
-        for p in root.iterdir()
-        if re.fullmatch(pattern, p.name)
-        and p.resolve() == p
-        and all((p / f).is_file() for f in ("msedgewebview2.exe", "msedge.dll"))
-    ]
-    if root / registered in versions:
-        return root / registered
-    return versions[0] if len(versions) == 1 else None
-
-
 def wait_for(check, seconds, reason):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -121,18 +105,51 @@ def active_children(desktop):
     return counts[10] - 1
 
 
-def app_test(desktop, tag, exe, data, restore, webview):
+def window_classes(desktop, process_id):
+    find = desktop.win(
+        desktop.u, "FindWindowExW", w.HWND, w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR
+    )
+    cls = desktop.win(desktop.u, "GetClassNameW", c.c_int, w.HWND, w.LPWSTR, c.c_int)
+    hwnd = None
+    names = []
+    for _ in range(128):
+        hwnd = find(None, hwnd, None, None)
+        if not hwnd:
+            break
+        pid = w.DWORD()
+        desktop.pidof(hwnd, c.byref(pid))
+        if pid.value == process_id:
+            name = c.create_unicode_buffer(128)
+            if cls(hwnd, name, len(name)):
+                names.append(name.value)
+    return names
+
+
+def app_test(desktop, tag, exe, data, restore):
     # Exercise the exact registered action without launching the Explorer shell.
     private_desktop(desktop, tag)
     start = time.monotonic()
     # Turn missing-DLL dialogs into immediate loader errors on the private desktop.
     c.windll.kernel32.SetErrorMode(3)
     env = os.environ.copy()
-    if webview:
-        env["WEBVIEW2_BROWSER_EXECUTABLE_FOLDER"] = str(webview)
+    env.pop("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", None)
     proc = subprocess.Popen(
         [exe] if restore else [exe, "--open-folder", data], cwd=exe.parent, env=env
     )
+    try:
+        return check_running_app(desktop, tag, exe, data, proc, start)
+    except Exception as exc:
+        if proc.poll() is not None:
+            raise
+        try:
+            classes = window_classes(desktop, proc.pid)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+        raise ValueError(f"{exc}; window classes={classes}") from exc
+
+
+def check_running_app(desktop, tag, exe, data, proc, start):
     state = Path(os.environ["LOCALAPPDATA"]) / "GameRules"
     directory = state / "control-v2"
 
@@ -228,22 +245,8 @@ def install(desktop, tag, manifest, row):
 
     require(clean() and not folder.exists(), "Guest is not clean")
     checks["pristine"] = True
-    registered = runtime()
-    webview = runtime_path(
-        Path("C:/Program Files (x86)/Microsoft/EdgeWebView/Application"), registered
-    )
-    if not webview:
-        row.update(
-            status="BLOCKED", reason="Guest WebView2 unavailable; networking disabled"
-        )
-        return
-    override = webview.name != registered
-    row["defaultRuntimeLaunch"] = "BLOCKED" if override else "NOT_RUN"
-    row["webview"] = {
-        "registered": registered,
-        "installed": webview.name,
-        "override": override,
-    }
+    row["defaultRuntimeLaunch"] = "NOT_RUN"
+    row["webview"] = {"registered": runtime(), "override": False}
     original = {}
     for key in ("previous", "setup"):
         if key not in manifest:
@@ -274,9 +277,9 @@ def install(desktop, tag, manifest, row):
             all(sha(p) == expected for p, expected in original.items()),
             "Upgrade data lost",
         )
-        row[key] = app_test(
-            desktop, tag, exe, data, restore, webview if override else None
-        )
+        row["defaultRuntimeLaunch"] = "FAIL"
+        row[key] = app_test(desktop, tag, exe, data, restore)
+        row["defaultRuntimeLaunch"] = "PASS"
     checks.update(setup=True, registration=True, files=True)
     if "previous" in manifest:
         checks["upgrade"] = True
@@ -289,8 +292,6 @@ def install(desktop, tag, manifest, row):
     )
     checks["folderCommand"] = True
     checks["app"] = True
-    if not override:
-        row["defaultRuntimeLaunch"] = "PASS"
     private_desktop(desktop, tag)
     subprocess.run([uninstaller, "/S"], timeout=60, check=True)
     wait_for(clean, 30, "Uninstall did not remove registered files or menus")

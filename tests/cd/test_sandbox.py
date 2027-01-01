@@ -1,6 +1,7 @@
 import json
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -49,6 +50,7 @@ def test_sandbox_verdict():
         "run": "abc",
         "status": "PASS",
         "sha256": "xyz",
+        "defaultRuntimeLaunch": "PASS",
         "setup": {"readyMs": 30000, "closeMs": 10000, "remaining": 0},
         "checks": dict.fromkeys(s.REQUIRED, True),
         "isolation": {
@@ -70,6 +72,9 @@ def test_sandbox_verdict():
     assert s.verdict(result, "abc", "xyz", False) == "BLOCKED"
     result["hostIsolation"] = {**result["isolation"], "id": "RGTest-abcdef012345"}
     assert s.verdict(result, "abc", "xyz", False) == "PASS"
+    for status in (None, "BLOCKED"):
+        row = {**result, "defaultRuntimeLaunch": status}
+        assert s.verdict(row, "abc", "xyz", False) == "BLOCKED"
     bad = json.loads(json.dumps(result))
     bad["hostIsolation"]["testInput"] = 1
     assert s.verdict(bad, "abc", "xyz", False) == "FAIL"
@@ -109,17 +114,34 @@ def test_sandbox_guest_refuses_host():
         guest.guard("WDAGUtilityAccount", Path("C:/host"))
 
 
-def test_sandbox_webview(tmp_path):
-    from .guest import runtime_path
+def test_sandbox_webview(monkeypatch, tmp_path):
+    from . import guest
 
-    versions = ["159.0.4402.72", "159.0.4402.78"]
-    assert runtime_path(tmp_path, versions[0]) is None
-    for version in reversed(versions):
-        path = tmp_path / version
-        path.mkdir()
-        (path / "msedgewebview2.exe").touch()
-        (path / "msedge.dll").touch()
-    assert runtime_path(tmp_path, versions[0]).name == versions[0]
-    (tmp_path / versions[0] / "msedge.dll").unlink()
-    assert runtime_path(tmp_path, versions[0]).name == versions[1]
-    assert runtime_path(tmp_path, "../../outside") is None
+    monkeypatch.setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", "stale-path")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(guest, "private_desktop", lambda *args: None)
+    monkeypatch.setattr(guest.c.windll.kernel32, "SetErrorMode", lambda mode: None)
+
+    def launch(args, *, cwd, env):
+        assert "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER" not in env
+        assert env["LOCALAPPDATA"] == str(tmp_path)
+        raise OSError("default launch failed")
+
+    monkeypatch.setattr(guest.subprocess, "Popen", launch)
+    for restore in (False, True):
+        with pytest.raises(OSError, match="default launch failed"):
+            guest.app_test(None, "test", tmp_path / "app.exe", tmp_path, restore)
+
+    proc = Mock(pid=42)
+    proc.poll.return_value = None
+    monkeypatch.setattr(guest.subprocess, "Popen", lambda *args, **kwargs: proc)
+    monkeypatch.setattr(guest, "window_classes", lambda *args: ["#32770"])
+
+    def timeout(*args):
+        raise ValueError("App did not start")
+
+    monkeypatch.setattr(guest, "wait_for", timeout)
+    with pytest.raises(ValueError, match="App did not start.*#32770"):
+        guest.app_test(None, "test", tmp_path / "app.exe", tmp_path, False)
+    proc.terminate.assert_called_once()
+    proc.wait.assert_called_once_with(timeout=10)

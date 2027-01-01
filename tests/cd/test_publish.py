@@ -43,7 +43,6 @@ def test_public_gate():
         "release": "PASS",
         "ci": "PASS",
         "releaseHolds": [],
-        "signatures": "PASS",
         "sandbox": "PASS",
         "approval": "abc",
     }
@@ -54,7 +53,6 @@ def test_public_gate():
         ("releaseHolds", ["D06-MEM-001"]),
         ("release", "BLOCKED"),
         ("ci", "FAIL"),
-        ("signatures", None),
         ("approval", "old"),
         ("sandbox", "BLOCKED"),
     ):

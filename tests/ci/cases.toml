@@ -2329,7 +2329,7 @@ scope = "F01"
 runner = "pytest"
 source = "tests/cd/test_local.py"
 dependencies = ["tests/cd/local.py","tests/cd/hooks.nsh","tests/ci/native/cd.cjs"]
-decisions = ["Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+decisions = ["B00-016","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
 given = "로컬 후보 모의 파일과 격리 측정값"
 keep = "실제 배포 승인과 구분한다."
 cases = [
@@ -2347,15 +2347,15 @@ scope = "F01"
 runner = "pytest"
 source = "tests/cd/test_sandbox.py"
 dependencies = ["tests/cd/sandbox.py","tests/cd/guest.py","tests/ci/desktop.py"]
-decisions = ["Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+decisions = ["B00-015","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
 given = "Windows Sandbox 호스트와 게스트의 모의 결과"
 keep = "사용자 PC에 설치하거나 전역 입력을 보내지 않는다."
 cases = [
   { key="CONFIG", test="test_sandbox_boundaries", input="격리 폴더와 입력 경로", expected="입력 읽기 전용, 결과 폴더만 쓰기 가능" },
   { key="STOP", test="test_sandbox_ownership", input="시작 제한 시간 초과", expected="실행 전용 ID만 종료" },
-  { key="EVIDENCE", test="test_sandbox_verdict", input="다른 후보·결과 누락·프로세스 잔존", expected="잘못된 통과 차단" },
+  { key="EVIDENCE", test="test_sandbox_verdict", input="다른 후보·기본 실행 증거 누락·프로세스 잔존", expected="잘못된 통과 차단" },
   { key="HOST", test="test_sandbox_guest_refuses_host", input="일반 계정 또는 경로", expected="게스트 검사 실행 거부" },
-  { key="WEBVIEW", test="test_sandbox_webview", input="Sandbox WebView2 등록과 실제 버전 불일치", expected="등록 버전 우선, 단일 유효 설치본 외의 모호한 경로 거부" },
+  { key="WEBVIEW", test="test_sandbox_webview", input="WebView2 경로 환경 변수가 남은 게스트에서 첫 실행과 복원", expected="경로를 지정하지 않고 기본 실행 실패 시 창 종류를 기록하고 해당 프로세스 회수" },
 ]
 
 [[behavior]]
@@ -2364,12 +2364,12 @@ scope = "F01"
 runner = "pytest"
 source = "tests/cd/test_publish.py"
 dependencies = ["tests/cd/publish.py","tests/ci/policy.py","tests/cd/sign/src/main.rs","tests/cd/sign/Cargo.lock","tests/cd/sign/Cargo.toml","src-tauri/updater.pub"]
-decisions = ["B00-014","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+decisions = ["B00-015","B00-016","B00-014","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
 given = "공개 릴리스 모의 후보"
 keep = "외부 게시 없이 검사"
 cases = [
   { key="JSON", test="test_public_manifest", input="버전과 설치 파일", expected="정확한 URL과 서명만 허용" },
-  { key="GATE", test="test_public_gate", input="필수 증거 목록, 다른 파일과 보류, 미승인", expected="메모리 추세 제외 7건 필수, 불일치·보류·미승인 게시 거부" },
+  { key="GATE", test="test_public_gate", input="Windows 코드 서명 없이 필수 증거 목록, 다른 파일과 보류, 미승인", expected="메모리 추세 제외 7건 필수, 불일치·보류·미승인 게시 거부" },
   { key="ROUNDTRIP", test="test_public_roundtrip", input="베타 초안·공개·재다운로드 대역", expected="해시 대조 후 공개, 정식판 유지" },
   { key="DRAFT", test="test_public_draft", input="원격 파일 해시 불일치", expected="초안에서 중단" },
 ]
