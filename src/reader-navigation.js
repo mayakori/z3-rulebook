@@ -7,11 +7,19 @@ export function readerScrollHost() {
   return document.documentElement.classList.contains("rg-framed") ? root : document.scrollingElement;
 }
 
+// A fragment belongs to a specific Markdown source. A heading with the
+// same text in whichever tab happens to be first is not a replacement.
+export function fragmentTab({doc,body,extras},id=doc.id){
+  if(id!==doc.id || doc.kind==="note" || body?.trim())return id;
+  const moved=doc.legacyNoteId;
+  if(moved && extras.some(p=>p.id===moved && !p.error && !p.conflict))return moved;
+}
+
 // The native window owns the root ID. A tab visit changes only the right
 // pane. Both sorts of visit belong to the same pair of history stacks.
 export function installReaderNavigation({current, selected, parts, capture, display, select, jump, focus, notify, blocked, closeSearch, pendingRepair, beforeNavigate, tabClick}) {
   const back=[], forward=[], tabs=new Map(), children=new Map();
-  let changing=false,channel,project,generation=0;
+  let changing=false,channel,project,generation=0,departure;
   const pending=()=>changing;
   const canMove=()=>current() && !changing && !blocked();
   const selectable=part=>part && (!part.error || part.recovery);
@@ -41,8 +49,29 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     }
   }
   function remember(element=document.activeElement){
-    const part=selected();
-    return {...capture(),root:current().doc.id,id:part.id,name:part.name,link:identify(element)};
+    const part=selected(),owner=current().doc;
+    // Clearing inline prose can make an existing attachment eligible for
+    // its old address. That is not evidence that this visit moved there.
+    const peers=part?.id===owner.id && owner.kind!=="note" ? current().extras.map(p=>p.id) : undefined;
+    return {...capture(),root:owner.id,id:part?.id,name:part?.name || owner.name,link:identify(element),peers};
+  }
+  // Only the inline body moves. The window, whole-document visits and
+  // links to the definition keep the original root ID.
+  function migrate(from,next,preview){
+    for(const entry of new Set([...back,...forward,...tabs.values(),...children.values(),departure,preview])){
+      if(entry?.root!==from || entry.id!==from)continue;
+      entry.id=next.id;
+      entry.name=next.name;
+      entry.version=next.contentVersion;
+      if(entry.active?.id===from)entry.active={...entry.active,id:next.id};
+      if(entry.link?.kind==="document-tabs" && entry.link.id===from)entry.link.id=next.id;
+    }
+    const key=tabKey(from,from);
+    if(tabs.has(key)){
+      tabs.set(tabKey(from,next.id),tabs.get(key));
+      tabs.delete(key);
+    }
+    controls();
   }
   function record(previous,dir){
     generation++;
@@ -60,7 +89,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
       notify(part?.error || "문서를 확인할 수 없습니다.");
       return false;
     }
-    if(!dir && selected().id===id)return true;
+    if(!dir && selected()?.id===id)return true;
     const previous=remember();
     const last=dir ? stack(dir).at(-1) : tabs.get(tabKey(previous.root,id));
     const position=dir ? last : {...last,link:null,expanded:previous.expanded,facts:previous.facts};
@@ -81,26 +110,26 @@ export function installReaderNavigation({current, selected, parts, capture, disp
       if(current().doc.id!==origin.root)return false;
       const list=parts();
       // A refresh can keep the preview mounted after its origin disappears.
-      // Restore the root's own reading position, never the preview or a
-      // deleted tab's bookmark. A recoverable draft is still a valid origin.
+      // Use a surviving document's position, never the deleted bookmark.
+      // With no tabs, searches of the owner still have a valid origin.
       if(!selectable(list.find(p=>p.id===origin.id))){
-        const root=list[0];
-        if(!selectable(root) || root.id!==origin.root)return false;
-        origin={...tabs.get(tabKey(root.id,root.id)),root:root.id,id:root.id,name:root.name,
+        const fallback=list.find(selectable);
+        if(!fallback)return id==null;
+        origin={...tabs.get(tabKey(origin.root,fallback.id)),root:origin.root,id:fallback.id,name:fallback.name,
           expanded:origin.expanded,facts:origin.facts,link:null};
         repair=null;
       }
       id??=origin.id;
       const target=list.find(p=>p.id===id);
       if(!selectable(target))return false;
-      if(selected().id===id)return true;
+      if(selected()?.id===id)return true;
       select(target,id===origin.id ? {...origin,repair} : {...tabs.get(tabKey(origin.root,id)),
         expanded:origin.expanded,facts:origin.facts});
       return true;
     }
     function commit(){
       if(current().doc.id!==origin.root)return;
-      if(selected().id!==origin.id){
+      if(selected() && selected().id!==origin.id){
         record(origin);
         visit(selected().id);
         // Dismissing a confirmed title keeps the newly visited tab.
@@ -114,11 +143,16 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     if(!id || !canMove())return;
     closeSearch();
     const position=dir ? stack(dir).at(-1) : null;
-    if(id===current().doc.id || (!dir && id===selected().id)){
-      if(tab(position?.id || id,{dir}) && anchor)jump(anchor);
+    if(id===current().doc.id || (!dir && id===selected()?.id)){
+      const target=position?.id || (anchor?fragmentTab(current(),id):id);
+      if(!target || target===current().doc.id && !parts().some(p=>p.id===target)){
+        if(anchor)notify("연결된 구절을 확인할 수 없습니다.");
+        return;
+      }
+      if(tab(target,{dir}) && anchor)jump(anchor,target);
       return;
     }
-    const previous=remember();
+    const previous=departure=remember();
     changing=true;
     generation++;
     controls();
@@ -131,13 +165,13 @@ export function installReaderNavigation({current, selected, parts, capture, disp
       const data=await invoke("navigate_article",{project,from:previous.root,id,...(tabId && tabId!==id && {tabId})});
       if(data?.project!==project || data?.doc?.id!==id)throw Error("문서가 변경되었습니다.");
       record(previous,dir);
-      display(data,position || {});
+      display(data,position || {fragment:anchor});
       if(!dir)visit(id);
-      if(anchor)jump(anchor);
       restoreFocus(position?.link);
     }catch(error){
       notify("이동할 수 없습니다. "+String(error));
     }finally{
+      departure=null;
       changing=false;
       controls();
     }
@@ -185,7 +219,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
   function activate(el,asNew=false){
     if(!canMove())return;
     const {docLink,anchor}=el.dataset;
-    const id=docLink || el.dataset.id || selected().id;
+    const id=docLink || el.dataset.id || selected()?.id;
     const part=parts().find(p=>p.id===id);
     if(part?.error){notify(part.error);return;}
     if(!asNew){
@@ -225,7 +259,7 @@ export function installReaderNavigation({current, selected, parts, capture, disp
         closeSearch();
         const list=parts().filter(selectable);
         if(!list.length)return;
-        const index=list.findIndex(x=>x.id===selected().id);
+        const index=list.findIndex(x=>x.id===selected()?.id);
         tab(list[(index+step+list.length)%list.length].id);
       }});
   }
@@ -244,5 +278,5 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     const command=READER_TAB_COMMANDS[index];
     if(command && selectable(parts()[index]))return shortcuts.localKeys(command)[0];
   }
-  return {bind,pending,opener,tab,tabShortcut,activate,search,generation:()=>generation};
+  return {bind,pending,opener,tab,tabShortcut,activate,search,migrate,generation:()=>generation};
 }

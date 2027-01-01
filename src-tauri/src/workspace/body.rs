@@ -52,8 +52,8 @@ fn replace_body(doc: &Document, raw: &str, body: &str) -> Result<String, String>
 // replacement text for a document it is no longer displaying.
 pub(super) struct Edit {
     ticket: Uuid,
-    id: String,
     file_id: String,
+    detached_from: Option<(String, String)>,
     header_hash: String,
     offset: usize,
     pieces: [Vec<u8>; 2],
@@ -73,7 +73,7 @@ impl Edit {
         raw.split_at(raw[..start].trim_end_matches(['\r', '\n']).len())
     }
 
-    fn new(id: &str, doc: &Document, before: &str, after: &str) -> Self {
+    fn new(doc: &Document, before: &str, after: &str) -> Self {
         let (header, before) = Self::parts(doc, before);
         let (_, after) = Self::parts(doc, after);
         let (a, b) = (before.as_bytes(), after.as_bytes());
@@ -86,8 +86,8 @@ impl Edit {
             .count();
         Self {
             ticket: Uuid::new_v4(),
-            id: id.to_owned(),
             file_id: doc.id.clone(),
+            detached_from: None,
             header_hash: crate::catalog::digest(header),
             offset,
             pieces: [
@@ -146,6 +146,8 @@ impl Edit {
 pub struct Applied {
     pub(super) ticket: String,
     id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    migrated_id: Option<String>,
     content_version: Option<String>,
     expected_version: String,
     pub(super) detail: Option<Detail>,
@@ -227,7 +229,7 @@ impl Workspace {
             .get(label)
             .and_then(|list| list.iter().find(|edit| edit.ticket == token))
             .ok_or(CHANGED)?
-            .id
+            .file_id
             .clone();
         self.publish_body(label, project, &id, BodyChange::Travel { ticket: token, redo })
     }
@@ -259,19 +261,16 @@ impl Workspace {
         if fresh.incomplete_scan {
             return Err(format!("일부 원본을 읽을 수 없습니다. · {id}"));
         }
-        let owner = fresh.find(id).ok_or_else(|| {
+        let doc = fresh.find(id).ok_or_else(|| {
             if let Some(conflict) = fresh.docs.iter().find(|d| d.id == id) {
                 format!("ID 충돌 · {}", conflict.file)
             } else {
                 format!("문서 삭제됨 · {id}")
             }
         })?;
-        if !reader.may_write(owner, &fresh) {
-            return Err(format!("문서의 종류나 연결이 변경되었습니다. · {}", owner.file));
+        if !reader.may_write(doc, &fresh) {
+            return Err(format!("문서의 종류나 연결이 변경되었습니다. · {}", doc.file));
         }
-        // The window and its history keep the owner ID, while write guards
-        // and undo bytes always refer to the physical Markdown source.
-        let doc = fresh.primary(id)?.unwrap_or(owner);
         let bytes = storage::read(&folder.root, &doc.path, storage::MAX_MD).map_err(|_| CHANGED)?;
         let raw = std::str::from_utf8(&bytes).map_err(|_| CHANGED)?;
         if crate::catalog::digest(raw) != doc.source_version {
@@ -298,13 +297,16 @@ impl Workspace {
                     let (file_id, edit, next) = if doc.kind == Kind::Note {
                         let next = replace_body(doc, raw, body)?;
                         replace(&next)?;
-                        (doc.id.clone(), Edit::new(id, doc, raw, &next), next)
+                        (doc.id.clone(), Edit::new(doc, raw, &next), next)
                     } else {
                         // Migrate only on a user write. The verified header stays
                         // byte-identical, and undo restores the original body
                         // inside the new note without undoing its identity.
-                        let (note, before, next) = notes::detach(folder, doc, raw, "기본 설명", body)?;
-                        let edit = Edit::new(id, &note, &before, &next);
+                        let title = notes::detached_name(&fresh, doc);
+                        let (note, before, next) = notes::detach(folder, doc, raw, &title, body)?;
+                        let mut edit = Edit::new(&note, &before, &next);
+                        let header = &raw[..body_offset(doc, raw).0];
+                        edit.detached_from = Some((doc.id.clone(), crate::catalog::digest(header)));
                         (note.id, edit, next)
                     };
                     let ticket = edit.ticket;
@@ -316,6 +318,13 @@ impl Workspace {
                 BodyChange::Travel { ticket, redo } => {
                     if doc.kind != Kind::Note { return Err(CHANGED.into()); }
                     let edit = list.iter_mut().find(|e| e.ticket == ticket).ok_or(CHANGED)?;
+                    if let Some((owner, version)) = &edit.detached_from {
+                        if !fresh.find(owner).is_some_and(|host| {
+                            host.source_version == *version && host.notes.contains(&doc.id)
+                        }) {
+                            return Err(CHANGED.into());
+                        }
+                    }
                     let next = edit.replay(doc, raw, redo)?;
                     folder.dirty.store(true, Ordering::Release);
                     replace(&next)?;
@@ -352,14 +361,29 @@ impl Workspace {
         };
         // A save or undo can change the active image set without a later
         // read_article poll. Bind the same checked snapshot as the response.
-        if let (Some(detail), Ok(mut readers)) = (&detail, self.readers.lock()) {
+        let migrated_id = (id != file_id).then_some(file_id);
+        if let Ok(mut readers) = self.readers.lock() {
             if let Some(live) = readers.get_mut(label) {
-                live.show(detail);
+                // A pending save may finish while this reader is already
+                // elsewhere. Bind the verified new file to its visited owner.
+                if let Some(key) = &migrated_id {
+                    if let Some((kind, tabs)) = live.opened.get_mut(id) {
+                        if content_version.is_some() && folder.catalog.find(id).is_some_and(|host| {
+                            host.kind == *kind && host.notes.contains(key)
+                        }) && !tabs.contains(key) {
+                            tabs.push(key.clone());
+                        }
+                    }
+                }
+                if let Some(detail) = &detail {
+                    live.show(detail);
+                }
             }
         }
         Ok(Applied {
             ticket: ticket.to_string(),
             id: id.to_owned(),
+            migrated_id,
             content_version,
             expected_version,
             detail,

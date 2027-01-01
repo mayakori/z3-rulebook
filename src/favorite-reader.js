@@ -99,7 +99,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
   function layout() {
     caret.hidden = margin.hidden = true;
     markers.replaceChildren();
-    if (!reading?.isConnected || view()) return;
+    if (!part || !reading?.isConnected || view()) return;
     const box = reading.getBoundingClientRect();
     const rect = range?.startContainer.isConnected && range.getBoundingClientRect?.();
     const occupied = new Set(rect ? [Math.round(rect.top)] : []);
@@ -187,7 +187,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
     layout();
   }
   function pick(ev){
-    if(!data || editing() || view() || selected())return;
+    if(!data || !part || editing() || view() || selected())return;
     // Escape closes the window. The reading margin clears the text target
     // so the next Ctrl+D can still refer to the whole document.
     if(ev.target===reading && active && !repair)return clear();
@@ -319,7 +319,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
       speak("위치를 다시 지정했습니다.");
     }
     if (msg.type === "locate") {
-      if(msg.item.id!==part.id && !selectTab(msg.item.id))return;
+      if(msg.item.id!==part?.id && !selectTab(msg.item.id))return;
       $(".markdown-host").focus({preventScroll:true});
       if(document.hasFocus())root.classList.remove("window-blurred");
       if (msg.item.lost || !locate(msg.item)) {
@@ -355,7 +355,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
     if(!next)return;
     reading=$(".reading");
     observer.observe($(".markdown-host"));
-    if(typeof part.body==="string"){
+    if(typeof part?.body==="string"){
       const mapped=parseMarkdown(part).runs;
       // Prefer the same run boundaries as the native pin reconciler.
       runs=!dirty(part.id) && part.runs?.length ? part.runs : mapped;
@@ -365,7 +365,7 @@ export function installFavoriteReader(history, editing, {view,dirty,selectTab,re
       channel = new BroadcastChannel("rulegraph.favorites." + data.project);
       channel.onmessage = receive;
     }
-    if (!old || !locate(old,false)) {
+    if (!old || !part || !locate(old,false)) {
       paint();
       layout();
     } else if (!dirty(part.id) && stars.has(pinKey(old)) && pinKey(old)!==pinKey(active)) {

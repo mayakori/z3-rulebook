@@ -417,9 +417,8 @@ function inspect() {
   const claims = index.links.get(id) || [];
   const defs = claims.filter((r) => r.kind === "definition");
   const { definition, description, excerpt } = n.intro || {};
-  const extraCount = n.notes?.filter(key => key !== n.primaryNoteId).length;
-  const fallback = extraCount
-    ? "추가 세부 문서 " + extraCount + "개"
+  const fallback = n.notes?.length
+    ? "세부 문서 " + n.notes.length + "개"
     : n.intro?.hasBody
       ? "설명에서 원문을 확인할 수 있습니다."
       : "작성된 정의나 설명이 없습니다.";

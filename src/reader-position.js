@@ -55,7 +55,7 @@ export function readerPosition({part,view,active}){
   function restoreSelection(position){
     const saved=position?.selection;
     if(!saved || view() || saved.anchor===saved.head || queryFocused())return;
-    if(position.version!==part().contentVersion || position.id!=null && position.id!==part().id)return;
+    if(!part() || position.version!==part().contentVersion || position.id!=null && position.id!==part().id)return;
     const a=range(saved.anchor),b=range(saved.head);
     if(a && b)document.getSelection().setBaseAndExtent(a.startContainer,a.startOffset,b.startContainer,b.startOffset);
   }
@@ -92,14 +92,14 @@ export function readerPosition({part,view,active}){
       factsLeft:$(".facts").scrollLeft,bodyLeft:$("#body").scrollLeft,
       facts:$(".facts").scrollTop,expanded:$$(".facts details").map(d=>d.open),
       folds:$$(".markdown-host details").map(d=>d.open),anchor:anchor(),selection:selection(),
-      active:active(),version:part().contentVersion};
+      active:active(),version:part()?.contentVersion};
   }
   function reset(position){
     restore=null;
     const scroll=pane();
     const data=part();
-    const same=data.contentVersion===position.version;
-    const a=position.anchor;
+    const same=data?.contentVersion===position.version;
+    const a=data && position.anchor;
     let target=a?.from;
     if(!same && a) {
       const next=a.point && data.body && relocate(a.point,parseMarkdown(data).runs);
@@ -132,7 +132,7 @@ export function readerPosition({part,view,active}){
     }));
   }
   function reveal(from){
-    if(!Number.isInteger(from) || from<0 || from>part().body.length ||
+    if(!Number.isInteger(from) || from<0 || !part()?.body || from>part().body.length ||
        view() && from>view().state.doc.length)return;
     const at=range(from);
     const element=at?.startContainer.parentElement;

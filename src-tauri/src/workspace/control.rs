@@ -418,15 +418,21 @@ impl Service {
         if cmd == "document.read" && a["range"] == "selection" {
             let id = string(q, "windowId")?;
             let binding = ws.binding(id).map_err(|_| "TARGET_CHANGED")?;
-            if project.as_ref() != Some(&binding.project)
-                || binding.id != a["documentId"]
-                || a["includeLinked"] == true
-            {
+            if project.as_ref() != Some(&binding.project) || a["includeLinked"] == true {
                 return Err("TARGET_CHANGED".into());
             }
-            let mut input = with_folder(ws, project.as_deref(), |f| data::open_target(f, a))?;
+            let mut input = with_folder(ws, project.as_deref(), |f| {
+                let target = f.catalog.find(string(a, "documentId")?).ok_or("TARGET_CHANGED")?;
+                if !binding.shows_article(target, &f.catalog) {
+                    return Err("TARGET_CHANGED".into());
+                }
+                data::open_target(f, a)
+            })?;
             input["windowId"] = json!(id);
             let mut selected = ui.call("selection", &input, project.as_deref())?;
+            if selected["documentId"] != input["documentId"] {
+                return Err("TARGET_CHANGED".into());
+            }
             selected["documentVersion"] = input["documentVersion"].clone();
             return Ok(json!({"documents":[selected],"nextCursor":null}));
         }

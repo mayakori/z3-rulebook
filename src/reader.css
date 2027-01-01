@@ -115,6 +115,10 @@
 #rg-workbench .tab-bar { display:flex; min-width:0; background:var(--surface); box-shadow:inset 0 -1px var(--stroke); }
 #rg-workbench #document-tabs { display:flex; flex:1; min-width:0; overflow-x:auto; scrollbar-width:none; }
 #rg-workbench .tab-bar > button { width:27px; flex:none; color:var(--soft); border-inline:var(--hair); }
+#rg-workbench #reader-note-add {
+  width:auto; padding:0 12px; gap:8px; font-size:13px; color:var(--main); border-left:0;
+}
+#rg-workbench #reader-note-add kbd { color:var(--soft); font:11px var(--mono); }
 #rg-workbench .tab-slot { position:relative; display:flex; flex:none; max-width:100%; }
 #rg-workbench .doc-tab {
   display:flex; align-items:center; flex:none; gap:4px; border-right:var(--hair); color:var(--soft);

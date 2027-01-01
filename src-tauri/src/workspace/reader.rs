@@ -67,20 +67,35 @@ impl Reader {
         self.opened.insert(self.id.clone(), (self.kind, tabs));
     }
 
+    // A selection or rename applies to the currently displayed document
+    // only, not to the reader's complete history of visited destinations.
+    pub(super) fn shows_article(&self, doc: &Document, catalog: &Catalog) -> bool {
+        if doc.id == self.id {
+            return doc.kind == self.kind && doc.has_article();
+        }
+        self.shows_tab(&self.id, doc, catalog)
+    }
+
+    fn shows_tab(&self, id: &str, doc: &Document, catalog: &Catalog) -> bool {
+        doc.kind == Kind::Note && self.opened.get(id).is_some_and(|(kind, tabs)| {
+            tabs.contains(&doc.id)
+                && catalog.find(id).is_some_and(|host| {
+                    host.kind == *kind && host.notes.contains(&doc.id)
+                })
+        })
+    }
+
     pub(super) fn may_write(&self, doc: &Document, catalog: &Catalog) -> bool {
         // A visible label, an embedded preview or a guessed ID grants no write
         // access. Recheck the parent relationship against the same locked
         // snapshot as the bytes to publish, including when saving on close.
+        if !doc.has_article() {
+            return false;
+        }
         self.opened
             .get(&doc.id)
             .is_some_and(|(kind, _)| *kind == doc.kind)
-            || (doc.kind == Kind::Note
-                && self.opened.iter().any(|(id, (kind, tabs))| {
-                    tabs.contains(&doc.id)
-                        && catalog
-                            .find(id)
-                            .is_some_and(|host| host.kind == *kind && host.notes.contains(&doc.id))
-                }))
+            || self.opened.keys().any(|id| self.shows_tab(id, doc, catalog))
     }
 }
 
@@ -140,11 +155,10 @@ pub async fn article_embed(
 ) -> Result<Embed, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_reader(&window, &project, |folder, reader| {
-            let target = folder.source(&id)?;
-            let doc = folder.catalog.primary(&id)?.unwrap_or(target);
+            let doc = folder.source(&id)?;
             reader.images.lock().map_err(|_| LOCK_ERROR)?.allow(doc);
             Ok(Embed {
-                target: Target::from(target),
+                target: Target::from(doc),
                 body: doc.body.clone(),
                 body_start: doc.body_start,
                 content_version: doc.source_version.clone(),
@@ -165,8 +179,7 @@ pub async fn article_image(
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_reader(&window, &project, |folder, reader| {
-            let target = folder.source(&id)?;
-            let doc = folder.catalog.primary(&id)?.unwrap_or(target);
+            let doc = folder.source(&id)?;
             reader
                 .images
                 .lock()

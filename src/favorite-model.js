@@ -101,11 +101,18 @@ export function status(pin, byId) {
 
 export function reconcilePins(model, byId, sources = {}) {
   const items = model.items.map((p) => {
-    const doc = byId.get(p.id);
-    if (!doc || (p.kind !== "position" && doc.kind !== p.kind)) return p;
-    const next = { ...p, name: doc.name, file: doc.file || "" };
-    if (p.point && !p.lost && Object.hasOwn(sources, p.id)) {
-      const at = relocate(p.point, sources[p.id]);
+    const original = byId.get(p.id);
+    if (!original || (p.kind !== "position" && original.kind !== p.kind)) return p;
+    // Only an explicit legacy link can move an old owner position. Keep
+    // its origin for opening the reader and leave whole-document pins alone.
+    const moved = p.kind === "position" && p.origin === p.id && original.kind !== "note" &&
+      original.legacyNoteId && original.notes?.includes(original.legacyNoteId) && byId.get(original.legacyNoteId);
+    const doc = moved?.kind === "note" && !moved.conflict ? moved : original;
+    const next = { ...p, id: doc.id, name: doc.name, file: doc.file || "" };
+    // The owner entry retains the line delta for the old Markdown header.
+    const source = Object.hasOwn(sources,p.id) ? p.id : doc.id;
+    if (p.point && !p.lost && Object.hasOwn(sources, source)) {
+      const at = relocate(p.point, sources[source]);
       if (at) next.point = at;
       else next.lost = true;
     }

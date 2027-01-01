@@ -4,8 +4,8 @@ import { bindFolderZoom, waitForZoom } from "./app-zoom.js";
 import { readerAppearance } from "./appearance.js";
 import { installControl } from "./control.js";
 import { installFavoriteReader } from "./favorite-reader.js";
-import { installReaderNavigation } from "./reader-navigation.js";
-import { installReaderHistory } from "./reader-history.js";
+import { fragmentTab, installReaderNavigation } from "./reader-navigation.js";
+import { articleParts, installReaderHistory } from "./reader-history.js";
 import { installPalette } from "./palette.js";
 import { renderFacts } from "./reader-facts.js";
 import { installReaderWidths } from "./reader-width.js";
@@ -26,13 +26,38 @@ function notify(message){
   status.title=status.textContent=message;
   status.classList.add("notice");
 }
+function showFile(){
+  status.textContent=status.title=part?.file || current.doc.file;
+  status.classList.remove("notice");
+}
 function focus(){
   if(view)view.focus();
   else $(".reading")?.focus({preventScroll:true});
 }
+function migrate(from,next){
+  if(states.has(from)){
+    states.set(next.id,states.get(from));
+    states.delete(from);
+  }
+  if(carets.has(from)){
+    carets.set(next.id,{...carets.get(from),version:next.contentVersion});
+    carets.delete(from);
+  }
+  if(mountedId===from){
+    mountedId=next.id;
+    mountedVersion=next.contentVersion;
+    $(".markdown-host").dataset.documentId=next.id;
+  }
+  // Change identity before capturing the page, so neither CodeMirror nor
+  // its selection, IME, or undo history needs to be replaced on detachment.
+  parts=parts.map(p=>p.id===from?next:p);
+  if(part?.id===from)part=next;
+  navigation.migrate(from,next,search.origin());
+  notes.migrate(from,next);
+}
 const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
 const editor=installReaderHistory({
-  current:()=>current,selected,display,paintTabs,notify,
+  current:()=>current,selected,display,paintTabs,notify,migrate,
   noteActive:()=>notes.active(),noteWriting:()=>notes.writing(),finishNote:()=>notes.commit(),
   composing:()=>!!view?.compositionStarted,
   unavailable:()=>unavailable,
@@ -69,6 +94,7 @@ const navigation=installReaderNavigation({
   select(next,page){
     menu.close();
     part=next;
+    showFile();
     mount(page);
   },
 });
@@ -77,7 +103,7 @@ const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || edi
 });
 const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify});
 const search=installReaderSearch({
-  parts:()=>parts,selected,visible:editor.visible,navigation,position,
+  current:()=>current,parts:()=>parts,selected,visible:editor.visible,navigation,position,
   focusBody(anchor){
     // Use the Markdown offset, including markup and UTF-16 characters
     // before the match. Reading mode only needs a caret for the next edit.
@@ -106,6 +132,7 @@ function setup(){
       aria-controls="reader-facts" aria-label="검증 패널 폭"></div>
     <section class="documents">
       <div class="tab-bar">
+        <button id="reader-note-add" aria-label="세부 문서 추가" hidden>세부 문서 추가<kbd></kbd></button>
         <button id="prev-tabs" aria-label="이전 탭 보기" hidden>${ic("left")}</button>
         <div id="document-tabs" role="tablist" aria-label="세부 문서" aria-keyshortcuts="Control+Tab Control+Shift+Tab"></div>
         <button id="next-tabs" aria-label="다음 탭 보기" hidden>${ic("right")}</button>
@@ -115,6 +142,7 @@ function setup(){
       </div>
     </section>`;
   const rail=$("#document-tabs");
+  $("#reader-note-add").onclick=()=>shortcuts.commands.run("reader.newNote");
   // Live settings apply the new keymap after the appearance event.
   window.addEventListener("reader-appearance",()=>queueMicrotask(paintTabs));
   for(const [id,sign] of [["prev-tabs",-1],["next-tabs",1]])
@@ -128,6 +156,7 @@ function setup(){
   rail.onkeydown=ev=>{
     if(ev.target.matches("input") || ev.ctrlKey || ev.altKey || ev.metaKey)return;
     const tabs=parts.filter(p=>!p.error || p.recovery);
+    if(!tabs.length)return;
     const i=tabs.indexOf(part);
     const targets={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1};
     if(!Object.hasOwn(targets,ev.key))return;
@@ -156,8 +185,12 @@ function fitTabs(reveal=false){
 function paintTabs(){
   // Replacing this rail on a body autosave would blur the name input and
   // commit half a Korean syllable. Repaint once the label edit finishes.
-  if(!part || notes.renaming())return;
-  const rail=$("#document-tabs");
+  if(!current || notes.renaming())return;
+  const rail=$("#document-tabs"),add=$("#reader-note-add");
+  rail.hidden=!parts.length;
+  add.hidden=!!parts.length;
+  add.disabled=unavailable || !(current.rootVersion || current.contentVersion);
+  add.querySelector("kbd").textContent=shortcuts.localKeys("reader.newNote")[0] || "";
   const prior=rail.scrollLeft;
   const content=parts.map((p,i)=>{
     const name=noteTitle(p);
@@ -177,7 +210,14 @@ function paintTabs(){
     rail.innerHTML=content;
     rail.dataset.content=content;
     rail.scrollLeft=prior;
-    $(".reading").setAttribute("aria-labelledby","reader-tab-"+parts.indexOf(part));
+    const pane=$(".reading");
+    if(part){
+      pane.setAttribute("role","tabpanel");
+      pane.setAttribute("aria-labelledby","reader-tab-"+parts.indexOf(part));
+    }else{
+      pane.removeAttribute("role");
+      pane.removeAttribute("aria-labelledby");
+    }
     fitTabs(true);
   }
 }
@@ -193,14 +233,16 @@ function mount(page={}){
   }
   if(!notes.renaming())position.clearSelection();
   const source=visible();
-  mountedId=part.id;
-  mountedVersion=source.contentVersion;
-  const text=part.kind==="node" && part.intro?.description;
+  mountedId=part?.id;
+  mountedVersion=source?.contentVersion;
+  const text=current.doc.kind==="node" && current.doc.intro?.description;
   $(".node-description").hidden=!text;
   $(".node-description").textContent=text || "";
   const host=$(".markdown-host");
-  host.dataset.documentId=part.id;
-  const editing=editor.editing() && !unavailable && !part.error && typeof source.body==="string";
+  if(part)host.dataset.documentId=part.id;
+  else delete host.dataset.documentId;
+  host.hidden=!part;
+  const editing=part && editor.editing() && !unavailable && !part.error && !part.conflict && typeof source.body==="string";
   host.tabIndex=editing?-1:0;
   if(editing){
     const caret=page.active && sourceOffset(source,page.active.point);
@@ -217,8 +259,8 @@ function mount(page={}){
       },
       onViewport:()=>requestAnimationFrame(()=>search.refresh()),
     });
-  }else if(typeof source.body==="string")renderMarkdown(source,host);
-  else host.textContent="원본을 확인할 수 없습니다.";
+  }else if(typeof source?.body==="string")renderMarkdown(source,host);
+  else host.textContent=part?"원본을 확인할 수 없습니다.":"";
   for(const link of host.querySelectorAll("[data-doc-link]")){
     link.setAttribute("aria-haspopup","menu");
     link.title="클릭은 현재 창에서, Ctrl+클릭은 새 창에서 열기";
@@ -226,7 +268,7 @@ function mount(page={}){
   }
   editor.tools();
   favorites(current,source,page.active,page.repair);
-  if(unavailable || part.error){
+  if(unavailable || !part || part.error){
     $("#body-edit").disabled=true;
     for(const task of host.querySelectorAll("input[data-task]"))task.disabled=true;
     if(unavailable)favorites.invalidate();
@@ -234,7 +276,8 @@ function mount(page={}){
   widths(current);
   position.reset(page);
 }
-function jump(anchor){
+function jump(anchor,id){
+  if(!part || part.id!==id || part.error || part.conflict)return notify("연결된 구절을 확인할 수 없습니다.");
   const offset=resolveAnchor(visible(),anchor);
   if(offset==null)return notify("연결된 구절을 확인할 수 없습니다.");
   position.reveal(offset);
@@ -255,11 +298,29 @@ function display(data,page,locked=false){
   if(!sameProject && editor.hasChanges()){
     return lockSource("폴더 변경 · 기존 창의 초안을 복사하거나 버리세요.");
   }
+  if(sameProject){
+    editor.confirmMigration(data);
+    const {id,legacyNoteId}=data.doc;
+    // Follow another window's split only to a newly linked note. A file
+    // that already coexisted with the old prose cannot inherit its caret.
+    const newLink=page?.id===id ? page.peers && !page.peers.includes(legacyNoteId)
+      : same && parts.some(p=>p.id===id && p.kind!=="note") && !current.extras.some(p=>p.id===legacyNoteId);
+    if(legacyNoteId && newLink && !data.body?.trim() && !editor.dirty(id)){
+      const next=articleParts(data).find(p=>p.id===legacyNoteId && !p.error && !p.conflict);
+      if(next){
+        migrate(id,next);
+        if(page?.id===id)page={...page,id:next.id};
+      }
+    }
+  }
   const refresh=!page && same;
+  const editingId=editor.editing() && (refresh ? search.origin()?.id ?? part?.id :
+    page?.root===data.doc.id ? page.id : undefined);
+  const fragment=page?.fragment || (!page && !same && data.fragment);
   const restoreFocus=refresh && !!document.activeElement?.closest(".reading");
   const previous=part;
   const editingText=view?.state.doc.toString();
-  if(refresh)page={...position.capture(),id:part.id};
+  if(refresh)page={...position.capture(),id:part?.id};
   if(!same || page?.root)palette.close();
   else palette.suspend();
   if(!refresh || !view)menu.close();
@@ -279,11 +340,12 @@ function display(data,page,locked=false){
   const {doc}=data;
   $("#document-title").textContent=$("#document-title").title=doc.name;
   document.title=doc.name+" — Rulegraph"+(window.__RULEGRAPH_DEV_SUFFIX__ || "");
-  status.textContent=status.title=data.primaryNote?.file || doc.file;
-  status.classList.remove("notice");
   renderFacts(data);
-  parts=editor.bind(data);
-  part=parts.find(x=>x.id===page?.id && (!x.error || x.recovery)) || parts[0];
+  parts=editor.bind(data,editingId);
+  const target=fragment ? fragmentTab(data) : page?.id;
+  part=parts.find(x=>x.id===target && (!x.error || x.recovery)) ||
+    parts.find(x=>!x.error && !x.conflict) || parts[0];
+  showFile();
   notes.refresh();
   if(locked){
     editor.missing("원본 확인 불가");
@@ -292,7 +354,7 @@ function display(data,page,locked=false){
   }
   // A new source version for the text already in CodeMirror must not
   // replace its DOM, undo stack, IME session, caret or link completion.
-  const keepEditor=refresh && view && !locked && !part.error && page.id===part.id &&
+  const keepEditor=refresh && view && editor.editing() && part && !locked && (!part.error || part.recovery) && page.id===part.id &&
     previous.kind===part.kind && (part.kind==="note" || previous.name===part.name) &&
     previous.intro?.description===part.intro?.description &&
     editingText===visible().body;
@@ -306,10 +368,11 @@ function display(data,page,locked=false){
     favorites(current,source,page.active,page.repair);
     widths(current);
     position.reset(page);
-  }else mount(part.id===page?.id?page:{});
+  }else mount(part?.id===page?.id?page:{});
   palette.refresh();
   if(restoreFocus && !keepEditor)focus();
-  if(!page && data.fragment)jump(data.fragment);
+  if(editingId && !editor.editing() && !locked)notify("편집하던 세부 문서를 찾을 수 없어 열람 모드로 전환했습니다.");
+  if(fragment)jump(fragment,target);
 }
 body.addEventListener("change",ev=>{
   const box=ev.target;
@@ -354,7 +417,13 @@ shortcuts.setContext(()=>({
 registerArticleCommand({project:()=>project,opener:navigation.opener,onError:notify});
 export async function readerControl({command,args,project:target}){
   if(editor.blocked() || editor.writing() || view || editor.dirty(part?.id))throw Error("BUSY");
-  if(!current || unavailable || target!==project || part.id!==args.documentId || revision!==args.revision)
+  if(!current || unavailable || target!==project || revision!==args.revision)
+    throw Error("TARGET_CHANGED");
+  const owner=current.doc.id===args.documentId;
+  if(command==="locate" && owner && args.tabId){
+    if(current.doc.legacyNoteId!==args.tabId || !Number.isInteger(args.bodyLine) || args.bodyLine<1 ||
+      editor.dirty(args.tabId) || !navigation.tab(args.tabId,{locate:true}))throw Error("TARGET_CHANGED");
+  }else if(args.tabId || (part?.id!==args.documentId && !(command==="locate" && owner && !args.line)))
     throw Error("TARGET_CHANGED");
   if(command==="selection"){
     const sel=document.getSelection();
@@ -364,7 +433,7 @@ export async function readerControl({command,args,project:target}){
   }
   if(command!=="locate")throw Error("UNSUPPORTED_COMMAND");
   if(args.line){
-    const line=part.primaryNote && Number.isInteger(args.bodyLine)
+    const line=args.tabId
       ? part.bodyStart+args.bodyLine-1 : args.line;
     const block=$$(".markdown-host [data-row],.markdown-host [data-k]").find(el=>
       !el.closest(".note-embed") && (+el.dataset.row===line || el.dataset.k==="row-"+line));
@@ -376,7 +445,7 @@ export async function readerControl({command,args,project:target}){
     await new Promise(resolve=>requestAnimationFrame(resolve));
     if(!block.isConnected || !block.classList.contains("cli-location"))throw Error("APPLY_UNCONFIRMED:highlight lost");
   }
-  return {documentId:part.id,line:args.line ?? null,highlighted:!!args.line};
+  return {documentId:args.documentId,line:args.line ?? null,highlighted:!!args.line};
 }
 reload().then(()=>installControl(readerControl));
 const interval=setInterval(reload,1250);

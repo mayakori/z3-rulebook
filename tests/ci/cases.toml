@@ -225,7 +225,7 @@ cases = [
   { key="DRAFT", test="F16 editing retains drafts during navigation and guards clipboard races", input="편집하며 탭 전환·복사·붙여넣기", expected="현재 문서 선택 영역에만 붙여넣고 초안은 남긴다." },
   { key="IDENTITY", test="F16 pending publication never retargets another note with identical text", input="반영 확인 전에 같은 본문을 가진 다른 기본 문서로 연결 변경", expected="전체 파일의 예상 버전이 다르면 후속 입력을 새 대상으로 보내지 않고 원문 비교를 제공한다." },
   { key="DETACH", test="F16 first autosave detaches legacy prose without replacing the live editor", input="편집기에서 첫 저장 중 메타데이터, 상대 경로, 한글 조합과 자동완성", expected="파일만 분리하고 새 문서 ID로 활성 편집기와 호출 대상·실행 취소·커서·입력 유지" },
-  { key="MIGRATE_RETURN", test="F16 navigating immediately after legacy typing keeps the saved note and return position", input="이전 본문 편집 직후 다른 원본으로 이동하고 저장 후 뒤로 가기", expected="한 번 저장하고 분리된 문서의 원래 선택 위치로 돌아오며 자동 분리는 추가 방문이 되지 않는다." },
+  { key="MIGRATE_RETURN", test="F16 navigating immediately after legacy typing keeps the saved note and return position", input="이전 본문 편집 직후 다른 원본으로 이동하고 저장 후 뒤로 가기", expected="한 번 저장하고 분리된 문서의 원래 선택 위치로 돌아오며 자동 분리는 추가 방문이 되지 않는다.", covers={task="F16",lesson="F16_WINDOW.MIGRATE_RETURN"} },
   { key="REMOVED_FOCUS", test="F16 removal of the active note cannot pass typing to a same named neighbor", input="첫 문서의 저장이 끝나고 연결 삭제, 동명 문서만 남음", expected="표시 대상이 바뀌면 편집을 종료하고 다른 파일에 입력을 넘기지 않는다." },
   { key="REMOVED_INLINE", test="F16 clearing old prose cannot transfer editing to an existing linked file", input="노드·명제의 기존 본문이 사라지고 이전에 연결한 문서에 구형 주소 표시가 생김", expected="분리해 만든 문서로 오인하지 않고 편집을 멈춘다." },
   { key="REMOVED_BACK", test="F16 returning to a removed source via history never arms a fallback note", input="편집 중 다른 원본에 갔다가 기존 본문이 사라진 문서로 복귀", expected="자동 선택된 보통 문서에는 편집 포커스를 넘기지 않는다." },

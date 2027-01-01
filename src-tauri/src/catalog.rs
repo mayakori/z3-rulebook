@@ -38,15 +38,15 @@ pub struct Document {
     pub notes: Vec<String>,
     // A note can belong to a tab without rewriting its owner's verified YAML.
     #[serde(skip)]
-    pub primary_owner: Option<String>,
-    #[serde(skip)]
-    pub extra_owner: Option<String>,
+    pub tab_owner: Option<String>,
     #[serde(skip)]
     pub tab_order: u64,
-    #[serde(rename = "primaryNoteId", skip_serializing_if = "Option::is_none")]
-    pub primary_note: Option<String>,
+    // Provenance is only for resolving a pre-split line address or bookmark.
+    // It never selects a tab, grants write access or displaces another file.
     #[serde(skip)]
-    pub(crate) ambiguous_primary: bool,
+    from_inline: bool,
+    #[serde(rename = "legacyNoteId", skip_serializing_if = "Option::is_none")]
+    pub legacy_note: Option<String>,
     pub conflict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     created: Option<u64>,
@@ -76,6 +76,10 @@ pub struct NodeIntro {
 impl Document {
     pub fn claim(&self) -> bool {
         matches!(self.kind, Kind::Definition | Kind::Relation)
+    }
+
+    pub fn has_article(&self) -> bool {
+        self.kind == Kind::Note || !self.body.trim().is_empty()
     }
 }
 
@@ -172,23 +176,25 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
     if name.trim().is_empty() {
         return Err("이름이 없습니다.".into());
     }
-    let (primary_owner, extra_owner, tab_order) = if kind == Kind::Note {
+    let (tab_owner, tab_order, from_inline) = if kind == Kind::Note {
         let owner = |key: &str| match y.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) if !s.trim().is_empty() && *s != id => Ok(Some(s.clone())),
             _ => Err(format!("잘못된 세부 문서 연결 · {key}")),
         };
-        let primary = owner("기본대상")?;
+        let legacy = owner("기본대상")?;
         let extra = owner("추가대상")?;
-        if primary.is_some() && extra.is_some() {
+        if legacy.is_some() && extra.is_some() {
             return Err("기본대상과 추가대상을 동시에 지정할 수 없습니다.".into());
         }
-        let order = if extra.is_some() {
+        let from_inline = legacy.is_some() || y.get("이전본문").and_then(Value::as_bool) == Some(true);
+        let target = extra.or(legacy);
+        let order = if target.is_some() {
             y.get("탭순서").map(|n| n.as_u64().ok_or("탭순서에는 정수가 필요합니다."))
                 .transpose()?.unwrap_or_default()
         } else { 0 };
-        (primary, extra, order)
-    } else { (None, None, 0) };
+        (target, order, from_inline)
+    } else { (None, 0, false) };
     let mut nodes = vec![];
     let mut notes = vec![];
     let mut text = String::new();
@@ -238,11 +244,10 @@ pub(crate) fn parse(path: &Path, raw: &str) -> Result<Option<Document>, String> 
         intro,
         nodes,
         notes,
-        primary_owner,
-        extra_owner,
+        tab_owner,
         tab_order,
-        primary_note: None,
-        ambiguous_primary: false,
+        from_inline,
+        legacy_note: None,
         conflict: false,
         created: None,
         modified: None,
@@ -381,18 +386,6 @@ fn batch_registration_bounds_workers_and_preserves_order() {
 impl Catalog {
     pub fn find(&self, id: &str) -> Option<&Document> {
         self.docs.iter().find(|d| d.id == id && !d.conflict)
-    }
-
-    // Keep physical sources intact for the CLI and optimistic concurrency.
-    // Only the reader projects the primary note onto the owner's first tab.
-    pub(crate) fn primary(&self, id: &str) -> Result<Option<&Document>, String> {
-        let d = self.find(id).ok_or_else(|| format!("원본을 찾을 수 없습니다. · {id}"))?;
-        if d.ambiguous_primary {
-            return Err(format!("기본 설명이 중복됩니다. 원본과 연결 문서를 확인하세요. · {}", d.file));
-        }
-        d.primary_note.as_deref().map(|key| {
-            self.find(key).ok_or_else(|| format!("기본 설명 연결을 확인하세요. · {key}"))
-        }).transpose()
     }
 
     pub fn read(root: &Path) -> Result<Self, String> {
@@ -574,46 +567,35 @@ impl Catalog {
         }
         // Existing shared references retain their order. Sort reverse links
         // by declared tab order and ID, independent of filesystem traversal.
-        let mut attached = BTreeMap::<String, Vec<(bool, u64, String, bool)>>::new();
-        let mut excerpts = BTreeMap::new();
+        let mut attached = BTreeMap::<String, Vec<(u64, String, bool)>>::new();
         for note in &docs {
-            let Some(owner) = note.primary_owner.as_ref().or(note.extra_owner.as_ref()) else { continue };
-            let primary = note.primary_owner.is_some();
-            if !types.contains_key(owner) || primary && types[owner] == Kind::Note {
+            let Some(owner) = &note.tab_owner else { continue };
+            if !types.contains_key(owner) {
                 warnings.push(format!("{} · 세부 문서 연결 대상을 확인하세요 ({owner})", note.file));
                 continue;
             }
-            if primary && types.get(owner) == Some(&Kind::Node) {
-                excerpts.insert(note.id.clone(), (crate::markdown::excerpt(&note.body), !note.body.trim().is_empty()));
-            }
             attached.entry(owner.clone()).or_default()
-                .push((!primary, note.tab_order, note.id.clone(), note.conflict));
+                .push((note.tab_order, note.id.clone(), note.from_inline));
         }
         for d in &mut docs {
             let Some(mut links) = attached.remove(&d.id) else { continue };
             links.sort();
-            for (extra, _, id, conflict) in links {
-                if !extra {
-                    if conflict || d.primary_note.is_some() || !d.body.trim().is_empty() {
-                        d.ambiguous_primary = true;
-                        warnings.push(format!("{} · 기본 설명이 중복됩니다 ({id})", d.file));
-                    } else {
-                        d.primary_note = Some(id.clone());
-                        d.notes.retain(|n| *n != id);
-                        d.notes.insert(0, id);
-                    }
-                } else if !d.notes.contains(&id) {
-                    d.notes.push(id);
-                }
-            }
-            if !d.ambiguous_primary {
-                if let (Some(intro), Some(id)) = (&mut d.intro, &d.primary_note) {
-                    if let Some((text,has_body)) = excerpts.remove(id) {
-                        intro.excerpt = text;
-                        intro.has_body = has_body;
+            // An unreadable file could claim the same former body.
+            if !incomplete_scan && !d.has_article() {
+                let mut candidates = links.iter().filter(|(_, _, legacy)| *legacy);
+                if let Some((_, id, _)) = candidates.next() {
+                    if candidates.next().is_none() && types.get(id) == Some(&Kind::Note) {
+                        d.legacy_note = Some(id.clone());
                     }
                 }
             }
+            // Explicit references keep their relative order, even when the
+            // same note also points back. New tabs use positive numbers.
+            let mut seen: BTreeSet<_> = d.notes.iter().cloned().collect();
+            links.retain(|(_, id, _)| seen.insert(id.clone()));
+            let after = links.split_off(links.partition_point(|(order, _, _)| *order == 0));
+            d.notes.splice(..0, links.into_iter().map(|(_, id, _)| id));
+            d.notes.extend(after.into_iter().map(|(_, id, _)| id));
         }
         for d in &docs {
             for id in &d.nodes {

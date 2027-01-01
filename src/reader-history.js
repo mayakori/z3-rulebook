@@ -3,16 +3,18 @@ import { invoke } from "./project.js";
 import { workHistory } from "./work-history.js";
 
 export function articleParts(data){
-  const {doc,primaryNote,project,documents,body,bodyStart,contentVersion,runs}=data;
-  // The first tab keeps the owner's identity; relative Markdown links use
-  // the file that actually contains this body.
-  return [{...doc,primaryNote,file:primaryNote?.file || doc.file,project,documents,body,bodyStart,contentVersion,runs},
-    ...data.extras.map(item=>({...item,kind:"note",name:item.title,project,documents}))];
+  const {doc,project,documents,body,bodyStart,contentVersion,runs}=data;
+  const parts=data.extras.map(item=>({...item,kind:"note",name:item.title,project,documents}));
+  // A standalone note is a document even when empty. A definition only
+  // contributes a tab while it still contains legacy inline Markdown.
+  if(doc.kind==="note" || body?.trim())
+    parts.unshift({...doc,project,documents,body,bodyStart,contentVersion,runs});
+  return parts;
 }
 
 // Draft identity is independent of the claim hosting a tab. Files and
 // versions always come from a successful native read, never from a label.
-export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,composing,unavailable,notify,forget,confirmBody,noteActive,noteWriting,finishNote}){
+export function installReaderHistory({current,selected,display,redisplay,redraw,paintTabs,navigating,composing,unavailable,notify,forget,confirmBody,migrate,noteActive,noteWriting,finishNote}){
   const drafts=new Map();
   const edit=$("#body-edit"),message=$("#body-message"),retry=$("#body-retry"),compare=$("#reader-conflict");
   let project,editing=false,epoch=0,registered,registration=Promise.resolve(true);
@@ -54,14 +56,13 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   const problem=d=>d && (d.missing || d.latest || d.pending || d.error);
   function tools(){
     const part=selected();
-    if(!part)return;
-    const local=drafts.get(part.id);
+    const local=drafts.get(part?.id);
     const label=editing?"열람":"편집";
     edit.innerHTML=ic(editing?"bookOpen":"pencil");
     edit.setAttribute("aria-pressed",String(editing));
     edit.setAttribute("aria-label",label);
     edit.title=label+" 모드로 전환 · "+(shortcuts.localKeys("reader.edit")[0] || "본문 편집");
-    edit.disabled=unavailable() || !!part.error || typeof visible(part).body!=="string";
+    edit.disabled=!part || unavailable() || !!part.error || !!part.conflict || typeof visible(part).body!=="string";
     // A failed document can belong to a previously visited root. Keep its
     // recovery actions reachable even when that root is no longer available.
     const d=problem(local)?local:[...drafts.values()].find(problem);
@@ -96,6 +97,12 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   }
   function reconcile(d,part){
     d.missing=d.latest=null;
+    if(d.pending?.migratedId){
+      // The owner, even if its text later reappears, is no longer the
+      // destination of this write. Only the exact new file can confirm it.
+      d.missing=d.base.file+" · 분리한 문서를 확인할 수 없습니다.";
+      return;
+    }
     if(!part?.contentVersion || part.error || part.kind!==d.base.kind){
       d.missing=d.base.file+" · "+(part?.error || "삭제 또는 ID 충돌");
       return;
@@ -121,7 +128,39 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     if(d.replaced)d.latest=part;
     else d.base=part;
   }
-  function bind(data){
+  function transfer(d,next){
+    const from=d.base.id;
+    drafts.delete(from);
+    d.base=next;
+    d.pending=d.error=d.missing=null;
+    if(d.text!==next.body)drafts.set(next.id,d);
+    migrate(from,next);
+  }
+  // A new ID comes from the write receipt. A matching name, order or
+  // paragraph in a different file is not enough to rebind a live draft.
+  function acceptMigration(d,next){
+    const receipt=d.pending;
+    if(!next || next.id!==receipt.migratedId || drafts.has(next.id) ||
+       next.error || next.conflict || next.kind!=="note" || !next.contentVersion ||
+       next.contentVersion!==receipt.expectedVersion || next.body!==receipt.text)return;
+    transfer(d,next);
+    return next;
+  }
+  function confirmMigration(data){
+    const d=drafts.get(data.doc.id),moved=d?.pending?.migratedId;
+    if(!moved || data.project!==project || data.body?.trim() ||
+       data.doc.legacyNoteId && data.doc.legacyNoteId!==moved)return;
+    return acceptMigration(d,articleParts(data).find(p=>p.id===moved));
+  }
+  async function confirmAway(d,data){
+    // A queued save can run after a link rebound the window. Its detail
+    // describes the destination, not the file published for the old owner.
+    const id=d.pending.migratedId;
+    const note=await invoke("article_embed",{project,id});
+    const verified=acceptMigration(d,{...note,project,documents:data.documents});
+    if(!verified)d.missing=d.base.file+" · 분리한 문서를 확인할 수 없습니다.";
+  }
+  function bind(data,editingId){
     if(data.project!==project){
       history.clear();
       editing=false;
@@ -139,6 +178,10 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
         else parts.push({...d.base,recovery:true,error:d.missing});
       }
     }
+    // A refresh may select another tab to read. Never transfer a typing
+    // session to that fallback, even if both notes have the same title.
+    if(!parts.length || editingId && !parts.some(p=>p.id===editingId &&
+       (p.recovery || !p.error && !p.conflict)))editing=false;
     protect();
     schedule();
     return parts;
@@ -148,16 +191,17 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
       if(d.host===current()?.doc.id || d.base.id===selected()?.id)
         d.missing=d.base.file+" · "+String(error);
     }
-    if(selected())tools();
+    tools();
   }
   function record(ticket,id){
     history.record({
       command:"본문 수정",
       async apply(redo){
-        if(dirty(id))throw Error("자동 저장이 끝난 뒤 다시 시도하세요.");
+        if(dirty(id) || [...drafts.values()].some(d=>d.pending?.migratedId===id))
+          throw Error("자동 저장이 끝난 뒤 다시 시도하세요.");
         epoch++;
         const result=await invoke("travel_article_body",{project,ticket,redo});
-        if(!result?.ticket)throw Error("저장 결과 확인 필요");
+        if(!result?.ticket || result.id && result.id!==id)throw Error("저장 결과 확인 필요");
         forget(id);
         if(result.detail)display(result.detail);
         else {refreshPending=true;tools();}
@@ -185,7 +229,9 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     const data=await invoke("read_article",{revision:0});
     if(!data || data.project!==project)throw Error("원본 확인 불가");
     const id=d.base.id;
-    if(!articleParts(data).some(p=>p.id===id)){
+    if(d.pending?.migratedId){
+      if(data.doc.id!==id)await confirmAway(d,data);
+    }else if(!articleParts(data).some(p=>p.id===id)){
       const part=await invoke("article_embed",{project,id});
       reconcile(d,part);
     }
@@ -203,6 +249,23 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
       const text=d.text;
       const result=await invoke("save_article_body",{project,id,version:d.base.contentVersion,body:text});
       if(!result?.ticket || result.id && result.id!==id)throw Error("저장 결과 확인 필요");
+      if(result.migratedId){
+        const moved=result.migratedId;
+        if(typeof moved!=="string" || moved===id || id!==d.host || d.base.kind==="note" || result.id!==id)
+          throw Error("분리한 문서 ID를 확인할 수 없습니다.");
+        record(result.ticket,moved);
+        d.pending={text,migratedId:moved,expectedVersion:result.contentVersion ?? result.expectedVersion};
+        let data=result.detail;
+        if(!data && result.contentVersion)data=await invoke("read_article",{revision:0}).catch(()=>null);
+        if(data?.project===project && data.doc?.id===current().doc.id && data.revision>=current().revision){
+          if(data.doc.id===id)refresh(data,confirmMigration(data));
+          else{
+            await confirmAway(d,data);
+            refresh(data);
+          }
+        }else refreshPending=true;
+        return;
+      }
       record(result.ticket,id);
       const part=result.detail && articleParts(result.detail).find(p=>p.id===id);
       const version=result.contentVersion ?? part?.contentVersion;
@@ -355,16 +418,19 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
     run:()=>flush(drafts.get(selected().id)),
   });
   window.addEventListener("pagehide",()=>clearTimeout(timer),{once:true});
-  return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,
+  return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,confirmMigration,
     updateNoteState(){protect();schedule();},
-    confirmRename({id,version},detail){
+    confirmRename({id,version},detail,confirmed){
       // Typing can resume in the body while the name is being published.
       // Only the receipt for our own rename can advance that draft's base.
       const d=drafts.get(id);
-      if(!d || problem(d) || d.saving || d.base.contentVersion!==version)return;
-      const next=articleParts(detail).find(p=>p.id===id);
-      if(next?.contentVersion && !next.error && !next.conflict &&
-        next.kind===d.base.kind && next.body===d.base.body)d.base=next;
+      if(d && (problem(d) || d.saving || d.base.contentVersion!==version))return;
+      const next=articleParts(detail).find(p=>p.id===confirmed);
+      if(!next?.contentVersion || next.error || next.conflict || d && next.body!==d.base.body)return;
+      if(id!==confirmed && !drafts.has(confirmed)){
+        if(d)transfer(d,next);
+        else migrate(id,next);
+      }else if(d && id===confirmed && next.kind===d.base.kind)d.base=next;
     },
     async savePending(){
       // A note command owns the guard, including when closing waits on it.
@@ -379,9 +445,9 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
         const data=await invoke("read_article",{revision:0});
         if(!canSave() || current()!==before || selected()!==target || epoch!==stamp || hasChanges() ||
            data?.project!==before.project || data.doc?.id!==before.doc.id || data.revision<before.revision)return false;
-        const next=articleParts(data).find(p=>p.id===target.id);
-        if(!next || next.error || next.conflict || next.kind!==target.kind ||
-           next.contentVersion!==target.contentVersion || next.body!==target.body)
+        const next=target && articleParts(data).find(p=>p.id===target.id);
+        if(target && (!next || next.error || next.conflict || next.kind!==target.kind ||
+           next.contentVersion!==target.contentVersion || next.body!==target.body))
           throw Error("문서가 변경되었습니다. Esc로 취소하고 최신 문서를 확인하세요.");
         display(data);
       }

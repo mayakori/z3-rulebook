@@ -137,8 +137,6 @@ pub struct Article {
 #[derive(Serialize)]
 pub struct Detail {
     body: String,
-    #[serde(rename = "primaryNote", skip_serializing_if = "Option::is_none")]
-    primary_note: Option<reader::Target>,
     #[serde(rename = "rootVersion")]
     root_version: String,
     #[serde(skip)]
@@ -258,11 +256,6 @@ impl Folder {
     fn view(&self) -> View {
         let mut personal = self.personal();
         let mut pin_sources = std::collections::BTreeMap::new();
-        let sources: HashMap<_, _> = self.catalog.docs.iter().filter(|d| !d.conflict)
-            .map(|d| (d.id.as_str(), d)).collect();
-        let source_for = |doc: &Document| {
-            doc.primary_note.as_deref().and_then(|id| sources.get(id)).copied()
-        };
         if let Some(store)=&self.personal {
             personal["visits"] = store.visits();
             personal["visitsReadOnly"] = json!(store.visits_read_only());
@@ -275,9 +268,19 @@ impl Folder {
                 .filter(|p| p["kind"] == "position")
                 .filter_map(|p| p["id"].as_str()).collect();
             let mut budget = 8 * 1024 * 1024;
-            for doc in &self.catalog.docs {
-                let source = source_for(doc).unwrap_or(doc);
-                if !doc.conflict && !doc.ambiguous_primary && wanted.contains(doc.id.as_str()) && source.body.len() <= budget {
+            let sources: HashMap<_, _> = self.catalog.docs.iter().filter(|d| !d.conflict)
+                .map(|d| (d.id.as_str(), d)).collect();
+            for doc in self.catalog.docs.iter().filter(|d| !d.conflict && wanted.contains(d.id.as_str())) {
+                // An empty run list marks a bookmark as lost. Defer relocation
+                // while a partial scan could be hiding its migrated source.
+                if self.catalog.incomplete_scan && !doc.has_article() {
+                    continue;
+                }
+                // Only bookmarks created before a split use the owner's old
+                // address. Physical versions and all current tabs stay separate.
+                let source = doc.legacy_note.as_deref()
+                    .and_then(|id| sources.get(id)).copied().unwrap_or(doc);
+                if source.body.len() <= budget {
                     budget -= source.body.len();
                     pin_sources.insert(doc.id.clone(), markdown::reader_runs(doc, source));
                 }
@@ -296,8 +299,8 @@ impl Folder {
             keybindings: personal["keybindings"].clone(),
             personal,
             pin_sources,
-            document_versions: self.catalog.docs.iter().filter(|d| !d.conflict && !d.ambiguous_primary)
-                .map(|d| (d.id.clone(), navigation::content_version(source_for(d).unwrap_or(d)))).collect(),
+            document_versions: self.catalog.docs.iter().filter(|d| !d.conflict)
+                .map(|d| (d.id.clone(), navigation::content_version(d))).collect(),
         }
     }
 
@@ -369,14 +372,11 @@ impl Folder {
             return Err("원본 폴더를 확인할 수 없습니다.".into());
         }
         let doc = self.source(id)?;
-        let primary = self.catalog.primary(id)?;
-        let source = primary.unwrap_or(doc);
         let mut images = markdown::ReaderImages::default();
-        let html = markdown::render_links(&self.root, source, &mut images, &self.catalog);
+        let html = markdown::render_links(&self.root, doc, &mut images, &self.catalog);
         let extras = doc
             .notes
             .iter()
-            .filter(|key| Some(*key) != doc.primary_note.as_ref())
             .map(|key| {
                 let source = self.source(key).and_then(|note| {
                     (note.kind == Kind::Note).then_some(note)
@@ -451,18 +451,17 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
-            body: source.body.clone(),
-            primary_note: primary.map(reader::Target::from),
+            body: if doc.has_article() { doc.body.clone() } else { String::new() },
             root_version: navigation::content_version(doc),
             images: Arc::new(Mutex::new(images)),
-            body_start: source.body_start,
+            body_start: doc.body_start,
             fragment: None,
             documents: self.catalog.docs.iter().map(reader::Target::from).collect(),
             reader_widths: personal["readerWidths"].clone(),
             document_theme: personal["documentTheme"].clone(),
-            content_version: navigation::content_version(source),
-            runs: markdown::reader_runs(doc, source),
-            source_blocks: markdown::blocks(&source.body),
+            content_version: navigation::content_version(doc),
+            runs: markdown::runs(doc),
+            source_blocks: markdown::blocks(&doc.body),
             keybindings: personal["keybindings"].clone(),
             appearance: personal["appearance"].clone(),
             app_zoom: personal["appZoom"].clone(),

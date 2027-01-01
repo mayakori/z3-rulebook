@@ -529,9 +529,15 @@ async function loseSnapshot(next){
   };
   const saved=write(calls("save_article_body")[0]);
   save=write;
+  // Hold the periodic reader refresh until the user can observe the
+  // unconfirmed write. A successful poll can otherwise resolve it first.
+  const respond=ipc.getMockImplementation();
+  ipc.mockImplementation((cmd,args)=>cmd==="read_article"?null:respond(cmd,args));
   pending.resolve({...saved,detail:null,contentVersion:null,expectedVersion:saved.contentVersion});
-  await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
-  expect(find(".draft-dot")).toBeTruthy();
+  try{
+    await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
+    expect(find(".draft-dot")).toBeTruthy();
+  }finally{ipc.mockImplementation(respond);}
   key("s",{ctrlKey:true});
   await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
   key("s",{ctrlKey:true});

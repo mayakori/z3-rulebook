@@ -142,8 +142,6 @@ export function findTargets({docs, report, mode, hidden=new Set(), placed=new Se
     if (mode==="remove" && (!node || !placed.has(d.id))) return;
     const hits = [
       ...search(d.name,"name"),
-      ...(section?.primaryTitle && section.primaryTitle!==d.name
-        ? search(section.primaryTitle,"name").map(hit=>({...hit,tabTitle:true})) : []),
       ...search(node ? (mode==="find" ? d.intro?.definition : "") : d.text,"text"),
       ...[...(equations.get(d.id)||[])].flatMap(t=>search(t,"formula")),
       ...(section?.blocks.flatMap((block,i) =>

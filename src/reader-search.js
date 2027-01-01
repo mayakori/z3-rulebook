@@ -91,7 +91,7 @@ function highlightComparison(el,hits,chosen){
 // Only the original, the node's own definition and actual comparisons are
 // indexed. Other documents named in the evidence are not search targets.
 function paintFacts(rows,chosen){
-  const hits=rows.filter(row=>!row.section?.title).flatMap(row=>row.hits).filter(hit=>hit.block==null && !hit.tabTitle);
+  const hits=rows.filter(row=>!row.section?.title).flatMap(row=>row.hits).filter(hit=>hit.block==null);
   let destination;
   for(const [field,selector] of [["name","#document-title"],["text","#statement .original,.facts > .line > .value + p"],
       ["formula",".facts .verdict .comparison"]]){
@@ -112,21 +112,25 @@ function paintFacts(rows,chosen){
   return destination;
 }
 
-export function installReaderSearch({parts,selected,visible,navigation,position,focusBody}){
+export function installReaderSearch({current,parts,selected,visible,navigation,position,focusBody}){
   const cache=new WeakMap();
   let session,redraw,restoreInset,bodyMatch,destination,proof;
   // Keep the index tied to the same source snapshot as the Markdown mapping.
   // Drafts replace only their own section, including in an inactive tab.
   function sections(){
     const result=new Map();
-    for(const [index,part] of parts().entries()){
+    // The original and its evidence are searchable even without any notes.
+    // Inline Markdown shares its owner's ID, so index that record only once.
+    const {doc}=current();
+    if(doc.kind!=="note")result.set(doc.id,{doc,blocks:[]});
+    for(const part of parts()){
       if(part.error || part.conflict)continue;
       const source=visible(part);
       let section=cache.get(part);
       if(!section || section.part.body!==source.body){
         const {id,name,file,kind,intro,nodes,text,contentVersion}=part;
         section={doc:{id,name,file,kind,intro,nodes,text,contentVersion},part:source,
-          title:index!==0,primaryTitle:index===0 && part.primaryNote?.name,blocks:markdownBlocks(source)};
+          title:kind==="note",blocks:markdownBlocks(source)};
         cache.set(part,section);
       }
       result.set(part.id,section);
@@ -167,20 +171,20 @@ export function installReaderSearch({parts,selected,visible,navigation,position,
     const current=rows.find(row=>row.hits.includes(chosen));
     if(!current)return false;
     if(session){
-      const tab=chosen.block!=null || chosen.tabTitle || current.section?.title ? current.id : undefined;
+      const tab=chosen.block!=null || current.section?.title ? current.id : undefined;
       if(!session.show(tab))return false;
       if(scroll)position.cancel();
     }
     const fact=paintFacts(rows,chosen);
     destination=fact?.closest("button,p,.comparison,#document-title,#palette-evidence");
-    const id=selected().id;
+    const id=selected()?.id;
     const body=[],titles=[];
     let focus;
     for(const row of rows){
       const {section}=row;
       if(!section)continue;
       for(const hit of row.hits){
-        if(hit.field==="name" && (section.title || hit.tabTitle)){
+        if(hit.field==="name" && section.title){
           const label=$$(".doc-tab").find(el=>el.dataset.id===row.id)?.querySelector("span");
           if(label)titles.push(...titleRanges(label,hit));
           if(hit===chosen)destination=label?.closest(".doc-tab");
@@ -200,7 +204,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position,
     // Repaint without editing mapped Markdown nodes or CodeMirror state.
     let follow=scroll;
     redraw=()=>{
-      if(selected().id!==id || host!==$(".markdown-host"))return;
+      if(selected()?.id!==id || host!==$(".markdown-host"))return;
       const paint=globalThis.CSS?.highlights && new Highlight();
       for(const range of titles)paint?.add(range);
       const rangeFor=body.length && position.ranges();
@@ -231,7 +235,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position,
     }
     return true;
   }
-  const previewing=()=>!!session && session.origin().id!==selected().id;
+  const previewing=()=>!!session && session.origin().id!==selected()?.id;
   function commit(){
     session?.commit();
     if(proof)proof.confirmed=true;
@@ -249,5 +253,5 @@ export function installReaderSearch({parts,selected,visible,navigation,position,
       destination.focus({preventScroll:true});
     }
   }
-  return {sections,begin,reset,cancel,previewing,commit,clear,paint,refresh:()=>redraw?.()};
+  return {sections,begin,reset,cancel,previewing,commit,clear,paint,origin:()=>session?.origin(),refresh:()=>redraw?.()};
 }

@@ -7,6 +7,11 @@ use std::io::Write;
 const CHANGED: &str = "원본이나 세부 문서 연결이 변경되었습니다. 최신 문서를 확인하세요.";
 const BAD_HEADER: &str = "세부 문서의 이름 표기를 안전하게 수정할 수 없습니다.";
 const TOO_LONG: &str = "문서 크기가 4 MiB를 초과합니다.";
+const MAX_TITLE: usize = 120;
+
+fn invalid_title_char(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
 
 fn source(folder: &Folder, doc: &Document, version: &str) -> Result<String, String> {
     if version != doc.source_version {
@@ -99,21 +104,49 @@ fn renamed(doc: &Document, raw: &str, name: &str) -> Result<String, String> {
     Ok(next)
 }
 
+// Automatic splits must not make an existing [[title]] or [[file]] link
+// ambiguous. Use the locked scan, including files added since the last read.
+pub(super) fn detached_name(fresh: &Catalog, owner: &Document) -> String {
+    let mut used = std::collections::HashSet::new();
+    for doc in &fresh.docs {
+        used.insert(doc.name.as_str());
+        // Catalog paths use '/' and end in a case-insensitive .md extension.
+        if let Some((stem, _)) = doc.file.rsplit_once('.') {
+            used.insert(stem);
+            if let Some((_, basename)) = stem.rsplit_once('/') {
+                used.insert(basename);
+            }
+        }
+    }
+    let base: String = owner.name.trim().chars().take(MAX_TITLE)
+        .map(|c| if invalid_title_char(c) { ' ' } else { c })
+        .collect();
+    let base = if base.trim().is_empty() { "문서" } else { base.trim() };
+    let mut number = 1;
+    loop {
+        let suffix = if number == 1 { " 설명".to_owned() } else { format!(" 설명 {number}") };
+        let prefix: String = base.chars().take(MAX_TITLE - suffix.chars().count()).collect();
+        let title = format!("{}{suffix}", prefix.trim_end());
+        if !used.contains(title.as_str()) {
+            return title;
+        }
+        number += 1;
+    }
+}
+
 fn note_header(
     owner: &Document,
     name: &str,
-    order: Option<u64>,
+    order: u64,
     newline: &str,
+    from_inline: bool,
 ) -> (PathBuf, String) {
     let id = Uuid::new_v4();
     let path = owner.path.with_file_name(format!("{id}.md"));
     let key = json!(owner.id);
-    let link = match order {
-        Some(order) => format!("추가대상: {key}\n탭순서: {order}"),
-        None => format!("기본대상: {key}"),
-    };
+    let provenance = if from_inline { "이전본문: true\n" } else { "" };
     let head = format!(
-        "---\n종류: 세부문서\nID: {id}\n이름: {}\n{link}\n---\n",
+        "---\n종류: 세부문서\nID: {id}\n이름: {}\n추가대상: {key}\n탭순서: {order}\n{provenance}---\n",
         json!(name)
     );
     (path, head.replace('\n', newline))
@@ -130,8 +163,7 @@ fn checked_note(folder: &Folder, path: &Path, text: &str) -> Result<Document, St
         .ok_or_else(|| CHANGED.into())
 }
 
-// The owner is unchanged for a new tab or an empty legacy document. Publish
-// the new file once beside it, so relative links keep their original base.
+// Publish a new tab beside its unchanged owner, preserving relative links.
 fn create_file(
     folder: &Folder,
     owner: &Document,
@@ -164,16 +196,16 @@ fn add_tab(
     let order = fresh
         .docs
         .iter()
-        .filter(|d| d.extra_owner.as_deref() == Some(&owner.id))
+        .filter(|d| d.tab_owner.as_deref() == Some(&owner.id))
         .map(|d| d.tab_order)
         .max()
         .unwrap_or(0)
         .checked_add(1)
         .ok_or(CHANGED)?;
-    let (path, text) = note_header(owner, name, Some(order), body::body_offset(owner, raw).1);
+    let (path, text) = note_header(owner, name, order, body::body_offset(owner, raw).1, false);
     let new = checked_note(folder, &path, &text)?;
     if fresh.docs.iter().any(|d| d.id == new.id)
-        || new.extra_owner.as_deref() != Some(&owner.id)
+        || new.tab_owner.as_deref() != Some(&owner.id)
         || new.tab_order != order
     {
         return Err(CHANGED.into());
@@ -182,8 +214,8 @@ fn add_tab(
     Ok(new.id)
 }
 
-// Called under the folder scan guard, after checking the owner's version and
-// the absence of a primary note. The undo pair represents the new note only.
+// Only existing inline text can be split. The undo pair represents the
+// new physical note, independent of all other linked files.
 pub(super) fn detach(
     folder: &Folder,
     owner: &Document,
@@ -191,9 +223,12 @@ pub(super) fn detach(
     name: &str,
     body: &str,
 ) -> Result<(Document, String, String), String> {
+    if owner.kind == Kind::Note || !owner.has_article() || digest(raw) != owner.source_version {
+        return Err(CHANGED.into());
+    }
     let (at, newline) = body::body_offset(owner, raw);
     let (header, original) = raw.split_at(at);
-    let (path, prefix) = note_header(owner, name, None, newline);
+    let (path, prefix) = note_header(owner, name, 0, newline, true);
     let before = format!("{prefix}{original}");
     let after = if body == owner.body {
         before.clone()
@@ -201,28 +236,20 @@ pub(super) fn detach(
         format!("{prefix}{}", body.replace('\n', newline))
     };
     let note = checked_note(folder, &path, &after)?;
-    if note.body != body
-        || note.primary_owner.as_deref() != Some(&owner.id)
-        || owner.kind == Kind::Note
-        || digest(raw) != owner.source_version
-    {
+    if note.body != body || note.tab_owner.as_deref() != Some(&owner.id) {
         return Err(CHANGED.into());
     }
     if before.len() as u64 > storage::MAX_MD {
         return Err(TOO_LONG.into());
     }
-    if original.is_empty() {
-        create_file(folder, owner, raw, &note, &after)?;
-    } else {
-        #[cfg(all(windows, feature = "desktop", not(test)))]
-        let base = crate::pipe::directory()?;
-        #[cfg(not(all(windows, feature = "desktop", not(test))))]
-        let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
-        #[cfg(not(all(windows, feature = "desktop", not(test))))]
-        let base = temp.path().to_owned();
-        control::data::detach_note(folder, &base, owner, raw, header, &note, &after)
-            .map_err(|e| format!("세부 문서를 분리할 수 없습니다. · {e}"))?;
-    }
+    #[cfg(all(windows, feature = "desktop", not(test)))]
+    let base = crate::pipe::directory()?;
+    #[cfg(not(all(windows, feature = "desktop", not(test))))]
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    #[cfg(not(all(windows, feature = "desktop", not(test))))]
+    let base = temp.path().to_owned();
+    control::data::detach_note(folder, &base, owner, raw, header, &note, &after)
+        .map_err(|e| format!("세부 문서를 분리할 수 없습니다. · {e}"))?;
     Ok((note, before, after))
 }
 
@@ -242,12 +269,7 @@ fn edit(
     create: bool,
 ) -> Result<Updated, String> {
     let title = name.trim();
-    if title.is_empty()
-        || title.chars().count() > 120
-        || name
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-    {
+    if title.is_empty() || title.chars().count() > MAX_TITLE || name.chars().any(invalid_title_char) {
         return Err("세부 문서 이름을 한 줄로 1~120자 입력하세요.".into());
     }
     let name = title;
@@ -278,49 +300,31 @@ fn edit(
         .get_mut(window.label())
         .filter(|r| r.project == project && r.id == root_id && r.kind == owner.kind)
         .ok_or(CHANGED)?;
-    let primary = fresh.primary(root_id)?;
-    let doc = if create {
-        owner
-    } else if id == root_id {
-        primary.unwrap_or(owner)
-    } else {
-        if owner.primary_note.as_ref() == Some(&id)
-            || !owner.notes.contains(&id)
-            || !reader
-                .opened
-                .get(root_id)
-                .is_some_and(|(_, tabs)| tabs.contains(&id))
-        {
-            return Err(CHANGED.into());
-        }
-        fresh
-            .find(&id)
-            .filter(|d| d.kind == Kind::Note)
-            .ok_or(CHANGED)?
-    };
+    let doc = fresh.find(&id).ok_or(CHANGED)?;
+    if !create && !reader.shows_article(doc, &fresh) {
+        return Err(CHANGED.into());
+    }
     let raw = source(folder, doc, version)?;
     folder.dirty.store(true, Ordering::Release);
     let saved = if create {
         add_tab(folder, &fresh, owner, &raw, name)?
+    } else if doc.kind != Kind::Note {
+        detach(folder, doc, &raw, name, &doc.body)?.0.id
     } else {
-        if doc.kind == Kind::Note {
-            if doc.name != name {
-                let next = renamed(doc, &raw, name)?;
-                let mut edits = ws.edits.lock().map_err(|_| LOCK_ERROR)?;
-                storage::replace_with_ticket(
-                    &folder.root,
-                    &doc.path,
-                    raw.as_bytes(),
-                    next.as_bytes(),
-                    Uuid::new_v4(),
-                )
-                .map_err(|e| e.to_string())?;
-                if let Some(history) = edits.get_mut(window.label()) {
-                    body::Edit::renamed(history, doc, &raw, &next);
-                }
+        if doc.name != name {
+            let next = renamed(doc, &raw, name)?;
+            let mut edits = ws.edits.lock().map_err(|_| LOCK_ERROR)?;
+            storage::replace_with_ticket(
+                &folder.root,
+                &doc.path,
+                raw.as_bytes(),
+                next.as_bytes(),
+                Uuid::new_v4(),
+            )
+            .map_err(|e| e.to_string())?;
+            if let Some(history) = edits.get_mut(window.label()) {
+                body::Edit::renamed(history, doc, &raw, &next);
             }
-        } else {
-            detach(folder, doc, &raw, name, &doc.body)?;
         }
         id
     };

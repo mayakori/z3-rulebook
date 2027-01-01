@@ -69,11 +69,16 @@ pub(super) fn open_target(f: &Folder, args: &V) -> Res<V> {
     let (start, head, _) = section(&s)?;
     let offset = start.lines().count() + head.lines().count() + 1;
     if let Some(n) = args["line"].as_u64() {
-        // A saved owner link keeps its original line address. Check its
-        // body-relative row against the current physical note before opening.
-        let last = match f.catalog.primary(&doc.id).map_err(|_| "TARGET_CHANGED")? {
-            Some(primary) => offset + source(f, &primary.id)?.0.body.lines().count(),
-            None => s.lines().count(),
+        // Only a uniquely identified former body can satisfy an old owner
+        // address. Never treat the first linked file as its source.
+        let last = if let Some(id) = &doc.legacy_note {
+            let note = source(f, id)?.0;
+            result["tabId"] = json!(id);
+            offset + note.body.lines().count()
+        } else if doc.has_article() {
+            s.lines().count()
+        } else {
+            return Err("TARGET_CHANGED".into());
         };
         if n <= offset as u64 || n > last as u64 {
             return Err("TARGET_CHANGED".into());
@@ -367,7 +372,7 @@ fn physical_docs(f: &Folder) -> Res<Vec<Document>> {
         .catalog
         .docs
         .iter()
-        .filter_map(|d| d.primary_owner.as_ref().or(d.extra_owner.as_ref()))
+        .filter_map(|d| d.tab_owner.as_ref())
         .collect();
     let mut docs = f.catalog.docs.clone();
     for owner in docs.iter_mut().filter(|d| owners.contains(&d.id)) {
@@ -382,25 +387,13 @@ fn physical_docs(f: &Folder) -> Res<Vec<Document>> {
 
 fn check_links(docs: &[Document]) -> Res<()> {
     let kinds = index(docs)?;
-    let mut primaries = HashSet::new();
     for note in docs {
-        let Some(id) = note.primary_owner.as_ref().or(note.extra_owner.as_ref()) else {
+        let Some(id) = &note.tab_owner else {
             continue;
         };
-        if !kinds.contains_key(id)
-            || note.primary_owner.is_some() && (kinds[id] == Kind::Note || !primaries.insert(id))
-        {
+        if !kinds.contains_key(id) {
             return Err(format!("BROKEN_REFERENCE:{} -> {id}", note.id));
         }
-    }
-    if let Some(d) = docs
-        .iter()
-        .find(|d| primaries.contains(&d.id) && !d.body.trim().is_empty())
-    {
-        return Err(format!(
-            "BROKEN_REFERENCE:기본 설명이 중복됩니다. · {}",
-            d.id
-        ));
     }
     Ok(())
 }
@@ -480,29 +473,15 @@ fn stage(f: &Folder, ops: &V, uploads: &HashMap<String, Upload>) -> Res<Draft> {
             if op["documentVersion"] != version(d, &s) {
                 return Err("STALE_STATE".into());
             }
-            if op.get("body").is_some() || op.get("appendParagraph").is_some() {
-                if let Some(note) = f
-                    .catalog
-                    .primary(id)
-                    .map_err(|e| format!("BROKEN_REFERENCE:{e}"))?
-                {
-                    return Err(format!(
-                        "INVALID_REQUEST:기본 설명은 세부 문서 {}의 본문을 수정하세요.",
-                        note.id
-                    ));
-                }
+            if !d.has_article() && (op.get("body").is_some() || op.get("appendParagraph").is_some()) {
+                return Err(format!(
+                    "INVALID_REQUEST:본문은 세부 문서 ID로 수정하세요. 연결된 문서 [{}]",
+                    d.notes.join(", ")
+                ));
             }
             old.insert(d.file.clone(), s.clone());
             docs.retain(|x| x.id != id);
             if kind == "delete" {
-                if let Some(owner) = &d.primary_owner {
-                    if !arr
-                        .iter()
-                        .any(|op| op["op"] == "delete" && op["id"] == *owner)
-                    {
-                        return Err(format!("BROKEN_REFERENCE:{owner} -> {id}"));
-                    }
-                }
                 continue;
             }
             if kind == "move" {

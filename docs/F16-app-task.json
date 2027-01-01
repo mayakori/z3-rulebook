@@ -39,7 +39,8 @@
     "[D11/delay/F08_MAIN.UNPIN] A를 보류하고 같은 대상을 B로 바꾼 뒤 A를 전달한다. B를 보존하고 A의 이력을 추가하지 않는다. (근거 F08_MAIN.UNPIN@d39f0f6 · 작업 검사 F16_NOTES.DELAY)",
     "[D11/loss/F14_CONTROL.REFRESH] 저장 직후 확인 응답을 유실시킨다. 첫 변경의 적용 여부를 확인하고 같은 요청을 다시 보내도 한 번만 기록한다. (근거 F14_CONTROL.REFRESH@7c4e9a0 · 작업 검사 F16_NOTES.RENAME)",
     "[D11/loss/F03_VIEW.LOST_ACK] A를 기록하고 B를 대기시킨 뒤 A의 응답을 잃는다. 재시도 두 번 후에도 B가 최종값이며 A와 B는 각각 한 번만 적용된다. (근거 F18_MAIN.ACK@49d0e55 · 작업 검사 F16_NOTES.LOSS)",
-    "[D11/loss/F03_VIEW.ACK_REVERT] A에서 B로 저장한 뒤 응답 유실 전후에 A로 돌아간다. 같은 대상의 저장 상태를 확인하고, 확인할 수 없으면 마지막 A를 재시도할 때까지 미저장으로 둔다. (근거 F03_VIEW.ACK_REVERT@391c549 · 작업 검사 F16_NOTES.REVERT)"
+    "[D11/loss/F03_VIEW.ACK_REVERT] A에서 B로 저장한 뒤 응답 유실 전후에 A로 돌아간다. 같은 대상의 저장 상태를 확인하고, 확인할 수 없으면 마지막 A를 재시도할 때까지 미저장으로 둔다. (근거 F03_VIEW.ACK_REVERT@391c549 · 작업 검사 F16_NOTES.REVERT)",
+    "[D11/delay/F16_WINDOW.MIGRATE_RETURN] A의 첫 분리 저장 직후 다른 문서 B로 이동한다. 저장 응답의 대상 ID와 버전을 확인한 뒤 A의 이력만 이어 주고 B의 내용과 포커스를 유지한다. (근거 F16_WINDOW.MIGRATE_RETURN@35f9739 · 작업 검사 F16_WINDOW.MIGRATE_RETURN)"
   ],
   "required_checks": [
     "tests",

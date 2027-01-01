@@ -1,8 +1,7 @@
 import { $, $$, shortcuts } from "./common.js";
 import { invoke } from "./project.js";
 
-// An attached first tab keeps the owner's logical ID for visits and saves.
-export const noteTitle=part=>part.primaryNote?.name || (part.kind==="note" ? part.name : "기본 설명");
+export const noteTitle=part=>part?.name;
 const sourceVersion=(create,data,part)=>create ? data.rootVersion ?? data.contentVersion : part.contentVersion;
 
 function suggestedName(data,parts){
@@ -15,15 +14,20 @@ function suggestedName(data,parts){
 // A rejected IPC can mean the reply was lost after publication. The owner
 // version may be unchanged, so never retry a create to find out.
 function confirmedId(before,detail,{create,id,rootId,name},receipt){
-  if(create){
-    // The title alone may belong to a concurrent creator in another window.
-    if(!receipt || before.extras.some(x=>x.id===receipt))return;
-    return detail.extras.find(x=>x.id===receipt && !x.error && x.title===name)?.id;
+  const inline=id===rootId && before.doc.kind!=="note";
+  if(create || inline){
+    // A title is never proof of creation. Only a verified former inline
+    // source has a second way to identify its file after a lost reply.
+    const next=receipt || (!create && detail.doc.legacyNoteId);
+    if(!next || next===rootId || before.extras.some(x=>x.id===next))return;
+    const note=detail.extras.find(x=>x.id===next && !x.error && !x.conflict && x.title===name);
+    if(!create && (detail.body?.trim() || note?.body!==before.body ||
+      detail.doc.legacyNoteId && detail.doc.legacyNoteId!==next))return;
+    return note?.id;
   }
   if(receipt && receipt!==id)return;
-  if(id!==rootId)return detail.extras.find(x=>x.id===id && !x.error && x.title===name)?.id;
-  const note=detail.doc.kind==="note" ? detail.doc : detail.primaryNote;
-  if(note?.name===name && (!before.primaryNote || before.primaryNote.id===note.id))return id;
+  if(id!==rootId)return detail.extras.find(x=>x.id===id && !x.error && !x.conflict && x.title===name)?.id;
+  if(detail.doc.kind==="note" && detail.doc.name===name)return id;
 }
 
 export function installReaderNotes({current,parts,selected,editor,navigation,display,paintTabs,revealTab,focus,notify,blocked}){
@@ -34,9 +38,9 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
   function sameTarget(task){
     const data=current(),part=selected();
     return request===task && data?.project===task.project && data.doc.id===task.rootId &&
-      part?.id===task.id && !part.error && !part.conflict && noteTitle(part)===task.title &&
-      (task.saving || sourceVersion(task.create,data,part)===task.version) &&
-      (!task.primary || task.primary===part.primaryNote?.id);
+      part?.id===task.id && noteTitle(part)===task.title &&
+      (task.create || !part?.error && !part?.conflict) &&
+      (task.saving || sourceVersion(task.create,data,part)===task.version);
   }
   function end(task,restore,detail){
     request=null;
@@ -56,7 +60,7 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
   }
   function refresh(){
     if(!request)return;
-    // A body write can detach the primary note or remove this tab from
+    // A body write can detach legacy Markdown or remove this tab from
     // the latest snapshot. Never attach the name input to the fallback tab.
     if(!sameTarget(request)){
       error.textContent="문서가 변경되었습니다. 최신 문서를 확인하세요.";
@@ -64,7 +68,6 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
     }else if(request.saving && !editor.dirty(request.create?request.rootId:request.id)){
       request.saving=false;
       request.version=sourceVersion(request.create,current(),selected());
-      request.primary=selected().primaryNote?.id;
     }
   }
   function showError(task,message){
@@ -97,6 +100,7 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
         return false;
       }
       const {project,rootId,create}=task,before=current();
+      if(!create && name===task.title)return complete(task,restore);
       const id=create?rootId:task.id;
       const version=sourceVersion(create,before,selected());
       const args={project,rootId,id,version,name,create};
@@ -112,9 +116,12 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
         error.textContent=[result?.error,"변경 여부를 확인하지 못했습니다. 문서 목록을 확인하세요."].filter(Boolean).join(" ");
         return false;
       }
-      if(!create && result?.id===id && result.detail)editor.confirmRename(args,detail);
+      if(!create && result?.id===confirmed && result.detail)editor.confirmRename(args,detail,confirmed);
       complete(task,restore,detail);
-      if(create && navigation.tab(confirmed) && !editor.editing())await shortcuts.commands.run("reader.edit");
+      if(create && navigation.tab(confirmed,{locate:task.id==null})){
+        if(editor.editing())focus();
+        else await shortcuts.commands.run("reader.edit");
+      }
       if(result?.error)notify("최신 문서에서 변경을 확인했습니다.");
       return true;
     }catch(reason){
@@ -133,20 +140,19 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
     if(!name || [...name].length>120)return showError(task,"문서 이름을 1~120자로 입력하세요.");
     error.textContent="";
     // Even a no-op rename would detach legacy inline Markdown on disk.
-    if(!task.create && name===task.title)return complete(task,restore);
+    if(!task.create && (name===task.title || name===task.originalTitle))return complete(task,restore);
     if(task.input)task.input.readOnly=true;
     return task.pending=save(task,name,restore);
   }
   function open(create,origin=document.activeElement){
     const data=current(),part=selected();
     error.textContent="";
-    const task=request={create,project:data.project,rootId:data.doc.id,id:part.id,title:noteTitle(part),
-      version:sourceVersion(create,data,part),saving:editor.dirty(create?data.doc.id:part.id),
-      primary:part.primaryNote?.id,origin};
+    const task=request={create,project:data.project,rootId:data.doc.id,id:part?.id,title:noteTitle(part),
+      version:sourceVersion(create,data,part),saving:editor.dirty(create?data.doc.id:part.id),origin};
     revealTab();
     if(create){
       // The old editor must not receive text intended for the new note.
-      activeTab().focus({preventScroll:true});
+      (activeTab() || $("#reader-note-add")).focus({preventScroll:true});
       $(".reading").inert=true;
       return commit(true);
     }
@@ -186,7 +192,9 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
     input.select();
   }
 
-  const available=()=>!blocked() && !!selected()?.contentVersion && !selected().error && !selected().conflict;
+  const available=(create=false)=>!blocked() && !!current() && (create
+    ? !!sourceVersion(true,current())
+    : !!selected()?.contentVersion && !selected().error && !selected().conflict);
   function tabClick(tab,event){
     const id=tab.dataset.id;
     if(request){
@@ -204,10 +212,16 @@ export function installReaderNotes({current,parts,selected,editor,navigation,dis
   }
   for(const [id,title,create] of [["reader.newNote","새 세부 문서",true],["reader.renameNote","세부 문서 이름 변경",false]]){
     shortcuts.commands.register({id,title,
-      enabled:ctx=>ctx.detailView && !ctx.dialogOpen && available(),
+      enabled:ctx=>ctx.detailView && !ctx.dialogOpen && available(create),
       allowInInput:key=>(key==="f2" || key.includes("+")) && !!document.activeElement?.closest(".cm-content"),
       run:()=>open(create),
     });
   }
-  return {active:()=>!!request,writing:()=>!!request?.sent,renaming:()=>!!request?.input,commit,refresh,tabClick};
+  function migrate(from,next){
+    if(!request?.saving || request.id!==from)return;
+    request.id=next.id;
+    request.originalTitle=request.title;
+    request.title=next.name;
+  }
+  return {active:()=>!!request,writing:()=>!!request?.sent,renaming:()=>!!request?.input,commit,refresh,tabClick,migrate};
 }
