@@ -193,9 +193,11 @@
     const folder = saved?.parent ?? tree.folder;
     const name = saved?.name || target.draftName;
     pendingClose = {target,keyboard,folder,name,pending};
+    const record = tree.find(target.page.origin?.id);
     $("#unsaved-title").textContent = pending.length>1 || pending[0]!==target.page
       ? "이 탭에 남은 미저장 시트를 각각 저장할까요?"
-      : `‘${name}’의 변경 사항을 저장할까요?`;
+      : record ? `‘${record.name}’의 변경 사항을 저장할까요?`
+      : `‘${name}’ 탭을 닫기 전에 저장할까요?`;
     confirmClose.showModal();
   }
   confirmClose.addEventListener("cancel", () => { pendingClose = null; });
@@ -1092,7 +1094,7 @@
     else if (button.id === "issues") review($("#review").hidden);
     else if (button.id === "choose") showPanel("데이터 폴더", "<p>이 목업은 발전 설비 예시로 동작합니다. 실제 폴더나 원본 파일은 변경하지 않습니다.</p>");
     else if (button.id === "help") showPanel("캔버스 도움말", `<p>＋ 또는 Ctrl+T로 탭을 열고 노드를 배치하세요. 노드 카드를 더블클릭하면 하위 시트가 열립니다.</p>
-      <p>탭의 ×를 누르거나 탭을 휠 클릭하면 닫힙니다. 저장하지 않은 작업은 닫기 전에 저장할 수 있습니다.</p>
+      <p>Ctrl+1~8로 왼쪽부터 해당 탭으로, Ctrl+9로 마지막 탭으로 이동합니다. Ctrl+W로 현재 탭을 닫습니다. 브라우저가 키를 먼저 처리하면 해당 탭을 클릭하고 ×나 휠 클릭으로 닫으세요.</p>
       <p>${ic("save")} Ctrl+S로 현재 시트를 저장합니다. 처음 저장할 때는 탐색기의 새 행에서 이름을 입력합니다. Ctrl+Shift+S 또는 Shift+디스켓 클릭으로 다른 이름으로 저장합니다.</p>
       <p>${ic("canvases")} Ctrl+Shift+E로 탐색기를 열고 닫습니다. 캔버스를 열어도 탐색기는 유지됩니다. 폴더나 빈 곳을 우클릭하면 새 캔버스와 폴더를 만듭니다.</p>
       <p>폴더에 놓으면 이동하고 노드 뷰에 놓으면 새 탭으로 열립니다. 폴더를 끌면 접힌 하위 폴더까지 엽니다. Esc로 끌기를 취소합니다.</p>
@@ -1209,6 +1211,9 @@
     S:()=>$("#save").click(),
     "Shift+S":()=>{ stop();saveCurrent({copy:true}); },
     T:()=>$("#sheet-new").click(),
+    W:()=>requestClose(tab.number,true),
+    ...Object.fromEntries(Array.from({length:8},(_,i)=>[i+1,()=>selectTab(tabs[i])])),
+    9:()=>selectTab(tabs.at(-1)),
     "Shift+E":()=>$("#explore").click(),
   };
   document.addEventListener("keydown",event=>{
@@ -1273,7 +1278,7 @@
     else {
       scene(code==="keys" ? 7 : /^[1-9]$/.test(code) ? Number(code) : 6);
       if (code==="keys") {
-        cue("캔버스 단축키","Ctrl+S 저장 · Ctrl+Shift+S 다른 이름으로 저장 · Ctrl+T 새 탭 · Ctrl+Shift+E 탐색기 열기/닫기",
+        cue("캔버스 단축키","Ctrl+S 저장 · Ctrl+Shift+S 다른 이름으로 저장 · Ctrl+T 새 탭 · Ctrl+W 닫기 · Ctrl+1~8 탭 이동 · Ctrl+9 마지막 탭 · Ctrl+Shift+E 탐색기",
           "다른 이름으로 저장",()=>saveCurrent({copy:true}));
       }
       if (code==="files") {

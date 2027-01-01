@@ -1,3 +1,8 @@
+// Ctrl+9 follows the last tab even when there are more than nine tabs.
+export const CANVAS_TAB_KEYS = Array.from({length:8}, (_,i) => ({
+  command: "canvas.tab"+(i+1), key: "Ctrl+"+(i+1),
+}));
+
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
@@ -12,6 +17,9 @@ export const DEFAULT_KEYBINDINGS = [
   },
   { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
   { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.close", key: "Ctrl+W", when: "rulesView && !inputFocused", fallback: true },
+  ...CANVAS_TAB_KEYS.map(binding => ({ ...binding, when: "rulesView && !inputFocused", fallback: true })),
+  { command: "canvas.lastTab", key: "Ctrl+9", when: "rulesView && !inputFocused", fallback: true },
   { command: "canvas.save", key: "Ctrl+S", when: "rulesView && !inputFocused", fallback: true },
   { command: "canvas.saveAs", key: "Ctrl+Shift+S", when: "rulesView && !inputFocused", fallback: true },
   { command: "canvas.toggleExplorer", key: "Ctrl+Shift+E", when: "rulesView && !inputFocused", fallback: true },

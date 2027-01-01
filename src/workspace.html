@@ -355,7 +355,10 @@
             <textarea id="ai-guide-source" aria-label="AI용 데이터 작성 안내 원문" readonly spellcheck="false"></textarea>
           </details>
           <dl>
-            <dt data-help-command="canvas.new"></dt><dd>새 캔버스 탭 열기 · 휠 클릭이나 ×로 닫기 · 왼쪽 위 경로로 상위 시트 이동</dd>
+            <dt data-help-command="canvas.new"></dt><dd>새 캔버스 탭 열기 · 왼쪽 위 경로로 상위 시트 이동</dd>
+            <dt data-help-command="canvas.close"></dt><dd>현재 캔버스 탭 닫기 · 휠 클릭이나 ×로 해당 탭 닫기</dd>
+            <dt>탭 전환</dt><dd id="help-tab-keys"></dd>
+            <dt data-help-command="canvas.lastTab"></dt><dd>마지막 캔버스 탭으로 이동</dd>
             <dt data-help-command="canvas.save"></dt><dd>현재 시트 저장 · 처음 저장하면 탐색기에서 이름 입력</dd>
             <dt data-help-command="canvas.saveAs"></dt><dd>다른 이름으로 저장 · Shift를 누른 채 디스켓 클릭</dd>
             <dt data-help-command="canvas.toggleExplorer"></dt><dd>캔버스 탐색기 열기·닫기 · 우클릭으로 새 캔버스나 폴더 만들기 · F2로 이름 변경</dd>

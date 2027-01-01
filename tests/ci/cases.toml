@@ -100,6 +100,10 @@ cases = [
   {key="RECT",test="F18 rectangle selection uses visible rows, adds with Ctrl and cancels without opening tabs",input="드래그 영역 선택과 Ctrl 추가·Esc 취소",expected="들여쓰기 여백 제외, 선택된 행만 바뀌고 탭 수 유지"},
   {key="EXPLORER",test="F18 Explorer waits for the saved folder and sends only the project and entry IDs",input="저장 대기 중 폴더·캔버스·최상위에서 탐색기 열기",expected="저장 성공 뒤 현재 프로젝트와 항목 ID만 사용"},
   {key="NEWTAB",test="F18 Ctrl+T opens exactly one new tab and respects focus guards and personal keys",input="Ctrl+T·길게 누르기·입력 중·키 변경·해제와 ＋ 클릭",expected="허용된 조작에서만 새 탭 한 개, 원래 탭의 배치 보존"},
+  {key="CLOSETAB",test="F18 Ctrl+W closes only the active canvas and keeps unsaved work and the last tab safe",input="세 탭 중 가운데 저장본에서 Ctrl+W, 키 반복과 한글 ㅈ, 취소·저장 안 함·마지막 탭",expected="현재 탭 하나만 닫기, 다른 배치와 탐색기·저장본 보존, 마지막 탭에서 창 유지"},
+  {key="CLOSEKEY",test="F18 close tab respects input guards and personal shortcuts",input="이름 입력·조합·Ctrl+Shift+W·F8 재지정·해제와 × 클릭",expected="지정된 키만 허용하고 키 해제 후에도 ×로 닫기 가능"},
+  {key="PROMPT",test="F18 close prompt distinguishes a first save from edits to a saved canvas",input="미저장 배경 탭 휠 클릭과 저장 후 수정한 탭 × 클릭",expected="첫 저장은 닫기 전 저장 질문, 저장본은 변경 사항 질문, 취소하면 배치 보존"},
+  {key="TABPOSITION",test="F18 Ctrl+1 through Ctrl+8 switch by position and Ctrl+9 always selects the last tab",input="탭 3개와 10개에서 Ctrl+1~9, 입력·조합·키 변경·해제",expected="1~8은 왼쪽부터 해당 탭, 9는 마지막, 없는 자리는 무시, 배치·탐색기와 탭 이름 유지"},
   {key="NAMES",test="F18 default names distinguish drafts and saved canvases across folders",input="기본 탭·우클릭 생성·저장 사본·재열기",expected="열려 있는 임시 탭과 저장본의 이름 충돌 방지"},
   {key="FOLDERS",test="F18 folder moves never insert a selection row or change the node library",input="폴더 생성과 이동 메뉴",expected="선택 개수 행 없음, 폴더 이동과 패널 보존"},
   {key="PANELS",test="F18 switching tabs preserves the side panels for the current sheet",input="양쪽 스크롤과 명제 정렬 설정 후 탐색기·목록 접기·즐겨찾기 뒤에서 탭 전환",expected="목록 검색 제거, 기존 정렬과 읽던 위치 복원"},
@@ -176,7 +180,7 @@ decisions = ["F08-001","F08-004","F13-013","Q01-014","Q02-014","Q02-021","Q02-02
 given = "비활성 Win32 데스크톱과 발전 설비 사본"
 keep = "입력 데스크톱과 원본 데이터 불변"
 cases = [
-  {key="CANVASES",test="F18.CANVASES",input="두 배치 저장·Ctrl·Shift·사각형 선택·이동·개별 파일 확인·다른 폴더 전환·더블클릭 재열기·휠 클릭·삭제, 폴더 드래그와 새 폴더 이름 입력 직후 캔버스 이동, Ctrl+S·Ctrl+Shift+S·Ctrl+Shift+E·Ctrl+T, 저장·이동·삭제 이력과 폴더 드롭 및 정렬 휠",expected="저장한 두 건만 복원, 삭제 후 열린 시트 유지, 재열기 0건, 선택 행과 불필요한 여백 없음, 첫 드래그로 정확한 폴더 이동, 기본 이름 고유, 폴더별 파일 반영, 새 탭과 독립 사본, 폴더의 두 저장본 열기와 폴더·캔버스 순서 복원, 휠 정렬 시 패널 고정, 잔존 0"},
+  {key="CANVASES",test="F18.CANVASES",input="두 배치 저장·Ctrl·Shift·사각형 선택·이동·개별 파일 확인·다른 폴더 전환·더블클릭 재열기·휠 클릭·삭제, 폴더 드래그와 새 폴더 이름 입력 직후 캔버스 이동, Ctrl+S·Ctrl+Shift+S·Ctrl+Shift+E·Ctrl+T·Ctrl+1·2·9·Ctrl+W, 저장·이동·삭제 이력과 폴더 드롭 및 정렬 휠",expected="저장한 두 건만 복원, 삭제 후 열린 시트 유지, 재열기 0건, 선택 행과 불필요한 여백 없음, 첫 드래그로 정확한 폴더 이동, 기본 이름 고유, 폴더별 파일 반영, 새 탭과 독립 사본, 첫째·둘째·마지막 탭 전환과 현재 탭 닫기, 첫 저장과 수정 확인 구분, 폴더의 두 저장본 열기와 폴더·캔버스 순서 복원, 휠 정렬 시 패널 고정, 잔존 0"},
 ]
 
 [[behavior]]
@@ -1695,7 +1699,7 @@ cases = [
   { key = "LOAD", test = "F05 reads missing corrupt and mixed settings without rewriting them", input = "파일 누락, 잘못된 JSON, 배열에 정상·오류 혼합", expected = "기본값 복귀 또는 오류 항목만 제외, 원본 유지" },
   { key = "MERGE", test = "F05 patches defaults in place and respects explicit fields and unbinds", input = "기존 키 교체, 추가, 해제와 잘못된 항목", expected = "위치·생략 필드 유지, 명시한 값만 변경" },
   { key = "DELTA", test = "F05 keeps custom conditions and unknown entries through edits and reset", input = "충돌·직접 편집 when·미등록 키 및 해제, 변경과 초기화", expected = "양방향 충돌 표시, 편집 때 when 유지, 초기화 때 미등록 항목 보존" },
-  { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵, F를 확대로 바꾸거나 Ctrl+B를 즐겨찾기로 쓴 개인 설정", expected = "기본 F 화면 맞춤, 개인 확대 키 우선, Ctrl+D 즐겨찾기와 Ctrl+B 노드 리스트, Ctrl+T 새 탭, Ctrl+S 저장, Ctrl+Shift+S 사본, Ctrl+Shift+E 탐색기 각 한 건, 배율·배치 삭제와 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
+  { key = "DEFAULT", test = "F05 uses Rulegraph defaults and reserves the Q20 restoration chord", input = "초기 키맵, F를 확대로 바꾸거나 Ctrl+B를 즐겨찾기·Ctrl+W를 화면 맞춤으로 쓴 개인 설정", expected = "기본 F 화면 맞춤, 개인 지정 우선, Ctrl+D 즐겨찾기와 Ctrl+B 노드 리스트, Ctrl+T 새 탭, Ctrl+W 닫기, Ctrl+1~9 전환, Ctrl+S 저장, Ctrl+Shift+S 사본, Ctrl+Shift+E 탐색기 각 한 건, 배율·배치 삭제와 Ctrl+Alt+백틱, 브라우저 전용 키 및 검증 실행 없음" },
   { key = "SETTINGS_ORDER", test = "F13 preserves personal and alternate keys when adding settings and fit defaults", input = "다른 명령의 보조 키에 Ctrl+쉼표와 F를 지정하고 별도 명령 편집", expected = "저장 후에도 기존 개인 조합과 명시적 재지정의 우선순위 유지", decisions = ["F13-013","F13-032","Q28-046"] },
   { key = "FIT_ORDER", test = "F05 adding a default fit shortcut preserves existing custom shortcut priority after edits", input = "화면 맞춤 Delete와 J, 확대 F 등 기존 충돌을 불러오고 다른 키를 편집 후 재적용", expected = "새 기본값으로 인해 개인 설정의 기존 승자가 바뀌지 않음" },
   { key = "Q15_PRIORITY", test = "Q15 existing history assignments win over new navigation and favorite defaults", input = "기존 실행 취소·다시 실행에 Ctrl+D와 Alt+방향키를 배정한 뒤 다른 단축키 저장", expected = "즐겨찾기·방문 기본값보다 기존 개인 배정 우선, 측면 버튼 키도 유지" },
@@ -1829,7 +1833,7 @@ cases = [
   { key = "TWO_TABS", test = "F13 opens appearance and shortcut tabs before folder selection and filters live commands", input = "시작 화면의 도움말 옆 설정 아이콘으로 열기, 두 탭을 왕복하며 설정 열기 검색", expected = "설정 버튼 한 개, 외형·단축키 탭 두 개, 처음 외형에 포커스, 단축키 탭에서 설정 명령 검색" },
   { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
   { key = "OPEN", test = "F13 Ctrl comma opens settings and respects capture, replacement and removal", input = "Ctrl+쉼표로 열기, 검색, F4 재지정과 해제", expected = "조합 중에는 열지 않고 지정된 키만 실행하며 검색 중에는 캡처" },
-  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 설정 열기·실행 취소·다시 실행·즐겨찾기·팔레트·고급 검색·노드 리스트 전환·새 캔버스 탭·저장 표시, Ctrl+Shift에 사본과 탐색기 표시, B·S·T·Z·Y 바인딩 확인, 명령 실행 없음" },
+  { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 설정 열기·실행 취소·다시 실행·즐겨찾기·팔레트·고급 검색·노드 리스트 전환·캔버스 탭 열기·닫기·전환·저장 표시, Ctrl+Shift에 사본과 탐색기 표시, B·S·T·W·1~9·Z·Y 바인딩 확인, 명령 실행 없음" },
   { key = "CAPTURE", test = "F13 captures one full chord cancels with Escape and runs only after closing", input = "앱 확대 키 취소·한글 조합·F8 편집 후 닫고 재열기", expected = "Esc는 입력만 취소, 닫은 뒤 F8에 110% 한 번, 행 복원 가능" },
   { key = "CONFLICT", test = "F13 shows both conflicting commands and supports clearing and restoring a binding", input = "화면에 맞추기의 F를 Ctrl+0으로 지정하고 해제 후 복원", expected = "충돌 1건·두 명령·키보드 배지 2, 해제 기록과 기본 F 복원 반영" },
   { key = "RESET", test = "F13 resets only registered rows after a continuous 900 ms hold", input = "899ms 포인터 취소, 900ms 키보드 유지", expected = "중단하면 유지, 성공 시 미등록 두 항목 보존" },

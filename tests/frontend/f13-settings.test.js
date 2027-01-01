@@ -161,13 +161,21 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo", "favorites.toggle", "commandPalette.open", "rule.find", "library.toggle", "canvas.new", "canvas.save"];
+  const ctrlCommands = [
+    "app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo",
+    "favorites.toggle", "commandPalette.open", "rule.find", "library.toggle", "canvas.new", "canvas.close",
+    ...Array.from({length:8}, (_,i) => "canvas.tab"+(i+1)), "canvas.lastTab", "canvas.save",
+  ];
   expect(ids()).toEqual(ctrlCommands);
   expect(key("s").dataset.state).toBe("bound");
   press("Shift", {ctrlKey:true,shiftKey:true});
   expect(ids()).toEqual(expect.arrayContaining(["canvas.saveAs","canvas.toggleExplorer"]));
   press("Shift", {ctrlKey:true}, "keyup");
   expect(key("t").dataset.state).toBe("bound");
+  expect(key("w").dataset.state).toBe("bound");
+  expect(row("canvas.close").textContent).toContain("현재 캔버스 탭 닫기");
+  for (let i=1;i<=9;i++) expect(key(String(i)).dataset.state).toBe("bound");
+  expect(row("canvas.lastTab").textContent).toContain("마지막 캔버스 탭으로 이동");
   expect(key("b").dataset.state).toBe("bound");
   press("Alt", { ctrlKey: true, altKey: true });
   expect(ids()).toEqual([]);

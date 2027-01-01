@@ -87,6 +87,145 @@ test("F18 Ctrl+T opens exactly one new tab and respects focus guards and persona
   expect(tabs()).toHaveLength(2);
 });
 
+test("F18 Ctrl+W closes only the active canvas and keeps unsaved work and the last tab safe",async()=>{
+  await open();
+  const close=(options={})=>key(document.activeElement,"w",{ctrlKey:true,code:"KeyW",...options});
+  const names=()=>tabs().map(el=>el.textContent.trim());
+  click("[data-list=t]");
+  click("#sheet-new");save("중간 탭");
+  click("#sheet-new");click("[data-list=o]");
+  const [left,,right]=names();
+  click(tabs()[1]);
+  expect(current().nextElementSibling.title).toContain("Ctrl+W");
+  expect(tabs()[0].nextElementSibling.title).not.toContain("Ctrl+W");
+  row("중간 탭").focus();
+  expect(close()).toBe(false);
+  await vi.waitFor(()=>expect(names()).toEqual([left,right]));
+  expect(current().textContent.trim()).toBe(right);
+  expect(find("[data-el=o]")).toBeTruthy();
+  expect(find("#explorer").hidden).toBe(false);
+  expect(row("중간 탭")).toBeTruthy();
+  close({repeat:true});
+  expect(find("#unsaved").open).toBe(false);
+  expect(key(current(),"ㅈ",{ctrlKey:true,code:"KeyW"})).toBe(false);
+  expect(find("#unsaved").open).toBe(true);
+  expect(find("#unsaved-title").textContent).toBe(`‘${right}’ 탭을 닫기 전에 저장할까요?`);
+  click("[data-answer=cancel]");
+  await Promise.resolve();
+  expect(names()).toEqual([left,right]);
+  expect(find("[data-el=o]")).toBeTruthy();
+  close();
+  expect(find("#unsaved").open).toBe(true);
+  click("[data-answer=discard]");
+  await Promise.resolve();
+  expect(names()).toEqual([left]);
+  expect(find("[data-el=t]")).toBeTruthy();
+  expect(close()).toBe(false);
+  expect(find("#unsaved").open).toBe(false);
+  expect(names()).toEqual([left]);
+});
+
+test("F18 close tab respects input guards and personal shortcuts",async()=>{
+  await open();
+  click("#sheet-new");click("#save");
+  key(find("#tree-name"),"w",{ctrlKey:true});
+  expect(find("#unsaved").open).toBe(false);
+  nameEntry("보존");
+  const board=find("#rg-board");
+  board.focus();
+  key(board,"w",{ctrlKey:true,isComposing:true});
+  key(board,"w",{ctrlKey:true,shiftKey:true});
+  await flushPersonal();
+  expect(tabs()).toHaveLength(2);
+  await open({keybindings:[{command:"canvas.close",key:"F8"}]});
+  click("#sheet-new");board.focus();
+  expect(current().nextElementSibling.title).toBe("탭 닫기 · F8");
+  expect(key(board,"w",{ctrlKey:true})).toBe(true);
+  expect(find("#unsaved").open).toBe(false);
+  expect(key(board,"F8")).toBe(false);
+  expect(find("#unsaved").open).toBe(true);
+  click("[data-answer=cancel]");
+  await Promise.resolve();
+  await open({keybindings:[{command:"-canvas.close"}]});
+  click("#sheet-new");board.focus();
+  expect(current().nextElementSibling.hasAttribute("aria-keyshortcuts")).toBe(false);
+  expect(key(board,"w",{ctrlKey:true})).toBe(true);
+  expect(find("#unsaved").open).toBe(false);
+  click(current().nextElementSibling);
+  expect(find("#unsaved").open).toBe(true);
+});
+
+test("F18 close prompt distinguishes a first save from edits to a saved canvas",async()=>{
+  await open();
+  click("#sheet-new");click("[data-list=t]");
+  aux(tabs()[0]);
+  expect(find("#unsaved-title").textContent).toBe("‘새 캔버스’ 탭을 닫기 전에 저장할까요?");
+  expect(find("#unsaved p")).toBeNull();
+  click("[data-answer=cancel]");
+  await Promise.resolve();
+  save("출력 비교");
+  click("[data-list=o]");
+  click(current().nextElementSibling);
+  expect(find("#unsaved-title").textContent).toBe("‘출력 비교’의 변경 사항을 저장할까요?");
+  click("[data-answer=cancel]");
+  await Promise.resolve();
+  expect(find("[data-el=o]")).toBeTruthy();
+});
+
+test("F18 Ctrl+1 through Ctrl+8 switch by position and Ctrl+9 always selects the last tab",async()=>{
+  await open();
+  const jump=(n,opts={})=>key(document.activeElement,String(n),{ctrlKey:true,code:"Digit"+n,...opts});
+  click("[data-list=t]");
+  click("#sheet-new");click("[data-list=o]");
+  click("#sheet-new");click("#explore");
+  expect(jump(1)).toBe(false);
+  expect(current()).toBe(tabs()[0]);
+  expect(find("[data-el=t]")).toBeTruthy();
+  jump(8);
+  expect(current()).toBe(tabs()[0]);
+  expect(tabs()).toHaveLength(3);
+  jump(9);
+  expect(current()).toBe(tabs()[2]);
+  expect(find("#explorer").hidden).toBe(false);
+  for (let i=3;i<10;i++) click("#sheet-new");
+  const labels=tabs().map(t=>t.textContent);
+  for (let i=1;i<=8;i++) {
+    expect(jump(i)).toBe(false);
+    expect(current()).toBe(tabs()[i-1]);
+  }
+  expect(jump(9)).toBe(false);
+  expect(current()).toBe(tabs()[9]);
+  jump(2);
+  expect(find("[data-el=o]")).toBeTruthy();
+  expect(tabs().map(t=>t.textContent)).toEqual(labels);
+  jump(1,{isComposing:true});
+  jump(1,{shiftKey:true});
+  expect(current()).toBe(tabs()[1]);
+  click("#save");
+  jump(1);
+  expect(current()).toBe(tabs()[1]);
+  nameEntry("두 번째");
+  await open({keybindings:[{command:"canvas.tab1",key:"F8"},{command:"-canvas.lastTab"}]});
+  click("#sheet-new");
+  const help=find("#help-sheet");
+  help.showModal=()=>{help.open=true;};
+  try {
+    click("#help");
+    expect(find("#help-tab-keys").textContent).toContain("1번째 F8");
+    expect(find('[data-help-command="canvas.lastTab"]').textContent).toBe("미지정");
+    expect(find('[data-help-command="canvas.close"]').textContent).toBe("Ctrl+W");
+  } finally {
+    help.open=false;
+    delete help.showModal;
+  }
+  expect(jump(1)).toBe(true);
+  expect(current()).toBe(tabs()[1]);
+  expect(key(find("#rg-board"),"F8")).toBe(false);
+  expect(current()).toBe(tabs()[0]);
+  expect(jump(9)).toBe(true);
+  expect(current()).toBe(tabs()[0]);
+});
+
 test("F18 default names distinguish drafts and saved canvases across folders",async()=>{
   await open();
   const names=()=>tabs().map(el=>el.textContent.trim());

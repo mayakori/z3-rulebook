@@ -18,6 +18,10 @@ single("F18.CANVASES", async (app,row) => {
   const errors=[];
   p.on("pageerror", error=>errors.push(error.name));
   const dir=await example(app,"캔버스");
+  await at("#rg-board").focus();
+  await p.keyboard.press("Control+w");
+  assert.equal(await at("[data-work-tab]").count(),1);
+  assert.equal(await at("#unsaved").isVisible(),false);
   assert.equal(await at("#library input[type=search], #library .filter").count(),0);
   assert.equal(await at("#palette-query").isVisible(),true);
   const useFullWidth=()=>p.evaluate(()=>["#rg-lib","#rg-inspect-body","#tree"].every(selector=>{
@@ -129,6 +133,8 @@ single("F18.CANVASES", async (app,row) => {
   assert.ok(row.separate);
   await selected.click({button:"middle"});
   await at("#unsaved[open]").waitFor();
+  assert.equal(await at("#unsaved-title").innerText(),"‘출력 비교’의 변경 사항을 저장할까요?");
+  await capture("canvas-close-edited.png");
   await p.keyboard.press("Escape");
   await at("#unsaved").waitFor({state:"hidden"});
   assert.ok(await at("#explorer").isVisible());
@@ -282,6 +288,24 @@ single("F18.CANVASES", async (app,row) => {
   for (let i=0;i<2;i++) await at("#sheet-new").click();
   const drafts=(await at("[data-work-tab]").allTextContents()).slice(-3);
   assert.equal(new Set(drafts).size,3);
+  await p.keyboard.press("Control+1");
+  assert.equal(await selected.getAttribute("data-work-tab"),"0");
+  await p.keyboard.press("Control+2");
+  assert.equal(await selected.getAttribute("data-work-tab"),"1");
+  await p.keyboard.press("Control+9");
+  assert.equal(await selected.textContent(),drafts[2]);
+  await p.keyboard.press("Control+w");
+  await at("#unsaved[open]").waitFor();
+  assert.equal(await at("#unsaved-title").innerText(),`‘${drafts[2]}’ 탭을 닫기 전에 저장할까요?`);
+  await capture("canvas-close-first.png");
+  await at('#unsaved [data-answer="cancel"]').click();
+  await at("#unsaved").waitFor({state:"hidden"});
+  assert.equal(await at("[data-work-tab]").count(),count+3);
+  await p.keyboard.press("Control+w");
+  await at('#unsaved [data-answer="discard"]').click();
+  assert.equal(await at("[data-work-tab]").count(),count+2);
+  assert.equal(await selected.textContent(),drafts[1]);
+  row.closedActive=true;
   assert.deepEqual(await panes(),before);
   await p.keyboard.press("Control+0");
   await p.waitForFunction(()=>document.documentElement.style.getPropertyValue("--app-zoom")==="1");

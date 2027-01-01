@@ -87,6 +87,14 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     for (; p; p = p.parent) parts.push(p);
     return parts.reverse();
   }
+  function updateCloseHint() {
+    const button = bar.querySelector("[aria-selected=true] + [data-close-tab]:enabled");
+    if (!button) return;
+    const keys = shortcuts.localKeys("canvas.close");
+    button.title = ["탭 닫기", ...keys].join(" · ");
+    if (keys.length) button.setAttribute("aria-keyshortcuts",keys.join(" "));
+    else button.removeAttribute("aria-keyshortcuts");
+  }
   function paint() {
     if (!active) return;
     explorer.nameDrafts(tabs);
@@ -106,6 +114,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
         </div>`;
       })
       .join("");
+    updateCloseHint();
     $("#save").disabled = explorer.readOnly;
     bar.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     for (const dir of ["back", "forward"]) {
@@ -313,6 +322,14 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     capture();
     if (!unsaved(target).length) removeTab(target,focus);
   }
+  function closeQuestion(target,pending) {
+    if (!pending.length) return "저장을 다시 시도할까요?";
+    if (pending.length>1 || pending[0]!==target.current)
+      return "이 탭에 남은 미저장 시트를 각각 저장할까요?";
+    const saved=source(target.current);
+    if (saved) return `‘${saved.name}’의 변경 사항을 저장할까요?`;
+    return `‘${target.canvas?.name || target.draftName}’ 탭을 닫기 전에 저장할까요?`;
+  }
   function requestClose(target,focus=false) {
     if (!target || blocked() || target.closing || tabs.length<2) return;
     explorer.edit?.blur();
@@ -320,10 +337,7 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     const pending=unsaved(target);
     if (!pending.length && !saveFailed()) return void finishClose(target,focus);
     pendingClose={target,focus};
-    $("#unsaved-title").textContent=!pending.length ? "저장을 다시 시도할까요?" :
-      pending.length>1 || pending[0]!==target.current
-      ? "이 탭에 남은 미저장 시트를 각각 저장할까요?"
-      : "‘"+(target.canvas?.name || target.draftName)+"’의 변경 사항을 저장할까요?";
+    $("#unsaved-title").textContent=closeQuestion(target,pending);
     confirm.querySelector('[data-answer="save"]').disabled=explorer.readOnly;
     showContentDialog(confirm);
   }
@@ -505,6 +519,9 @@ export function installSheets({ get, show, save, capture, blocked, showContentDi
     page,
     opener,
     openBlank: () => newTab(),
+    closeActive: () => requestClose(active,true),
+    selectTab: index => select(tabs.at(index)),
+    updateCloseHint,
     saveCurrent: () => saveCurrent(),
     saveCopy: () => saveCurrent(true),
     toggleExplorer: () => setExplorer(explorer.hidden),

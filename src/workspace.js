@@ -33,6 +33,7 @@ import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
 import { installShortcutSettings } from "./shortcut-settings.js";
+import { CANVAS_TAB_KEYS } from "./keymap.js";
 
 const side = $("#rg-inspect-body"),
   panel = $("#review"),
@@ -322,6 +323,9 @@ commands.register({
 $("#library-toggle").onclick = () => commands.run("library.toggle");
 const canvasCommands = [
   ["canvas.new","새 캔버스 탭 열기",sheets.openBlank],
+  ["canvas.close","현재 캔버스 탭 닫기",sheets.closeActive],
+  ...CANVAS_TAB_KEYS.map(({command},i)=>[command,`${i+1}번째 캔버스 탭으로 이동`,()=>sheets.selectTab(i)]),
+  ["canvas.lastTab","마지막 캔버스 탭으로 이동",()=>sheets.selectTab(-1)],
   ["canvas.save","캔버스 저장",sheets.saveCurrent,true],
   ["canvas.saveAs","다른 이름으로 저장",sheets.saveCopy,true],
   ["canvas.toggleExplorer","캔버스 탐색기 열기·닫기",sheets.toggleExplorer],
@@ -338,6 +342,7 @@ $("#sheet-new").onclick=()=>commands.run("canvas.new");
 $("#save").onclick=event=>commands.run(event.shiftKey ? "canvas.saveAs" : "canvas.save");
 $("#explore").onclick=()=>commands.run("canvas.toggleExplorer");
 function updateCanvasHints() {
+  sheets.updateCloseHint();
   for (const [selector,ids] of [["#sheet-new",["canvas.new"]],["#save",["canvas.save","canvas.saveAs"]],["#explore",["canvas.toggleExplorer"]]]) {
     const button=$(selector), keys=ids.flatMap(id=>shortcuts.localKeys(id));
     button.title=ids.map(id=>[commands.get(id).title,...shortcuts.localKeys(id),
@@ -947,6 +952,10 @@ function showContentDialog(dialog) {
   visibility.observe(dialog, { attributes:true, attributeFilter:["open"] });
 }
 function updateHelpKeys() {
+  const keys = CANVAS_TAB_KEYS.map(({command}) => shortcuts.localKeys(command).join(" / ") || "미지정");
+  $("#help-tab-keys").textContent = keys.every((key,i) => key===CANVAS_TAB_KEYS[i].key)
+    ? "Ctrl+1~8로 왼쪽부터 해당 캔버스 탭으로 이동"
+    : keys.map((key,i) => `${i+1}번째 ${key}`).join(" · ");
   for (const row of $("#help-sheet").querySelectorAll("[data-help-command]")) {
     row.textContent = shortcuts.localKeys(row.dataset.helpCommand).join(" / ") || "미지정";
   }
