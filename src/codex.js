@@ -79,8 +79,10 @@ export function codexTray({input,open,ready,selection,shortcut,submit=createSend
           box.textContent=describe(item);
           box.hidden=false;
         };
-        row.onpointerenter=row.onfocusin=row.firstChild.onclick=preview;
-        row.onpointerleave=row.onfocusout=hidePreview;
+        row.onpointerenter=row.firstChild.onclick=preview;
+        row.onpointerleave=hidePreview;
+        row.addEventListener("focusin",preview);
+        row.addEventListener("focusout",hidePreview);
         row.lastChild.onclick=()=>{
           items.delete(id);
           render();

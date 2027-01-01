@@ -1118,6 +1118,15 @@ test("F09C attaches the mixed selection once and keeps the draft across review",
   expect(find("#codex-preview").textContent).toContain("c.md");
   expect(document.activeElement).toBe(input);
   key("Escape");
+  key("ArrowDown");
+  expect(document.activeElement).toBe(items()[0].firstChild);
+  expect(find("#codex-preview").hidden).toBe(false);
+  key("Tab");
+  key("Tab");
+  expect(document.activeElement).toBe(items()[1].firstChild);
+  expect(find("#codex-preview").textContent).toContain(items()[1].firstChild.textContent);
+  key("Escape");
+  expect(document.activeElement).toBe(input);
   key("Enter",{...ctrl,isComposing:true});
   expect(find("#codex-review")).toBeNull();
   key("Enter",ctrl);
