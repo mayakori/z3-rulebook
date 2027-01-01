@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from unittest.mock import Mock
@@ -112,6 +113,74 @@ def test_sandbox_guest_refuses_host():
         guest.guard("main", Path("C:/D13"))
     with pytest.raises(RuntimeError):
         guest.guard("WDAGUtilityAccount", Path("C:/host"))
+    with pytest.raises(RuntimeError, match="Sandbox guest required"):
+        guest.repair_registration("1.0.0.1", "1.0.0.2")
+
+
+def test_sandbox_runtime_identity(monkeypatch, tmp_path):
+    from . import guest
+
+    monkeypatch.setattr(guest, "windows_user", lambda: "host")
+    monkeypatch.setenv("USERNAME", "WDAGUtilityAccount")
+    monkeypatch.setattr(guest, "__file__", str(guest.BASE / "guest.py"))
+    with pytest.raises(RuntimeError, match="Sandbox guest required"):
+        guest.repair_registration("1.0.0.1", "1.0.0.2")
+
+    monkeypatch.setattr(guest, "RUNTIME_ROOT", tmp_path)
+    version = "1.0.1.2"
+    for rel in guest.RUNTIME_FILES:
+        path = tmp_path / version / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"original")
+
+    def verify(*args, **kwargs):
+        assert kwargs["check"]
+        path.write_bytes(b"replaced during verification")
+
+    monkeypatch.setattr(s.subprocess, "run", verify)
+    assert s.verified_runtimes() == {}
+    assert version in s.verified_runtimes()
+
+
+def test_sandbox_registration_plan():
+    from . import guest
+
+    old, new = "1.0.1.2", "1.0.1.3"
+    prev = str(guest.RUNTIME_ROOT / old)
+    expected = str(guest.RUNTIME_ROOT / new)
+    assert guest.registration_plan(old, new, old, prev) == {
+        "pv": new,
+        "EBWebView": expected,
+    }
+    for version, path in [(old, "D:/unrelated"), (new, prev), (old, None)]:
+        with pytest.raises(ValueError):
+            guest.registration_plan(old, new, version, path)
+
+
+def test_sandbox_runtime_repair(tmp_path):
+    from . import guest
+
+    old, new = "1.0.0.1", "1.0.0.2"
+    files = {}
+    for name in guest.RUNTIME_FILES:
+        path = tmp_path / new / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(name.encode())
+        files[name] = guest.sha(path)
+    verified = {new: files}
+    assert guest.repair_target(tmp_path, old, verified) == new
+    for version in (new, "", "../outside", "1.0.0.3"):
+        assert guest.repair_target(tmp_path, version, verified) is None
+    assert guest.repair_target(tmp_path, old, {}) is None
+    assert guest.repair_target(tmp_path, old, {new: {}}) is None
+    path.write_bytes(b"wrong")
+    assert guest.repair_target(tmp_path, old, verified) is None
+    path.write_bytes(name.encode())
+    (tmp_path / old).mkdir()
+    (tmp_path / old / "msedge.dll").touch()
+    assert guest.repair_target(tmp_path, old, verified) is None
+    shutil.copytree(tmp_path / new, tmp_path / "1.0.0.4")
+    assert guest.repair_target(tmp_path, "1.0.0.0", verified) is None
 
 
 def test_sandbox_webview(monkeypatch, tmp_path):

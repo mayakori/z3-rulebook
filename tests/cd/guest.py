@@ -53,6 +53,97 @@ def value(key, field="", hive=winreg.HKEY_CURRENT_USER):
         return None
 
 
+RUNTIME_FILES = (
+    "msedgewebview2.exe",
+    "msedge.dll",
+    "EBWebView/x64/EmbeddedBrowserWebView.dll",
+)
+RUNTIME_ROOT = Path("C:/Program Files (x86)/Microsoft/EdgeWebView/Application")
+MACHINE_CLIENT = (
+    r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients"
+    r"\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+)
+
+
+def repair_target(root, registered, verified):
+    """Only fix a stale guest image, never choose between installations."""
+    pattern = r"[0-9]+(?:\.[0-9]+){3}"
+    if not re.fullmatch(pattern, registered) or not root.is_dir():
+        return None
+    if any((root / registered / rel).exists() for rel in RUNTIME_FILES):
+        return None
+    candidates = [
+        d
+        for d in root.iterdir()
+        if re.fullmatch(pattern, d.name)
+        and all((d / rel).is_file() for rel in RUNTIME_FILES)
+    ]
+    if len(candidates) != 1:
+        return None
+    target = candidates[0]
+    if tuple(map(int, target.name.split("."))) <= tuple(
+        map(int, registered.split("."))
+    ):
+        return None
+    hashes = verified.get(target.name, {})
+    for rel in RUNTIME_FILES:
+        file = target / rel
+        if file.resolve() != file or hashes.get(rel) != sha(file):
+            return None
+    return target.name
+
+
+def registration_plan(previous, target, state_version, state_path):
+    require(
+        state_version == previous
+        and state_path
+        and Path(state_path) == RUNTIME_ROOT / previous,
+        "Unexpected WebView2 ClientState",
+    )
+    return {"pv": target, "EBWebView": str(RUNTIME_ROOT / target)}
+
+
+def windows_user():
+    user = c.create_unicode_buffer(257)
+    size = w.DWORD(len(user))
+    if not c.windll.advapi32.GetUserNameW(user, c.byref(size)):
+        raise c.WinError()
+    return user.value
+
+
+def repair_registration(previous, target):
+    guard(windows_user(), Path(__file__).resolve().parent)
+    guard(os.environ.get("USERNAME", ""), Path(__file__).resolve().parent)
+    require(
+        Path(sys.executable) == BASE / "pythonw.exe"
+        and OUT.is_dir()
+        and len(sys.argv) == 3
+        and Path(sys.argv[2]) == BASE / ".harness/win-dev-install/evidence",
+        "Unexpected guest driver",
+    )
+    mode = winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
+    state_key = MACHINE_CLIENT.replace("Clients", "ClientState")
+    with (
+        winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, MACHINE_CLIENT, 0, mode) as key,
+        winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, state_key, 0, mode) as state,
+    ):
+        require(
+            winreg.QueryValueEx(key, "pv") == (previous, winreg.REG_SZ),
+            "Runtime registration changed",
+        )
+        plan = registration_plan(
+            previous,
+            target,
+            winreg.QueryValueEx(state, "pv")[0],
+            winreg.QueryValueEx(state, "EBWebView")[0],
+        )
+        for name, data in plan.items():
+            winreg.SetValueEx(state, name, 0, winreg.REG_SZ, data)
+            require(winreg.QueryValueEx(state, name)[0] == data, "ClientState mismatch")
+        winreg.SetValueEx(key, "pv", 0, winreg.REG_SZ, target)
+    require(runtime() == target, "Guest runtime registration did not persist")
+
+
 def runtime():
     client = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
     for prefix, hive in (
@@ -246,7 +337,15 @@ def install(desktop, tag, manifest, row):
     require(clean() and not folder.exists(), "Guest is not clean")
     checks["pristine"] = True
     row["defaultRuntimeLaunch"] = "NOT_RUN"
-    row["webview"] = {"registered": runtime(), "override": False}
+    registered = runtime()
+    info = row["webview"] = {"registered": registered, "override": False}
+    target = repair_target(
+        RUNTIME_ROOT, registered, manifest.get("verifiedRuntimes", {})
+    )
+    if target and value(MACHINE_CLIENT, "pv", winreg.HKEY_LOCAL_MACHINE) == registered:
+        private_desktop(desktop, tag)
+        repair_registration(registered, target)
+        info["repairedTo"] = target
     original = {}
     for key in ("previous", "setup"):
         if key not in manifest:
