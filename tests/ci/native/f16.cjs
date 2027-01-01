@@ -129,6 +129,28 @@ async function expectIndependentNotes(app, dir) {
   assert.equal(extra.body,"## 시험 조건");
   assert.equal(updated.primaryNote.id,detached.primaryNote.id);
   assert.equal(updated.body,initial.body);
+  // No focus() between committing the result and typing. The selected
+  // Markdown occurrence must receive the text, even on the other tab.
+  const search=page.locator("#palette-query");
+  const contents=async()=> (await read()).extras.find(note=>note.id===id)?.body;
+  for(const [term,insert,click] of [["시험 조건"," 충족",true],["시험 조건 충족"," 여부",false]]){
+    await page.keyboard.press("Control+1");
+    await selected(page,"c");
+    await page.keyboard.press("Control+f");
+    await search.fill(term);
+    const result=page.locator('#palette-results [data-result="'+id+'"] .palette-snippet');
+    await result.waitFor();
+    await selected(page,id);
+    assert.ok(await search.evaluate(el=>el===document.activeElement));
+    if(click)await result.click();
+    else await page.keyboard.press("Enter");
+    assert.ok(await page.locator(".cm-content").evaluate(el=>el===document.activeElement));
+    await page.keyboard.insertText(insert);
+    await wait("edit at search match",async()=>await contents()==="## "+term+insert,8000);
+    assert.ok(await page.locator(".cm-content").evaluate(el=>el===document.activeElement));
+    assert.ok(await page.locator("#palette-popup").isHidden());
+  }
+  await screenshot(page,"search-edit");
   assert.equal(fs.readFileSync(owner,"utf8"),header);
   assert.deepEqual(fs.readFileSync(report),evidence);
   assert.equal(await page.locator("#document-title").innerText(),"출력 상한");
@@ -136,7 +158,7 @@ async function expectIndependentNotes(app, dir) {
   const reopened = await openReader(app);
   await reopened.page.locator(noteSelector(id)).click();
   assert.equal(await reopened.page.locator(activeTab+" span").innerText(),"비상 운전 기록");
-  await reopened.page.locator(".markdown-host h2").filter({hasText:"시험 조건"}).waitFor();
+  await reopened.page.locator(".markdown-host h2").filter({hasText:"시험 조건 충족 여부"}).waitFor();
   assert.equal(await reopened.page.locator(noteSelector("c")+" span").innerText(),"전환 조건");
   await screenshot(reopened.page,"independent-notes");
   await escapeWindow(app,reopened);
@@ -457,6 +479,7 @@ async function expectAllTabs(page, row) {
   await screenshot(page, "search");
   await target.click();
   await selected(page, "supply");
+  assert.ok(await page.locator(".reading").evaluate(el=>el===document.activeElement));
   row.found = await current(page);
   await page.keyboard.press("Escape");
   await page.locator("#article-back").click();

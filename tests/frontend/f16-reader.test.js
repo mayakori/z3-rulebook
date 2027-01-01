@@ -138,7 +138,7 @@ test("F16 tab search preserves context and restores history after image layout",
   expect(events.filter(x=>x.type==="visit" || x.type==="record")).toEqual([]);
   key("Enter",{ctrlKey:false});
   expect(tab()).toBe("sim");
-  expect(document.activeElement).toBe(input);
+  expect(document.activeElement).toBe(find(".reading"));
   expect(find(".facts details").open).toBe(true);
   key("Escape",{ctrlKey:false});
   find("#article-back").click();
@@ -367,8 +367,9 @@ test("F16 search keeps input focus and IME selection across reading and editing 
       expect(events.filter(e=>["record","visit"].includes(e.type))).toEqual([]);
       if(editing){
         key("Enter",{ctrlKey:false});
-        expect(blur).not.toHaveBeenCalled();
-        expect(document.activeElement).toBe(input);
+        expect(blur).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(find(".cm-content"));
+        expect(editor().state.selection.main).toMatchObject({anchor:4,head:4});
       }
     }finally{
       input.removeEventListener("blur",blur);
@@ -390,6 +391,58 @@ test("F16 search keeps input focus and IME selection across reading and editing 
       key("e");
     }
   }
+});
+
+test("F16 confirmed search places the caret after the exact occurrence and typing stays in the editor",async()=>{
+  write=publish;
+  find(".reading").focus();
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  key("f");
+  query("공급망");
+  key("ArrowDown",{ctrlKey:false});
+  expect(document.activeElement).toBe(find("#palette-query"));
+  expect(tab()).toBe("sim");
+  key("Enter",{ctrlKey:false});
+  expect(find("#palette-popup").hidden).toBe(true);
+  expect(document.activeElement).toBe(find(".cm-content"));
+  const last=data.extras[0].body.length;
+  expect(editor().state.selection.main).toMatchObject({anchor:last,head:last});
+  expect(command("save_article_body")).toHaveLength(0);
+  editor().dispatch(editor().state.replaceSelection(" 확인"));
+  await vi.waitFor(()=>expect(data.extras[0].body).toBe("공급망과 공급망 확인"));
+  expect(document.activeElement).toBe(find(".cm-content"));
+  expect(find("#palette-popup").hidden).toBe(true);
+  expect(editor().state.selection.main.head).toBe(last+3);
+  key("f");
+  query("공급망");
+  find("[data-result=c] .palette-snippet").click();
+  expect(document.activeElement).toBe(find(".cm-content"));
+  expect(tab()).toBe("c");
+  const to=data.body.indexOf("공급망")+3;
+  expect(editor().state.selection.main).toMatchObject({anchor:to,head:to});
+  editor().dispatch(editor().state.replaceSelection(" 확장"));
+  await vi.waitFor(()=>expect(data.body).toBe("기본 **공급망 확장**"));
+  expect(command("save_article_body").map(x=>x.id)).toEqual(["sim","c"]);
+  expect(events.filter(e=>e.type==="visit").map(e=>e.id)).toEqual(["sim","c"]);
+  key("e");
+});
+
+test("F16 a reading search remembers the clicked match for Ctrl E without starting an edit",async()=>{
+  find(".reading").focus();
+  key("f");
+  query("ㄱㄱㅁ");
+  const hits=document.querySelectorAll("[data-result=sim] .palette-snippet");
+  expect(hits).toHaveLength(2);
+  hits[0].click();
+  expect(tab()).toBe("sim");
+  expect(document.activeElement).toBe(find(".reading"));
+  expect(find(".cm-content")).toBeNull();
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  expect(editor().state.selection.main).toMatchObject({anchor:3,head:3});
+  expect(command("save_article_body")).toHaveLength(0);
+  key("e");
 });
 
 test("F16 search preserves reading selection through Codex mode until deliberate dismissal",()=>{
@@ -508,11 +561,24 @@ test("F16 confirmed matches keep the callout and position in reading and live ed
       else key("Enter",{ctrlKey:false});
       expect(fold.open).toBe(true);
       expect(reading.scrollTop).toBe(117);
-      if(editing)fold.querySelector(".callout-content").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));
-      else key("Escape",{ctrlKey:false});
+      if(editing){
+        // A live caret inside the callout reveals its Markdown source.
+        // Send the pointer to the mounted editor, not the old preview widget.
+        const point=data.body.indexOf("가동")+2;
+        expect(document.activeElement).toBe(find(".cm-content"));
+        expect(editor().state.selection.main).toMatchObject({anchor:point,head:point});
+        expect(editor().state.doc.toString()).toBe(data.body);
+        const line=[...document.querySelectorAll(".cm-content .callout-source")].find(el=>el.textContent.includes("동시 가동"));
+        expect(line).toBeTruthy();
+        line.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));
+        expect(line.isConnected).toBe(true);
+        expect(editor().state.selection.main.head).toBe(point);
+      }else{
+        key("Escape",{ctrlKey:false});
+        expect(callout()).toBe(fold);
+        expect(fold.open).toBe(true);
+      }
       expect(find("#command-palette").hasAttribute("data-open")).toBe(false);
-      expect(callout()).toBe(fold);
-      expect(fold.open).toBe(true);
       expect(reading.scrollTop).toBe(117);
       expect(find("#article-back").disabled).toBe(true);
       expect(events.filter(x=>x.type==="visit")).toEqual([]);

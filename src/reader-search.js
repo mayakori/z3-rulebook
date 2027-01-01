@@ -112,9 +112,9 @@ function paintFacts(rows,chosen){
   return destination;
 }
 
-export function installReaderSearch({parts,selected,visible,navigation,position}){
+export function installReaderSearch({parts,selected,visible,navigation,position,focusBody}){
   const cache=new WeakMap();
-  let session,redraw,restoreInset,bodyMatch,proof;
+  let session,redraw,restoreInset,bodyMatch,destination,proof;
   // Keep the index tied to the same source snapshot as the Markdown mapping.
   // Drafts replace only their own section, including in an inactive tab.
   function sections(){
@@ -140,11 +140,10 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
   }
   function clear(){
     redraw=null;
-    bodyMatch=false;
+    bodyMatch=destination=null;
     if(proof?.confirmed && session && proof.element.isConnected){
-      // Pointerdown dismisses the palette before a link receives its click.
-      // Preserve the confirmed proof, including any scroll after Enter,
-      // without moving the reader's original body selection or position.
+      // The following click may belong to a link inside the expanded proof.
+      // Restore the original reading pane without closing or moving that proof.
       const {expanded,facts,factsLeft}=position.capture();
       Object.assign(session.origin(),{expanded,facts,factsLeft});
     }else if(proof && !proof.wasOpen)proof.element.open=false;
@@ -173,6 +172,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
       if(scroll)position.cancel();
     }
     const fact=paintFacts(rows,chosen);
+    destination=fact?.closest("button,p,.comparison,#document-title,#palette-evidence");
     const id=selected().id;
     const body=[],titles=[];
     let focus;
@@ -183,6 +183,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
         if(hit.field==="name" && (section.title || hit.tabTitle)){
           const label=$$(".doc-tab").find(el=>el.dataset.id===row.id)?.querySelector("span");
           if(label)titles.push(...titleRanges(label,hit));
+          if(hit===chosen)destination=label?.closest(".doc-tab");
         }else if(hit.block!=null && row.id===id){
           const match=markdownHit(section.blocks[hit.block],hit);
           body.push(match);
@@ -192,7 +193,7 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
     }
     const host=$(".markdown-host");
     if(focus){
-      bodyMatch=true;
+      bodyMatch=focus;
       host.dataset.matchLine=String(focus.line);
       if(scroll)position.showMatch(focus.from);
     }
@@ -232,8 +233,21 @@ export function installReaderSearch({parts,selected,visible,navigation,position}
   }
   const previewing=()=>!!session && session.origin().id!==selected().id;
   function commit(){
-    session?.commit(bodyMatch);
+    session?.commit();
     if(proof)proof.confirmed=true;
+    if(bodyMatch){
+      // Keep the highlights but retire the preview snapshot. Unlike a
+      // statement or proof, the body now owns the user's caret and scroll.
+      session=null;
+      focusBody(bodyMatch.to);
+      // Selecting the source can replace a rendered link or folded callout.
+      redraw?.();
+      return document.activeElement;
+    }
+    if(destination){
+      if(!destination.matches("button"))destination.tabIndex=-1;
+      destination.focus({preventScroll:true});
+    }
   }
   return {sections,begin,reset,cancel,previewing,commit,clear,paint,refresh:()=>redraw?.()};
 }

@@ -98,16 +98,15 @@ export function installReaderNavigation({current, selected, parts, capture, disp
         expanded:origin.expanded,facts:origin.facts});
       return true;
     }
-    function commit(body){
+    function commit(){
       if(current().doc.id!==origin.root)return;
       if(selected().id!==origin.id){
         record(origin);
         visit(selected().id);
-      }else if(!body)return;
-      // A confirmed paragraph is now the reading position, even on the
-      // same tab. Looking up a statement or a formula leaves it untouched.
-      origin=remember();
-      repair=pendingRepair();
+        // Dismissing a confirmed title keeps the newly visited tab.
+        origin=remember();
+        repair=pendingRepair();
+      }
     }
     return {show,commit,origin:()=>origin,focus:()=>linkTarget(origin.link)};
   }

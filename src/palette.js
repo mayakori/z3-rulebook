@@ -318,6 +318,10 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
         say("Codex 입력 · 전송하지 않는 초안");
       } else update(session.text);
     } else {
+      if(reader && session.collapsed){
+        if(previous && !host.contains(previous))session.previous=origin(previous);
+        readerSearch.begin(session.previous());
+      }
       session.collapsed=false;
       show();
     }
@@ -424,9 +428,11 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
         refresh();
         return;
       }
-      readerSearch?.commit();
       remember(session.text);
-      focus(input);
+      if(reader){
+        const body=readerSearch.commit();
+        if(body)session.previous=origin(body);
+      }else focus(input);
       return;
     }
     const {index,state}=current();
@@ -524,7 +530,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
       ev.stopPropagation();
     } else if (!session && !tool.contains(ev.target)) open(defaultMode);
   },true);
-  input.onfocus=ev=>{if (!session) open(defaultMode,null,ev.relatedTarget);};
+  input.onfocus=ev=>{if (!session || reader && session.collapsed) open(defaultMode,null,ev.relatedTarget);};
   // WebView2 can expose the next consonant before it updates input.value.
   // Project it onto the original selection without writing into the IME range.
   input.addEventListener("compositionstart",()=>{
@@ -539,6 +545,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     if (text!==session.text) update(text);
   });
   input.oninput=()=>{
+    if(reader && session?.collapsed)open("find");
     if (mode()==="codex" || input.value!==session?.text) update(input.value);
   };
   function endComposition() {
@@ -722,7 +729,12 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
   }
   // A keyboard action or CLI edit can change context without a pointerdown.
   function suspend() {
-    if (!session) return;
+    // A search handed off by the main window paints a reader match even
+    // when this window never opened its own palette.
+    if (!session && !reader) return;
+    // A body edit or refreshed document supersedes the confirmed result.
+    // Never let an autosave reopen the list or navigate back to the match.
+    if (reader && session?.collapsed) return close();
     restoreVisual();
   }
   return {bind,close,refresh,suspend,forReader,isOpen:()=>!!session};

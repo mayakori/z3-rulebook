@@ -86,6 +86,7 @@ test("F09A a second occurrence scrolls to the chosen phrase and Escape restores 
     const words=[...statement.querySelectorAll(".original mark")];
     expect(words.map(m=>m.textContent)).toEqual(["총출력","총출력"]);
     expect(scrolled.at(-1)).toBe(words[1]);
+    expect(document.activeElement).toBe(words[1].closest(".doc-link"));
     expect(find(".reading .markdown-host").textContent).toBe("총출력");
     press("Escape");
     expect(facts.scrollTop).toBe(65);

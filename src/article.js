@@ -76,7 +76,20 @@ const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || edi
   view:()=>view,dirty:editor.dirty,selectTab:id=>navigation.tab(id,{locate:true}),revealPoint:position.reveal,
 });
 const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify});
-const search=installReaderSearch({parts:()=>parts,selected,visible:editor.visible,navigation,position});
+const search=installReaderSearch({
+  parts:()=>parts,selected,visible:editor.visible,navigation,position,
+  focusBody(anchor){
+    // Use the Markdown offset, including markup and UTF-16 characters
+    // before the match. Reading mode only needs a caret for the next edit.
+    if(view)view.dispatch({selection:{anchor},scrollIntoView:true});
+    else{
+      favorites.clear();
+      carets.set(part.id,{anchor,version:visible().contentVersion});
+    }
+    focus();
+    if(!view)position.clearSelection();
+  },
+});
 const palette=installPalette({
   readerSearch:search,current:()=>({data:current}),menu,notify,
   blocked:()=>!revision || blocked() || navigation.pending(),
@@ -199,7 +212,7 @@ function mount(page={}){
       onChange(text){
         states.set(part.id,view.state);
         editor.input(part,text);
-        search.clear();
+        palette.suspend();
         favorites.clear();
       },
       onViewport:()=>requestAnimationFrame(()=>search.refresh()),
