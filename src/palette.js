@@ -54,7 +54,7 @@ export function installPalette({readerSearch, codexSelection, sourceChanged, cur
   const say = text=>{ $("#palette-feedback").textContent=text; };
   const ready = ()=>!!current().data?.project && !blocked();
   const shortcut = id=>shortcuts.localKeys(id)[0] || "";
-  const codex=codexTray({input,ready,shortcut,open:()=>open("codex"),selection:codexSelection});
+  const codex=codexTray({input,current,ready,shortcut,open:()=>open("codex"),selection:codexSelection});
   const defaultMode=reader ? "find" : "command";
   const next = reader ? {find:"codex", codex:"find"} :
     {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
@@ -619,7 +619,7 @@ export function installPalette({readerSearch, codexSelection, sourceChanged, cur
   tool.onclick=()=>{
     if (!composing) open(toolMode());
   };
-  host.onmousedown=ev=>{if(ev.target!==input)ev.preventDefault();};
+  host.onmousedown=ev=>{if(ev.target!==input && !ev.target.closest(".codex-answer,#codex-review"))ev.preventDefault();};
   const pointedHit=target=>mode()==="find" ? Number(target.closest("[data-hit]")?.dataset.hit || 0) : 0;
   document.addEventListener("pointermove",ev=>{
     if (!session || popup.hidden) return;

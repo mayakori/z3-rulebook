@@ -18,6 +18,9 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
             set_app_zoom,
             save_dev_zoom,
             dev_zoom,
+            workspace::codex::codex_status,
+            workspace::codex::codex_connect,
+            workspace::codex::codex_send,
             workspace::choose_folder,
             workspace::save_personal,
             workspace::import_settings,
@@ -311,4 +314,15 @@ fn folder_ipc_binds_new_windows_to_known_claims_and_one_project() {
     assert!(invoke(&node_reader, "read_article", json!({"revision":0})).is_err());
     assert!(invoke(reader, "read_article", json!({"revision":0})).is_err());
     assert!(invoke(&main, "open_article", json!({"id":"d","project":project})).is_err());
+}
+
+#[test]
+fn codex_ipc_rejects_wrong_project_before_launch() {
+    let (_app, main) = fixture();
+    for command in ["codex_status", "codex_connect", "codex_send"] {
+        let args = json!({"project":"closed","threadId":"other","question":"test",
+            "references":[], "revision":0, "versions":{}, "receipt":"__CHANNEL__:1"});
+        let error = invoke(&main, command, args).unwrap_err();
+        assert!(error.as_str().unwrap().contains("폴더"));
+    }
 }

@@ -74,6 +74,9 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   expect(document.activeElement).toBe(find(".reading"));
   expect(ipc.mock.calls.filter(([cmd])=>cmd!=="read_article")).toEqual([
     ["set_article_editing",{editing:false,reset:true}],
+    // Each of four entries may only read the shared connection. No draft,
+    // attachment, thread creation or turn may leave an unconnected reader.
+    ...Array.from({length:4},()=>["codex_status",{project:"abc"}]),
   ]);
   press("p",{ctrlKey:true});
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"abc"});

@@ -598,3 +598,72 @@ test("F09C sends only concise references once through the injected boundary",asy
   await Promise.all([submit("질문",items),submit("질문",items)]);
   expect(send.mock.calls).toEqual([[{question:"질문",references:[ref]}]]);
 });
+
+test("F09C connects explicitly and submits one question to the bound folder",async()=>{
+  await open();
+  const threadId=crypto.randomUUID();
+  const answer=Promise.withResolvers();
+  let connected=false;
+  ipc.mockImplementation(async (cmd,args)=>{
+    if(cmd==="codex_connect") {
+      expect(args.project).toBe(data.project);
+      connected=true;
+      return {threadId};
+    }
+    if(cmd==="codex_status")return connected?{threadId}:null;
+    if(cmd==="codex_send")return answer.promise;
+    return null;
+  });
+  const enter=()=>press("Enter");
+  press("P",{ctrlKey:true,shiftKey:true});
+  input("질문");
+  enter();
+  expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send")).toBe(false);
+  find("#codex-connect").click();
+  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain(threadId.slice(0,8)));
+  press("Enter",{ctrlKey:true});
+  expect(find("#codex-review").textContent).toContain(threadId);
+  press("Enter",{ctrlKey:true});
+  enter(); enter();
+  const calls=ipc.mock.calls.filter(([cmd])=>cmd==="codex_send");
+  expect(calls).toHaveLength(1);
+  expect(calls[0][1]).toMatchObject({project:data.project,threadId,question:"질문",references:[]});
+  calls[0][1].receipt.onmessage("turn");
+  expect(find("#codex-status").textContent).toContain("질문 접수");
+  answer.resolve({threadId,answer:"<b>완료</b>"});
+  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("<b>완료</b>"));
+  expect(find("#codex-status b")).toBeNull();
+  expect(field().value).toBe("질문");
+});
+
+test("F09C isolates in-flight questions and preserves disconnect warnings",async()=>{
+  const pending=Promise.withResolvers();
+  let attempts=0;
+  async function start(threadId){
+    await open();
+    let live={threadId};
+    ipc.mockImplementation(async cmd=>{
+      if(cmd==="codex_status")return live;
+      if(cmd==="codex_send"){
+        if(++attempts===1)return pending.promise;
+        live=null;
+        throw "전송 결과가 불확실합니다.";
+      }
+      return null;
+    });
+    press("P",{ctrlKey:true,shiftKey:true});
+    await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain(threadId));
+    input("질문");
+    press("Enter");
+  }
+  await start("first");
+  press("Escape");
+  vi.restoreAllMocks();
+  await start("second");
+  expect(attempts).toBe(2);
+  await vi.waitFor(()=>expect(find("#codex-connect")).toBeTruthy());
+  pending.resolve({threadId:"first",answer:"late"});
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(find("#codex-status").textContent).toContain("불확실");
+  expect(find("#codex-status").textContent).not.toContain("late");
+});

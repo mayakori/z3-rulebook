@@ -3,6 +3,7 @@
 mod personal_tests;
 #[cfg(test)]
 mod f16_tests;
+pub(crate) mod codex;
 pub(crate) mod control;
 pub(crate) mod body;
 pub(crate) mod deletion;
@@ -31,6 +32,7 @@ use tauri::{Manager, WebviewUrl};
 use uuid::Uuid;
 
 struct Folder {
+    codex: codex::Connection,
     id: String,
     root: PathBuf,
     binding: Option<crate::sessions::FolderRef>,
@@ -384,6 +386,7 @@ impl Folder {
         Ok(Self {
             root,
             binding,
+            codex: Default::default(),
             id: Uuid::new_v4().to_string(),
             catalog,
             dirty,

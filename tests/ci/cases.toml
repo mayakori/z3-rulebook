@@ -596,6 +596,35 @@ cases = [
 ]
 
 [[behavior]]
+id = "F09C_IPC"
+scope = "F09C"
+runner = "rust"
+source = "src-tauri/src/ipc_tests.rs"
+dependencies = ["src-tauri/src/main.rs","src-tauri/src/workspace/codex.rs"]
+decisions = ["Q13-003"]
+given = "닫힌 프로젝트의 팔레트 요청"
+keep = "외부 프로세스와 전송 없음"
+cases = [
+  {key="STALE", test="ipc_tests::codex_ipc_rejects_wrong_project_before_launch", input="상태 조회·연결·전송 IPC에 만료된 프로젝트 전달", expected="실행 전에 프로젝트 불일치로 거부"},
+]
+
+[[behavior]]
+id = "F09C_SESSION"
+scope = "F09C"
+runner = "rust"
+source = "src-tauri/src/workspace/codex.rs"
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/workspace/codex/transport.rs"]
+decisions = ["Q13-003","Q13-019"]
+given = "ChatGPT 사용 권한과 프로젝트별 세션 및 서로 다른 턴의 이벤트"
+keep = "실제 외부 호출 없이 폴더·계정·응답 경계를 검증"
+cases = [
+  {key="REF", test="workspace::codex::tests::validates_reference_shape_and_location", input="예시 노드와 표 파일 위치·중첩 필드·버전 누락·검사 실행 ID 변경", expected="파일과 위치를 대조하고 불필요한 필드 거부"},
+  {key="ACCOUNT", test="workspace::codex::tests::only_included_chatgpt_usage", input="API 키와 구독 한도 소진·미확인·한도 정보 누락", expected="포함 사용량 확인 전 전송 차단"},
+  {key="PROJECT", test="workspace::codex::tests::separate_projects_and_reject_stale_targets", input="메인과 상세의 연결 공유, 폴더 재선택과 닫힌 상세 창", expected="세션 분리 및 오래된 대상 거부"},
+  {key="RESULT", test="workspace::codex::tests::only_matching_final_answer_completes", input="다른 대화와 이전 턴 및 실패 이벤트", expected="일치하는 턴의 완료와 최종 답변만 반환"},
+]
+
+[[behavior]]
 id = "F09C_SEND"
 scope = "F09C"
 runner = "vitest"
@@ -603,8 +632,10 @@ source = "tests/frontend/f09b.test.js"
 dependencies = ["docs/F09-C.md", "src/palette.css", "src/palette.js", "src/palette-view.js", "src/codex.js", "src/workspace.js"]
 decisions = ["Q13-001", "Q13-003"]
 given = "외부 대화 대신 호출을 기록하는 전송 대역"
-keep = "기존 검색·선택과 입력 초안 분리, 저장이나 외부 호출 없음"
+keep = "기존 검색·선택과 입력 초안 분리, 테스트에서는 IPC 대역 사용"
 cases = [
+  { key="LATE", test="F09C isolates in-flight questions and preserves disconnect warnings", input="응답 대기 중 폴더 전환과 새 세션 연결 해제", expected="새 질문 한 번 전송, 경고 보존, 이전 응답 무시" },
+  { key="CONNECT", test="F09C connects explicitly and submits one question to the bound folder", input="연결 전과 후 Enter, Ctrl+Enter와 중복 전송", expected="명시적 연결 후 한 번 전송하고 대화 ID·접수·평문 응답 확인" },
   { key="BOUNDARY", test="F09C sends only concise references once through the injected boundary", input="빈 질문과 진행 중 반복 요청, 원본 전문 포함 첨부", expected="테스트 대역만 한 번 호출하고 질문과 짧은 참조만 전달" },
 ]
 
