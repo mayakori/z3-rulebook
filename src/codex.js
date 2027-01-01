@@ -1,20 +1,11 @@
 import { $, e, ic } from "./common.js";
 import { art, invoke } from "./project.js";
 
-// Only the question and folder-relative locators cross this boundary.
-// Never pass preview text or the window state.
-export function createSender(send) {
-  let busy=false;
-  return async (question,items)=>{
-    if (!question.trim() || busy) return;
-    if (!send) return "Codex 대화가 연결되지 않아 전송하지 않았습니다.";
-    busy=true;
-    try {
-      return await send({question,references:items.map(item=>item.ref)});
-    } catch (err) {
-      return typeof err==="string"?err:"Codex 전송을 확인할 수 없습니다.";
-    } finally { busy=false; }
-  };
+// Match the previous question format. Only direct locators go on the
+// clipboard, never preview text, session IDs or internal source versions.
+function clipboardMessage(question,items) {
+  const refs=Array.from(items,item=>item.ref);
+  return refs.length ? question+"\n\nRulegraph 참조\n"+JSON.stringify(refs) : question;
 }
 
 // Web Locks serialize turns across the main and reader WebViews. On a
@@ -72,10 +63,10 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   const tray=$("#codex-tray"), count=$("#codex-count");
   const items=new Map();
   let reviewing=false;
-  const fresh=()=>({threadId:null,busy:false,cold:null,notice:"",answer:"",epoch:0,jobs:[],active:null,held:[]});
+  const fresh=()=>({threadId:null,busy:false,notice:"",epoch:0});
   let session=fresh();
   const project=()=>current().data?.project;
-  const destination=()=>session.threadId ? "현재 폴더 · Codex "+session.threadId : "현재 폴더 · 첫 전송 시 자동 연결";
+  const destination=()=>session.threadId ? "현재 폴더 · Codex "+session.threadId : "현재 폴더 · 첫 복사 시 자동 연결";
   const stale=()=>[...items.values()].some(i=>i.stale);
 
   function status(){
@@ -85,78 +76,23 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     line.className="codex-session";
     box.replaceChildren(line);
     const id=session.threadId;
-    if (!id && !session.busy) {
-      const connect=document.createElement("button");
-      connect.id="codex-connect";
-      connect.textContent="Codex 연결";
-      connect.title="전체 액세스 · 현재 폴더 전용 앱 제어·데이터 편집 대화 만들기 · ChatGPT 한도 확인 후 전송 · 한도 도달 시 계정 크레딧이 사용될 수 있습니다";
-      connect.onclick=()=>void connectSession();
-      line.append(connect);
-    } else if (id && !session.busy) {
-      const link=document.createElement("button");
-      link.id="codex-open";
-      link.textContent="Codex에서 열기";
-      link.onclick=async()=>{
-        const state=session,epoch=state.epoch;
-        try {
-          await invoke("codex_open",{project:project(),threadId:id});
-        } catch (err) {
-          if (session!==state || state.epoch!==epoch) return;
-          state.notice=typeof err==="string"?err:"Codex 앱을 열지 못했습니다.";
-          status();
-        }
-      };
-      line.append(link);
+    if (!session.busy) {
+      const button=document.createElement("button");
+      button.id=id?"codex-open":"codex-connect";
+      button.textContent=id?"Codex에서 열기":"Codex 연결";
+      button.onclick=()=>void handoff(id?"open":"connect");
+      line.append(button);
     }
     const warning=stale()?"원본이 변경됐습니다. 해당 첨부를 해제하고 다시 선택하세요.":"";
-    const hint=session.answer ? "" : id ? "전체 액세스" : "앱 제어 · 전체 액세스 · 첫 전송 시 자동 연결";
-    const waiting=session.jobs.filter(job=>job!==session.active && !job.closed);
-    const queue=waiting.length ? "대기 "+waiting.length+"건" : "";
-    const heldCount=session.held.length ? "미전송 "+session.held.length+"건" : "";
-    const message=[session.notice || hint,queue,heldCount,warning].filter(Boolean).join(" · ");
-    if (message) {
-      const notice=document.createElement("span");
-      notice.className="codex-notice";
-      notice.textContent=message;
-      line.append(notice);
-    }
-    if (session.answer) {
-      const answer=document.createElement("div");
-      answer.className="codex-answer";
-      answer.tabIndex=0;
-      answer.textContent=session.answer;
-      box.prepend(answer);
-    }
-    const list=$("#codex-pending");
-    list.replaceChildren();
-    for (const job of [...waiting,...session.held]) {
-      const held=session.held.includes(job);
-      const row=document.createElement("div");
-      row.className="codex-waiting";
-      const label=document.createElement("span");
-      label.textContent=(held?"미전송 · ":"")+job.question;
-      label.title=job.question;
-      const remove=document.createElement("button");
-      remove.textContent=held?"닫기":"취소";
-      remove.setAttribute("aria-label",job.question+" "+remove.textContent);
-      remove.onclick=()=>{
-        const jobs=held?session.held:session.jobs;
-        const index=jobs.indexOf(job);
-        if (index<0 || session.active===job) return;
-        jobs.splice(index,1);
-        session.busy=session.jobs.length>0;
-        if (!held && !session.busy) session.notice="";
-        status();
-        focus();
-      };
-      row.append(label,remove);
-      list.append(row);
-    }
+    const hint=id?"Enter로 복사 후 열기":"전체 액세스 · 첫 복사 시 자동 연결";
+    const notice=document.createElement("span");
+    notice.className="codex-notice";
+    notice.textContent=[session.notice || hint,warning].filter(Boolean).join(" · ");
+    line.append(notice);
     const target=$("#codex-target");
-    if (target) target.textContent=destination()+" · 전체 액세스 · 앱 제어 및 데이터 편집 가능 · ChatGPT 한도 도달 시 크레딧 사용 가능";
+    if (target) target.textContent=destination()+" · 전체 액세스 · Enter로 복사 후 열기";
   }
-  // A sibling reader may already have established the connection. A status
-  // query never starts a process, creates a conversation or sends a turn.
+
   async function sync(){
     const state=session;
     if (state.busy || !project() || tray.hidden) return;
@@ -164,123 +100,78 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     try {
       const live=await invoke("codex_status",{project:project()});
       if (state!==session || state.epoch!==epoch || live?.busy) return;
-      const id=live?.threadId || null;
-      if (id!==state.threadId) {
-        state.threadId=id;
-        if (id) { state.answer=""; state.notice=""; }
-        status();
-      }
-    } catch { /* A failed read cannot authorize a send. The backend rechecks the ID. */ }
+      state.threadId=live?.threadId || null;
+      status();
+    } catch { /* The native open command also checks folder and thread. */ }
   }
   window.addEventListener("focus",sync);
-  input.addEventListener("compositionstart",()=>{ if (session.cold) session.cold.edited=true; });
-  async function connectSession(){
+  function invalidate(){
+    session.epoch++;
+    session.notice="";
+  }
+  input.addEventListener("compositionstart",invalidate);
+
+  // Enter never resumes a writer. The desktop client owns paste and send.
+  async function handoff(action="copy"){
     if (!ready() || session.busy) return;
-    focus();
-    enqueue({manual:true,project:project(),question:"Codex 연결"});
-  }
-
-  async function submit(state,job){
-    const {threadId}=state;
-    const Channel=window.__TAURI__.core.Channel;
-    const receipt=Channel ? new Channel() : {};
-    receipt.onmessage=()=>{
-      if (state===session && state.active===job) {
-        state.notice="요청 접수 · 작업 중…";
-        status();
-      }
-    };
-    const sender=createSender(async payload=>{
-      const result=await invoke("codex_send",{...payload,threadId,receipt,
-        project:job.project,revision:job.revision,
-        versions:job.versions});
-      if (result?.threadId!==threadId || !result.answer) throw Error();
-      const text=[result.answer,result.changes].filter(Boolean).join("\n\n");
-      state.answer=[state.answer,text].filter(Boolean).join("\n\n");
-      return "";
-    });
-    const failure=await sender(job.question,job.items);
-    if (failure) throw failure;
-  }
-
-  function enqueue(job){
-    const state=session;
-    if (!state.busy) {
-      state.answer="";
-      state.epoch++;
-      state.cold=!state.threadId && !job.manual ? job : null;
-      state.notice="전송 대기 중…";
-    } else if (state.cold && !state.cold.closed) {
-      // An explicit second submission commits the first snapshot too.
-      state.cold.confirmed=true;
-    }
-    state.jobs.push(job);
+    const copying=action==="copy";
+    if (copying && (!input.value.trim() || stale())) return;
+    const state=session,epoch=++state.epoch;
+    const {project:token,revision}=current().data;
+    const message=copying ? clipboardMessage(input.value,items.values()) : "";
+    const currentRequest=()=>session===state && project()===token && state.epoch===epoch && !tray.hidden;
+    const valid=()=>currentRequest() && ready() && (!copying ||
+      (!stale() && (!items.size || current().data.revision===revision) &&
+       clipboardMessage(input.value,items.values())===message));
     state.busy=true;
+    state.notice=state.threadId?"Codex 열기 준비 중…":"Codex 연결 중…";
     status();
-    const live=()=>session===state && project()===job.project && state.jobs.includes(job);
-    const hold=(notice,includeCurrent)=>{
-      const removed=state.jobs.splice(0);
-      state.held.push(...removed.filter(item=>!item.manual && !item.closed && (includeCurrent || item!==job)));
-      state.notice=notice;
-    };
-    const run=turnQueue(job.project);
-    void run(async blocked=>{
-      if (!live()) return;
-      state.active=job;
-      let failed=false;
-      try {
+    let copied=false;
+    try {
+      await turnQueue(token)(async blocked=>{
+        if (!currentRequest()) return;
         if (blocked) {
-          hold("다른 창의 요청이 실패해 전송을 멈췄습니다.",true);
+          state.notice="다른 창에서 복사에 실패했습니다. 다시 시도하세요.";
           return;
         }
-        if (job.closed) return;
         if (!state.threadId) {
-          state.notice="Codex 연결 중 · 전체 액세스 · ChatGPT 사용량 확인 중…";
-          status();
-          const result=await invoke("codex_connect",{project:job.project});
-          if (!live()) return;
-          if (!result?.threadId) throw "Codex에 연결하지 못했습니다.";
-          state.threadId=result.threadId;
-          if (job.manual) {
-            state.notice="전체 액세스 연결됨 · Enter로 전송";
+          const live=await invoke("codex_connect",{project:token});
+          if (state!==session || project()!==token) return;
+          if (!live?.threadId) throw "Codex에 연결하지 못했습니다.";
+          state.threadId=live.threadId;
+        }
+        if (!currentRequest()) return;
+        if (action==="connect") {
+          state.notice="연결됨 · Enter로 복사 후 열기";
+          return;
+        }
+        if (!valid()) {
+          state.notice="작업 화면과 첨부를 확인하고 다시 시도하세요.";
+          return;
+        }
+        if (copying) {
+          try {
+            await navigator.clipboard.writeText(message);
+            copied=true;
+          } catch {
+            if (currentRequest()) state.notice="클립보드에 복사하지 못했습니다. 권한을 확인하세요.";
+            return false;
+          }
+          if (!valid()) {
+            if (currentRequest()) state.notice="복사 후 상태가 변경되어 화면을 전환하지 않았습니다.";
             return;
           }
         }
-        if (job.closed || job.edited && !job.confirmed) {
-          state.notice="연결됨 · 질문을 전송하지 않았습니다. 확인 후 Enter를 누르세요.";
-          return;
-        }
-        if (job.items.some(item=>item.stale) || job.revision!==current().data.revision)
-          throw "원본이 변경됐습니다. 다시 확인하세요.";
-        if (!ready()) throw "작업 화면을 확인한 뒤 다시 요청하세요.";
-        if (state.cold===job) state.cold=null;
-        state.notice="전송 확인 중…";
-        status();
-        await submit(state,job);
-        state.notice="";
-      } catch (err) {
-        failed=true;
-        hold(typeof err==="string"?err:"Codex 연결을 확인하세요.",false);
-        return false;
-      } finally {
-        if (state.jobs[0]===job) state.jobs.shift();
-        state.active=null;
-        if (state.cold===job) state.cold=null;
-        state.busy=state.jobs.length>0;
-        if (state===session) {
-          status();
-          if (failed && state.threadId) void sync();
-        }
-      }
-    }).catch(()=>{
-      if (!live()) return;
-      const index=state.jobs.indexOf(job);
-      state.held.push(...state.jobs.splice(index).filter(item=>!item.manual));
-      if (state.cold===job) state.cold=null;
-      state.busy=state.jobs.length>0;
-      state.notice="대기열을 사용할 수 없어 전송을 중단했습니다.";
-      status();
-    });
+        await invoke("codex_open",{project:token,threadId:state.threadId});
+        if (currentRequest()) state.notice=copied?"복사됨 · Codex에서 Ctrl+V":"";
+      });
+    } catch(err) {
+      if (currentRequest()) state.notice=copied?"메시지를 복사했지만 Codex를 열지 못했습니다.":
+        typeof err==="string"?err:"Codex를 열지 못했습니다.";
+    } finally {
+      state.busy=false;
+      if (state===session) status();
+    }
   }
   const key=item=>JSON.stringify(item.ref);
   const focus=()=>input.focus({preventScroll:true});
@@ -296,7 +187,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     tray.hidden=count.hidden=!active;
     tray.replaceChildren();
     if (!active) {
-      if (session.cold) session.cold.closed=true;
+      invalidate();
       reviewing=false;
       count.replaceChildren();
       return;
@@ -333,7 +224,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
         row.addEventListener("focusin",preview);
         row.addEventListener("focusout",hidePreview);
         row.lastChild.onclick=()=>{
-          if (session.cold) session.cold.edited=true;
+          invalidate();
           items.delete(id);
           render();
           focus();
@@ -347,9 +238,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     const feedback=document.createElement("div");
     feedback.id="codex-status";
     feedback.setAttribute("role","status");
-    const list=document.createElement("div");
-    list.id="codex-pending";
-    tray.append(feedback,list);
+    tray.append(feedback);
     status();
     if (entering) void sync();
   }
@@ -360,20 +249,17 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     focus();
   }
   function edit(){
-    if (session.cold) session.cold.edited=true;
+    invalidate();
     if (reviewing) { reviewing=false; render(); }
     else {
       tray.querySelector(".codex-toggle").disabled=!input.value.trim();
-      if (!session.busy && !session.answer && session.notice) {
-        session.notice="";
-        status();
-      }
+      status();
     }
   }
   function attach(batch=selection()){
     if (!ready()) return;
     for (const item of batch) if (!items.has(key(item))) {
-      if (session.cold) session.cold.edited=true;
+      invalidate();
       items.set(key(item),item);
     }
     reviewing=false;
@@ -386,18 +272,6 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   function action(batch){
     const n=new Set(batch.map(key).filter(k=>!items.has(k))).size;
     return ["codex","Codex에 첨부 "+n+"개",()=>attach(batch),!n,shortcut("codex.attach")];
-  }
-  function send(){
-    if (!ready() || !input.value.trim() || stale()) return;
-    const question=input.value, batch=[...items.values()];
-    const signature=JSON.stringify([question,batch.map(key)]);
-    if (session.jobs.some(job=>!job.closed && job.signature===signature)) return;
-    session.held=session.held.filter(job=>job.signature!==signature);
-    const {project,revision}=current().data;
-    const versions=Object.fromEntries(batch.filter(i=>i.contentVersion).map(i=>[i.ref.id,i.contentVersion]));
-    enqueue({project,revision,question,signature,items:batch,versions});
-    // Preserve the draft, but let typing immediately replace the submitted text.
-    input.select();
   }
   function escape(){
     if (hidePreview()) { focus(); return true; }
@@ -412,6 +286,6 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     }
     if (dirty && !tray.hidden) { reviewing=false; render(); }
   }
-  return {action,attach,render,edit,send,toggleReview,escape,refresh,reset:()=>{items.clear();session=fresh();},
+  return {action,attach,render,edit,handoff,toggleReview,escape,refresh,reset:()=>{items.clear();session=fresh();},
     first:()=>tray.querySelector("button:enabled")};
 }

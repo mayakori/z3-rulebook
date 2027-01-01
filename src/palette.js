@@ -324,7 +324,7 @@ export function installPalette({readerSearch, codexSelection, sourceChanged, cur
       if (action==="codex") {
         input.value=draft;
         show();
-        say("Codex 입력 · 전송하지 않는 초안");
+        say("Codex 입력 · Enter로 복사 후 Codex 열기");
       } else update(session.text);
     } else {
       if(reader && session.collapsed){
@@ -587,7 +587,7 @@ export function installPalette({readerSearch, codexSelection, sourceChanged, cur
     if (ev.key==="Enter") {
       ev.preventDefault();
       if (mode()==="codex") {
-        if (!ev.repeat && plain) void codex.send();
+        if (!ev.repeat && plain) void codex.handoff();
         else if (!ev.repeat && ev.ctrlKey && !ev.shiftKey && !ev.altKey && !ev.metaKey) codex.toggleReview();
       } else if (plain && !ev.repeat) confirm();
     } else if (mode()!=="codex" && plain && ["ArrowDown","ArrowUp"].includes(ev.key)) {
