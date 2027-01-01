@@ -47,7 +47,36 @@ export const shortcutSettings = installShortcutSettings(dropdown.close, message 
 }, () => {
   updateCanvasHints();
   if ($("#help-sheet").open) updateHelpKeys();
-});
+}, importSettings);
+
+async function importSettings(project) {
+  if (polling) await polling;
+  if (busy || stale || !personalQueue || catalog?.project !== project || $("#choose").disabled)
+    throw Error("현재 폴더를 확인해 주세요.");
+  busy = true;
+  const inert = root.inert;
+  root.inert = true;
+  $("#choose").disabled = true;
+  try {
+    if (!await flushPersonal()) throw Error("현재 설정을 먼저 저장해 주세요.");
+    let data, confirmed = true;
+    try {
+      data = await invoke("import_settings", {project});
+    } catch {
+      // A lost reply can follow a successful commit. Rebind without replaying the write.
+      confirmed = false;
+      data = await invoke("refresh_folder", {project, revision:0, force:false});
+    }
+    if (data.project !== project) throw Error("폴더가 변경되었습니다.");
+    apply(data, false, {personal:true});
+    await waitForZoom();
+    return confirmed;
+  } finally {
+    root.inert = inert;
+    $("#choose").disabled = false;
+    finishLoad();
+  }
+}
 let catalog,
   index,
   problems,
@@ -70,7 +99,7 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
-let writer, canvasWriter, sheet, pendingScan, storageNotice = "", settingsError = "", storageFailed = false;
+let writer, personalQueue, sheet, pendingScan, storageNotice = "", settingsError = "", storageFailed = false;
 function updateSaveStatus() {
   $("#retry-save").hidden = !(storageFailed || settingsError);
   if (!storageFailed && !zoomSaveFailed) $("#discard-exit").hidden = true;
@@ -216,7 +245,7 @@ const listScroll = sheetScroll($("#rg-lib"),$("#library"),"listTop",() =>
   !$("#library").hidden && $("#elements-tab").getAttribute("aria-selected")==="true");
 const inspectorScroll = sheetScroll(side,side,"inspectorTop",()=>!side.hidden);
 const sheets = installSheets({
-  get: () => ({index, writer:canvasWriter, project:catalog?.project}), blocked: interactionBlocked,
+  get: () => ({index, writer:personalQueue, project:catalog?.project}), blocked: interactionBlocked,
   save: remember, capture, showContentDialog, closeIssues:dropdown.close,
   history,
   show(page) {
@@ -689,18 +718,18 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
     storageFailed = false;
     updateSaveStatus();
     let nextWriter;
-    const localOnly = data.personal?.canvasesLocal === true;
+    const localOnly = data.personal?.canvasesLocal === true || data.personal?.settingsOnly === true;
     if (data.personal && (data.personal.available !== false || localOnly)) {
       nextWriter = personalWriter(data, (message, failed) => {
-        if (canvasWriter !== nextWriter || catalog?.project !== data.project) return;
+        if (personalQueue !== nextWriter || catalog?.project !== data.project) return;
         storageNotice = message;
         storageFailed = failed;
         updateSaveStatus();
       });
     }
-    canvasWriter = nextWriter;
+    personalQueue = nextWriter;
     writer = localOnly ? null : nextWriter;
-    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
+    bindFolderZoom(data.project, data.personal?.appZoom, (n) => personalQueue?.edit("appZoom", n));
   }
   if (reset) {
     history.clear();
@@ -747,7 +776,7 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
         related.includes(base) ? base : null, state.mark));
     } else Object.assign(state, nextSelection);
   }
-  shortcutSettings.bindProject(data, writer);
+  shortcutSettings.bindProject(data, personalQueue);
   index = next;
   history.refresh();
   catalog = data;
@@ -801,7 +830,7 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
 export async function flushPersonal() {
   await shortcutSettings.flush();
   await waitForZoom();
-  const ok = !canvasWriter || await canvasWriter.flush();
+  const ok = !personalQueue || await personalQueue.flush();
   return ok && !zoomSaveFailed;
 }
 // Pause both sources of edits during a normal close, even if Windows or
@@ -919,7 +948,7 @@ async function load(action) {
 
 $("#start").onclick = $("#choose").onclick = () => load("choose");
 $("#retry-save").onclick = () => {
-  if (canvasWriter && !writer) void canvasWriter.retry();
+  if (personalQueue && !writer) void personalQueue.retry();
   return shortcutSettings.retry();
 };
 // showModal() would also make the window controls inert. Constrain the

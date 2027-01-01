@@ -35,6 +35,7 @@ struct Folder {
     watcher: Option<notify::RecommendedWatcher>,
     unavailable: bool,
     personal: Option<personal::Store>,
+    previous: Option<(String, personal::Store)>,
     // F04 has no registered profile. Only the per-folder canvas collection
     // may use its machine-local store, never the window's live tab state.
     local_canvases: Option<personal::Store>,
@@ -218,15 +219,26 @@ impl LastFolder {
 }
 
 impl Folder {
+    fn remember_previous(&mut self, previous: Option<&mut Folder>) {
+        if let Some(old) = previous.filter(|old| !old.unavailable && old.root != self.root) {
+            if let Some(source) = old.personal.take() {
+                let name = old.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                self.previous = Some((name, source));
+            }
+        }
+    }
     fn personal(&self) -> Value {
         if let Some(store) = &self.local_canvases {
             let view = store.view();
-            return json!({
-                "available":false, "canvasesLocal":true,
-                "canvases":view["canvases"], "canvasesReadOnly":view["canvasesReadOnly"],
-                "canvasRevision":view["canvasRevision"],
-                "notice":format!("캔버스는 이 PC에 저장 · 다른 개인 설정은 임시로 유지합니다. {}",view["notice"].as_str().unwrap_or("")).trim()
-            });
+            let mut data = self.personal.as_ref().map(personal::Store::view)
+                .unwrap_or_else(|| json!({"available":false}));
+            data["canvasesLocal"] = json!(true);
+            for field in ["canvases", "canvasesReadOnly", "canvasRevision"] {
+                data[field] = view[field].clone();
+            }
+            data["notice"] = json!(format!("캔버스와 설정은 이 PC에 저장합니다. {} {}",
+                data["notice"].as_str().unwrap_or(""), view["notice"].as_str().unwrap_or("")).trim());
+            return data;
         }
         self.personal
             .as_ref()
@@ -237,8 +249,13 @@ impl Folder {
     }
     fn view(&self) -> View {
         let mut personal = self.personal();
+        if let Some((name, source)) = &self.previous {
+            if self.personal.as_ref().is_some_and(|store| store.can_import(source)) {
+                personal["previousFolder"] = json!(name);
+            }
+        }
         let mut pin_sources = std::collections::BTreeMap::new();
-        if let Some(store)=&self.personal {
+        if let Some(store) = self.personal.as_ref().filter(|_| self.local_canvases.is_none()) {
             personal["visits"] = store.visits();
             personal["visitsReadOnly"] = json!(store.visits_read_only());
             personal["search"] = store.search();
@@ -307,6 +324,7 @@ impl Folder {
             revision: 1,
             unavailable: false,
             personal: None,
+            previous: None,
             local_canvases: None,
         })
     }
@@ -758,7 +776,9 @@ impl Workspace {
         let selected = Self::scoped_root(target.path.clone(), scope)?;
         let mut folder = Folder::open(selected, Some(target.clone()))?;
         if let Some(session) = session {
+            folder.personal = Some(personal::Store::local_settings(&folder.root, session.local_root())?);
             session.selected(&target)?;
+            folder.remember_previous(state.as_mut());
             folder.local_canvases = Some(personal::Store::development(&folder.root, session.local_root()));
         }
         let view = folder.view();
@@ -811,6 +831,7 @@ impl Workspace {
         }
         let mut folder = Folder::new(root)?;
         folder.personal = bind(&folder.root);
+        folder.remember_previous(state.as_mut());
         if let Some(config) = config {
             if LastFolder::save(config, &folder.root).is_err() {
                 eprintln!("다음 실행의 폴더 선택 위치를 저장하지 못했습니다.");
@@ -820,6 +841,14 @@ impl Workspace {
         *state = Some(folder);
         Ok(view)
     }
+    fn import_settings(&self, project: &str) -> Result<View, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let target = state.as_mut().filter(|f| f.id == project && !f.unavailable)
+            .ok_or("현재 폴더를 확인해 주세요.")?;
+        let (_, source) = target.previous.as_ref().ok_or("직전 폴더가 없습니다.")?;
+        target.personal.as_mut().ok_or("저장 위치를 확인해 주세요.")?.import_from(source)?;
+        Ok(target.view())
+    }
     fn save(&self, project: &str, change: personal::Change) -> Result<Value, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         let store = state
@@ -827,7 +856,7 @@ impl Workspace {
             .filter(|f| f.id == project && !f.unavailable)
             .and_then(|f| {
                 if matches!(&change, personal::Change::Canvases(_)) {
-                    f.personal.as_mut().or(f.local_canvases.as_mut())
+                    f.local_canvases.as_mut().or(f.personal.as_mut())
                 } else {
                     f.personal.as_mut()
                 }
@@ -840,7 +869,7 @@ impl Workspace {
         let folder = state.as_ref().filter(|f| f.id == project && !f.unavailable)
             .ok_or("현재 데이터 폴더를 확인해 주세요.")?;
         validate_binding(folder)?;
-        let store = folder.personal.as_ref().or(folder.local_canvases.as_ref())
+        let store = folder.local_canvases.as_ref().or(folder.personal.as_ref())
             .ok_or("캔버스 저장소를 사용할 수 없습니다.")?;
         store.canvas_directory(entry)
     }
@@ -1042,6 +1071,13 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
     {
         Ok(None)
     }
+}
+
+#[tauri::command]
+pub async fn import_settings(window: WebviewWindow, project: String) -> Result<View, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || window.state::<Workspace>().import_settings(&project))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

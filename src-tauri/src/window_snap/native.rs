@@ -168,7 +168,7 @@ thread_local! {
 
 unsafe fn restart(hwnd: HWND, proposal: Option<Rect>) {
     let generation = ACTIVE.with_borrow_mut(|slot| slot.reserve(hwnd));
-    let session = begin(hwnd, proposal);
+    let session = super::ENABLED.load(Ordering::Relaxed).then(|| begin(hwnd, proposal)).flatten();
     ACTIVE.with_borrow_mut(|slot| slot.install(generation, session));
 }
 

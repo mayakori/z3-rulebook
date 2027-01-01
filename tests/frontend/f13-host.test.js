@@ -226,3 +226,27 @@ test("F13 development zoom keeps applied values and blocks exit and folder chang
   expect(currentZoom()).toBe(200);
   expect(ipc).toHaveBeenCalledWith("save_dev_zoom", {percent:200});
 });
+
+test("F13 imports only after flushing and rebinds the current folder", async () => {
+  const project = "target";
+  const calls = [];
+  const source = catalog(project);
+  source.personal.previousFolder = "source";
+  ipc.mockImplementation((cmd,args) => {
+    if (cmd === "choose_folder") return source;
+    if (cmd === "save_personal") calls.push(cmd);
+    if (cmd === "import_settings") {
+      calls.push(cmd);
+      expect(args).toEqual({project});
+      return {...source, personal:{...source.personal,appearance:{theme:"dark",snapping:false,tray:true}}};
+    }
+  });
+  await choose();
+  await send("ready");
+  await send("appearance",project,{appearance:{size:16}});
+  await send("import-settings","expired");
+  await send("import-settings",project);
+  expect(calls).toEqual(["save_personal","import_settings"]);
+  expect(messages("snapshot").at(-1).appearance).toMatchObject({theme:"dark",snapping:false,tray:true});
+  expect(ipc).toHaveBeenCalledWith("set_window_behavior",expect.objectContaining({snapping:false,tray:true}));
+});

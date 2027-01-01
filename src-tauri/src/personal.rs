@@ -226,11 +226,18 @@ pub struct Appearance {
     font: Font,
     size: u8,
     snap_distance: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    tray: bool,
+    #[serde(default = "snap_default", skip_serializing_if = "snap_enabled")]
+    snapping: bool,
 }
+
+fn snap_default() -> bool { true }
+fn snap_enabled(value: &bool) -> bool { *value }
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { theme: Theme::System, font: Font::Noto, size: 14, snap_distance: 12 }
+        Self { theme: Theme::System, font: Font::Noto, size: 14, snap_distance: 12, tray: false, snapping: true }
     }
 }
 
@@ -382,6 +389,7 @@ pub(crate) fn identity(root: &Path) -> io::Result<String> {
 }
 
 pub struct Store {
+    settings_only: bool,
     pins: pins::PinStore,
     // Project-scoped sequence. Recreating the same bytes does not make
     // older requests valid again.
@@ -400,13 +408,17 @@ pub struct Store {
 }
 impl Store {
     pub fn development(root: &Path, data: &Path) -> Self {
-        Self::open(root, None, data)
+        Self::open(root, None, data, false)
     }
     // F04 obtains the installed profile lock and supplies its existing machine directory.
     pub fn installed(root: &Path, id: Uuid, profile_dir: &Path) -> Self {
-        Self::open(root, Some(id), profile_dir)
+        Self::open(root, Some(id), profile_dir, false)
     }
-    fn open(root: &Path, id: Option<Uuid>, base: &Path) -> Self {
+    pub fn local_settings(root: &Path, base: &Path) -> Result<Self, String> {
+        let _guard = storage::scan_guard(base).map_err(|_| RECOVERY)?;
+        Ok(Self::open(root, None, base, true))
+    }
+    fn open(root: &Path, id: Option<Uuid>, base: &Path, settings_only: bool) -> Self {
         let key = identity(root).unwrap_or_default();
         // Bind a portable copy and its PC fallback to the same confirmed folder.
         // Q18 has no migration decision. Never claim a copy by path alone.
@@ -418,11 +430,12 @@ impl Store {
                 .to_string()
             })
             .unwrap_or_else(|| key.clone());
-        let mut relative = PathBuf::from("personal");
+        let mut relative = PathBuf::from(if settings_only { "folder-settings" } else { "personal" });
         if id.is_none() {
             relative.push(&key);
         }
         let mut s = Self {
+            settings_only,
             pins: pins::PinStore::new(id),
             canvas_generation: 0,
             canvas_files_warning: false,
@@ -447,7 +460,7 @@ impl Store {
             s.blocked = true;
             s.files.clear();
             s.notice = reason;
-        } else {
+        } else if !settings_only {
             s.load_pins();
         }
         s
@@ -506,6 +519,7 @@ impl Store {
             return Ok(());
         };
         for key in SLOTS {
+            if self.settings_only && !matches!(key, Settings | Keybindings) { continue; }
             match optional(&dir, key.name(), MAX_FILE) {
                 Ok(Some(text)) if key.valid(&text, &self.owner) => {
                     self.files.insert(key, text);
@@ -660,12 +674,63 @@ impl Store {
                 .unwrap_or_else(|| json!(Appearance::default())),
             "notice":self.notice(),
         });
-        if self.portable.is_some() {
+        if self.settings_only {
+            value["settingsOnly"] = json!(true);
+            value["available"] = json!(false);
+        }
+        if self.portable.is_some() || self.settings_only {
             value["appZoom"] = json!(self.value(Settings)["appZoom"].as_u64().unwrap_or(100));
         }
         value
     }
+    pub(crate) fn can_import(&self, source: &Self) -> bool {
+        self.settings_only == source.settings_only && self.identity != source.identity && !self.blocked && !source.blocked
+            && self.portable.is_some() == source.portable.is_some()
+            && (self.portable.is_some() || self.local.base == source.local.base)
+            && [Settings, Keybindings].iter().all(|key|
+                !self.invalid.contains(key) && !source.invalid.contains(key))
+    }
+
+    // Read the source without running recovery or creating missing files.
+    fn check_source(&self) -> Result<(), String> {
+        self.current()?;
+        let loc = if self.on_pc { &self.local } else { self.portable.as_ref().unwrap() };
+        let dir = loc.dir(false).map_err(|_| RECOVERY)?;
+        if let Some(dir) = dir {
+            if transaction::pending(&dir).map_err(|_| RECOVERY)? { return Err(RECOVERY.into()); }
+            for key in [Profile, Settings, Keybindings] {
+                if optional(&dir, key.name(), MAX_FILE).map_err(|_| RECOVERY)?.as_ref()
+                    != self.files.get(&key) {
+                    return Err("직전 폴더의 설정이 변경되었습니다.".into());
+                }
+            }
+        } else if !self.files.is_empty() {
+            return Err(RECOVERY.into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn import_from(&mut self, source: &Self) -> Result<(), String> {
+        if !self.can_import(source) { return Err(RECOVERY.into()); }
+        let _guard = self.settings_only.then(|| storage::scan_guard(&self.local.base))
+            .transpose().map_err(|_| RECOVERY)?;
+        source.check_source()?;
+        let mut settings = self.value(Settings);
+        if settings.is_null() { settings = json!({"version":1}); }
+        let view = source.view();
+        settings["appearance"] = view["appearance"].clone();
+        if self.settings_only || self.portable.is_some() { settings["appZoom"] = view["appZoom"].clone(); }
+        let keys = source.files.get(&Keybindings).cloned().unwrap_or_else(|| "[]".into());
+        self.commit_changes(Files::from([(Settings,settings.to_string()),(Keybindings,keys)]), Some(source))?;
+        Ok(())
+    }
+
     pub fn save(&mut self, change: Change) -> Result<Value, String> {
+        if self.settings_only && !matches!(&change, Change::Keybindings(_) | Change::Appearance(_) | Change::AppZoom(_)) {
+            return Err(WRITE_ERROR.into());
+        }
+        let _guard = self.settings_only.then(|| storage::scan_guard(&self.local.base))
+            .transpose().map_err(|_| RECOVERY)?;
         self.current()?;
         let active = if self.on_pc {
             &self.local
@@ -688,7 +753,23 @@ impl Store {
                 return Err(reason);
             }
             self.blocked = false;
-            self.load_pins();
+            if !self.settings_only { self.load_pins(); }
+        }
+        // Two installed sessions can open the same folder. Under the shared
+        // lock, apply only this zoom edit to the latest valid settings. Never
+        // treat deletion or damaged bytes as a new baseline.
+        if self.settings_only && matches!(change, Change::AppZoom(_)) {
+            let dir = self.local.dir(false).map_err(|_| RECOVERY)?;
+            let latest = dir.as_ref()
+                .map(|dir| optional(dir, Settings.name(), MAX_FILE))
+                .transpose().map_err(|_| RECOVERY)?.flatten();
+            match latest {
+                Some(text) if Settings.valid(&text, &self.owner) => {
+                    self.files.insert(Settings, text);
+                }
+                None if !self.files.contains_key(&Settings) => {}
+                _ => return Err(RECOVERY.into()),
+            }
         }
         let mut advance_canvas = false;
         let (key, value) = match change {
@@ -733,7 +814,7 @@ impl Store {
                 (Settings, v)
             }
             Change::AppZoom(n) => {
-                if self.portable.is_none() || !zoom(n.into()) {
+                if (!self.settings_only && self.portable.is_none()) || !zoom(n.into()) {
                     return Err(WRITE_ERROR.into());
                 }
                 let mut v = self.value(Settings);
@@ -768,6 +849,16 @@ impl Store {
         if self.invalid.contains(&key) || !key.valid(&next, &self.owner) {
             return Err(RECOVERY.into());
         }
+        let mut response = self.commit_changes(Files::from([(key, next)]), None)?;
+        if key == Canvases {
+            if advance_canvas { self.canvas_generation += 1; }
+            response["canvasRevision"] = self.canvas_revision();
+        }
+        Ok(response)
+    }
+
+    fn commit_changes(&mut self, mut changes: Files, source: Option<&Self>) -> Result<Value, String> {
+        self.current()?;
         if let Some(data) = self.portable.clone().filter(|_| !self.on_pc) {
             if let Err(reason) = exclusion::ensure(&self.root) {
                 self.fallback(&reason);
@@ -782,7 +873,6 @@ impl Store {
             &self.local
         };
         let dir = loc.dir(true).map_err(|_| WRITE_ERROR)?.ok_or(WRITE_ERROR)?;
-        let mut changes = Files::from([(key, next)]);
         let mut old = &self.files;
         let empty = Files::new();
         if self.on_pc
@@ -812,9 +902,10 @@ impl Store {
         {
             return Err(OWNERSHIP.into());
         }
-        transaction::commit(&dir, &self.owner, old, &changes, || {
-            self.verify(loc, portable)
-        })?;
+        transaction::commit_checked(&dir, &self.owner, old, &changes,
+            || self.verify(loc, portable),
+            || source.map_or(Ok(()), Store::check_source),
+        )?;
         let publish_canvases = changes.contains_key(&Canvases);
         self.files.extend(changes);
         // The committed collection is authoritative even if an exported
@@ -822,14 +913,7 @@ impl Store {
         if publish_canvases {
             self.canvas_files_warning = self.canvas_directory(None).is_err();
         }
-        let mut response = json!({"notice":self.notice()});
-        if key == Canvases {
-            if advance_canvas {
-                self.canvas_generation += 1;
-            }
-            response["canvasRevision"] = self.canvas_revision();
-        }
-        Ok(response)
+        Ok(json!({"notice":self.notice()}))
     }
 }
 

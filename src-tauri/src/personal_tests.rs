@@ -1533,3 +1533,74 @@ fn f13_appearance_roundtrip_and_validation_preserve_other_settings() {
     save(&app, &again, json!({"appZoom":140})).unwrap();
     assert_eq!(personal(&f.open(&app))["appearance"], appearance);
 }
+
+#[test]
+fn f13_import_is_scoped_and_preserves_workspace() {
+    let a = Fixture::new();
+    let b = Fixture::new();
+    let app = Workspace::default();
+    let first = a.open(&app);
+    let appearance = json!({"theme":"dark","font":"Gulim","size":18,"snapDistance":45,"tray":true,"snapping":false});
+    let keys = json!([{"command":"app.zoomIn","key":"F8"}]);
+    save(&app,&first,json!({"appearance":appearance})).unwrap();
+    save(&app,&first,json!({"appZoom":120})).unwrap();
+    save(&app,&first,json!({"keybindings":keys})).unwrap();
+    let second = b.open(&app);
+    save(&app,&second,json!({"workspace":sheet(22)})).unwrap();
+    assert!(app.import_settings(&first.project).is_err());
+    app.import_settings(&second.project).unwrap();
+    let saved = personal(&b.open(&app));
+    assert_eq!(saved["workspace"],sheet(22));
+    assert_eq!(saved["appearance"],appearance);
+    assert_eq!(saved["keybindings"],keys);
+    assert_eq!(saved["appZoom"],120);
+    assert_eq!(personal(&a.open(&app))["workspace"],Value::Null);
+}
+
+#[test]
+fn f13_installed_settings_never_share_workspace() {
+    let t = TempDir::new().unwrap();
+    let run = crate::sessions::Session::start(&t.path().join("GameRules"), None).unwrap();
+    let app = Workspace::default();
+    let open = |name| {
+        let root = folder(t.path(), name);
+        let target = crate::sessions::FolderRef::capture(&root).unwrap();
+        app.select_installed(target, None, Some(&run.session)).unwrap()
+    };
+    let a = open("A");
+    assert_eq!(personal(&a)["settingsOnly"],true);
+    save(&app,&a,json!({"appZoom":140})).unwrap();
+    assert!(save(&app,&a,json!({"workspace":sheet(17)})).is_err());
+    let b = open("B");
+    assert_eq!(personal(&b)["previousFolder"],"A");
+    let canvases = json!({"version":1,"folders":[],"items":[{"id":"t","parent":"","name":"설비","view":sheet(10)}]});
+    save(&app,&b,json!({"canvases":canvases})).unwrap();
+    app.import_settings(&b.project).unwrap();
+    let reopened = personal(&open("B"));
+    assert_eq!(reopened["appZoom"],140);
+    assert_eq!(reopened["canvases"],canvases);
+    assert!(!t.path().join("A/.gamerules").exists());
+    assert!(!t.path().join("B/.gamerules").exists());
+}
+
+#[test]
+fn f13_parallel_installed_zoom_preserves_peer_settings() {
+    let tmp = TempDir::new().unwrap();
+    let base = folder(tmp.path(), "GameRules");
+    let root = folder(tmp.path(), "공통");
+    let mut a = personal::Store::local_settings(&root, &base).unwrap();
+    let mut b = personal::Store::local_settings(&root, &base).unwrap();
+    let appearance = json!({"theme":"dark","font":"Gulim","size":18,"snapDistance":45});
+    a.save(personal::Change::AppZoom(200)).unwrap();
+    b.save(personal::Change::AppZoom(200)).unwrap();
+    a.save(serde_json::from_value(json!({"appearance":appearance})).unwrap()).unwrap();
+    b.save(personal::Change::AppZoom(100)).unwrap();
+    a.save(personal::Change::AppZoom(50)).unwrap();
+    let saved = personal::Store::local_settings(&root, &base).unwrap().view();
+    assert_eq!(saved["appZoom"], 50);
+    assert_eq!(saved["appearance"], appearance);
+    let file = base.join("folder-settings").join(personal::identity(&root).unwrap()).join("settings.json");
+    fs::write(&file, "invalid").unwrap();
+    assert!(b.save(personal::Change::AppZoom(120)).is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), "invalid");
+}

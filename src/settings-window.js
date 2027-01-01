@@ -11,7 +11,7 @@ function connect() {
   return channel;
 }
 
-export function settingsHost({ edit, retry, restoreFocus, reportError }) {
+export function settingsHost({ edit, retry, restoreFocus, reportError, importSettings }) {
   const channel = connect();
   async function request(action) {
     const args = { action };
@@ -25,8 +25,9 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   let opening, closing, folder, folderZoom, connected = false, pendingLock;
   let appearance = appearanceOf(), writer, timer, appearanceStatus, version = 0, dirty = false;
   const tabKey = "rulegraph.settings.tab." + window.__RULEGRAPH_SESSION_ID__;
-  let tab = "appearance";
-  try { if (sessionStorage.getItem(tabKey) === "shortcut") tab = "shortcut"; } catch {}
+  const validTab = value => ["shortcut","appearance"].includes(value) ? value : "general";
+  let tab = "general", previousFolder, importing = false, previousZoom;
+  try { tab = validTab(sessionStorage.getItem(tabKey)); } catch {}
   function send(message) {
     channel.postMessage({ ...message, project });
   }
@@ -34,7 +35,7 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   let saveStatus = {text:"", failed:false}, snapFailed = false, snapRequest = 0;
   function updateStatus() {
     const error = [
-      snapFailed && "창 스냅 거리를 적용하지 못했습니다.",
+      snapFailed && "창 스냅 또는 트레이 설정을 적용하지 못했습니다.",
       zoomSaveFailed && "앱 배율을 저장하지 못했습니다.",
     ].filter(Boolean).join(" · ");
     reportError?.(error);
@@ -55,7 +56,12 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     const token = ++snapRequest;
     let failed = false;
     try {
-      await window.__TAURI__.core.invoke("set_snap_distance", {distance:appearance.snapDistance});
+      await Promise.all([
+        window.__TAURI__.core.invoke("set_snap_distance", {distance:appearance.snapDistance}),
+        window.__TAURI__.core.invoke("set_window_behavior", {
+          snapping:appearance.snapping !== false, tray:!!appearance.tray && !!folder, folder:folder || null,
+        }),
+      ]);
     } catch { failed = true; }
     if (token !== snapRequest || snapFailed === failed) return;
     snapFailed = failed;
@@ -64,11 +70,12 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
   // Native state outlives a workspace WebView reload.
   void applySnap();
   function apply(value, rebind = false) {
-    const previous = appearance.snapDistance;
+    const previous = appearance;
     appearance = appearanceOf(value);
     paintAppearance(appearance);
     publish();
-    if (rebind || previous !== appearance.snapDistance) void applySnap();
+    if (rebind || previous.snapDistance !== appearance.snapDistance ||
+        previous.tray !== appearance.tray || previous.snapping !== appearance.snapping) void applySnap();
   }
   async function flush() {
     if (timer === undefined) return;
@@ -98,10 +105,10 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
     await waitForZoom();
     const commands = shortcuts.commands.list().map(({id, title, global}) => ({id, title, global}));
     send({ type:"snapshot", commands, keybindings:shortcuts.keymap().overrides,
-      appearance, appearanceStatus, writable:!!writer, tab, folder, locked,
+      appearance, appearanceStatus, writable:!!writer, tab, folder, previousFolder, locked:locked || importing,
       zoom:currentZoom(), folderZoom, feedback, sequence });
   }
-  channel.onmessage = ({data}) => {
+  channel.onmessage = async ({data}) => {
     if (data.type === "ready") {
       connected = open = true;
       return snapshot();
@@ -112,12 +119,46 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
       pendingLock?.finish(true);
       return;
     }
-    if (data.project !== project || (locked && !pendingLock)) return;
+    if (data.project !== project) return;
+    if (data.type === "import-settings" && (locked || !writer || !previousFolder)) {
+      send({type:"import-result",text:"폴더와 저장 상태를 확인한 뒤 다시 시도해 주세요."});
+      return;
+    }
+    if (locked && !pendingLock) return;
     if (data.type === "reader-ready") return publish();
+    if (importing) return;
+    if (data.type === "import-settings" && writer && previousFolder && !locked) {
+      importing = true;
+      send({type:"lock",locked:true});
+      const owner = project;
+      let text, committed = false;
+      try {
+        const confirmed = await importSettings(owner);
+        if (!confirmed) {
+          text = "가져오기 완료를 확인하지 못했습니다. 현재 설정을 확인해 주세요.";
+          return;
+        }
+        committed = true;
+        if (owner !== project) return;
+        if (!folderZoom && previousZoom != null && currentZoom() !== previousZoom)
+          await changeZoom(previousZoom);
+        text = previousFolder + " 폴더에서 설정을 가져왔습니다.";
+      } catch {
+        text = committed ? "설정은 가져왔지만 앱 배율을 적용하지 못했습니다. 다시 시도해 주세요."
+          : "설정을 가져오지 못했습니다. 폴더와 저장 상태를 확인해 주세요.";
+      } finally {
+        importing = false;
+        if (owner === project) {
+          send({type:"import-result",text});
+          send({type:"lock",locked});
+        }
+      }
+      return;
+    }
     if (data.type === "reader-open-settings" && project && !locked)
       return shortcuts.commands.run("settings.open");
     if (data.type === "tab") {
-      tab = data.tab === "shortcut" ? "shortcut" : "appearance";
+      tab = validTab(data.tab);
       try { sessionStorage.setItem(tabKey, tab); } catch {}
     }
     if (data.type === "appearance") {
@@ -196,6 +237,8 @@ export function settingsHost({ edit, retry, restoreFocus, reportError }) {
         snapFailed = false;
         saveStatus = {text:"", failed:false};
       }
+      if (project !== data.project) previousZoom = project ? currentZoom() : undefined;
+      previousFolder = data.personal?.previousFolder;
       project = data.project;
       folder = data.folder;
       folderZoom = data.personal?.appZoom != null;
@@ -286,6 +329,7 @@ export function settingsClient(installEditor) {
       status(data.feedback);
       lockEditor(data.locked);
     } else if (data.project === project) {
+      if (data.type === "import-result") ui.imported(data.text);
       if (data.type === "appearance-status") ui.feedback(data.appearanceStatus);
       if (data.type === "zoom-value") ui.zoom(data.percent);
       if (data.type === "zoom-error") {
