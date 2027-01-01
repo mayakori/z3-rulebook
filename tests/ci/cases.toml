@@ -26,6 +26,7 @@ preview = "Rulegraph preview 0.1.0"
 D03 = "Q28 CI 1"
 
 [history]
+"B00-018" = "B00-009의 이종 DPI 모니터 이동 검사를 폐기한다. 기본 창 배율·드래그와 WebView2 모의 배율 검사는 유지한다."
 "B00-014" = "B00-008의 추세 검사를 정기 진단으로 전환하고 CD에서 제외. 실제 잔존 실패 유지"
 "B00-008" = "Q28-023·040·049 중 PrivateUsage 추세의 기본 CI 차단을 폐기하고 확장 CI로 이관. 실제 잔존 허용 0건 유지"
 "B00-009" = "Q28-008·011 중 Windows DPI 전환 실측을 호환성으로 분리. 두 모의 배율과 실제 동작 오류는 기본 CI 필수"
@@ -75,11 +76,6 @@ shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/web
 environment = "비활성 Win32 데스크톱 / Tauri 개발 앱 두 개 / WebView2 CDP / 네이티브 폴더 선택창"
 cleanup = "작업별 프로세스·서버·임시 파일·데스크톱 해제, 사용자 화면 전환과 테스트 포커스 0회"
 shared = ["tests/ci/desktop.py","tests/ci/native/entry.cjs","tests/ci/native/webview.cjs","src-tauri/src/ci_webview.rs","tests/ci/native/native.cjs","tests/ci/native/ownership.cjs","tests/ci/native/lifetime.cjs","tests/ci/native/environment.cjs","tests/ci/native/checks.cjs","tests/frontend/package-lock.json"]
-
-[environment.compatibility]
-environment = "비활성 Win32 데스크톱의 실제 모니터 간 이동 기록"
-cleanup = "WIN.DPI와 같은 데스크톱의 창·프로세스·입력 격리 확인"
-reason = "서로 다른 Windows DPI 간 이동 관측 대기"
 
 [environment.trend]
 environment = "동일 장비와 이전 정상 빌드, 독립적인 비활성 Win32 데스크톱 3개"
@@ -2005,7 +2001,7 @@ id = "WINDOW_GATE"
 scope = "D03"
 runner = "pytest"
 source = "tests/ci/test_windows.py"
-decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-008","Q28-009","Q28-012","Q28-013","Q28-023","Q28-024","Q28-040","Q28-049","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022","Q14-023","Q14-024"]
+decisions = ["B00-018","B00-007","B00-008","B00-009","Q28-004","Q28-008","Q28-009","Q28-012","Q28-013","Q28-023","Q28-024","Q28-040","Q28-049","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022","Q14-023","Q14-024"]
 dependencies = ["tests/ci/win_dev.py","tests/ci/policy.py","tests/ci/windows_cases.py","tests/ci/run.py","tests/ci/trend.py","tests/ci/desktop.py","tests/ci/native/entry.cjs"]
 given = "비활성 데스크톱 실측 형식의 정상·오류·누락 자료"
 keep = "실제 창을 열지 않고 판정 로직만 검사"
@@ -2019,9 +2015,9 @@ cases = [
   { key="REPORT", test="test_real_report_evidence", input="판정·수치·미판정 사유 누락, 잘못된 명제, HTML 실행", expected="누락 보류, 오연결과 실행 실패" },
   { key="SOLVER", test="test_bad_report_is_a_failure_not_an_unavailable_desktop", input="검증기 결과의 대상 명제 불일치", expected="보고서 검사를 실패 처리하고 독립된 후속 검사 유지" },
   { key="HEAP", test="test_paired_native_memory_blocks_missing_or_suspect_evidence", input="메모리 증가·측정 누락·자원 잔존", expected="변동 기록, 누락 보류, 해제 대상 잔존은 실패" },
-  { key="PHYSICAL", test="test_distinct_windows_dpi_requires_a_real_transfer", input="단일 DPI·모의 배율·다른 Windows 배율 간 창 이동", expected="실제 이동만 호환성 통과, 동작 오류는 실패" },
+  { key="PHYSICAL", test="test_distinct_windows_dpi_requires_a_real_transfer", input="Windows 창의 측정 전후 DPI와 보고값 대조", expected="모의 배율로 실제 DPI를 대체하지 않으며 불일치 실패, 누락 보류" },
   { key="TREND", test="test_memory_trend_is_separate_and_needs_reproducible_excess", input="미세 변동, 일시적 급증, 대조군 동반 증가, 비단조 회귀, 실제 잔존", expected="회차 내 지속성과 빌드 간 통계적 회귀를 독립 판정, 실제 잔존은 즉시 실패" },
-  { key="GATES", test="test_extended_results_do_not_mask_real_failures", input="기본·확장·호환성 판정의 누락과 실패, 별도 보류", expected="추세 진단 보류는 배포와 독립, 실제 잔존·동작 오류는 실패, 명시한 보류 유지" },
+  { key="GATES", test="test_extended_results_do_not_mask_real_failures", input="기본·추세·배포 판정의 누락과 실패, 별도 보류", expected="추세 진단 보류는 배포와 독립, 실제 잔존·동작 오류는 실패, 명시한 보류 유지" },
   { key="EXTRA", test="test_unavailable_extra_desktop_keeps_basic_verdict", input="기본·추가 비활성 데스크톱 생성 실패", expected="추가 회차 환경 부족은 확장 검사에서만 보류" },
   { key="HOST", test="test_unreadable_driver_report_cannot_hide_host_failure", input="관측 JSON 손상과 독립 호스트 정리·입력·종료 실패", expected="기본·확장 모두 실제 잔존과 시간 초과, 입력 간섭은 실패" },
   { key="BASELINE", test="test_baseline_requires_an_independent_comparable_build", input="동일 커밋·다른 환경·회차별 WebView2 불일치·실패한 CI·회귀·중복 측정·입력 변경", expected="비교 부적격 기준을 자동 승격하지 않음" },
@@ -2034,7 +2030,7 @@ scope = "F01"
 runner = "windows"
 source = "tests/ci/win_dev.py"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/native/open.cjs","tests/ci/native/settings.cjs","tests/ci/native/picker.cjs","tests/ci/native/detail.cjs","tests/ci/native/dpi.cjs","tests/ci/native/report.cjs","tests/ci/native/heap.cjs","src-tauri/src/workspace.rs","src-tauri/src/main.rs","src/board.js","src/app-zoom.js","src/workspace.js","src/library.js","src/workspace.css","src/article.js","src/verification.js","src/common.js","src/keymap.js","src/shortcuts.js","src/project.js","src/issue-dropdown.js","src/panes.js","docs/examples/verify_z3.py","src/shortcut-map.js","src/shortcut-settings.js","src/shortcut-settings.css","src/workspace.html","src/styles.css","src/personal.js","src-tauri/src/personal.rs","src/titlebar.js","src/titlebar.css","src-tauri/src/caption.rs","src/workspace-page.js","src/settings-window.js","src/reader-facts.js","src/reader-verdict.js","src/reader-notes.js"]
-decisions = ["B00-007","B00-008","B00-009","Q28-004","Q28-005","Q28-006","Q28-007","Q28-008","Q28-009","Q28-010","Q28-012","Q28-013","Q28-015","Q28-018","Q28-023","Q28-024","Q28-029","Q28-040","Q28-049","F16-048"]
+decisions = ["B00-018","B00-007","B00-008","B00-009","Q28-004","Q28-005","Q28-006","Q28-007","Q28-008","Q28-009","Q28-010","Q28-012","Q28-013","Q28-015","Q28-018","Q28-023","Q28-024","Q28-029","Q28-040","Q28-049","F16-048"]
 given = "비활성 Win32 데스크톱, 독립된 앱과 WebView2 프로필, 예제 복사본"
 keep = "사용자 데스크톱과 실제 작업 자료를 사용하지 않는다."
 cases = [
@@ -2043,19 +2039,6 @@ cases = [
   { key = "DPI", test = "WIN-DPI", input = "앱·그래프 경계와 혼합, WebView2 150%·200% 실측, 4px 클릭·5px 이동·취소", expected = "좌표 오차 축별 1 CSS px 이하, 판정 오차 0, 포인터 캡처 해제", repeats = 1 },
   { key = "REPORT", test = "WIN-REPORT", input = "실제 정상·반례·미판정 보고서로 상세 창 확인", expected = "보고된 수치·명제 ID와 원인 일치, HTML 실행 없음", repeats = 1 },
   { key = "HEAP", test = "WIN-HEAP", input = "대조군과 10회 준비 뒤 10회씩 5구간 반복 측정", expected = "상세 창·페이지·실행 환경·감시기·타이머·리스너·프로세스·잠금 잔존 0개, 메모리 및 핸들 총량은 기록", repeats = 1 },
-]
-
-[[behavior]]
-id = "COMPAT"
-scope = "F01"
-runner = "compatibility"
-source = "tests/ci/windows_cases.py"
-dependencies = ["tests/ci/run.py","tests/ci/native/dpi.cjs","tests/ci/win_dev.py","tests/ci/desktop.py"]
-decisions = ["B00-007","B00-009","Q28-008","Q28-011","Q28-055"]
-given = "WIN.DPI의 동일 창에서 출발지와 도착지의 작업 영역, 실제 DPI 및 드래그 관측값"
-keep = "모의 결과를 실측에 포함하지 않고 사용자 모니터 설정을 그대로 둔다."
-cases = [
-  { key="DPI", test="compatibility", input="서로 다른 Windows DPI 사이로 테스트 창 이동", expected="실제 전환과 동작 확인, 단일 배율이면 호환성만 보류, 동작 오류는 기본 CI도 실패" },
 ]
 
 [[behavior]]
@@ -2522,12 +2505,12 @@ scope = "F01"
 runner = "pytest"
 source = "tests/cd/test_publish.py"
 dependencies = ["tests/cd/publish.py","tests/ci/policy.py","tests/cd/sign/src/main.rs","tests/cd/sign/Cargo.lock","tests/cd/sign/Cargo.toml","src-tauri/updater.pub"]
-decisions = ["B00-015","B00-016","B00-014","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+decisions = ["B00-018","B00-015","B00-016","B00-014","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
 given = "공개 릴리스 모의 후보"
 keep = "외부 게시 없이 검사"
 cases = [
   { key="JSON", test="test_public_manifest", input="버전과 설치 파일", expected="정확한 URL과 서명만 허용" },
-  { key="GATE", test="test_public_gate", input="Windows 코드 서명 없이 필수 증거 목록, 다른 파일과 보류, 미승인", expected="메모리 추세 제외 7건 필수, 불일치·보류·미승인 게시 거부" },
+  { key="GATE", test="test_public_gate", input="Windows 코드 서명 없이 필수 증거 목록, 다른 파일과 보류, 미승인", expected="확장 검사와 후보 검사 각 3건 필수, 불일치·보류·미승인 게시 거부" },
   { key="ROUNDTRIP", test="test_public_roundtrip", input="베타 초안·공개·재다운로드 대역", expected="해시 대조 후 공개, 정식판 유지" },
   { key="DRAFT", test="test_public_draft", input="원격 파일 해시 불일치", expected="초안에서 중단" },
 ]

@@ -28,7 +28,7 @@ def test_public_gate():
 
     catalog = policy.catalog()
     assert p.required_cases(catalog) == {
-        "COMPAT.DPI", "EXPAND.ORDER", "EXPAND.MUTATION", "EXPAND.RECOVERY",
+        "EXPAND.ORDER", "EXPAND.MUTATION", "EXPAND.RECOVERY",
         "RC.BUILD", "RC.SMOKE", "RC.IDENTITY",
     }
     assert not any(

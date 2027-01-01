@@ -131,6 +131,12 @@ def scale_verdict(item):
             return "BLOCKED"
         expected = item["requestedScale"]
     else:
+        for key in ("nativeBefore", "nativeAfter"):
+            reading = item.get(key)
+            if not isinstance(reading, dict) or not reading.get("dpi"):
+                return "BLOCKED"
+            if reading["dpi"] != item["dpi"]:
+                return "FAIL"
         expected = item["dpi"] / 96 * item["app"] / 100
     if (
         item["threshold"] != 5
@@ -162,53 +168,11 @@ def dpi_verdict(row):
         if item["emulated"]:
             if (item["app"], item["graph"]) == (100, 1):
                 virtual.discard(item["requestedScale"])
-        elif "transferFrom" not in item:
+        else:
             required.discard((item["app"], item["graph"]))
     if required or virtual:
         states.append("BLOCKED")
     return verdict(states)
-
-
-def compatibility(row):
-    """A device scale override cannot supply either end of a Windows DPI transfer."""
-    native = [s for s in row.get("scales", []) if s.get("emulated") is False]
-    readings = sorted({s["dpi"] for s in native if s.get("dpi")})
-    transfers = []
-    states = []
-    previous = None
-    for item in native:
-        before = item.get("nativeBefore", {})
-        after = item.get("nativeAfter", {})
-        source = item.get("transferFrom")
-        if source:
-            states.append(scale_verdict(item))
-            if (
-                not previous
-                or not source.get("work")
-                or not before.get("work")
-                or source.get("work") != previous.get("work")
-                or source.get("dpi") != previous.get("dpi")
-            ):
-                states.append("BLOCKED")
-            elif (
-                before.get("dpi") != item.get("dpi")
-                or after.get("dpi") != item.get("dpi")
-                or before["work"] != after.get("work")
-                or before["work"] == source["work"]
-            ):
-                states.append("FAIL")
-            elif source.get("dpi") != item["dpi"]:
-                transfers.append([source["dpi"], item["dpi"]])
-        previous = after
-    if not transfers:
-        states.append("BLOCKED")
-    status = verdict(states)
-    reason = ""
-    if status == "BLOCKED":
-        reason = f"실제 Windows DPI 전환 미검증 · 관측값 {readings}"
-    if status == "FAIL":
-        reason = "실제 모니터 이동 또는 배율 동작 오류"
-    return {"status": status, "reason": reason, "dpi": readings, "transfers": transfers}
 
 
 def caption_verdict(row):

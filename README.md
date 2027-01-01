@@ -106,11 +106,10 @@ CI는 기본 하네스와 개별 테스트에 이어 실제 Windows 앱 검사 8
 | 추가 옵션 | 판정 범위 |
 | --- | --- |
 | 기본 명령 | 해제 대상 잔존 0건과 앱·노드 뷰 동작, WebView2 150%·200% 모의 검사를 요구합니다. |
-| `--compatibility` | 실제 Windows DPI가 다른 두 화면 사이의 창 이동도 요구합니다. 한 종류만 관측하면 호환성만 미검증입니다. |
 | `--extended` | 독립된 앱 쌍 3개로 메모리 증가 추세를 수집합니다. 기준 빌드가 없으면 추세 비교만 보류합니다. |
 | `--extended --memory-baseline <이전-실행의-evidence.json>` | 지정한 이전 정상 빌드의 같은 환경 3회와 비교합니다. 재현되는 증가에는 경고를 남기고, 유의한 회귀는 원인 확인까지 배포를 보류합니다. |
 
-판정은 `.harness/ci/<실행 ID>/evidence.json`의 `ci`, `compatibility`, `extended`, `release`에 남습니다. 같은 경로의 `installed/`, `open/`, `detail/`, `dpi/`, `report/`, `heap/`, `shared/`, `rebuild/`, `kill/`에 실측값을, 확장 실행에서는 `heap-2/`, `heap-3/`에 추가 측정값을 기록합니다. `--review`는 재검토 목록을 표시합니다. `--release`는 호환성·확장 검사와 최종 파일 대조 등 [배포 증거](docs/verification.md#사례별-ci-실행)를 모두 요구합니다. 실패는 종료 코드 1, 미검증은 2이며 이 명령은 배포하지 않습니다.
+판정은 `.harness/ci/<실행 ID>/evidence.json`의 `ci`, `extended`, `release`에 남습니다. 같은 경로의 `installed/`, `open/`, `detail/`, `dpi/`, `report/`, `heap/`, `shared/`, `rebuild/`, `kill/`에 실측값을, 확장 실행에서는 `heap-2/`, `heap-3/`에 추가 측정값을 기록합니다. `--review`는 재검토 목록을 표시합니다. `--release`는 확장 검사와 최종 파일 대조 등 [배포 증거](docs/verification.md#사례별-ci-실행)를 모두 요구합니다. 실패는 종료 코드 1, 미검증은 2이며 이 명령은 배포하지 않습니다.
 
 | 기본 검사 | 확인하는 동작 |
 |---|---|
