@@ -198,6 +198,12 @@ pub struct Startup {
 }
 
 impl Session {
+    #[cfg(all(windows, feature = "desktop", not(test)))]
+    pub(crate) fn alone(&self) -> Result<bool> {
+        let _guard = storage::scan_guard(&self.root).map_err(error)?;
+        Ok(active_runs(&self.root)?.iter().all(|id| *id == self.id.to_string()))
+    }
+
     /// Only the launcher should take focus while the restored WebViews start together.
     /// Reader and settings windows opened later still respond to user actions.
     pub(crate) fn initial_focus(&self, label: &str) -> bool {
@@ -321,21 +327,61 @@ impl Session {
 pub struct StartupScript(pub String, pub Uuid);
 
 #[cfg(all(windows, feature = "desktop", not(test)))]
+pub fn portable_data() -> Option<PathBuf> {
+    static BASE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    BASE.get_or_init(|| {
+        let exe = std::env::current_exe().ok()?;
+        exe.with_file_name("portable.flag")
+            .is_file()
+            .then(|| exe.with_file_name("Data"))
+    })
+    .clone()
+}
+
+#[cfg(all(windows, feature = "desktop", not(test)))]
+fn session_root() -> Result<PathBuf> {
+    if let Some(path) = portable_data() {
+        for dir in [path.clone(), path.join("WebView2"), path.join("GameRules")] {
+            match fs::create_dir(&dir) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(_) => return Err("쓰기 가능한 폴더로 포터블 앱을 옮겨 주세요.".into()),
+            }
+            let metadata = fs::symlink_metadata(&dir).map_err(error)?;
+            if !metadata.is_dir() || storage::is_link(&metadata) {
+                return Err("포터블 설정에는 일반 폴더만 사용할 수 있습니다.".into());
+            }
+        }
+        return Ok(path.join("GameRules"));
+    }
+    std::env::var_os("LOCALAPPDATA")
+        .map(|root| PathBuf::from(root).join("GameRules"))
+        .ok_or_else(|| "로컬 저장 위치를 찾을 수 없습니다.".to_string())
+}
+
+#[cfg(all(windows, feature = "desktop", not(test)))]
 pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScript) {
     use std::{env, process::Command};
     const TICKET: &str = "RULEGRAPH_RESTORE_TICKET";
     let ticket = env::var(TICKET).ok();
     env::remove_var(TICKET);
-    let start = env::var_os("LOCALAPPDATA")
-        .ok_or_else(|| "로컬 저장 위치를 찾을 수 없습니다.".to_string())
-        .and_then(|root| {
-            let base = Path::new(&root).join("GameRules");
-            if env::var_os("RULEGRAPH_CLI_LAUNCH").is_some() {
-                Session::start_mode(&base, None, false)
-            } else {
-                Session::start(&base, ticket.as_deref())
-            }
-        });
+    let mut args = env::args_os().skip(1);
+    let explicit = args.next().as_deref() == Some(std::ffi::OsStr::new("--open-folder"));
+    let root = session_root().unwrap_or_else(|reason| {
+        rfd::MessageDialog::new()
+            .set_title("Z3 Rulebook")
+            .set_description(reason)
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        std::process::exit(1);
+    });
+    let start = {
+        if explicit || env::var_os("RULEGRAPH_CLI_LAUNCH").is_some() {
+            Session::start_mode(&root, None, false)
+        } else {
+            Session::start(&root, ticket.as_deref())
+        }
+    };
     let mut opened = false;
     let mut errors = Vec::new();
     let session = match start {
@@ -359,7 +405,20 @@ pub fn bootstrap(workspace: &crate::Workspace) -> (Option<Session>, StartupScrip
                     }
                 }
             }
-            if let Some(folder) = previous {
+            let target = if explicit {
+                let path = args.next().map(PathBuf::from).unwrap_or_default();
+                if !path.is_absolute() || args.next().is_some() {
+                    errors.push("열 폴더 하나의 전체 경로를 지정해 주세요.".into());
+                    None
+                } else {
+                    FolderRef::capture(&path)
+                        .map_err(|e| errors.push(format!("{}: {e}", path.display())))
+                        .ok()
+                }
+            } else {
+                previous
+            };
+            if let Some(folder) = target {
                 let scope = env::var_os("RULEGRAPH_CI_DATA_ROOT");
                 match workspace.select_installed(folder, scope.as_deref(), Some(&session)) {
                     Ok(_) => opened = true,

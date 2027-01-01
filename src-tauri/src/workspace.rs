@@ -1144,7 +1144,11 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
                 // A scoped native run must not read or write the real Shell directory.
                 std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("GameRules"))
             } else if cfg!(feature = "custom-protocol") {
-                window.path().app_local_data_dir().ok()
+                #[cfg(windows)]
+                let portable = crate::sessions::portable_data();
+                #[cfg(not(windows))]
+                let portable: Option<PathBuf> = None;
+                portable.or_else(|| window.path().app_local_data_dir().ok())
             } else {
                 None
             };

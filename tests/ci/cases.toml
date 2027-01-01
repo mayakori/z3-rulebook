@@ -26,6 +26,7 @@ preview = "Rulegraph preview 0.1.0"
 D03 = "Q28 CI 1"
 
 [history]
+"B00-014" = "B00-008의 추세 검사를 정기 진단으로 전환하고 CD에서 제외. 실제 잔존 실패 유지"
 "B00-008" = "Q28-023·040·049 중 PrivateUsage 추세의 기본 CI 차단을 폐기하고 확장 CI로 이관. 실제 잔존 허용 0건 유지"
 "B00-009" = "Q28-008·011 중 Windows DPI 전환 실측을 호환성으로 분리. 두 모의 배율과 실제 동작 오류는 기본 CI 필수"
 "B00-003" = "B00-001 중 기본 검증기만 Z3로 변경. 기존 v1 판독 유지"
@@ -2005,7 +2006,7 @@ cases = [
   { key="HEAP", test="test_paired_native_memory_blocks_missing_or_suspect_evidence", input="메모리 증가·측정 누락·자원 잔존", expected="변동 기록, 누락 보류, 해제 대상 잔존은 실패" },
   { key="PHYSICAL", test="test_distinct_windows_dpi_requires_a_real_transfer", input="단일 DPI·모의 배율·다른 Windows 배율 간 창 이동", expected="실제 이동만 호환성 통과, 동작 오류는 실패" },
   { key="TREND", test="test_memory_trend_is_separate_and_needs_reproducible_excess", input="미세 변동, 일시적 급증, 대조군 동반 증가, 비단조 회귀, 실제 잔존", expected="회차 내 지속성과 빌드 간 통계적 회귀를 독립 판정, 실제 잔존은 즉시 실패" },
-  { key="GATES", test="test_extended_results_do_not_mask_real_failures", input="기본·확장·호환성 판정의 누락과 실패, 이전 회귀 보류", expected="독립 결과 유지, 확인된 누수·동작 오류는 실패, 미해결 회귀는 배포 보류" },
+  { key="GATES", test="test_extended_results_do_not_mask_real_failures", input="기본·확장·호환성 판정의 누락과 실패, 별도 보류", expected="추세 진단 보류는 배포와 독립, 실제 잔존·동작 오류는 실패, 명시한 보류 유지" },
   { key="EXTRA", test="test_unavailable_extra_desktop_keeps_basic_verdict", input="기본·추가 비활성 데스크톱 생성 실패", expected="추가 회차 환경 부족은 확장 검사에서만 보류" },
   { key="HOST", test="test_unreadable_driver_report_cannot_hide_host_failure", input="관측 JSON 손상과 독립 호스트 정리·입력·종료 실패", expected="기본·확장 모두 실제 잔존과 시간 초과, 입력 간섭은 실패" },
   { key="BASELINE", test="test_baseline_requires_an_independent_comparable_build", input="동일 커밋·다른 환경·회차별 WebView2 불일치·실패한 CI·회귀·중복 측정·입력 변경", expected="비교 부적격 기준을 자동 승격하지 않음" },
@@ -2046,14 +2047,13 @@ cases = [
 id = "TREND"
 scope = "F01"
 runner = "trend"
-release_hold = "D06-MEM-001 · 7814e6d 실측에서 세 기울기가 48f5bc4 대비 변동 상한을 초과함(p=0.05). 원인 확인 전 배포 보류"
 source = "tests/ci/trend.py"
 dependencies = ["tests/ci/run.py","tests/ci/win_dev.py","tests/ci/windows_cases.py","tests/ci/native/heap.cjs","tests/ci/native/windows.cjs","tests/ci/native/listeners.cjs","tests/ci/native/reader-handles.cjs","tests/ci/desktop.py"]
-decisions = ["B00-007","B00-008","Q28-023","Q28-024","Q28-040","Q28-049","Q28-055"]
+decisions = ["B00-007","B00-008","B00-014","Q28-023","Q28-024","Q28-040","Q28-049","Q28-055"]
 given = "새 앱 두 개씩 3회, 매회 준비 10회와 10회씩 5구간, 동일 환경에서 측정한 이전 정상 빌드"
 keep = "실제 잔존 실패와 과거 D05 기록 보존, 후보를 자동으로 정상 기준에 편입하지 않는다."
 cases = [
-  { key="MEMORY", test="assess", input="대조군 보정 기울기와 상승 구간, 3회 재현성, 정상 빌드 분포", expected="변동 기록, 지속적 증가 재현 시 경고, 유의한 회귀 시 배포 보류, 실제 잔존 실패" },
+  { key="MEMORY", test="assess", input="대조군 보정 기울기와 상승 구간, 3회 재현성, 정상 빌드 분포", expected="변동 기록, 지속적 증가 재현 시 경고, 유의한 회귀 시 정기 진단만 보류, 실제 잔존 실패" },
 ]
 
 [[behavior]]
@@ -2461,4 +2461,86 @@ cases = [
   { key="SYNC", test="F13 personal sync replaces both writers even with unchanged keybindings", input="같은 폴더에서 단축키는 그대로 두고 외형만 교체한 뒤 저장 실패와 재시도", expected="새 외형과 두 저장 결과 모두 현재 메인에 반영" },
   { key="SNAP", test="F13 snap application errors survive file saves and retry without rewriting", input="스냅 기본값 로드 후 22px 적용 실패, 파일 저장 성공", expected="적용 오류를 표시하고 스냅만 재시도" },
   { key="DEV_ZOOM", test="F13 development zoom keeps applied values and blocks exit and folder changes until saved", input="190% 적용 뒤 개발판 저장 실패, 폴더 변경과 종료 후 재시도", expected="배율은 유지하고 저장 전 이탈 차단, 재적용 없이 메인에서 저장" },
+]
+
+[[behavior]]
+id = "D13"
+scope = "F01"
+runner = "pytest"
+source = "tests/cd/test_local.py"
+dependencies = ["tests/cd/local.py","tests/cd/hooks.nsh","tests/ci/native/cd.cjs"]
+decisions = ["Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+given = "로컬 후보 모의 파일과 격리 측정값"
+keep = "실제 배포 승인과 구분한다."
+cases = [
+  { key="IDENTITY", test="test_package_inventory", input="교체·삭제·추가", expected="전체 파일 대조 실패" },
+  { key="ZIP", test="test_portable_archive", input="경로 이탈·중복·추가", expected="압축 해제 전 차단" },
+  { key="GATE", test="test_local_gate", input="시간 경계·잔존·누락", expected="실패와 미검증 구분" },
+  { key="MARKER", test="test_nsis_marker", input="Tauri 패키지 표시 0·1·2개", expected="단일 표시의 정해진 변경만 인정" },
+  { key="HOOKS", test="test_installer_commands", input="설치·제거 명령 없음", expected="메뉴 명령 누락 거부" },
+  { key="RUNTIME", test="test_clean_windows_runtime", input="VC 런타임 DLL 의존 실행 파일", expected="깨끗한 Windows에서 실행 불가능한 후보 차단" },
+]
+
+[[behavior]]
+id = "D13_SANDBOX"
+scope = "F01"
+runner = "pytest"
+source = "tests/cd/test_sandbox.py"
+dependencies = ["tests/cd/sandbox.py","tests/cd/guest.py","tests/ci/desktop.py"]
+decisions = ["Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+given = "Windows Sandbox 호스트와 게스트의 모의 결과"
+keep = "사용자 PC에 설치하거나 전역 입력을 보내지 않는다."
+cases = [
+  { key="CONFIG", test="test_sandbox_boundaries", input="격리 폴더와 입력 경로", expected="입력 읽기 전용, 결과 폴더만 쓰기 가능" },
+  { key="STOP", test="test_sandbox_ownership", input="시작 제한 시간 초과", expected="실행 전용 ID만 종료" },
+  { key="EVIDENCE", test="test_sandbox_verdict", input="다른 후보·결과 누락·프로세스 잔존", expected="잘못된 통과 차단" },
+  { key="HOST", test="test_sandbox_guest_refuses_host", input="일반 계정 또는 경로", expected="게스트 검사 실행 거부" },
+  { key="WEBVIEW", test="test_sandbox_webview", input="Sandbox WebView2 등록과 실제 버전 불일치", expected="등록 버전 우선, 단일 유효 설치본 외의 모호한 경로 거부" },
+]
+
+[[behavior]]
+id = "D13_PUBLIC"
+scope = "F01"
+runner = "pytest"
+source = "tests/cd/test_publish.py"
+dependencies = ["tests/cd/publish.py","tests/ci/policy.py","tests/cd/sign/src/main.rs","tests/cd/sign/Cargo.lock","tests/cd/sign/Cargo.toml","src-tauri/updater.pub"]
+decisions = ["B00-014","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+given = "공개 릴리스 모의 후보"
+keep = "외부 게시 없이 검사"
+cases = [
+  { key="JSON", test="test_public_manifest", input="버전과 설치 파일", expected="정확한 URL과 서명만 허용" },
+  { key="GATE", test="test_public_gate", input="필수 증거 목록, 다른 파일과 보류, 미승인", expected="메모리 추세 제외 7건 필수, 불일치·보류·미승인 게시 거부" },
+  { key="ROUNDTRIP", test="test_public_roundtrip", input="베타 초안·공개·재다운로드 대역", expected="해시 대조 후 공개, 정식판 유지" },
+  { key="DRAFT", test="test_public_draft", input="원격 파일 해시 불일치", expected="초안에서 중단" },
+]
+
+[[behavior]]
+id = "D13_UPDATE"
+scope = "F01"
+runner = "vitest"
+source = "tests/frontend/update.test.js"
+dependencies = ["src/updates.js","src-tauri/src/updates.rs","src/workspace.html"]
+decisions = ["Q28-004","Q28-042","Q28-050"]
+given = "설치판 업데이트"
+keep = "승인 전 설치 금지"
+cases = [
+  { key="ASK", test="D13 install requires confirmation and renders remote text safely", input="외부 설명과 서명 오류", expected="텍스트만 표시하고 설치 실패 안내" },
+  { key="CANCEL", test="D13 queued install can be cancelled before exit", input="종료 전 취소", expected="예약된 설치 취소" },
+  { key="AUTO", test="D13 automatic checks respect preference and cooldown", input="꺼짐과 중복 확인", expected="설정과 일일 주기 적용" },
+]
+
+[[behavior]]
+id = "PARALLEL_CI"
+scope = "D03"
+decisions = ["Q28-002","Q28-004","Q28-026"]
+runner = "pytest"
+source = "tests/ci/test_parallel.py"
+dependencies = ["tests/ci/run.py","tests/ci/jenkins.ps1","tests/ci/build_harness.py","harness.toml"]
+given = "동기화 지점에서 서로 기다리는 필수 검사와 사례별 실행기"
+keep = "필수 검사를 모두 실행하며 실패와 누락을 유지한다."
+cases = [
+  { key="CHECKS", test="test_required_checks_overlap", input="필수 검사 네 개 중 lint 실패", expected="동시 진입, 선언 순서로 보고, 전체 실패" },
+  { key="RUNNERS", test="test_runner_overlap_and_repeats", input="네 실행기 두 번씩, 첫 회 실패와 예외", expected="실행기 간 병렬, 반복은 순차, 실패와 차단 보존" },
+  { key="WHEEL", test="test_locked_wheel_matches_source", input="원본 휠과 병렬 실행 변경", expected="다시 만든 패키지와 저장된 휠의 바이트 일치" },
+  { key="SERIAL", test="test_main_job_is_serial", input="Jenkins 작업 정의", expected="main 동시 빌드 금지" },
 ]

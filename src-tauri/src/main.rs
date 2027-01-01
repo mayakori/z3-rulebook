@@ -17,6 +17,8 @@ mod storage;
 mod window_snap;
 #[cfg(all(windows, feature = "desktop", not(test)))]
 mod tray;
+#[cfg(all(windows, feature = "desktop", not(test)))]
+mod updates;
 mod workspace;
 #[cfg(all(windows, not(test), feature = "desktop"))]
 use workspace::control::desktop;
@@ -281,10 +283,17 @@ fn main() {
     });
     builder
         .manage(workspace)
+        .manage(updates::Pending::default())
+        .plugin(tauri_plugin_updater::Builder::new()
+            .pubkey(include_str!("../updater.pub").trim()).build())
         .manage(tray::Hidden::default())
         .on_menu_event(tray::menu)
         .manage(desktop::Bridge::default())
         .invoke_handler(tauri::generate_handler![
+            updates::update_info,
+            updates::update_check,
+            updates::update_prepare,
+            updates::update_cancel,
             desktop::control_ready,
             desktop::control_take,
             desktop::control_reply,
@@ -454,8 +463,13 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Rulegraph startup failed");
+        .build(tauri::generate_context!())
+        .expect("Z3 Rulebook startup failed")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                updates::on_exit(app);
+            }
+        });
 }
 
 #[cfg(test)]

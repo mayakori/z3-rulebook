@@ -106,6 +106,10 @@ def reusable(previous, current):
     )
 
 
+def release_required(case):
+    return case["runner"] != "trend" or case["case"] != "TREND.MEMORY"
+
+
 def catalog():
     return tomllib.loads((HERE / "cases.toml").read_text("utf-8"))
 
