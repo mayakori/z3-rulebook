@@ -140,7 +140,13 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
         .initialization_script("window.__RULEGRAPH_CONTROL__ = 2;");
     #[cfg(all(windows, feature = "desktop", not(test)))]
     if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {
-        return builder.title(title).initialization_script(&script.0);
+        let focus = app
+            .try_state::<crate::sessions::Session>()
+            .is_none_or(|session| session.initial_focus(&label));
+        return builder
+            .focused(focus)
+            .title(title)
+            .initialization_script(&script.0);
     }
     let Some(profile) = app.try_state::<Profile>() else {
         return builder.title(title);

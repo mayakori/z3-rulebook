@@ -187,6 +187,7 @@ fn active_runs(root: &Path) -> Result<HashSet<String>> {
 
 pub struct Session {
     pub id: Uuid,
+    restored_child: bool,
     root: PathBuf,
     running: Mutex<Option<File>>,
 }
@@ -197,6 +198,12 @@ pub struct Startup {
 }
 
 impl Session {
+    /// Only the launcher should take focus while the restored WebViews start together.
+    /// Reader and settings windows opened later still respond to user actions.
+    pub(crate) fn initial_focus(&self, label: &str) -> bool {
+        !self.restored_child || label != "main"
+    }
+
     pub(crate) fn local_root(&self) -> &Path {
         &self.root
     }
@@ -256,6 +263,7 @@ impl Session {
         Ok(Startup {
             session: Self {
                 id,
+                restored_child: ticket.is_some(),
                 root,
                 running: Mutex::new(Some(running)),
             },

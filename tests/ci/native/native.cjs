@@ -1,6 +1,7 @@
 "use strict";
 const testEnvironment = require("./environment.cjs");
 const ownedProcesses = require("./ownership.cjs");
+const { waitForView } = require("./webview.cjs");
 const { currentImage, left } = require("./lifetime.cjs");
 const fs = require("node:fs"),
   path = require("node:path"),
@@ -179,7 +180,7 @@ async function attach(s, previous, timeout = 30000) {
   const start = Date.now();
   const remaining = () => left(start, timeout);
   const cdpUrl = "http://127.0.0.1:" + s.cdp;
-  const target = await wait(
+  const target = await waitForView(
     "WebView " + s.side,
     async () => {
       if (s.closed) throw Error("closed " + s.code);
@@ -191,7 +192,7 @@ async function attach(s, previous, timeout = 30000) {
   );
   const appId = pidFor(s);
   assert.ok(appId, "app pid " + s.side);
-  const visibility = await wait(
+  const visibility = await waitForView(
     "native window " + s.side,
     () => children(appId).find((w) => w.visible && w.title.includes(s.tag)),
     remaining(),
@@ -205,7 +206,7 @@ async function attach(s, previous, timeout = 30000) {
     });
   }
   const browser = await chromium.connectOverCDP(cdpUrl, { timeout: remaining() });
-  const page = await wait(
+  const page = await waitForView(
     "workspace",
     () =>
       browser
@@ -538,6 +539,7 @@ module.exports = {
   stop,
   alive,
   wait,
+  waitForView,
   ps,
   selectFolder,
   state,
