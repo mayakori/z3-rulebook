@@ -1920,6 +1920,7 @@ decisions = ["F13-001", "F13-028", "F13-029", "Q19-004"]
 given = "개발·설치 임시 프로필의 개인 설정"
 keep = "다른 키와 데이터 폴더의 원본은 보존한다."
 cases = [
+  { key="SHARED_ZOOM", test="workspace::personal_tests::f13_parallel_installed_zoom_preserves_peer_settings", input="같은 폴더를 연 두 설치판에서 배율을 교차 저장", expected="두 창의 저장 성공, 상대 창의 외형과 손상된 파일 보존" },
   { key="LOCAL_SETTINGS", test="workspace::personal_tests::f13_installed_settings_never_share_workspace", input="설치판에서 A와 B를 순서대로 열기", expected="로컬 설정만 가져오고 원본과 창별 작업 배치는 쓰지 않는다" },
   { key="IMPORT", test="workspace::personal_tests::f13_import_is_scoped_and_preserves_workspace", input="A 설정을 B에서 가져오기", expected="이전 토큰 거절, B 설정과 키 반영, 작업 공간 보존" },
   { key="STORE", test="workspace::personal_tests::f13_appearance_roundtrip_and_validation_preserve_other_settings", input="테마·글꼴·크기·스냅과 앱 배율을 교대로 저장하고 범위 밖 값 전송", expected="기본 12px, 잘못된 값 거부, 개발판 폴더 격리와 설치판 배율 보존" },

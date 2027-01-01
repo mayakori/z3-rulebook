@@ -732,6 +732,22 @@ impl Store {
             self.blocked = false;
             if !self.settings_only { self.load_pins(); }
         }
+        // Two installed sessions can open the same folder. Under the shared
+        // lock, apply only this zoom edit to the latest valid settings. Never
+        // treat deletion or damaged bytes as a new baseline.
+        if self.settings_only && matches!(change, Change::AppZoom(_)) {
+            let dir = self.local.dir(false).map_err(|_| RECOVERY)?;
+            let latest = dir.as_ref()
+                .map(|dir| optional(dir, Settings.name(), MAX_FILE))
+                .transpose().map_err(|_| RECOVERY)?.flatten();
+            match latest {
+                Some(text) if Settings.valid(&text, &self.owner) => {
+                    self.files.insert(Settings, text);
+                }
+                None if !self.files.contains_key(&Settings) => {}
+                _ => return Err(RECOVERY.into()),
+            }
+        }
         let (key, value) = match change {
             Change::Pins(v) => return self.save_pins(v),
             Change::Visits(v) => return self.save_visits(v),

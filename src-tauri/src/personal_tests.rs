@@ -1313,3 +1313,25 @@ fn f13_installed_settings_never_share_workspace() {
     assert!(!t.path().join("A/.gamerules").exists());
     assert!(!t.path().join("B/.gamerules").exists());
 }
+
+#[test]
+fn f13_parallel_installed_zoom_preserves_peer_settings() {
+    let tmp = TempDir::new().unwrap();
+    let base = folder(tmp.path(), "GameRules");
+    let root = folder(tmp.path(), "공통");
+    let mut a = personal::Store::local_settings(&root, &base).unwrap();
+    let mut b = personal::Store::local_settings(&root, &base).unwrap();
+    let appearance = json!({"theme":"dark","font":"Gulim","size":18,"snapDistance":45});
+    a.save(personal::Change::AppZoom(200)).unwrap();
+    b.save(personal::Change::AppZoom(200)).unwrap();
+    a.save(serde_json::from_value(json!({"appearance":appearance})).unwrap()).unwrap();
+    b.save(personal::Change::AppZoom(100)).unwrap();
+    a.save(personal::Change::AppZoom(50)).unwrap();
+    let saved = personal::Store::local_settings(&root, &base).unwrap().view();
+    assert_eq!(saved["appZoom"], 50);
+    assert_eq!(saved["appearance"], appearance);
+    let file = base.join("folder-settings").join(personal::identity(&root).unwrap()).join("settings.json");
+    fs::write(&file, "invalid").unwrap();
+    assert!(b.save(personal::Change::AppZoom(120)).is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), "invalid");
+}
