@@ -4,13 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Rulegraph</title>
+    <title>Z3 Rulebook</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="workspace.css" />
+    <link rel="stylesheet" href="choice.css" />
     <link rel="stylesheet" href="favorites.css" />
     <link rel="stylesheet" href="visits.css" />
+    <link rel="stylesheet" href="canvases.css" />
+    <link rel="stylesheet" href="work-history.css" />
+    <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="shortcut-settings.css" />
+    <link rel="stylesheet" href="reader-markdown.css" />
+    <link rel="stylesheet" href="window-settings.css" />
   </head>
   <body>
     <main id="rg-workbench" class="workspace" lang="ko">
@@ -23,6 +29,7 @@
             </button>
           </div>
         </header>
+        <div id="command-palette" role="group" aria-label="명령, 고급 검색, Codex 입력" hidden></div>
         <section id="welcome" class="rg-board">
           <div class="opening">
             <svg class="opening-art" viewBox="0 0 300 100" aria-hidden="true">
@@ -54,21 +61,19 @@
         </section>
         <section id="work" class="rg-main" hidden>
           <nav id="library" class="rg-library" aria-label="노드 리스트">
-            <div id="library-nav">
-              <div id="library-tabs" role="tablist" aria-label="노드 리스트">
-                <button id="elements-tab" role="tab" aria-selected="true" aria-controls="rg-lib" aria-label="요소" title="요소"><i data-rg-icon="layers"></i><span>요소</span><b id="count">0</b></button>
-                <button id="favorites-tab" role="tab" aria-selected="false" aria-controls="favorite-panel" tabindex="-1" aria-label="즐겨찾기" title="즐겨찾기"><i data-rg-icon="star"></i><span>즐겨찾기</span><b id="favorite-count">0</b></button>
-                <button id="recent-tab" role="tab" aria-selected="false" aria-controls="recent-panel" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+            <div class="library-toolbar">
+              <div id="library-nav">
+                <div id="library-tabs" role="tablist" aria-label="노드 리스트">
+                  <button id="elements-tab" role="tab" aria-selected="true" aria-controls="rg-lib" aria-label="요소" title="요소"><span>요소</span></button>
+                  <button id="favorites-tab" role="tab" aria-selected="false" aria-controls="favorite-panel" aria-haspopup="menu" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="즐겨찾기" title="즐겨찾기"><span>즐겨찾기</span></button>
+                  <button id="recent-tab" role="tab" aria-selected="false" aria-controls="recent-panel" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" tabindex="-1" aria-label="최근 방문" title="최근 방문"><i data-rg-icon="clock"></i><span>최근 방문</span></button>
+                </div>
               </div>
-            </div>
-            <div class="filter">
-              <input
-                id="find"
-                type="search"
-                aria-label="노드 이름 검색"
-                placeholder="노드 검색"
-              />
-              <button id="list-select" aria-pressed="false" title="여러 항목 선택 · Ctrl+클릭">선택</button>
+              <button id="list-select" aria-label="여러 노드 선택" aria-pressed="false" title="여러 항목 선택 · Ctrl+클릭">
+                <svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 3h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 8v11a2 2 0 0 0 2 2h11M11 10l2 2 4-4"></path>
+                </svg>
+              </button>
             </div>
             <button id="list-place" hidden disabled title="선택한 노드만 함께 배치 · Enter">0개 배치</button>
             <div id="rg-lib"></div>
@@ -95,13 +100,17 @@
             aria-controls="library" aria-label="노드 리스트 너비" aria-orientation="vertical"
             title="드래그로 너비 조절 · 더블클릭으로 초기화"></div>
           <section class="rg-scene" aria-label="노드 뷰">
-            <nav id="sheet-nav" aria-label="시트 이동">
-              <button id="visit-back" title="뒤로 가기" aria-label="뒤로 가기" disabled><i data-rg-icon="arrowBack"></i></button>
-              <button id="visit-forward" title="앞으로 가기" aria-label="앞으로 가기" disabled><i data-rg-icon="arrowNext"></i></button>
-              <div id="sheet-path" aria-label="시트 경로"></div>
+            <nav class="canvas-tabs" aria-label="캔버스 탭">
+              <div id="sheet-nav" role="group" aria-label="방문 기록">
+                <button id="visit-back" title="뒤로 가기" aria-label="뒤로 가기" disabled><i data-rg-icon="arrowBack"></i></button>
+                <button id="visit-forward" title="앞으로 가기" aria-label="앞으로 가기" disabled><i data-rg-icon="arrowNext"></i></button>
+              </div>
               <div id="sheet-tabs" role="tablist" aria-label="작업 탭"></div>
-              <button id="sheet-new" title="새 작업 탭" aria-label="새 작업 탭"><i data-rg-icon="plus"></i></button>
-              <button id="sheet-close" title="현재 탭 닫기" aria-label="현재 탭 닫기"><i data-rg-icon="close"></i></button>
+              <button id="sheet-new" title="새 캔버스 탭" aria-label="새 캔버스 탭"><i data-rg-icon="plus"></i></button>
+              <div class="canvas-tools" role="group" aria-label="캔버스">
+                <button id="save" class="rg-tool" title="캔버스 저장" aria-label="캔버스 저장" aria-controls="tree"><i data-rg-icon="save"></i></button>
+                <button id="explore" class="rg-tool" title="캔버스 탐색기" aria-label="캔버스 탐색기" aria-expanded="false" aria-controls="explorer"><i data-rg-icon="canvases"></i></button>
+              </div>
             </nav>
             <div
               class="rg-board"
@@ -110,13 +119,14 @@
               tabindex="0"
               aria-label="노드 캔버스"
             >
+              <nav id="sheet-path" aria-label="시트 경로"></nav>
               <div class="rg-world" id="rg-world">
                 <svg id="rg-wires" aria-hidden="true"></svg>
                 <div id="rg-marks"></div>
                 <div id="rg-vertices"></div>
               </div>
               <div id="empty-graph"></div>
-              <div hidden class="rg-dropzone" aria-hidden="true"></div>
+              <div hidden class="rg-dropzone" id="canvas-drop" aria-hidden="true"></div>
               <div class="rg-zoom">
                 <button class="rg-tool" data-camera="out" aria-label="축소">
                   −
@@ -156,6 +166,7 @@
               </section>
             </div>
             <div id="rg-inspect-body"></div>
+            <rg-canvas-explorer id="explorer" aria-label="캔버스 탐색기" hidden></rg-canvas-explorer>
           </aside>
         </section>
         <div class="rg-ghost" aria-hidden="true" hidden></div>
@@ -169,12 +180,32 @@
             aria-controls="settings-sheet" title="설정">
             <i data-rg-icon="settings"></i>
           </button>
+          <button id="library-toggle" class="corner-help" aria-label="노드 리스트 접기"
+            aria-controls="library" aria-expanded="true" title="노드 리스트 접기" hidden>
+            <svg class="rg-i" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <path d="M9 4v16"></path>
+              <path class="library-arrow" d="m16.5 9-3 3 3 3"></path>
+            </svg>
+          </button>
+          <div class="work-tools" role="group" aria-label="메인 윈도우 작업 이력">
+            <button id="work-undo" aria-label="실행 취소" disabled><i data-rg-icon="undo"></i></button>
+            <button id="work-redo" aria-label="다시 실행" disabled><i data-rg-icon="redo"></i></button>
+          </div>
           <span id="status" role="status"></span>
           <span id="favorite-status" role="status"></span>
           <button id="retry-save" class="rg-tool" hidden>다시 시도</button>
           <button id="discard-exit" hidden>저장하지 않고 종료</button>
           <button id="warnings" hidden></button>
         </footer>
+        <dialog id="unsaved" class="canvas-dialog" aria-labelledby="unsaved-title">
+          <h2 id="unsaved-title"></h2>
+          <div class="canvas-actions">
+            <button data-answer="save">저장</button>
+            <button data-answer="discard">저장 안 함</button>
+            <button data-answer="cancel">취소</button>
+          </div>
+        </dialog>
         <dialog id="recent-confirm" aria-labelledby="recent-dialog-title">
           <h2 id="recent-dialog-title">최근 방문을 모두 삭제할까요?</h2>
           <p>이후에 새로 방문한 문서와 즐겨찾기, 열린 창의 방문 기록은 유지됩니다.</p>
@@ -183,56 +214,212 @@
         <dialog id="settings-sheet" aria-labelledby="settings-title">
           <header class="strip">
             <h2 id="settings-title">설정</h2>
-            <div role="tablist" aria-label="설정 항목">
-              <button role="tab" id="shortcut-tab" aria-controls="shortcut-panel" aria-selected="true">
-                <i data-rg-icon="keyboard"></i>단축키
-              </button>
-            </div>
             <button data-close-settings aria-label="설정 닫기" title="닫기"><i data-rg-icon="close"></i></button>
           </header>
-          <section id="shortcut-panel" role="tabpanel" aria-labelledby="shortcut-tab">
+          <div class="settings-layout">
+            <nav role="tablist" aria-label="설정 항목" aria-orientation="vertical">
+              <button role="tab" id="general-tab" aria-controls="general-panel" aria-selected="true" title="일반">
+                <svg class="rg-i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+                <span>일반</span>
+              </button>
+              <button role="tab" id="appearance-tab" aria-controls="appearance-panel" aria-selected="false" tabindex="-1" title="외형">
+                <svg aria-hidden="true" viewBox="0 0 24 24" class="rg-i"><path d="M12 3C6 3 2 7 2 12s4.3 9 9.5 9c2 0 3-1.6 2-3.2s.3-3.8 2.3-3.8H18c5.8 0 5-11-6-11Z"/><circle cx="7" cy="11" r=".7"/><circle cx="11" cy="7.5" r=".7"/><circle cx="16" cy="8.5" r=".7"/></svg>
+                <span>외형</span>
+              </button>
+              <button role="tab" id="shortcut-tab" aria-controls="shortcut-panel" aria-selected="false" title="단축키" tabindex="-1">
+                <i data-rg-icon="keyboard"></i><span>단축키</span>
+              </button>
+            </nav>
+            <section id="preferences">
+              <div class="appearance-scroll" id="general-panel" role="tabpanel" aria-labelledby="general-tab">
+                <section>
+                  <h2>창 동작</h2>
+                  <label class="option">메인 윈도우를 닫으면 트레이로 숨기기<input type="checkbox" role="switch" id="tray"></label>
+                  <label class="option">창 자동 스냅 사용<input type="checkbox" role="switch" id="snapping" checked></label>
+                <div id="snap">
+                  <div class="settings-line">
+                    <h2><label for="snap-distance">창 자동 스냅 거리</label></h2>
+                    <div class="step-controls" role="group" aria-label="창 자동 스냅 거리">
+                      <div class="stepper">
+                        <button id="snap-minus" aria-label="스냅 거리 1px 줄이기"><i data-rg-icon="minus"></i></button>
+                        <label class="step-field">
+                          <input id="snap-distance" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                            role="spinbutton" aria-label="창 자동 스냅 거리" aria-describedby="snap-help"
+                            aria-valuemin="1" aria-valuemax="100" aria-valuenow="12" value="12">
+                          <span aria-hidden="true">px</span>
+                        </label>
+                        <button id="snap-plus" aria-label="스냅 거리 1px 늘리기"><i data-rg-icon="plus"></i></button>
+                      </div>
+                      <button id="snap-reset" title="12px로 복원" aria-label="창 자동 스냅 거리 12px로 복원"><i data-rg-icon="undo"></i></button>
+                    </div>
+                  </div>
+                  <p id="snap-help" aria-live="polite"></p>
+                </div>
+                </section>
+                <section>
+                  <h2>설정 관리</h2>
+                  <div class="option">
+                    <div>
+                      <p id="copy-info"></p>
+                    </div>
+                    <button id="copy-all" disabled aria-describedby="copy-info copy-help">직전 폴더에서 설정 가져오기</button>
+                  </div>
+                  <p id="copy-help">현재 폴더의 일반·외형·단축키 설정을 바로 덮어씁니다. 개인 기록과 작업 공간은 유지됩니다.</p>
+                  <p id="copy-result" role="status"></p>
+                </section>
+              </div>
+              <div id="appearance-panel" role="tabpanel" aria-labelledby="appearance-tab" hidden>
+                <div class="appearance-scroll">
+                  <section>
+                    <div class="theme-heading">
+                      <h2>앱 테마</h2>
+                      <button id="reader-theme-open" aria-controls="reader-theme-panel" aria-expanded="false">
+                        세부 문서 테마<i data-rg-icon="right"></i>
+                      </button>
+                    </div>
+                    <div class="themes" role="group" aria-label="앱 테마">
+                      <button data-theme="light" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>라이트</button>
+                      <button data-theme="dark" aria-pressed="false"><span class="swatch" aria-hidden="true"></span>다크</button>
+                      <button data-theme="system" aria-pressed="true"><span class="swatch" aria-hidden="true"></span>시스템 설정 따름</button>
+                    </div>
+                  </section>
+                  <section>
+                    <div class="font-controls">
+                      <div class="font-choice">
+                        <h2>글꼴</h2>
+                        <div id="families" role="group" aria-label="글꼴">
+                          <button data-font="Noto Sans KR">노토 산스 KR</button>
+                          <button data-font="Malgun Gothic">맑은 고딕</button>
+                          <button data-font="Gulim">굴림</button>
+                          <button data-font="Segoe UI">Segoe UI</button>
+                        </div>
+                      </div>
+                      <div class="settings-line font-size">
+                        <h2><label for="size">글꼴 크기</label></h2>
+                        <div class="range">
+                          <span>8</span><input id="size" type="range" min="8" max="36" step="1" value="14" aria-describedby="size-help"><span>36</span>
+                        </div>
+                        <output id="length" for="size">14px</output>
+                        <button id="size-reset" title="14px로 복원" aria-label="글꼴 크기 14px로 복원"><i data-rg-icon="undo"></i></button>
+                      </div>
+                    </div>
+                    <div class="sample"><span>증기터빈 한 대의 출력은 130 kW입니다.</span></div>
+                    <p id="size-help"><span id="drag" role="status"></span><span>본문 글자만 조절합니다. 놓으면 2px 단위로 적용합니다.</span></p>
+                  </section>
+                  <section>
+                    <div class="settings-line">
+                      <h2><label for="zoom">앱 배율</label></h2>
+                      <div id="zoom-controls" class="step-controls" role="group" aria-label="앱 배율">
+                        <div class="stepper" title="숫자 입력 또는 휠로 조절">
+                          <button id="minus" aria-label="앱 축소"><i data-rg-icon="minus"></i></button>
+                          <label class="step-field">
+                            <input id="zoom" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                              role="spinbutton" aria-label="앱 배율" aria-describedby="zoom-help"
+                              aria-valuemin="50" aria-valuemax="200" aria-valuenow="100" value="100">
+                            <span aria-hidden="true">%</span>
+                          </label>
+                          <button id="plus" aria-label="앱 확대"><i data-rg-icon="plus"></i></button>
+                        </div>
+                        <button id="zoom-reset" title="100%로 복원" aria-label="앱 배율 100%로 복원"><i data-rg-icon="undo"></i></button>
+                      </div>
+                    </div>
+                    <p id="zoom-help">50~200%에서 10%p씩 조절합니다. 단축키는 즉시, 직접 입력·버튼·휠은 조절기를 벗어나면 적용합니다.</p>
+                  </section>
+
+                </div>
+                <div id="reader-theme-panel" hidden role="group" aria-labelledby="reader-theme-title">
+                  <header class="theme-heading">
+                    <button id="reader-theme-back"><i data-rg-icon="left"></i>외형으로</button>
+                    <button id="restore-document-theme" title="앱 테마를 시스템 설정으로, 세부 문서를 인디고 · 민트로 복원">
+                      <i data-rg-icon="undo"></i>기본값 복원
+                    </button>
+                  </header>
+                  <h2 id="reader-theme-title"><label for="document-theme">세부 문서 테마</label></h2>
+                  <div class="theme-select">
+                    <select id="document-theme"></select>
+                    <button id="import-theme">CSS 불러오기…</button>
+                    <input id="theme-file" type="file" accept=".css,text/css" hidden>
+                  </div>
+                  <p class="theme-hint">Obsidian의 theme.css 한 파일을 고르면 열람과 편집 본문에 함께 적용됩니다.</p>
+                  <p id="theme-message" role="status" hidden></p>
+                  <div id="palette-settings">
+                    <h2 id="palette-label">제목 · 하이라이트</h2>
+                    <div class="palette-options" role="group" aria-labelledby="palette-label"></div>
+                  </div>
+                  <div class="theme-select">
+                    <h2><label for="default-highlight">기본 하이라이트</label></h2>
+                    <select id="default-highlight"></select>
+                  </div>
+                  <div class="theme-samples">
+                    <div class="theme-preview" style="color-scheme:light" aria-label="라이트 미리보기">
+                      <article class="markdown-host markdown-preview-view markdown-rendered">
+                        <h2>출력 상한을 정한 이유</h2>
+                        <p>석유 발전기가 <strong>120 kW</strong>를 낸다면 증기터빈은 <mark class="highlight quantity">125 kW</mark>까지 허용된다.</p>
+                      </article>
+                    </div>
+                    <div class="theme-preview" style="color-scheme:dark" aria-label="다크 미리보기"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="ks-bottom">
+                <span id="scope">발전 설비 · 자동 저장</span>
+                <span id="appearance-status" role="status"></span>
+                <button id="appearance-retry" hidden>다시 시도</button>
+              </div>
+            </section>
+            <div id="editor" hidden>
+              <section id="shortcut-panel" hidden role="tabpanel" aria-labelledby="shortcut-tab">
             <div class="ks-map-box">
               <div class="ks-map-head">
                 <strong>키보드 맵</strong>
-                <div class="ks-legend">
-                  <span class="bound">현재 조합</span>
-                  <span class="other">다른 조합</span>
-                  <span class="conflict">키 충돌</span>
-                </div>
+
               </div>
               <div id="shortcut-map" role="group" aria-label="키보드 맵에서 단축키 검색"></div>
             </div>
             <div id="shortcut-conflicts" role="status" hidden></div>
-            <div class="ks-toolbar">
-              <div class="ks-modes" role="group" aria-label="검색 모드">
-                <button data-mode="name" aria-pressed="true">이름</button>
-                <button data-mode="key" aria-pressed="false">키</button>
+            <div class="ks-toolbar rg-tools">
+              <div class="ks-modes rg-cluster" role="group" aria-label="검색 모드">
+                <button class="rg-tool" data-mode="name" aria-pressed="true">이름</button>
+                <button class="rg-tool" data-mode="key" aria-pressed="false">키</button>
               </div>
               <div class="ks-field">
                 <i data-rg-icon="search"></i>
-                <input id="shortcut-name" type="search" placeholder="명령 이름 또는 ID 검색" aria-label="명령 이름 또는 ID 검색" autofocus />
+                <input id="shortcut-name" type="search" placeholder="명령 이름 또는 ID 검색" aria-label="명령 이름 또는 ID 검색" />
                 <button id="shortcut-key" aria-label="키 조합 검색" hidden></button>
                 <button id="shortcut-clear" aria-label="다시 입력" title="다시 입력" hidden><i data-rg-icon="close"></i></button>
                 <span id="shortcut-count" aria-live="polite"></span>
               </div>
-              <button data-reset-keys title="0.9초 동안 누르면 모든 단축키를 초기화합니다">
-                <i data-rg-icon="undo"></i>전체 초기화<span>(꾹)</span>
+              <button class="rg-tool" data-reset-keys title="0.9초 동안 누르면 모든 단축키를 초기화합니다">
+                <svg class="rg-i lucide lucide-rotate-ccw" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>전체 초기화
               </button>
             </div>
             <ul id="shortcut-list" aria-label="명령 목록"></ul>
             <div id="shortcut-empty" hidden>일치하는 명령이 없습니다.</div>
             <div class="ks-bottom">
-              키 칸을 클릭하고 새 조합을 누르세요. <kbd>Esc</kbd> 취소
+              <span id="shortcut-hint" role="status">조합 클릭으로 변경 · × 제거</span> · <kbd>Esc</kbd> 취소
               <span id="shortcut-status" role="status"></span>
               <button id="shortcut-retry" hidden>다시 시도</button>
             </div>
           </section>
+            </div>
+          </div>
         </dialog>
         <dialog id="help-sheet" aria-labelledby="help-title">
           <form method="dialog" class="strip">
             <h2 id="help-title">도움말</h2>
             <button aria-label="닫기"><i data-rg-icon="close"></i></button>
           </form>
+          <details id="updates" hidden>
+            <summary>앱 업데이트 <span data-current></span></summary>
+            <label><input type="checkbox" data-auto> 시작할 때 하루 한 번 확인</label>
+            <label><input type="checkbox" data-beta> 베타 버전 포함</label>
+            <p data-status role="status"></p>
+            <div class="guide-actions">
+              <button type="button" data-check>지금 확인</button>
+              <button type="button" data-install hidden>다운로드 후 종료할 때 설치</button>
+              <button type="button" data-cancel hidden>설치 예약 취소</button>
+            </div>
+          </details>
           <details id="ai-guide">
             <summary>AI용 데이터 작성 안내</summary>
             <p>기획서와 함께 AI에 전달하세요. 문서 형식과 예시만 복사하며 현재 폴더의 내용은 포함하지 않습니다.</p>
@@ -243,6 +430,17 @@
             <textarea id="ai-guide-source" aria-label="AI용 데이터 작성 안내 원문" readonly spellcheck="false"></textarea>
           </details>
           <dl>
+            <dt data-help-command="canvas.new"></dt><dd>새 캔버스 탭 열기 · 왼쪽 위 경로로 상위 시트 이동</dd>
+            <dt data-help-command="canvas.close"></dt><dd>현재 캔버스 탭 닫기 · 휠 클릭이나 ×로 해당 탭 닫기</dd>
+            <dt>탭 전환</dt><dd id="help-tab-keys"></dd>
+            <dt data-help-command="canvas.lastTab"></dt><dd>마지막 캔버스 탭으로 이동</dd>
+            <dt data-help-command="canvas.save"></dt><dd>현재 시트 저장 · 처음 저장하면 탐색기에서 이름 입력</dd>
+            <dt data-help-command="canvas.saveAs"></dt><dd>다른 이름으로 저장 · Shift를 누른 채 디스켓 클릭</dd>
+            <dt data-help-command="canvas.toggleExplorer"></dt><dd>캔버스 탐색기 열기·닫기 · 우클릭으로 새 캔버스나 폴더 만들기 · F2로 이름 변경</dd>
+            <dt>끌어서 열기</dt><dd>캔버스나 폴더를 노드 뷰에 놓으면 하위 캔버스까지 새 탭으로 열기</dd>
+            <dt>목록 정리</dt><dd>폴더에 놓아 이동 · 강조선에 놓아 순서 변경 · 이동과 삭제는 실행 취소 가능</dd>
+            <dt>파일 탐색기</dt><dd>폴더나 캔버스 우클릭 → 파일 탐색기에서 열기 · 폴더 구조와 파일 이름은 앱에서 관리</dd>
+            <dt>저장한 캔버스 정리</dt><dd>클릭으로 선택 · 더블클릭 또는 Enter로 열기 · 빈 곳에서 드래그, Ctrl·Shift로 다중 선택 · 폴더 또는 탐색기 제목으로 끌어 이동 · Delete로 삭제 확인</dd>
             <dt>목록 클릭</dt><dd>노드와 직접 연결된 이웃 열기 · Alt로 해당 노드만 열기</dd>
             <dt>목록에서 Shift + 클릭</dt><dd>중심 노드와 이웃 추가·해제</dd>
             <dt>목록 다중선택</dt><dd>선택 버튼 또는 Ctrl+클릭으로 시작 · Shift로 범위 선택 · Ctrl+A로 펼친 항목 모두 선택 · Esc로 해제</dd>
@@ -256,16 +454,26 @@
             <dt>왼쪽 드래그</dt><dd>선택한 노드 함께 이동 · 명제 라벨은 다른 라벨만 밀기 · Esc로 취소</dd>
             <dt>노드 이동 중 Ctrl</dt><dd>누르는 동안 점 격자 표시 · 카드 중심을 16px 그리드에 맞추기 · 떼면 자유 이동 · 누른 채 놓으면 확정</dd>
             <dt>우클릭</dt><dd>선택 메뉴 열기</dd>
+            <dt data-help-command="favorites.toggle"></dt><dd>즐겨찾기 추가·해제 · 상세 창에서는 커서 위치 고정</dd>
+            <dt data-help-command="library.toggle"></dt><dd>왼쪽 노드 리스트 접기·펼치기</dd>
             <dt>오른쪽 드래그</dt><dd>화면 이동</dd>
             <dt>패널 경계 드래그</dt><dd>크기 조절 · 더블클릭으로 초기화</dd>
             <dt>마우스 휠</dt><dd>포인터 위치에서 노드 뷰 확대·축소</dd>
+            <dt>Ctrl + 마우스 휠</dt><dd>앱 전체 확대·축소</dd>
+            <dt data-help-command="commandPalette.open"></dt><dd>커맨드 팔레트 · 후보 한 건 미리보기 · Enter로 현재 시트에 적용</dd>
+            <dt data-help-command="node.add"></dt><dd>노드 추가 · 노드나 명제로 검색하고 Enter로 현재 시트에 배치</dd>
+            <dt data-help-command="rule.find"></dt><dd>현재 창에서 찾기 · 배치 유지</dd>
+            <dt>타이틀바 입력 중 Tab</dt><dd>명령 → 고급 검색 → Codex 초안 · Esc로 닫기</dd>
             <dt id="help-fit-key" data-help-command="graph.fit"></dt><dd>노드 뷰를 화면에 맞추기</dd>
             <dt data-help-command="app.zoomIn"></dt><dd>앱 확대</dd>
             <dt data-help-command="app.zoomOut"></dt><dd>앱 축소</dd>
             <dt data-help-command="app.zoomReset"></dt><dd>앱 배율 초기화</dd>
-            <dt data-help-command="node.hide"></dt><dd>선택한 노드를 현재 시트에서 숨기기</dd>
-            <dt id="help-undo-key" data-help-command="graph.undo"></dt><dd>노드 뷰에서 배치와 숨김 실행 취소</dd>
-            <dt id="help-redo-key" data-help-command="graph.redo"></dt><dd>노드 뷰에서 배치와 숨김 다시 실행</dd>
+            <dt data-help-command="settings.open"></dt><dd>설정 열기</dd>
+            <dt data-help-command="node.unplace"></dt><dd>선택 노드의 배치를 현재 시트에서 삭제</dd>
+            <dt>노드 우클릭 → 숨기기</dt><dd>다시 표시할 때까지 이웃에서 제외</dd>
+            <dt id="help-undo-key" data-help-command="graph.undo"></dt><dd>현재 창의 작업 실행 취소</dd>
+            <dt id="help-redo-key" data-help-command="graph.redo"></dt><dd>현재 창의 작업 다시 실행</dd>
+            <dt>세부 문서 창</dt><dd>Ctrl+E로 본문 편집 · Ctrl+S로 저장</dd>
             <dt>↗</dt><dd>명제 상세보기 열기</dd>
           </dl>
         </dialog>
@@ -279,6 +487,7 @@
           <div id="warning-list"></div>
         </dialog>
       </div>
+      <div id="canvas-ghost" hidden aria-hidden="true"></div>
     </main>
     <script type="module" src="workspace-page.js"></script>
   </body>

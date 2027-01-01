@@ -1,0 +1,213 @@
+/* 시연 도구는 앱 창 밖에 둔다. 본문과 그래프의 기본 규격은 src/styles.css에서 읽는다. */
+#rg-workbench {
+  --hair: 1px solid var(--stroke);
+  --mono: "Cascadia Mono", Consolas, monospace;
+  --hit: light-dark(#ffe18b, #73531e);
+  --ring: light-dark(#a46400, #ffca65);
+  display: grid;
+  grid-template-rows: auto minmax(476px, 1fr) auto;
+  height: 100dvh;
+  background: var(--paper);
+}
+#rg-workbench :is(.review, #finder, #evidence) { font-size: 13px; }
+#rg-workbench :is(.controls, .flow, #windows, #evidence, .searchline, #finder footer, .history-top, .recent) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#rg-workbench :is(.controls, .flow, #evidence) { padding: 6px 14px; flex-wrap: wrap; }
+#rg-workbench .controls { min-height: 46px; }
+#rg-workbench h1 { font-size: 15px; font-weight: 700; margin-right: 10px; white-space: nowrap; }
+#rg-workbench :where(.review, #evidence, #finder) button {
+  min-height: 28px; padding: 0 8px; border-radius: 3px; color: var(--soft);
+}
+#rg-workbench button:focus-visible, #rg-workbench select:focus-visible,
+#rg-workbench [tabindex]:focus-visible { outline: 2px solid var(--main); outline-offset: -2px; }
+#rg-workbench :where(.review, #evidence, #finder) button:hover:enabled { color: var(--main); background: var(--wash); }
+#rg-workbench kbd { font: 600 12px var(--mono); }
+#rg-workbench .scenes { display: flex; align-items: center; position: relative; }
+#rg-workbench .scenes select {
+  font-size: 13px; padding: 4px 26px 4px 30px; width: 218px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
+}
+#rg-workbench .scenes .rg-i { position: absolute; left: 8px; pointer-events: none; color: var(--soft); }
+#rg-workbench .scenes .rg-i:last-child { left: auto; right: 6px; }
+#rg-workbench #windows { margin-left: auto; gap: 2px; flex-wrap: wrap; }
+#rg-workbench #windows button[aria-pressed=true] { color: var(--main); background: var(--wash); font-weight: 680; }
+#rg-workbench .shortcuts { color: var(--soft); font-size: 12px; margin-left: 6px; }
+#rg-workbench .shortcuts kbd { color: var(--ink); }
+#rg-workbench .flow { background: var(--surface); border-top: var(--hair); gap: 4px; }
+#rg-workbench .flow strong { font-size: 12px; margin-right: 8px; color: var(--soft); }
+#rg-workbench .flow > .rg-i { width: 13px; color: var(--faint); }
+#rg-workbench .flow button b { font: 650 12px var(--mono); color: var(--main); }
+#rg-workbench .flow button[aria-current=step] { color: var(--main); font-weight: 690; background: var(--wash); }
+#rg-workbench #step-note { margin-left: auto; font-size: 12px; color: var(--soft); }
+#rg-workbench #evidence { position: relative; font-size: 12px; color: var(--soft); gap: 12px; min-height: 36px; padding-block: 3px; }
+#rg-workbench #message { flex: 1 1 320px; color: var(--ink); overflow-wrap: anywhere; }
+#rg-workbench #sheet { font-variant-numeric: tabular-nums; }
+#rg-workbench #history-toggle { color: var(--main); border-left: var(--hair); padding-left: 12px; border-radius: 0; }
+#rg-workbench #history {
+  position: absolute; right: 8px; bottom: calc(100% + 4px); padding: 10px 14px;
+  width: min(350px, 95%); max-height: 55vh; overflow: auto; z-index: 30;
+  background: var(--paper); border: 1px solid var(--line); box-shadow: 0 3px 12px var(--shadow);
+}
+#rg-workbench #history h2 { font-weight: 650; color: var(--ink); font-size: 13px; margin-block: 6px; }
+#rg-workbench #history .history-top { border-bottom: var(--hair); margin-bottom: 5px; }
+#rg-workbench #history label { display: flex; gap: 5px; align-items: center; margin-left: auto; cursor: pointer; }
+#rg-workbench #history input { appearance: auto; accent-color: var(--main); }
+#rg-workbench .recent { padding-inline: 6px; gap: 4px; }
+#rg-workbench .recent button:first-child { flex: 1; justify-content: flex-start; white-space: normal; overflow-wrap: anywhere; text-align: left; color: var(--ink); }
+#rg-workbench .recent time { font: 12px var(--mono); color: var(--soft); }
+#rg-workbench #history p { padding: 4px 6px 8px; }
+
+/* 발전 설비 */
+#rg-workbench #stage { position: relative; min-width: 0; min-height: 0; isolation: isolate; }
+#rg-workbench #stage .rg-window {
+  display: grid; height: 100%; min-height: 0;
+  grid-template-rows: var(--bar) minmax(0,1fr) auto;
+}
+#rg-workbench #main-window .rg-main { min-height: 0; }
+#rg-workbench .rg-actions .rg-read { justify-content: center; }
+#rg-workbench #rg-lib, #rg-workbench #rg-inspect, #rg-workbench #paper {
+  overflow: auto; overscroll-behavior: contain; min-height: 0;
+}
+#rg-workbench #rg-board { min-height: 0; }
+#rg-workbench #rg-world, #rg-workbench #rg-lib button, #rg-workbench .rg-node { cursor: pointer; }
+#rg-workbench #rg-world { transform-origin: center; cursor: default; }
+#rg-workbench #rg-board:focus, #rg-workbench #paper:focus { outline: none; }
+#rg-workbench #rg-lib button[data-inactive] { cursor: default; }
+#rg-workbench #rg-lib .rg-lib-item .rg-i { margin-left: auto; color: var(--hot); width: 14px; }
+#rg-workbench .rg-rule.is-extra .rg-rule-line { color: var(--ring); }
+#rg-workbench .rg-rule-line span { min-width: 0; }
+#rg-workbench .rg-rule .rg-rule-readout { color: var(--rg-state); }
+#rg-workbench .rg-mark { white-space: nowrap; }
+#rg-workbench .rg-mark.match, #rg-workbench .rg-vertex.match {
+  outline: 2px solid var(--ring); outline-offset: 3px;
+}
+#rg-workbench .rg-lib-item.match, #rg-workbench .rg-rule-pair.match {
+  outline: 2px solid var(--ring); outline-offset: -2px;
+}
+#rg-workbench .rg-lib-item.match { background: color-mix(in srgb,var(--hit) 30%,var(--paper)); }
+#rg-workbench mark {
+  background: var(--hit); color: var(--ink); font-weight: inherit; border-radius: 2px;
+  text-decoration-color: var(--ring); padding: 0;
+}
+#rg-workbench .wire-halo { stroke: var(--ring); opacity: .46; stroke-width: 7; }
+#rg-workbench .rg-command .rg-suggest span { display: flex; align-items: center; }
+#rg-workbench .detail-head .rg-pill { font-size: 12px; }
+#rg-workbench #detail-foot { gap: 16px; padding-inline: 12px; }
+#rg-workbench .rg-panel .rg-doc-copy strong { font-size: 14px; }
+#rg-workbench #paper mark:focus { outline: none; }
+#rg-workbench #paper .rg-display:disabled { opacity: 1; }
+#rg-workbench #paper .rg-expand-icon { display: none; }
+#rg-workbench #paper .rg-explanation .rg-pill { display: none; }
+
+/* F09-B와 같은 상단 중앙 입력 위치. 창과 모드가 달라져도 입력 요소는 하나다. */
+#rg-workbench #dock {
+  --accent: var(--main); --tint: var(--wash);
+  position: absolute; z-index: 20; left: 50%; top: 6px; transform: translateX(-50%);
+  width: clamp(318px, 36cqi, 444px); max-width: calc(100% - 368px);
+}
+#rg-workbench #dock[data-mode=find] { --accent: var(--teal); --tint: var(--tealbg); }
+#rg-workbench #dock .searchline {
+  height: 30px; padding: 0 6px 0 2px; gap: 6px; color: var(--soft);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+}
+#rg-workbench #dock:not([data-mode=idle]) .searchline { border-color: var(--accent); background: var(--paper); }
+#rg-workbench .switcher { display: flex; align-items: center; gap: 2px; padding-right: 4px; border-right: var(--hair); }
+#rg-workbench .searchline button { width: 22px; height: 22px; flex: none; border-radius: 3px; }
+#rg-workbench .searchline button:hover { color: var(--ink); background: var(--subtle); }
+#rg-workbench .switcher button { width: 27px; height: 24px; }
+#rg-workbench .switcher button[aria-pressed=true] { color: var(--paper); background: var(--accent); }
+#rg-workbench .switcher .rg-i { width: 17px; height: 17px; stroke-width: 1.9; }
+#rg-workbench #tool-state { font-size: 12px; font-weight: 650; color: var(--accent); white-space: nowrap; }
+#rg-workbench #tool-state:empty { display: none; }
+#rg-workbench #hint { font: 560 11px/16px var(--mono); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; white-space: nowrap; }
+#rg-workbench #query { font-size: 13.5px; flex: 1; color: var(--ink); height: 100%; outline: none; }
+#rg-workbench #query::placeholder { color: var(--soft); }
+#rg-workbench #erase { background: var(--subtle); border-radius: 50%; width: 18px; height: 18px; }
+#rg-workbench #erase .rg-i { width: 11px; height: 11px; }
+#rg-workbench #finder {
+  position: absolute; left: 50%; top: 33px; transform: translateX(-50%);
+  width: max(100%, 357px); max-width: calc(100cqi - 16px);
+  display: flex; flex-direction: column; border: 1px solid var(--line);
+  background: var(--paper); border-radius: 3px; overflow: hidden;
+  box-shadow: 0 4px 12px var(--shadow);
+}
+#rg-workbench .scope-line { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: var(--surface); border-bottom: var(--hair); color: var(--soft); font-size: 12px; }
+#rg-workbench #count { font-weight: 650; color: var(--accent); white-space: nowrap; }
+#rg-workbench #scope b { color: var(--ink); font-weight: 600; }
+#rg-workbench #results { overflow: auto; overscroll-behavior: contain; max-height: min(40vh, 330px); min-height: 0; }
+#rg-workbench #results .blank { padding: 18px 14px; color: var(--soft); text-align: center; }
+#rg-workbench #results .blank strong { display: block; font-size: 14px; color: var(--ink); margin-bottom: 3px; }
+#rg-workbench .hit { display: flex; align-items: center; padding-right: 10px; }
+#rg-workbench .hit + .hit { border-top: var(--hair); }
+#rg-workbench .hit.active { background: var(--tint); box-shadow: inset 3px 0 var(--accent); }
+#rg-workbench .hit button.pick {
+  display: grid; grid-template-columns: 70px minmax(0,1fr); gap: 9px; flex: 1;
+  text-align: left; padding: 7px 4px 8px 11px; color: var(--ink); white-space: normal;
+  line-height: 1.5; overflow-wrap: anywhere; font-size: 13px; font-weight: 460;
+}
+#rg-workbench .pick .kind { align-self: start; color: var(--soft); font-size: 12px; padding-top: 1px; }
+#rg-workbench .pick .kind .rg-i { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+#rg-workbench .pick strong { font-size: 14px; font-weight: 665; }
+#rg-workbench .pick .snippet { display: block; margin-top: 2px; }
+#rg-workbench .pick .snippet mark { white-space: nowrap; }
+#rg-workbench .pick small { margin-left: 8px; color: var(--soft); }
+#rg-workbench .hit .more { color: var(--main); font-size: 12px; padding: 0 5px; }
+#rg-workbench .hit.sub .pick { padding-block: 6px; }
+#rg-workbench #finder footer { padding: 6px 10px 6px 14px; border-top: var(--hair); }
+#rg-workbench #keys { color: var(--soft); font-size: 12px; flex: 1; }
+#rg-workbench #confirm { color: white; background: var(--brand); gap: 10px; padding: 0 10px; }
+#rg-workbench #confirm:hover:enabled { background: color-mix(in srgb,var(--brand),black 12%); color: white; }
+#rg-workbench .pick .place { color: var(--teal); font-size: 11px; white-space: nowrap; }
+#rg-workbench .definition-hit { border-bottom: var(--hair); padding: 8px 11px; outline: 2px solid var(--ring); outline-offset: -2px; }
+#rg-workbench .definition-hit strong { font-size: 13px; }
+#rg-workbench .definition-hit p { margin-top: 4px; font-size: 13px; line-height: 19px; }
+#rg-workbench .command-example { padding: 7px 12px; border-bottom: var(--hair); font-size: 13px; }
+#rg-workbench .command-example small { color: var(--soft); margin-right: 12px; }
+#rg-workbench #main-window .rg-header { display: flex; justify-content: space-between; }
+#rg-workbench #document-title { max-width: calc(50% - min(18cqi, 222px) - 22px); }
+#rg-workbench #document-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@container rg (max-width: 950px) {
+  #rg-workbench .controls { gap: 4px; }
+  #rg-workbench .shortcuts, #rg-workbench .rg-header .rg-journey { display:none; }
+  #rg-workbench #step-note { display: none; }
+  #rg-workbench #windows { margin: 0 auto 0 0; }
+  #rg-workbench .controls h1 { font-size: 14px; margin-right: 4px; }
+}
+@container rg (max-width: 715px) {
+  #rg-workbench .rg-lib-item .rg-i { display: none; }
+  #rg-workbench .controls, #rg-workbench .flow, #rg-workbench #evidence { padding-inline: 7px; gap: 5px; }
+  #rg-workbench .flow :is(strong, .rg-i) { display: none; }
+  #rg-workbench .flow button { font-size: 12px; padding: 0 5px; }
+  #rg-workbench #dock { max-width: calc(100% - 212px); }
+  #rg-workbench .rg-actions .rg-read, #rg-workbench .rg-project :is(.rg-dim,.rg-i) { display: none; }
+  #rg-workbench #document-title { max-width: calc(50% - 164px); }
+  #rg-workbench #sheet { font-size: 11px; }
+  #rg-workbench .controls .scenes select { width: 195px; }
+  #rg-workbench .rg-command .rg-suggest { display: none; }
+  #rg-workbench #evidence #message { flex-basis: 100%; }
+}
+@container rg (max-width: 605px) {
+  #rg-workbench #dock { max-width: calc(100% - 132px); }
+  #rg-workbench #main-window .rg-actions { margin-left: auto; }
+  #rg-workbench #issue span, #rg-workbench #erase, #rg-workbench #document-title .rg-pill { display: none; }
+  #rg-workbench #document-title { max-width: calc(50% - min(159px, 50% - 66px) - 15px); font-size: 12px; }
+  #rg-workbench #drawer { display: inline-flex; padding: 0 3px; font-size: 11px; }
+  #rg-workbench #issue { padding: 0 4px; }
+}
+@container rg (max-width: 470px) {
+  #rg-workbench #dock .searchline { gap: 4px; padding-right: 2px; }
+  #rg-workbench .switcher button { width: 22px; }
+  #rg-workbench #tool-state { font-size: 11px; }
+  #rg-workbench .controls h1 { width: 100%; }
+  #rg-workbench #finder .pick { grid-template-columns: 55px minmax(0,1fr); gap: 6px; padding-left: 10px; }
+  #rg-workbench .pick .kind .rg-i { display: none; }
+  #rg-workbench #windows { order: 3; }
+}
+@media (forced-colors: active) {
+  #rg-workbench mark { background: Highlight; color: HighlightText; }
+  #rg-workbench .hit.active { outline: 2px solid Highlight; outline-offset: -2px; }
+}

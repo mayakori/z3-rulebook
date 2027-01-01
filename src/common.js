@@ -1,15 +1,18 @@
 import { installAppZoom } from "./app-zoom.js";
 import { createShortcuts } from "./shortcuts.js";
+import { readerKeybindings } from "./keymap.js";
 import { installTitlebar } from "./titlebar.js";
 
 const root = document.getElementById("rg-workbench");
 if (window.__RULEGRAPH_DEV_TITLE__) document.title = window.__RULEGRAPH_DEV_TITLE__;
-export const shortcuts = createShortcuts();
+export const shortcuts = createShortcuts(root.classList.contains("article") ? {defaults:readerKeybindings()} : undefined);
 const stopShortcuts = shortcuts.start(window, installAppZoom(root, shortcuts.commands));
 if (import.meta.hot) import.meta.hot.dispose(stopShortcuts);
 const $ = (s) => root.querySelector(s);
 const $$ = (s) => Array.from(root.querySelectorAll(s));
 const paths = {
+  save: "M4 3h12l5 5v13H3V3h1M8 3v6h8V3M7 21v-8h10v8",
+  canvases: "M3 3h7v6H3zM14 14h7v6h-7zM6.5 9v8H14M14 3h7v6h-7zM10 6h4",
   star: "M12 2.5 15 8.6 21.8 9.6 16.9 14.4 18.1 21.1 12 17.9 5.9 21.1 7.1 14.4 2.2 9.6 9 8.6Z",
   folderPlus: "M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM9 13h6m-3-3v6",
   settings: "M10 2h4l.6 2.5 2 .9 2.2-1.1 2.8 3.1-1.4 2.1.5 2.1 2.1 1.3-1.1 4-2.5.1-1.4 1.6.2 2.5-3.8 1.3-1.6-1.9h-2.1l-1.6 1.9-3.7-1.7.5-2.5-1.4-1.7-2.4-.3-.7-4 2.3-1.1.6-2.1-1.2-2.2 3-2.7 2.1 1.3 2-.9ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
@@ -32,6 +35,7 @@ const paths = {
   undo: "M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v4",
   redo: "m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v4",
   trash: "M3 6h18M9 6V3h6v3M5 6l1.2 15h11.6L19 6M10 10v7m4-7v7",
+  bookOpen: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
   page: "M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h6",
   plan: "M5 3h14a2 2 0 0 1 2 2v16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15a2 2 0 0 1 2-2h16M7 3v13m4-9h6m-6 4h4",
   pencil: "M4 16 16 4l4 4L8 20l-5 1 1-5ZM13 7l4 4M13 20h8",
@@ -61,6 +65,7 @@ const paths = {
   place: "M3 7V3h4m10 0h4v4m0 10v4h-4M7 21H3v-4M8 12h8m-4-4v8",
   focus:
     "M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5M9 21H4a1 1 0 0 1-1-1v-5M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+  clip: "M21 11 12 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8",
   terminal:
     "M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2.5 5 4 4-4 4M13 16h4",
   eye: "M2 12q10-16 20 0-10 16-20 0ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",

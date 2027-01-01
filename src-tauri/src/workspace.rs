@@ -1,8 +1,15 @@
 #[cfg(test)]
 #[path = "personal_tests.rs"]
 mod personal_tests;
+#[cfg(test)]
+mod f16_tests;
+pub(crate) mod codex;
 pub(crate) mod control;
+pub(crate) mod body;
+pub(crate) mod deletion;
 pub(crate) mod navigation;
+pub(crate) mod notes;
+pub(crate) mod reader;
 
 use crate::{
     catalog::{Catalog, Document, Kind},
@@ -25,6 +32,7 @@ use tauri::{Manager, WebviewUrl};
 use uuid::Uuid;
 
 struct Folder {
+    codex: codex::Connection,
     id: String,
     root: PathBuf,
     binding: Option<crate::sessions::FolderRef>,
@@ -34,6 +42,10 @@ struct Folder {
     watcher: Option<notify::RecommendedWatcher>,
     unavailable: bool,
     personal: Option<personal::Store>,
+    previous: Option<(String, personal::Store)>,
+    // F04 has no registered profile. Only the per-folder canvas collection
+    // may use its machine-local store, never the window's live tab state.
+    local_canvases: Option<personal::Store>,
 }
 
 fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
@@ -77,7 +89,40 @@ fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatc
 pub struct Workspace {
     current: Mutex<Option<Folder>>,
     readers: Mutex<HashMap<String, Reader>>,
+    edits: Mutex<HashMap<String, std::collections::VecDeque<body::Edit>>>,
+    drafts: Mutex<std::collections::HashSet<String>>,
+    resolutions: Mutex<HashMap<String, reader::Pending>>,
+    pub(crate) app_zoom: std::sync::atomic::AtomicU16,
     pub(crate) flush_before_close: AtomicBool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CloseStep {
+    Hide,
+    Edit(String, bool),
+    Flush,
+    Proceed,
+}
+
+impl Workspace {
+    pub(crate) fn startup_zoom(&self) -> Option<u16> {
+        let current = self.current.lock().ok()?;
+        let store = current.as_ref()?.personal.as_ref()?;
+        store.view()["appZoom"].as_u64().map(|n| n as u16)
+    }
+
+    pub(crate) fn close_step(&self, target: &str, tray: bool) -> CloseStep {
+        // A normal main close hides the whole session, including live editors.
+        // Explicit Quit arrives after the main page has flushed and disarmed.
+        let flush = target == "main" && self.flush_before_close.load(Ordering::Acquire);
+        if flush && tray {
+            return CloseStep::Hide;
+        }
+        if let Some((label, resume_main)) = self.guard_close(target) {
+            return CloseStep::Edit(label, resume_main);
+        }
+        if flush { CloseStep::Flush } else { CloseStep::Proceed }
+    }
 }
 
 #[derive(Clone)]
@@ -86,6 +131,12 @@ struct Reader {
     id: String,
     kind: Kind,
     origin: Vec<String>,
+    explicit_close: bool,
+    fragment: Option<String>,
+    images: Arc<Mutex<markdown::ReaderImages>>,
+    // Only sources actually shown in this window may be saved after navigation.
+    opened: HashMap<String, (Kind, Vec<String>)>,
+    deletion: Option<deletion::Confirmation>,
 }
 
 #[derive(Serialize)]
@@ -104,9 +155,15 @@ pub struct View {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Article {
     id: String,
-    #[serde(rename = "contentVersion")]
+    kind: Kind,
+    body: String,
+    body_start: usize,
+    source_blocks: Vec<(usize, usize)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
     content_version: String,
     runs: Vec<markdown::TextRun>,
     title: String,
@@ -116,6 +173,20 @@ pub struct Article {
 
 #[derive(Serialize)]
 pub struct Detail {
+    body: String,
+    #[serde(rename = "rootVersion")]
+    root_version: String,
+    #[serde(skip)]
+    images: Arc<Mutex<markdown::ReaderImages>>,
+    #[serde(rename = "bodyStart")]
+    body_start: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fragment: Option<String>,
+    documents: Vec<reader::Target>,
+    #[serde(rename = "readerWidths")]
+    reader_widths: Value,
+    #[serde(rename = "documentTheme")]
+    document_theme: Value,
     #[serde(rename = "contentVersion")]
     content_version: String,
     runs: Vec<markdown::TextRun>,
@@ -130,6 +201,7 @@ pub struct Detail {
     related: Vec<Document>,
     report: Report,
     keybindings: Value,
+    appearance: Value,
     #[serde(rename = "appZoom")]
     app_zoom: Value,
 }
@@ -210,7 +282,27 @@ impl LastFolder {
 }
 
 impl Folder {
+    fn remember_previous(&mut self, previous: Option<&mut Folder>) {
+        if let Some(old) = previous.filter(|old| !old.unavailable && old.root != self.root) {
+            if let Some(source) = old.personal.take() {
+                let name = old.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                self.previous = Some((name, source));
+            }
+        }
+    }
     fn personal(&self) -> Value {
+        if let Some(store) = &self.local_canvases {
+            let view = store.view();
+            let mut data = self.personal.as_ref().map(personal::Store::view)
+                .unwrap_or_else(|| json!({"available":false}));
+            data["canvasesLocal"] = json!(true);
+            for field in ["canvases", "canvasesReadOnly", "canvasRevision"] {
+                data[field] = view[field].clone();
+            }
+            data["notice"] = json!(format!("캔버스와 설정은 이 PC에 저장합니다. {} {}",
+                data["notice"].as_str().unwrap_or(""), view["notice"].as_str().unwrap_or("")).trim());
+            return data;
+        }
         self.personal
             .as_ref()
             .map(personal::Store::view)
@@ -220,10 +312,17 @@ impl Folder {
     }
     fn view(&self) -> View {
         let mut personal = self.personal();
+        if let Some((name, source)) = &self.previous {
+            if self.personal.as_ref().is_some_and(|store| store.can_import(source)) {
+                personal["previousFolder"] = json!(name);
+            }
+        }
         let mut pin_sources = std::collections::BTreeMap::new();
-        if let Some(store)=&self.personal {
+        if let Some(store) = self.personal.as_ref().filter(|_| self.local_canvases.is_none()) {
             personal["visits"] = store.visits();
             personal["visitsReadOnly"] = json!(store.visits_read_only());
+            personal["search"] = store.search();
+            personal["searchReadOnly"] = json!(store.search_read_only());
             personal["pins"]=store.pins();
             personal["pinsReadOnly"]=json!(store.pins_read_only());
             let wanted: std::collections::HashSet<_> = personal["pins"]["items"]
@@ -231,10 +330,21 @@ impl Folder {
                 .filter(|p| p["kind"] == "position")
                 .filter_map(|p| p["id"].as_str()).collect();
             let mut budget = 8 * 1024 * 1024;
-            for doc in &self.catalog.docs {
-                if !doc.conflict && wanted.contains(doc.id.as_str()) && doc.body.len() <= budget {
-                    budget -= doc.body.len();
-                    pin_sources.insert(doc.id.clone(),markdown::runs(doc));
+            let sources: HashMap<_, _> = self.catalog.docs.iter().filter(|d| !d.conflict)
+                .map(|d| (d.id.as_str(), d)).collect();
+            for doc in self.catalog.docs.iter().filter(|d| !d.conflict && wanted.contains(d.id.as_str())) {
+                // An empty run list marks a bookmark as lost. Defer relocation
+                // while a partial scan could be hiding its migrated source.
+                if self.catalog.incomplete_scan && !doc.has_article() {
+                    continue;
+                }
+                // Only bookmarks created before a split use the owner's old
+                // address. Physical versions and all current tabs stay separate.
+                let source = doc.legacy_note.as_deref()
+                    .and_then(|id| sources.get(id)).copied().unwrap_or(doc);
+                if source.body.len() <= budget {
+                    budget -= source.body.len();
+                    pin_sources.insert(doc.id.clone(), markdown::reader_runs(doc, source));
                 }
             }
         }
@@ -257,7 +367,8 @@ impl Folder {
     }
 
     fn new(root: PathBuf) -> Result<Self, String> {
-        Self::open(root, None)
+        let binding = crate::sessions::FolderRef::capture(&root)?;
+        Self::open(root, Some(binding))
     }
 
     fn read_catalog(
@@ -281,6 +392,7 @@ impl Folder {
         Ok(Self {
             root,
             binding,
+            codex: Default::default(),
             id: Uuid::new_v4().to_string(),
             catalog,
             dirty,
@@ -288,6 +400,8 @@ impl Folder {
             revision: 1,
             unavailable: false,
             personal: None,
+            previous: None,
+            local_canvases: None,
         })
     }
 
@@ -322,34 +436,49 @@ impl Folder {
         if self.unavailable {
             return Err("원본 폴더를 확인할 수 없습니다.".into());
         }
-        let doc = self
-            .catalog
-            .find(id)
-            .ok_or("문서가 삭제됐거나 ID가 겹칩니다.")?;
-        let mut budget = 24 * 1024 * 1024;
-        let html = markdown::render_links(&self.root, doc, &mut budget, &self.catalog);
+        let doc = self.source(id)?;
+        let mut images = markdown::ReaderImages::default();
+        let html = markdown::render_links(&self.root, doc, &mut images, &self.catalog);
         let extras = doc
             .notes
             .iter()
             .map(|key| {
-                if let Some(note) = self.catalog.find(key).filter(|n| n.kind == Kind::Note) {
+                let deleted = self.catalog.deleted.get(key)
+                    .filter(|entry| entry.owners.contains(&doc.id));
+                let source = self.source(key).and_then(|note| {
+                    (note.kind == Kind::Note).then_some(note)
+                        .ok_or_else(|| format!("세부 문서 종류 변경 · {}", note.file))
+                });
+                match source {
+                    Ok(note) =>
                     Article {
                         id: note.id.clone(),
+                        kind: note.kind,
+                        body: note.body.clone(),
+                        body_start: note.body_start,
+                        source_blocks: markdown::blocks(&note.body),
+                        error: None,
                         content_version: navigation::content_version(note),
                         runs: markdown::runs(note),
                         title: note.name.clone(),
                         file: note.file.clone(),
-                        html: markdown::render_links(&self.root, note, &mut budget, &self.catalog),
-                    }
-                } else {
+                        html: markdown::render_links(&self.root, note, &mut images, &self.catalog),
+                    },
+                    Err(error) =>
                     Article {
                         id: key.clone(),
+                        kind: Kind::Note,
+                        body: String::new(),
+                        body_start: 0,
+                        source_blocks: vec![],
+                        error: Some(if deleted.is_some() { "삭제됨".into() } else { error }),
                         content_version: String::new(),
                         runs: vec![],
-                        title: format!("연결할 수 없는 세부 문서 · {key}"),
-                        file: String::new(),
+                        title: deleted.map(|d| d.name.clone())
+                            .unwrap_or_else(|| format!("연결할 수 없는 세부 문서 · {key}")),
+                        file: deleted.map(|d| d.file.clone()).unwrap_or_default(),
                         html: String::new(),
-                    }
+                    },
                 }
             })
             .collect();
@@ -364,12 +493,16 @@ impl Folder {
             })
             .collect();
         let mut related = vec![];
-        if doc.kind == Kind::Node {
+        if matches!(doc.kind, Kind::Node | Kind::Note) {
             related.extend(
                 self.catalog
                     .docs
                     .iter()
-                    .filter(|d| !d.conflict && d.claim() && d.nodes.contains(&doc.id))
+                    .filter(|d| !d.conflict && match doc.kind {
+                        Kind::Node => d.claim() && d.nodes.contains(&doc.id),
+                        Kind::Note => d.notes.contains(&doc.id),
+                        _ => false,
+                    })
                     .cloned(),
             );
         }
@@ -386,10 +519,22 @@ impl Folder {
         }
         let personal = self.personal();
         Ok(Detail {
+            body: if doc.has_article() { doc.body.clone() } else { String::new() },
+            root_version: navigation::content_version(doc),
+            images: Arc::new(Mutex::new(images)),
+            body_start: doc.body_start,
+            fragment: None,
+            documents: self.catalog.docs.iter().map(reader::Target::from)
+                .chain(self.catalog.deleted.values().map(reader::Target::from))
+                .chain(self.catalog.uncertain.values().map(reader::Target::uncertain))
+                .collect(),
+            reader_widths: personal["readerWidths"].clone(),
+            document_theme: personal["documentTheme"].clone(),
             content_version: navigation::content_version(doc),
             runs: markdown::runs(doc),
             source_blocks: markdown::blocks(&doc.body),
             keybindings: personal["keybindings"].clone(),
+            appearance: personal["appearance"].clone(),
             app_zoom: personal["appZoom"].clone(),
             revision: self.revision,
             project: self.id.clone(),
@@ -729,11 +874,17 @@ impl Workspace {
         session: Option<&crate::sessions::Session>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        if self.draft_owner(None).is_some() {
+            return Err("세부 문서 편집을 먼저 마쳐 주세요.".into());
+        }
         target.validate()?;
         let selected = Self::scoped_root(target.path.clone(), scope)?;
-        let folder = Folder::open(selected, Some(target.clone()))?;
+        let mut folder = Folder::open(selected, Some(target.clone()))?;
         if let Some(session) = session {
+            folder.personal = Some(personal::Store::local_settings(&folder.root, session.local_root())?);
             session.selected(&target)?;
+            folder.remember_previous(state.as_mut());
+            folder.local_canvases = Some(personal::Store::development(&folder.root, session.local_root()));
         }
         let view = folder.view();
         *state = Some(folder);
@@ -780,8 +931,12 @@ impl Workspace {
         bind: impl FnOnce(&Path) -> Option<personal::Store>,
     ) -> Result<View, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        if self.draft_owner(None).is_some() {
+            return Err("세부 문서 편집을 먼저 마쳐 주세요.".into());
+        }
         let mut folder = Folder::new(root)?;
         folder.personal = bind(&folder.root);
+        folder.remember_previous(state.as_mut());
         if let Some(config) = config {
             if LastFolder::save(config, &folder.root).is_err() {
                 eprintln!("다음 실행의 폴더 선택 위치를 저장하지 못했습니다.");
@@ -791,18 +946,53 @@ impl Workspace {
         *state = Some(folder);
         Ok(view)
     }
+    fn import_settings(&self, project: &str) -> Result<View, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let target = state.as_mut().filter(|f| f.id == project && !f.unavailable)
+            .ok_or("현재 폴더를 확인해 주세요.")?;
+        let (_, source) = target.previous.as_ref().ok_or("직전 폴더가 없습니다.")?;
+        target.personal.as_mut().ok_or("저장 위치를 확인해 주세요.")?.import_from(source)?;
+        Ok(target.view())
+    }
     fn save(&self, project: &str, change: personal::Change) -> Result<Value, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
         let store = state
             .as_mut()
             .filter(|f| f.id == project && !f.unavailable)
-            .and_then(|f| f.personal.as_mut())
+            .and_then(|f| {
+                if matches!(&change, personal::Change::Canvases(_)) {
+                    f.local_canvases.as_mut().or(f.personal.as_mut())
+                } else {
+                    f.personal.as_mut()
+                }
+            })
             .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
-        store.save(change)
+        let theme = matches!(&change, personal::Change::DocumentTheme(_));
+        let mut result = store.save(change)?;
+        if theme {
+            result["documentTheme"] = store.view()["documentTheme"].take();
+        }
+        Ok(result)
+    }
+    fn canvas_directory(&self, project: &str, entry: Option<&str>) -> Result<PathBuf, String> {
+        let state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let folder = state.as_ref().filter(|f| f.id == project && !f.unavailable)
+            .ok_or("현재 데이터 폴더를 확인해 주세요.")?;
+        validate_binding(folder)?;
+        let store = folder.local_canvases.as_ref().or(folder.personal.as_ref())
+            .ok_or("캔버스 저장소를 사용할 수 없습니다.")?;
+        store.canvas_directory(entry)
     }
     pub fn forget(&self, label: &str) {
         if let Ok(mut readers) = self.readers.lock() {
             readers.remove(label);
+        }
+        if let Ok(mut edits) = self.edits.lock() {
+            edits.remove(label);
+        }
+        let _ = self.set_editing(label, false);
+        if let Ok(mut resolutions) = self.resolutions.lock() {
+            resolutions.remove(label);
         }
     }
     fn binding(&self, label: &str) -> Result<Reader, String> {
@@ -853,7 +1043,7 @@ fn pick_folder(
     scope: Option<std::ffi::OsString>,
     current: Option<PathBuf>,
 ) -> Result<Option<PathBuf>, String> {
-    let mut dialog = rfd::FileDialog::new().set_title("Rulegraph 데이터 폴더 열기");
+    let mut dialog = rfd::FileDialog::new().set_title("Z3 Rulebook 데이터 폴더 열기");
     if let Some(dir) = current.or_else(|| scope.map(PathBuf::from)) {
         dialog = dialog.set_directory(dir);
     }
@@ -897,7 +1087,7 @@ fn pick_folder(
                 let dialog: IFileOpenDialog =
                     CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 dialog.SetOptions(dialog.GetOptions()? | folder_flags(scope.is_some()))?;
-                dialog.SetTitle(w!("Rulegraph 데이터 폴더 열기"))?;
+                dialog.SetTitle(w!("Z3 Rulebook 데이터 폴더 열기"))?;
                 let set_folder = |dir: &std::ffi::OsStr| -> windows::core::Result<()> {
                     // canonicalize returns extended paths; use the Shell's
                     // ordinary drive or UNC spelling for its initial view.
@@ -954,7 +1144,11 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
                 // A scoped native run must not read or write the real Shell directory.
                 std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("GameRules"))
             } else if cfg!(feature = "custom-protocol") {
-                window.path().app_local_data_dir().ok()
+                #[cfg(windows)]
+                let portable = crate::sessions::portable_data();
+                #[cfg(not(windows))]
+                let portable: Option<PathBuf> = None;
+                portable.or_else(|| window.path().app_local_data_dir().ok())
             } else {
                 None
             };
@@ -962,6 +1156,9 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
             let Some(root) = pick_folder(scope.clone(), current)? else {
                 return Ok(None);
             };
+            if !reader::resolve_folder(window.app_handle())? {
+                return Ok(None);
+            }
             if let Some(dev) = dev {
                 let root = Workspace::scoped_root(root, scope.as_deref())?;
                 return state.select_development(root, dev.appdata()).map(Some);
@@ -997,6 +1194,13 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
 }
 
 #[tauri::command]
+pub async fn import_settings(window: WebviewWindow, project: String) -> Result<View, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || window.state::<Workspace>().import_settings(&project))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn save_personal(
     window: WebviewWindow,
     project: String,
@@ -1009,11 +1213,64 @@ pub async fn save_personal(
 }
 
 #[tauri::command]
+pub async fn open_canvas_folder(
+    window: WebviewWindow,
+    project: String,
+    entry: Option<String>,
+) -> Result<(), String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = window.state::<Workspace>().canvas_directory(&project, entry.as_deref())?;
+        #[cfg(all(windows, feature = "desktop", not(test)))]
+        if std::env::var_os("RULEGRAPH_CI_DATA_ROOT").is_none() {
+            return open_in_explorer(dir);
+        }
+        let _ = dir;
+        Err("현재 환경에서는 파일 탐색기를 열 수 없습니다.".into())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(all(windows, feature = "desktop", not(test)))]
+fn open_in_explorer(dir: PathBuf) -> Result<(), String> {
+    use windows::{
+        core::{w, HSTRING, PCWSTR},
+        Win32::{
+            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE},
+            UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        },
+    };
+    const ERROR: &str = "Windows 파일 탐색기를 열지 못했습니다.";
+    // Shell extensions require STA. Do not pass a command line, a path
+    // from the webview, or a canvas document to the system shell.
+    std::thread::Builder::new().spawn(move || {
+        if !dir.is_dir() || dir.canonicalize().map_err(|_|ERROR)? != dir {
+            return Err(ERROR.to_string());
+        }
+        let path = match dir.to_str().and_then(|p|p.strip_prefix(r"\\?\")) {
+            Some(p) if p.starts_with(r"UNC\") => HSTRING::from(format!(r"\\{}", &p[4..])),
+            Some(p) if p.as_bytes().get(1) == Some(&b':') => HSTRING::from(p),
+            _ => HSTRING::from(dir.as_os_str()),
+        };
+        // SAFETY: path stays alive for the synchronous call. The COM
+        // apartment is initialized and released on the same private thread.
+        let result = unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+                .ok().map_err(|_|ERROR)?;
+            let result = ShellExecuteW(None, w!("open"), &path, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+            CoUninitialize();
+            result.0 as isize
+        };
+        if result > 32 { Ok(()) } else { Err(ERROR.into()) }
+    }).map_err(|_|ERROR)?.join().map_err(|_|ERROR)?
+}
+
+#[tauri::command]
 pub async fn refresh_folder(
     window: WebviewWindow,
     force: bool,
     project: String,
     revision: u64,
+    confirm_personal: Option<String>,
 ) -> Result<Option<View>, String> {
     main_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -1039,10 +1296,16 @@ pub async fn refresh_folder(
         {
             folder.update()?
         }
-        if !force && folder.id == project && folder.revision == revision {
+        if !force && confirm_personal.is_none() && folder.id == project && folder.revision == revision {
             return Ok(None);
         }
-        Ok(Some(folder.view()))
+        let mut view = folder.view();
+        if let Some(key) = confirm_personal {
+            if folder.id == project && folder.personal.as_ref().is_some_and(|s| s.confirms(&key)) {
+                view.personal["confirmedKey"] = json!(key);
+            }
+        }
+        Ok(Some(view))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1052,8 +1315,8 @@ pub async fn refresh_folder(
 pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option<Detail>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = window.state::<Workspace>();
-        let Reader { project, id, kind, .. } = app.binding(window.label())?;
         let mut state = app.current.lock().map_err(|_| LOCK_ERROR)?;
+        let Reader { project, id, kind, .. } = app.binding(window.label())?;
         let folder = state
             .as_mut()
             .filter(|f| f.id == project)
@@ -1065,10 +1328,15 @@ pub async fn read_article(window: WebviewWindow, revision: u64) -> Result<Option
         if !folder.unavailable && revision == folder.revision {
             return Ok(None);
         }
-        if folder.catalog.find(&id).map(|d| d.kind) != Some(kind) {
-            return Err("문서가 삭제됐거나 종류 또는 ID가 변경되었습니다.".into());
+        if folder.source(&id)?.kind != kind {
+            return Err("문서 종류가 변경되었습니다.".into());
         }
-        folder.detail(&id).map(Some)
+        let mut detail = folder.detail(&id)?;
+        let mut readers = app.readers.lock().map_err(|_| LOCK_ERROR)?;
+        let live = readers.get_mut(window.label()).ok_or("상세 창이 닫혔습니다.")?;
+        live.show(&detail);
+        detail.fragment = live.fragment.take();
+        Ok(Some(detail))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1090,10 +1358,26 @@ pub fn workspace_close(window: WebviewWindow, proceed: bool) -> Result<(), Strin
     Ok(())
 }
 
+// At 896 wide the font family and size share a row. The sizing baseline
+// includes a fixed allowance for the frame. The toolbar scales with the app.
+pub(crate) fn settings_size(percent: u16, work: Option<(f64, f64)>) -> (f64, f64) {
+    let zoom = f64::from(percent) / 100.;
+    let (mut width, mut height) = (896. * zoom, 32. + 616. * zoom);
+    if let Some((w, h)) = work {
+        height = height.min((h * 0.92).floor()).max(320.);
+        width = width.min(w * 0.92).min(height * 1.6).floor().max(420.);
+    }
+    (width, height)
+}
+
 // A singleton per application, independent of the number of readers. Only
 // the main view owns folder selection, persistence and the editor lifetime.
 #[tauri::command]
-pub async fn settings_window(window: WebviewWindow, action: String) -> Result<bool, String> {
+pub async fn settings_window(
+    window: WebviewWindow,
+    action: String,
+    app_zoom: Option<u16>,
+) -> Result<bool, String> {
     main_only(&window)?;
     let app = window.app_handle();
     static OPENING: Mutex<()> = Mutex::new(());
@@ -1112,10 +1396,20 @@ pub async fn settings_window(window: WebviewWindow, action: String) -> Result<bo
     let win = match existing {
         Some(w) => w,
         None => {
+            let zoom = app_zoom.unwrap_or(100);
+            if !(50..=200).contains(&zoom) || zoom % 10 != 0 {
+                return Err("INVALID_REQUEST".into());
+            }
+            let monitor = window.current_monitor().ok().flatten();
+            let work = monitor.as_ref().map(|screen| {
+                let size = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+                (size.width, size.height)
+            });
+            let (width, height) = settings_size(zoom, work);
             let state = app.state::<Workspace>();
             let title = state.current.lock().map_err(|_| LOCK_ERROR)?.as_ref()
                 .map(|folder| format!("설정 — {}", folder.catalog.folder))
-                .unwrap_or_else(|| "설정 — Rulegraph".into());
+                .unwrap_or_else(|| "설정 — Z3 Rulebook".into());
             crate::dev::window(app, "settings", WebviewUrl::App("workspace.html".into()), &title)
                 .initialization_script("window.__RULEGRAPH_SETTINGS__ = true;")
                 .on_document_title_changed(|win, name| {
@@ -1124,7 +1418,7 @@ pub async fn settings_window(window: WebviewWindow, action: String) -> Result<bo
                     }
                 })
                 .zoom_hotkeys_enabled(false)
-                .inner_size(880., 808.)
+                .inner_size(width, height)
                 .min_inner_size(420., 320.)
                 .center()
                 .prevent_overflow()
@@ -1144,6 +1438,7 @@ pub async fn open_article(
     project: String,
     id: String,
     node: Option<bool>,
+    fragment: Option<String>,
 ) -> Result<String, String> {
     let app: &AppHandle = window.app_handle();
     let state = app.state::<Workspace>();
@@ -1155,40 +1450,49 @@ pub async fn open_article(
         }
         origin.extend(parent.origin);
     }
-    let (name, kind) = {
-        let guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
+    let fragment = fragment.filter(|text| !text.is_empty());
+    if fragment.as_ref().is_some_and(|s| s.len() > 4096 || s.contains('\0')) {
+        return Err("올바른 문단을 지정해 주세요.".into());
+    }
+    let (name, kind, zoom) = {
+        let mut guard = state.current.lock().map_err(|_| LOCK_ERROR)?;
         let folder = guard
-            .as_ref()
+            .as_mut()
             .filter(|f| !f.unavailable && f.id == project)
             .ok_or("폴더를 다시 확인해 주세요.")?;
         validate_binding(folder)?;
-        let item = folder
-            .catalog
-            .find(&id)
-            .filter(|d| {
-                if node == Some(true) {
-                    d.kind == Kind::Node
-                } else {
-                    d.claim() || d.kind == Kind::Note
-                }
-            })
-            .ok_or("등록되지 않은 문서입니다.")?;
-        (item.name.clone(), item.kind)
+        folder.prepare_destination(&id)?;
+        let item = folder.source(&id)?;
+        if (item.kind == Kind::Node) != node.unwrap_or(false) {
+            return Err("등록되지 않은 문서 종류입니다.".into());
+        }
+        let zoom = match state.app_zoom.load(Ordering::Acquire) {
+            0 => crate::dev_zoom(window.clone())
+                .or_else(|| folder.personal()["appZoom"].as_u64().map(|z| z as u16))
+                .unwrap_or(100),
+            percent => percent,
+        };
+        (item.name.clone(), item.kind, zoom)
     };
+    let work = window.current_monitor().ok().flatten().map(|screen| {
+        let size = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+        (size.width, size.height)
+    });
+    let (width, height) = reader::reader_size(zoom, work);
     let key = format!("reader-{}", Uuid::new_v4());
     state
         .readers
         .lock()
         .map_err(|_| LOCK_ERROR)?
-        .insert(key.clone(), Reader { project, id, kind, origin });
+        .insert(key.clone(), Reader::new(project, id, kind, origin, fragment));
     let created = crate::dev::window(
         app,
         &key,
         WebviewUrl::App("article.html".into()),
-        &format!("{} — Rulegraph", name.chars().take(120).collect::<String>()),
+        &format!("{} — Z3 Rulebook", name.chars().take(120).collect::<String>()),
     )
     .zoom_hotkeys_enabled(false)
-    .inner_size(932., 680.)
+    .inner_size(width, height)
     .min_inner_size(420., 320.)
     .resizable(true)
     .prevent_overflow()

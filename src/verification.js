@@ -30,10 +30,10 @@ function verdict(q) {
     : ["범위 내 반례 없음", "ok"];
 }
 
-function resultLine(q) {
+function resultLine([id,q]) {
   const [label, tone] = verdict(q);
   return (
-    '<div class="query-row"><span>' +
+    '<div class="query-row" data-query="' + e(id) + '"><span>' +
     kind[q.kind] +
     '</span><b class="' +
     tone +
@@ -232,10 +232,10 @@ export function reportMenu(report, docs) {
   return status + rows.join("");
 }
 
-function incident(issue, q, docs, focus) {
+function incident(issue, q, docs, focus, { relatedHeading = "관련 근거로 연결됨", sourceLabel = "근거" }) {
   if (issue.related.includes(focus)) {
     return (
-      '<div class="incident"><b>관련 근거로 연결됨</b><p>' +
+      '<div class="incident"><b>' + e(relatedHeading) + '</b><p>' +
       e(issue.message) +
       "</p>" +
       issue.targets.map((id) => jump(id, docs, "대상")).join("") +
@@ -259,7 +259,7 @@ function incident(issue, q, docs, focus) {
         links +
         "</details>"
       : links) +
-    issue.related.map((id) => jump(id, docs, "근거")).join("") +
+    issue.related.map((id) => jump(id, docs, sourceLabel)).join("") +
     "</div>"
   );
 }
@@ -285,7 +285,7 @@ function groupByScope(report, focus) {
 }
 
 // Separate scopes for the same claim may have different outcomes.
-export function solverReport(report, docs, focus) {
+export function solverReport(report, docs, focus, labels = {}) {
   const z = report.z3;
   const binding = z.bindings[focus];
   const issues = new Map(report.issues.map((i) => [i.queryId, i]));
@@ -318,15 +318,15 @@ export function solverReport(report, docs, focus) {
       "</p>";
     const highlighted = group.local.find(([id]) => issues.has(id));
     if (highlighted)
-      html += incident(issues.get(highlighted[0]), highlighted[1], docs, focus);
-    if (inConflict) html += incident(conflict, all, docs, focus);
+      html += incident(issues.get(highlighted[0]), highlighted[1], docs, focus, labels);
+    if (inConflict) html += incident(conflict, all, docs, focus, labels);
     else if (conflict)
       html +=
         '<p class="query-reason">다른 명제의 모순으로 이 범위의 후속 검사를 보류했습니다.</p>';
     html += scopeTitle;
-    if (global[0][1].result !== "sat") html += resultLine(global[0][1]);
+    if (global[0][1].result !== "sat") html += resultLine(global[0]);
     if (all.result !== "blocked" || global[0][1].result === "sat")
-      html += resultLine(all);
+      html += resultLine(global[1]);
     if (binding.role === "unlinked")
       html +=
         '<div class="query-reason"><b>미연결</b><p>' +
@@ -335,7 +335,7 @@ export function solverReport(report, docs, focus) {
     if (binding.role === "constraint" && all.result === "sat")
       html += '<p class="bounds">전체 검사에 제약으로 참여한 명제입니다.</p>';
     for (const issue of group.related)
-      html += incident(issue, z.queries[issue.queryId], docs, focus);
+      html += incident(issue, z.queries[issue.queryId], docs, focus, labels);
     const trace = [...global];
     if (group.local.length) {
       const entries = group.local;
@@ -346,8 +346,8 @@ export function solverReport(report, docs, focus) {
       if (binding.when !== "항상")
         html += '<p class="bounds">적용 조건 · ' + e(binding.when) + "</p>";
       if (all.result === "sat") {
-        html += resultLine(entries[0][1]);
-        html += resultLine(q);
+        html += resultLine(entries[0]);
+        html += resultLine(entries[1]);
       } else
         html += '<p class="query-reason">검사 보류 · ' + e(q.reason) + "</p>";
       html += "</div>";

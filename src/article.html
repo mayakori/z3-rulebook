@@ -4,31 +4,84 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Rulegraph</title>
+    <title>Z3 Rulebook</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="workspace.css" />
     <link rel="stylesheet" href="favorites.css" />
     <link rel="stylesheet" href="visits.css" />
+    <link rel="stylesheet" href="work-history.css" />
+    <link rel="stylesheet" href="palette.css" />
+    <link rel="stylesheet" href="number-slider.css" />
+    <link rel="stylesheet" href="reader-markdown.css" />
+    <link rel="stylesheet" href="reader.css" />
   </head>
   <body>
     <main id="rg-workbench" class="article">
       <div class="rg-window">
         <header class="strip">
-          <nav id="article-nav" aria-label="문서 이동">
-            <button id="article-back" aria-label="이전 문서" title="이전 문서" disabled><i data-rg-icon="arrowBack"></i></button>
-            <button id="article-forward" aria-label="다음 문서" title="다음 문서" disabled><i data-rg-icon="arrowNext"></i></button>
-            <button id="article-return" title="열었던 곳" aria-label="열었던 곳"><i data-rg-icon="undo"></i><span>열었던 곳</span></button>
-          </nav>
-          <h1 id="document-title">상세보기</h1>
-          <button id="article-star" class="pin-star" aria-label="문서 전체 즐겨찾기" aria-pressed="false" disabled><i data-rg-icon="star"></i></button>
-          <span id="article-state" role="status">읽는 중…</span>
+          <div class="reader-id">
+            <nav id="article-nav" aria-label="문서 이동">
+              <button id="article-back" aria-label="이전 문서" title="이전 문서" disabled><i data-rg-icon="arrowBack"></i></button>
+              <button id="article-forward" aria-label="다음 문서" title="다음 문서" disabled><i data-rg-icon="arrowNext"></i></button>
+            </nav>
+            <h1 id="document-title">상세보기</h1>
+            <button id="article-star" class="pin-star" aria-label="문서 전체 고정 해제" aria-pressed="false" hidden disabled><i data-rg-icon="star"></i></button>
+            <span id="reader-verdict" hidden></span>
+          </div>
+          <button id="body-edit" title="편집 모드로 전환 · Ctrl+E" aria-keyshortcuts="Control+e" aria-label="편집" aria-pressed="false" disabled><i data-rg-icon="pencil"></i></button>
         </header>
+        <div id="command-palette" role="group" aria-label="고급 검색, Codex 입력" hidden></div>
+        <section id="statement" hidden><strong>명제 원문</strong><p class="original"></p></section>
         <div id="body" class="paper"></div>
-        <div id="pin-tools" hidden>
-          <button id="position-star" aria-pressed="false"><i data-rg-icon="star"></i><span>위치 고정</span></button>
+        <p id="reader-note-error" role="status"></p>
+        <footer id="pin-tools" hidden>
+          <span id="article-state" role="status">읽는 중…</span>
           <span id="position-state" role="status"></span>
-        </div>
+          <button id="repair-cancel" hidden>취소</button>
+          <button id="position-star" aria-pressed="false" hidden disabled><i data-rg-icon="star"></i><span>위치 해제</span></button>
+          <span id="body-message" role="status"></span>
+          <button id="copy-draft" hidden>초안 복사</button>
+          <button id="body-compare" hidden>비교</button>
+          <button id="body-retry" hidden>다시 시도</button>
+          <div class="work-tools" role="group" aria-label="세부 문서 작업">
+            <button id="work-undo" aria-label="실행 취소" disabled><i data-rg-icon="undo"></i></button>
+            <button id="work-redo" aria-label="다시 실행" disabled><i data-rg-icon="redo"></i></button>
+          </div>
+          <rg-number-slider id="document-width" unit="px" tick="25">
+            <label for="reader-width">문서 폭</label>
+            <input id="reader-width" type="range" aria-label="문서 폭" step="1" />
+            <button title="기본 문서 폭으로 복원" aria-label="기본 문서 폭으로 복원"></button>
+          </rg-number-slider>
+        </footer>
+        <div id="reader-menu" role="menu" hidden></div>
+        <dialog id="reader-delete-dialog" aria-labelledby="reader-delete-heading"
+          aria-describedby="reader-delete-title reader-delete-file reader-delete-owners reader-delete-message">
+          <h2 id="reader-delete-heading">세부 문서를 삭제할까요?</h2>
+          <p id="reader-delete-title"></p>
+          <p id="reader-delete-file"></p>
+          <p id="reader-delete-owners"></p>
+          <p id="reader-delete-message"></p>
+          <div>
+            <button id="reader-delete-cancel" type="button" autofocus>취소</button>
+            <button id="reader-delete-confirm" type="button">삭제</button>
+          </div>
+        </dialog>
+        <dialog id="reader-conflict" aria-labelledby="compare-title">
+          <h2 id="compare-title">원본 변경</h2>
+          <p></p>
+          <div class="versions">
+            <section><h3>내 초안</h3><pre></pre></section>
+            <section><h3>최신 원본</h3><pre></pre></section>
+          </div>
+          <label for="merged-body">최신 원본에 수정 내용 다시 적용</label>
+          <textarea id="merged-body" spellcheck="false"></textarea>
+          <div>
+            <button id="compare-apply">수정한 초안 사용</button>
+            <button id="compare-discard">초안 버리기</button>
+            <button id="compare-cancel" autofocus>취소</button>
+          </div>
+        </dialog>
       </div>
     </main>
     <script type="module" src="article.js"></script>

@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { find, mount } from "./fixture.js";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
-const workspace = await import("../../src/workspace.js");
-const { shortcuts } = await import("../../src/common.js");
+const ipc = mountPage("workspace.html", "main");
+let workspace, shortcuts;
 const sheet = () => find("#settings-sheet");
 const all = (s) => [...document.querySelectorAll(s)];
 const ids = () => all("#settings-sheet [data-command]:not([hidden])").map((el) => el.dataset.command);
 const row = (id) => find('[data-command="' + id + '"]');
-const slot = (id) => row(id).querySelector("[data-bind]");
+const slot = (id) => row(id).querySelector("[data-bind], [data-add-key]");
 const key = (name) => find('[data-key="' + name + '"]');
 const mod = (name) => find('[data-mod="' + name + '"]');
 const act = (id, action) => row(id).querySelector("[data-" + action + "]").click();
@@ -32,8 +31,11 @@ function open() {
   button.focus();
   button.click();
   expect(sheet().open).toBe(true);
+  find("#shortcut-tab").click();
 }
-beforeEach(() => {
+beforeEach(async () => {
+  workspace = await import("../../src/workspace.js");
+  ({ shortcuts } = await import("../../src/common.js"));
   // jsdom supplies the dialog element, without a native focus trap.
   if (sheet()) {
     sheet().showModal = function () { this.open = true; };
@@ -50,15 +52,42 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test("F13 opens appearance and shortcut tabs before folder selection and filters live commands", () => {
+  expect(find("#welcome").hidden).toBe(false);
+  expect(all("#settings")).toHaveLength(1);
+  expect(find(".rg-window > footer > #help.corner-help + #settings.corner-help")).toBe(find("#settings"));
+  expect(find("#settings").getAttribute("aria-label")).toBe("설정");
+  expect(find("#settings .rg-i")).toBeTruthy();
+  find("#settings").click();
+  expect(sheet().open).toBe(true);
+  expect(all("#settings-sheet [role=tab]").map(b => b.textContent.trim())).toEqual(["일반", "외형", "단축키"]);
+  expect(find("#general-tab").getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(find("#general-tab"));
+  clickTabAndFilter();
+  find("#appearance-tab").click();
+  expect(find("#shortcut-tab").getAttribute("aria-selected")).toBe("false");
+  clickTabAndFilter();
+
+  function clickTabAndFilter() {
+    find("#shortcut-tab").click();
+    mode("name");
+    search("설정 열기");
+    expect(ids()).toEqual(["settings.open"]);
+  }
+});
+
 test("F13 opens a single settings tab before folder selection and filters live commands", () => {
   open();
-  expect(all("#settings-sheet [role=tab]")).toHaveLength(1);
-  expect(find("#settings-sheet [role=tab]").textContent.trim()).toBe("단축키");
-  expect(find("#settings-sheet [role=tab]").getAttribute("aria-selected")).toBe("true");
+  expect(all('#settings-sheet [role=tab][aria-selected=true]')).toEqual([find("#shortcut-tab")]);
+  expect(all("#settings-sheet #shortcut-tab")).toHaveLength(1);
+  expect(find("#shortcut-tab").textContent.trim()).toBe("단축키");
+  expect(find("#shortcut-tab").getAttribute("aria-selected")).toBe("true");
   expect(new Set(ids())).toEqual(new Set(shortcuts.commands.list().map((c) => c.id)));
   expect(sheet().textContent).not.toContain("갤러리");
   expect(sheet().textContent).not.toContain("저장됨");
-  expect(find("[role=switch]")).toBeNull();
+  expect(find("#shortcut-panel [role=switch]")).toBeNull();
+  expect(document.activeElement).toBe(find("#shortcut-tab"));
+  mode("name");
   expect(document.activeElement).toBe(find("#shortcut-name"));
   search("  ZOOMIN ");
   expect(ids()).toEqual(["app.zoomIn", "graph.zoomIn"]);
@@ -70,6 +99,33 @@ test("F13 opens a single settings tab before folder selection and filters live c
   cancel();
   expect(document.activeElement).toBe(find("#settings"));
   expect(ipc).not.toHaveBeenCalled();
+});
+
+test("F13 Ctrl comma opens settings and respects capture, replacement and removal", () => {
+  const chord = () => press(",", { ctrlKey:true, code:"Comma" });
+  const release = () => press(",", { ctrlKey:true, code:"Comma" }, "keyup");
+  find("#settings").focus();
+  expect(press(",", {ctrlKey:true, isComposing:true})).toBe(false);
+  expect(press("<", {ctrlKey:true, shiftKey:true, code:"Comma"})).toBe(false);
+  expect(chord()).toBe(true);
+  release();
+  expect(sheet().open).toBe(true);
+  find("#shortcut-tab").click();
+  expect(slot("settings.open").textContent).toBe("Ctrl + ,");
+  mode("key");
+  expect(chord()).toBe(true);
+  expect(ids()).toEqual(["settings.open"]);
+  expect(key(",").getAttribute("aria-pressed")).toBe("true");
+  release();
+  cancel();
+  shortcuts.applyKeybindings([{command:"settings.open", key:"F4"}]);
+  expect(chord()).toBe(false);
+  expect(press("F4")).toBe(true);
+  expect(sheet().open).toBe(true);
+  cancel();
+  shortcuts.applyKeybindings([{command:"-settings.open"}]);
+  expect(chord()).toBe(false);
+  expect(sheet().open).toBe(false);
 });
 
 test("F13 map retains the selected main key and filters exact modifier sets", () => {
@@ -95,10 +151,10 @@ test("F13 map retains the selected main key and filters exact modifier sets", ()
   mod("ctrl").click();
   expect(ids()).toContain("graph.fit");
   key("backspace").click();
-  expect(ids()).toEqual(["node.hide"]);
+  expect(ids()).toEqual(["node.unplace"]);
   expect(key("delete").dataset.state).toBe("bound");
   key("delete").click();
-  expect(ids()).toEqual(["node.hide"]);
+  expect(ids()).toEqual(["node.unplace"]);
 });
 
 test("F13 key search synchronizes physical presses releases and focus without invoking commands", () => {
@@ -106,16 +162,31 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "graph.undo", "graph.redo", "favorites.toggle"];
+  const ctrlCommands = [
+    "app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo",
+    "favorites.toggle", "commandPalette.open", "codex.attach", "rule.find", "library.toggle", "canvas.new", "canvas.close",
+    ...Array.from({length:8}, (_,i) => "canvas.tab"+(i+1)), "canvas.lastTab", "canvas.save",
+  ];
   expect(ids()).toEqual(ctrlCommands);
+  expect(key("s").dataset.state).toBe("bound");
+  press("Shift", {ctrlKey:true,shiftKey:true});
+  expect(ids()).toEqual(expect.arrayContaining(["codex.open","canvas.saveAs","canvas.toggleExplorer"]));
+  press("Shift", {ctrlKey:true}, "keyup");
+  expect(key("t").dataset.state).toBe("bound");
+  expect(key("w").dataset.state).toBe("bound");
+  expect(row("canvas.close").textContent).toContain("현재 캔버스 탭 닫기");
+  for (let i=1;i<=9;i++) expect(key(String(i)).dataset.state).toBe("bound");
+  expect(row("canvas.lastTab").textContent).toContain("마지막 캔버스 탭으로 이동");
+  expect(key("b").dataset.state).toBe("bound");
   press("Alt", { ctrlKey: true, altKey: true });
   expect(ids()).toEqual([]);
   press("Alt", { ctrlKey: true, altKey: true }, "keyup");
   expect(ids()).toEqual(ctrlCommands);
+  expect(key(",").dataset.state).toBe("bound");
   expect(key("z").dataset.state).toBe("bound");
   expect(key("y").dataset.state).toBe("bound");
   press("Control", { ctrlKey: true }, "keyup");
-  expect(ids()).toContain("node.hide");
+  expect(ids()).toContain("node.unplace");
   expect(mod("ctrl").getAttribute("aria-pressed")).toBe("false");
   press("+", { code: "Equal", shiftKey: true, ctrlKey: true });
   press("Control", {}, "keyup");
@@ -128,7 +199,7 @@ test("F13 key search synchronizes physical presses releases and focus without in
   expect(ids()).toEqual(["app.zoomReset"]);
   find("#shortcut-key").focus();
   press("Escape");
-  expect(ids()).toContain("node.hide");
+  expect(ids()).toContain("node.unplace");
   expect(ipc).not.toHaveBeenCalled();
 });
 
@@ -157,7 +228,7 @@ test("F13 captures one full chord cancels with Escape and runs only after closin
   expect(slot("app.zoomIn").textContent).toContain("F8");
   act("app.zoomIn", "restore-key");
   expect(updates()).toEqual([]);
-  expect(row("app.zoomIn").querySelector("[data-restore-key]").disabled).toBe(true);
+  expect(row("app.zoomIn").querySelector("[data-restore-key]")).toBeNull();
 });
 
 test("F13 shows both conflicting commands and supports clearing and restoring a binding", () => {
@@ -176,11 +247,11 @@ test("F13 shows both conflicting commands and supports clearing and restoring a 
   act("app.zoomReset", "clear-key");
   expect(banner.hidden).toBe(true);
   expect(updates()).toContainEqual({ command: "-app.zoomReset" });
-  expect(slot("app.zoomReset").textContent).toContain("키 추가");
+  expect(slot("app.zoomReset").getAttribute("aria-label")).toContain("단축키 추가");
   act("graph.fit", "clear-key");
   act("app.zoomReset", "restore-key");
   expect(updates()).toEqual([{ command: "-graph.fit" }]);
-  expect(slot("graph.fit").textContent).toContain("키 추가");
+  expect(slot("graph.fit").getAttribute("aria-label")).toContain("단축키 추가");
   act("graph.fit", "restore-key");
   expect(slot("graph.fit").textContent.trim()).toBe("F");
   expect(updates()).toEqual([]);
@@ -217,10 +288,10 @@ test("F13 releases capture and cancels unfinished reset on close or blur", () =>
   const release = vi.spyOn(shortcuts, "capture");
   shortcuts.applyKeybindings([{ command: "graph.fit", key: "F8" }]);
   open();
-  slot("node.hide").click();
+  slot("node.unplace").click();
   window.dispatchEvent(new Event("blur"));
-  expect(slot("node.hide").dataset.capturing).toBe("false");
-  slot("node.hide").click();
+  expect(slot("node.unplace").dataset.capturing).toBe("false");
+  slot("node.unplace").click();
   cancel();
   expect(press("F4")).toBe(false);
   open();
@@ -240,7 +311,7 @@ test("F13 exposes global scope only for eligible commands and preserves the Q20 
   });
   try {
     open();
-    const switches = all("#settings-sheet [role=switch]");
+    const switches = all("#shortcut-panel [role=switch]");
     expect(switches).toHaveLength(1);
     expect(switches[0].getAttribute("aria-checked")).toBe("true");
     switches[0].click();

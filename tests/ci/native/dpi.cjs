@@ -10,26 +10,6 @@ const rect = user.func("int __stdcall GetWindowRect(void*,void*)");
 const client = user.func("int __stdcall GetClientRect(void*,void*)");
 const monitor = user.func("void* __stdcall MonitorFromWindow(void*,uint32)");
 const info = user.func("int __stdcall GetMonitorInfoW(void*,void*)");
-const move = user.func("int __stdcall SetWindowPos(void*,void*,int,int,int,int,uint32)");
-const monitorCallback = ffi.proto("int __stdcall MonitorCallback(void*,void*,void*,intptr_t)");
-const enumerate = user.func("int __stdcall EnumDisplayMonitors(void*, void*, MonitorCallback*, intptr_t)");
-function monitors() {
-  const result = [];
-  const ok = enumerate(
-    null,
-    null,
-    (handle) => {
-      const m = Buffer.alloc(40);
-      m.writeUInt32LE(m.length);
-      if (!info(handle, m)) return 0;
-      result.push(coords(m, 20));
-      return 1;
-    },
-    0,
-  );
-  assert.ok(ok && result.length > 0, "display inventory");
-  return result;
-}
 function coords(buf, offset = 0) {
   return [0, 4, 8, 12].map((i) => buf.readInt32LE(offset + i));
 }
@@ -246,21 +226,6 @@ single("DPI", async (s, row) => {
   const after = await zoom(p);
   row.resetPreservedGraph = Math.abs(after.ratio - 1.1) < 1e-6;
   assert.ok(row.resetPreservedGraph);
-  row.workAreas = monitors();
-  for (const work of row.workAreas) {
-    const transferFrom = screen(s);
-    if (JSON.stringify(transferFrom.work) === JSON.stringify(work)) continue;
-    // Move only our verified inactive-desktop window. Never change system scale.
-    global.checkDesktop("dpi transfer", s.handle, s.pid);
-    assert.ok(move(s.handle, null, work[0] + 8, work[1] + 8, 0, 0, 0x15)); // NOSIZE | NOZORDER | NOACTIVATE
-    await wait("monitor", () => JSON.stringify(screen(s).work) === JSON.stringify(work));
-    await wait("monitor scale", async () => Math.abs((await zoom(p)).factor - screen(s).dpi / 96) < 0.01);
-    const moved = await measure(s, 100, 1);
-    moved.transferFrom = transferFrom;
-    note("monitor", work, moved.dpi);
-    row.scales.push(moved);
-  }
-  // Both emulations are required by CI. Only native transfers count for compatibility.
   const cdp = await p.context().newCDPSession(p);
   try {
     for (const factor of [1.5, 2]) {

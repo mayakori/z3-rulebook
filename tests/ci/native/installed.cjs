@@ -6,7 +6,7 @@ const { spawn } = require("node:child_process");
 const { setTimeout: delay } = require("node:timers/promises");
 const { randomUUID } = require("node:crypto");
 const { scenario, check, startPair, end, replaceFile, selectNode } = require("./checks.cjs");
-const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, selectFolder, state, wait } = require("./native.cjs");
+const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, selectFolder, state, checkWorkspaceSearch, wait, waitForView } = require("./native.cjs");
 const { chromium } = require(path.resolve("A/tests/frontend/node_modules/playwright-core"));
 const ffi = require(path.resolve("A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll"), kernel = ffi.load("kernel32.dll");
@@ -22,6 +22,7 @@ const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const data = path.join(base, "data");
 const envFor = require("./environment.cjs");
 const { withInstalledHosts, spawnInstalled } = require("./lifetime.cjs");
+const { ownedPages } = require("./webview.cjs");
 const openSettings = require("./settings.cjs");
 
 function verify(s, kill = false) {
@@ -69,8 +70,8 @@ async function gone(s, force = false) {
 }
 
 async function observe(pid, tracked) {
-  const main = await wait("Rulegraph HWND", () =>
-    children(pid).find((w) => w.visible && w.title.includes("Rulegraph")), 30000);
+  const main = await waitForView("Z3 Rulebook HWND", () =>
+    children(pid).find((w) => w.visible && w.title.includes("Z3 Rulebook")), 30000);
   const s = { pid, handle: main.h };
   verify(s);
   s.processHandle = open(0x00100000, 0, pid);
@@ -101,8 +102,11 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 
 async function liveZoom(a, b) {
   await Promise.all([a.page.keyboard.press("Control+0"),b.page.keyboard.press("Control+0")]);
-  for (const app of [a,b]) await app.page.waitForFunction(async () =>
-    (await import(new URL("app-zoom.js", location.href).href)).currentZoom() === 100);
+  for (const app of [a,b]) {
+    await app.page.waitForFunction(() => document.documentElement.style.getPropertyValue("--app-zoom") === "1");
+    assert.equal(await app.page.evaluate(async () =>
+      (await import(new URL("app-zoom.js", location.href).href)).currentZoom()), 100);
+  }
   const initial = dpi(a.handle) / 96;
   const check = (page, percent) => page.waitForFunction(({initial,percent}) =>
     Math.abs(devicePixelRatio - initial * percent / 100) < 0.01 &&
@@ -114,7 +118,7 @@ async function liveZoom(a, b) {
     .find(p => p.url().endsWith("/article.html")));
   const win = await wait("installed reader HWND", () => children(a.pid).find(w=>w.title.includes("출력 상한")));
   global.checkDesktop("reader",win.h,a.pid);
-  await reader.locator(".markdown").first().waitFor();
+  await reader.locator(".reading .markdown-host").first().waitFor();
   for (let n=0;n<10;n++) await a.page.keyboard.press("Control+=");
   await check(a.page,200);
   const settings = await openSettings(a);
@@ -138,6 +142,7 @@ async function run(row, tracked) {
   const local = fs.mkdtempSync(path.join(base, "installed-data-"));
   const root = path.join(local, "GameRules");
   const history = path.join(root, "sessions.json");
+  const registry = path.join(root, "control-v2");
   const env = envFor(process.env, data);
   for (const key of Object.keys(env))
     if (/^(LOCALAPPDATA|GAMERULES_DATA_DIR|RULEGRAPH_RESTORE_TICKET|WEBVIEW2_.*)$/i.test(key)) delete env[key];
@@ -152,15 +157,18 @@ async function run(row, tracked) {
     global.checkDesktop("installed launcher", null, child.pid);
     const s = await observe(child.pid, tracked);
     const portFile = path.join(profile, "EBWebView", "DevToolsActivePort");
-    const port = await wait("isolated WebView2 port", () => {
+    const port = await waitForView("isolated WebView2 port", () => {
       const p = Number(fs.readFileSync(portFile, "utf8").split("\n")[0]);
       return Number.isInteger(p) && p > 0 && p <= 65535 && p;
     }, 6000);
     s.browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {timeout:5000});
-    s.page = await wait("bundled workspace", () => pages(s.browser)[0], 8000);
+    const [owner] = await waitForView("bundled workspace", () =>
+      ownedPages(pages(s.browser), [s.pid], registry, sessionId), 8000);
+    verify(s);
+    s.page = owner.page;
+    s.id = owner.id;
     s.page.setDefaultTimeout(3000);
     await s.page.waitForFunction(() => !!document.querySelector("#choose")?.onclick);
-    s.id = await sessionId(s.page);
     assert.match(s.id, uuid);
     assert.equal(await s.page.locator("#file-menu, #new-session").count(), 0);
     assert.ok(Date.now() - started <= 30000);
@@ -199,7 +207,7 @@ async function run(row, tracked) {
   await b.page.mouse.down();
   await b.page.mouse.move(x+39,y+21,{steps:5});
   await b.page.mouse.up();
-  await b.page.locator("#find").fill("증기");
+  await checkWorkspaceSearch(b.page);
   await b.page.locator("[data-camera=in]").click();
   const bBefore = await state(b);
   assert.notDeepEqual(aBefore.nodes, bBefore.nodes);
@@ -253,18 +261,25 @@ async function run(row, tracked) {
   // The two restored hosts share this test launch's isolated browser data
   // directory. Verify both native owners, then both pages and session IDs.
   const restored = await launch();
-  const child = await wait("restored process", () => {
+  const child = await waitForView("restored process", () => {
     const raw = ps("Get-CimInstance Win32_Process -Filter ('ParentProcessId = ' + $env:RG_PARENT) | " +
       "Where-Object { $_.ExecutablePath -eq $env:RG_EXE } | Select-Object -ExpandProperty ProcessId",
       {RG_PARENT: String(restored.pid), RG_EXE: exe});
     return raw && Number(raw);
   }, 10000);
   const sibling = await observe(child, tracked);
-  const tabs = await wait("two restored windows", () => {
+  const restoredHosts = [restored, sibling];
+  const owned = await waitForView("two restored windows", () => {
     const views = pages(restored.browser);
-    return views.length === 2 && views;
+    return views.length === 2 && ownedPages(views, [restored.pid, sibling.pid], registry, sessionId);
   },10000);
-  const ids = await Promise.all(tabs.map(sessionId));
+  const tabs = owned.map(owner => owner.page);
+  const ids = owned.map(owner => owner.id);
+  assert.equal(ids[0], restored.id);
+  row.restoredOwners = restoredHosts.map((host, i) => {
+    verify(host);
+    return {pid:host.pid, hwnd:fmt(host.handle), sessionId:ids[i]};
+  });
   row.sessionIds = [a.id,b.id,...ids];
   for (const id of ids) assert.match(id,uuid);
   assert.equal(new Set(row.sessionIds).size,4);
@@ -274,6 +289,10 @@ async function run(row, tracked) {
     return p.locator("#folder").textContent();
   }));
   assert.deepEqual(row.restored,row.folders);
+  // Skipping startup focus must not make the additional window non-interactive.
+  tabs[1].setDefaultTimeout(3000);
+  await checkWorkspaceSearch(tabs[1]);
+  row.restoredChildInput = true;
   await gone(sibling);
   await gone(restored);
   assert.equal(read(history).open.length,0);

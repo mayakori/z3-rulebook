@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; style-src 'self' file: 'unsafe-inline'; connect-src 'none'; object-src 'none'; form-action 'none'">
+  <title>F08 · 실행 취소·다시 실행 구체화</title>
+  <link rel="stylesheet" href="../../src/styles.css">
+  <link rel="stylesheet" href="F08/review.css">
+</head>
+<body>
+<div id="rg-workbench">
+  <header class="review">
+    <div class="topline">
+      <h1>F08 · 실행 취소·다시 실행 구체화</h1>
+      <nav id="topics" aria-label="검토 장면">
+        <button data-scene="overview">전체 흐름</button>
+        <button data-scene="nodes">노드 배치·표시</button>
+        <button data-scene="readers">문서 창 두 개</button>
+        <button data-scene="branch">시점과 분기</button>
+        <button data-scene="tabs">다른 탭</button>
+        <button data-scene="closed">닫은 탭</button>
+        <button data-scene="source">원본 변경</button>
+        <button data-scene="lost">원본 누락</button>
+      </nav>
+      <div class="utility">
+        <button data-act="app-reset" title="Ctrl+휠로 앱 배율 변경 · 클릭하면 100%로 복원">앱 100%</button>
+        <button data-act="help" title="목업 사용법"><i data-rg-icon="help"></i>사용법</button>
+        <button data-act="theme" id="theme">테마</button>
+        <button data-act="reset" title="현재 장면의 처음 상태로 돌아갑니다">초기화</button>
+      </div>
+    </div>
+    <div class="question">
+      <p><b id="number"></b><span id="question"></span></p>
+      <div id="choices" role="group" aria-label="같은 상태에서 한 번씩 실행 취소"></div>
+    </div>
+    <div class="walk">
+      <button class="play" data-act="play">▶ 전체 재생</button>
+      <button data-act="prev" aria-label="이전 단계" title="이전 단계"><i data-rg-icon="left"></i></button>
+      <nav id="steps" aria-label="시연 순서"></nav>
+      <button data-act="next" aria-label="다음 단계" title="다음 단계"><i data-rg-icon="right"></i></button>
+    </div>
+    <div class="caption">
+      <span id="instruction" role="status"></span>
+      <button id="replay" data-act="replay">같은 조건으로 취소</button>
+    </div>
+  </header>
+
+  <main class="desk" aria-label="발전 설비 예시 · 모의 앱 창">
+    <nav class="windows" aria-label="시연 창 전환">
+      <button data-act="main"><i data-rg-icon="graph"></i>메인 윈도우<span id="active-tab"></span></button>
+      <div id="readers"></div>
+      <button data-act="detail" title="출력 상한을 새 세부 문서 윈도우로 열기"><i data-rg-icon="plus"></i><span id="detail-label">세부 문서 열기 · 출력 상한</span></button>
+      <span id="pin-readout"></span>
+    </nav>
+    <div class="surface">
+      <section class="rg-window" id="main-window" aria-label="메인 윈도우">
+        <header class="rg-header">
+          <div class="rg-worktop">
+            <nav class="rg-hist rg-journey" aria-label="방문 기록" title="Q15 · 이 예시의 첫 위치입니다. 취소로 방문은 생기지 않습니다.">
+              <button class="rg-tool" aria-label="뒤로 가기" disabled><i data-rg-icon="arrowBack"></i></button>
+              <button class="rg-tool" aria-label="앞으로 가기" disabled><i data-rg-icon="arrowNext"></i></button>
+            </nav>
+            <div class="rg-centerhead">
+              <div class="rg-project"><span class="rg-dim">공장 자동화</span><i data-rg-icon="right"></i>발전 설비</div>
+              <div id="tabs" aria-label="작업 탭"></div>
+              <div class="rg-bar">
+                <div class="rg-tools">
+                  <div class="rg-cluster rg-hist" role="group" aria-label="작업 이력">
+                    <button class="rg-tool" data-act="undo" aria-label="실행 취소" aria-keyshortcuts="Control+z"><i data-rg-icon="undo"></i></button>
+                    <button class="rg-tool" data-act="redo" aria-label="다시 실행" aria-keyshortcuts="Control+Shift+z Control+y"><i data-rg-icon="redo"></i></button>
+                  </div>
+                  <button class="rg-tool rg-viewrule" data-act="drawer">명제</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="rg-actions">
+            <span class="rg-read" data-active="true" title="원본 파일은 바뀌지 않습니다."><i data-rg-icon="lock"></i><span>읽기 전용</span></span>
+            <button class="rg-viol" data-act="issue" title="출력 상한의 근거 열기"><i data-rg-icon="warn"></i><span id="issue"></span><i data-rg-icon="pop"></i></button>
+          </div>
+        </header>
+        <div class="rg-stage">
+          <div class="rg-main">
+            <nav class="rg-library" aria-label="노드 리스트">
+              <div class="list-tabs">
+                <button data-pane="elements" title="요소" aria-label="요소"><i data-rg-icon="layers"></i><span>요소</span></button>
+                <button data-pane="pins" title="즐겨찾기" aria-label="즐겨찾기"><i data-rg-icon="star"></i><b id="count"></b></button>
+                <button data-pane="recent" title="최근 방문 · 읽기 전용 연계" aria-label="최근 방문"><i data-rg-icon="clock"></i></button>
+              </div>
+              <div id="rg-lib"></div>
+            </nav>
+            <section class="rg-scene" aria-label="노드 뷰">
+              <div class="rg-board" data-dots="false" id="rg-board" tabindex="0" aria-label="캔버스">
+                <div id="node-tools" role="group" aria-label="노드 배치와 가시성">
+                  <button data-act="conceal" title="선택한 노드의 배치를 보존한 채 숨기기">숨기기</button>
+                  <button data-act="reveal" title="숨긴 노드를 원래 자리에 표시">다시 표시</button>
+                  <button data-act="unplace" title="선택한 노드를 이 시트에서만 삭제">배치 삭제</button>
+                </div>
+                <div class="rg-world" id="rg-world">
+                  <svg id="rg-wires" aria-hidden="true"></svg>
+                  <div id="rg-marks"></div>
+                  <div id="rg-vertices"></div>
+                </div>
+                <div class="rg-zoom">
+                  <button class="rg-tool" data-act="out" aria-label="축소"><i data-rg-icon="minus"></i></button>
+                  <button class="rg-tool rg-ratio" data-act="normal" title="그래프 배율 100%로 복원">100%</button>
+                  <button class="rg-tool" data-act="in" aria-label="확대"><i data-rg-icon="plus"></i></button>
+                  <button class="rg-tool" data-act="fit" title="화면에 맞추기" aria-label="화면에 맞추기"><i data-rg-icon="fit"></i></button>
+                </div>
+                <div class="rg-align">
+                  <button class="rg-tool" data-act="move" title="증기터빈과 석유 발전기를 한 번에 이동"><i data-rg-icon="arrange"></i><span>묶음 이동 시연</span></button>
+                </div>
+              </div>
+            </section>
+            <div class="rg-backdrop" data-act="hide"></div>
+            <aside class="rg-side" id="rg-inspect" aria-label="설명 패널"></aside>
+          </div>
+        </div>
+        <section class="rg-command" aria-label="Codex 요청 패널 · 프리뷰 입력 예">
+          <div class="rg-command-head">
+            <div class="rg-context" id="rg-context"></div>
+            <button class="rg-actlink" data-act="attach">선택 첨부</button>
+            <button class="rg-actlink" data-act="sample">문장 편집 시연</button>
+          </div>
+          <div class="rg-compose">
+            <label for="rg-input" class="rg-codex">Codex</label>
+            <textarea id="rg-input" rows="1" maxlength="1000" placeholder="이곳에서 Ctrl+Z는 글자만 되돌립니다." spellcheck="false" autocomplete="off"></textarea>
+            <span class="rg-shortcut">입력 예시 · 전송 안 함</span>
+          </div>
+        </section>
+        <footer class="statusbar"><span id="status"></span><span id="target"></span></footer>
+      </section>
+
+      <section class="rg-window detail-window" id="detail" aria-label="세부 문서 윈도우" tabindex="-1" hidden>
+        <header class="detail-head">
+          <h2 id="document-title"></h2>
+          <div class="detail-actions">
+            <button data-act="pin-doc" id="pin-doc" aria-keyshortcuts="Control+d"><i data-rg-icon="star"></i><span></span></button>
+            <button data-act="edit-doc" id="edit-doc" aria-keyshortcuts="Control+e"></button>
+            <button data-act="undo" aria-label="상세 창에서 실행 취소"><i data-rg-icon="undo"></i></button>
+            <button data-act="redo" aria-label="상세 창에서 다시 실행"><i data-rg-icon="redo"></i></button>
+            <button data-act="close-doc" aria-label="상세 창 닫기"><i data-rg-icon="close"></i></button>
+          </div>
+        </header>
+        <div class="rg-panel" id="paper"></div>
+        <footer id="detail-foot">
+          <span id="editor-mode"></span>
+          <button data-act="sample-md" title="예시 문장 한 줄을 본문에 추가">본문 수정 시연</button>
+          <button data-act="main">메인 윈도우로</button>
+        </footer>
+      </section>
+
+      <div id="toast" class="rg-reading-info" role="status" aria-atomic="true" hidden></div>
+      <section id="decision" class="notice rg-help" role="alertdialog" aria-labelledby="reason" aria-describedby="explain" hidden>
+        <header class="rg-help-title">
+          <i data-rg-icon="warn"></i><h2 id="reason"></h2>
+          <button class="rg-help-close" data-act="dismiss" aria-label="변경 없이 닫기" title="닫기"><i data-rg-icon="close"></i></button>
+        </header>
+        <p id="explain"></p>
+        <div id="resolution"></div>
+      </section>
+      <section id="help" class="notice rg-help" role="dialog" aria-labelledby="help-title" hidden>
+        <header class="rg-help-title">
+          <i data-rg-icon="help"></i><h2 id="help-title">실행 취소·다시 실행 도움말</h2>
+          <button class="rg-help-close" data-act="close-help" aria-label="도움말 닫기" title="닫기"><i data-rg-icon="close"></i></button>
+        </header>
+        <p>전체 재생으로 두 창을 오가며 작업을 되돌립니다. 하단에는 창마다 다음에 취소하거나 다시 실행할 작업이 표시됩니다.</p>
+        <div class="rg-help-grid">
+          <section class="rg-help-col">
+            <h3><i data-rg-icon="graph"></i>노드 뷰</h3>
+            <dl>
+              <dt>선택 추가</dt><dd>Shift + 클릭</dd>
+              <dt>격자 맞춤</dt><dd>끌면서 Ctrl</dd>
+              <dt>이동 취소</dt><dd>끌면서 Esc</dd>
+              <dt>화면 이동</dt><dd>오른쪽 드래그</dd>
+              <dt>그래프 배율</dt><dd>휠</dd>
+              <dt>앱 배율</dt><dd>Ctrl + 휠</dd>
+            </dl>
+          </section>
+          <section class="rg-help-col">
+            <h3><i data-rg-icon="undo"></i>현재 창</h3>
+            <dl>
+              <dt>실행 취소</dt><dd>Ctrl + Z</dd>
+              <dt>다시 실행</dt><dd>Ctrl + Y / Ctrl + Shift + Z</dd>
+              <dt>즐겨찾기 전환</dt><dd>Ctrl + D</dd>
+              <dt>새 문서 창</dt><dd>↗</dd>
+              <dt>본문 편집·열람</dt><dd>Ctrl + E</dd>
+            </dl>
+          </section>
+        </div>
+        <p>숨긴 노드는 ‘다시 표시’로, 배치를 삭제한 노드는 노드 리스트에서 이름을 눌러 복원합니다. Codex 입력란에서는 글자만 되돌립니다.</p>
+        <p class="demo-note">목업에서는 파일·클립보드를 변경하거나 요청을 전송하지 않습니다.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="evidence" aria-label="목업 전용 대조">
+    <div id="history"></div>
+    <div id="coordinates"></div>
+  </footer>
+</div>
+<script src="F08/reference.js"></script>
+<script src="F08/review.js"></script>
+</body>
+</html>

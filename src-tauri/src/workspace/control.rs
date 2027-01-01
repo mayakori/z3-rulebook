@@ -368,6 +368,9 @@ impl Service {
                                         | "app.state"
                                         | "window.get"
                                         | "folder.open"
+                                        | "settings.open"
+                                        | "help.open"
+                                        | "dialog.close"
                                         | "plan.apply"
                                         | "request.get"
                                         | "window.close"
@@ -415,15 +418,21 @@ impl Service {
         if cmd == "document.read" && a["range"] == "selection" {
             let id = string(q, "windowId")?;
             let binding = ws.binding(id).map_err(|_| "TARGET_CHANGED")?;
-            if project.as_ref() != Some(&binding.project)
-                || binding.id != a["documentId"]
-                || a["includeLinked"] == true
-            {
+            if project.as_ref() != Some(&binding.project) || a["includeLinked"] == true {
                 return Err("TARGET_CHANGED".into());
             }
-            let mut input = with_folder(ws, project.as_deref(), |f| data::open_target(f, a))?;
+            let mut input = with_folder(ws, project.as_deref(), |f| {
+                let target = f.catalog.find(string(a, "documentId")?).ok_or("TARGET_CHANGED")?;
+                if !binding.shows_article(target, &f.catalog) {
+                    return Err("TARGET_CHANGED".into());
+                }
+                data::open_target(f, a)
+            })?;
             input["windowId"] = json!(id);
             let mut selected = ui.call("selection", &input, project.as_deref())?;
+            if selected["documentId"] != input["documentId"] {
+                return Err("TARGET_CHANGED".into());
+            }
             selected["documentVersion"] = input["documentVersion"].clone();
             return Ok(json!({"documents":[selected],"nextCursor":null}));
         }
@@ -530,8 +539,23 @@ impl Service {
             ui.call("flush", &json!({}), project)?;
             let change =
                 serde_json::from_value(a["change"].clone()).map_err(|_| "INVALID_REQUEST")?;
+            use crate::personal::Change;
+            let mut reload = json!({"personal":true});
+            match &change {
+                // Canvas replacement and deletion are owned by the main
+                // explorer. A generic settings write cannot replace the tree.
+                Change::Canvases(_) => return Err("INVALID_REQUEST:canvases".into()),
+                Change::Workspace(_) => reload["replaceSheet"] = json!(true),
+                Change::Pins(_) => reload["replacePins"] = json!(true),
+                Change::Visits(_) => reload["replaceVisits"] = json!(true),
+                Change::Search(_) => reload["replaceSearch"] = json!(true),
+                Change::ReaderWidth(_, _) | Change::DocumentTheme(_) => {
+                    return Err("INVALID_REQUEST".into());
+                }
+                Change::AppZoom(_) | Change::Appearance(_) | Change::Keybindings(_) => {}
+            }
             let result = ws.save(project.ok_or("TARGET_CHANGED")?, change)?;
-            ui.call("sync", &json!({"personal":true}), project)?;
+            ui.call("sync", &reload, project)?;
             return Ok(result);
         }
         let mut result = with_folder(ws, project, |f| data::execute(f, &self.base, state, cmd, a))?;

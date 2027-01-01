@@ -20,7 +20,7 @@ test("pane boundaries resize independently, preserve the canvas and reset per pa
     panel.dispatchEvent(
       new KeyboardEvent("keydown", { key, cancelable: true }),
     );
-  const layout = installPanes(area);
+  const { layout, toggleLibrary } = installPanes(area);
   layout();
   expect([size(left), size(right)]).toEqual([180, 320]);
   key(left, "ArrowRight");
@@ -33,6 +33,13 @@ test("pane boundaries resize independently, preserve the canvas and reset per pa
   box.width = 680;
   layout();
   expect(size(left) + size(right)).toBe(680 - 240);
+  const clamped = size(right);
+  const header = frame.style.getPropertyValue("--left");
+  toggleLibrary();
+  expect(size(right)).toBe(clamped);
+  expect(frame.style.getPropertyValue("--left")).toBe(header);
+  toggleLibrary();
+  expect(size(right)).toBe(clamped);
   box.width = 1200;
   layout();
   expect([size(left), size(right)]).toEqual([188, 320]);
@@ -73,4 +80,27 @@ test("pane boundaries resize independently, preserve the canvas and reset per pa
   expect(JSON.parse(sessionStorage.getItem("rulegraph.panes.v1")).left).toBe(
     225,
   );
+  pointer("pointerdown", 225);
+  toggleLibrary();
+  expect(find("#library").hidden).toBe(false);
+  key(left, "Escape");
+  toggleLibrary();
+  expect(find("#library").hidden && left.hidden).toBe(true);
+  expect(Number(right.getAttribute("aria-valuemax"))).toBe(box.width - 240);
+  key(right, "End");
+  expect(size(right)).toBe(box.width - 240);
+  toggleLibrary();
+  expect(size(left)).toBe(225);
+  expect(size(left) + size(right)).toBe(box.width - 240);
+  area.style.setProperty("--stacked", "1");
+  box.width = 540;
+  layout();
+  key(left, "ArrowRight");
+  const compact = size(left), bottom = size(right);
+  toggleLibrary();
+  expect(size(right)).toBe(bottom);
+  expect(left.hidden).toBe(true);
+  toggleLibrary();
+  expect([size(left), size(right)]).toEqual([compact, bottom]);
+  expect(JSON.parse(sessionStorage.getItem("rulegraph.panes.v1")).left).toBe(225);
 });

@@ -113,8 +113,8 @@ export function createBoard({
     world = $("#rg-world"),
     vertices = $("#rg-vertices");
   const positions = new Map(), sizes = new Map(), cards = new Map(),
-    marks = new Map(), labels = new Map(), labelSizes = new Map();
-  let state,
+    marks = new Map(), labelSizes = new Map();
+  let labels = new Map(), state,
     docs,
     bounds,
     edges = [],
@@ -186,6 +186,8 @@ export function createBoard({
       buttons = "";
     for (const edge of docs.values()) {
       if (edge.kind !== "relation") continue;
+      if (projection && edge.id!==projection.relation &&
+          edge.nodes.some(id=>positions.has(id) && !projection.source.placed.has(id))) continue;
       const endpoints = edge.nodes.filter((id) => positions.has(id));
       if (endpoints.length < 2) continue;
       const pair = edge.nodes.length === 2;
@@ -253,12 +255,35 @@ export function createBoard({
     }
     return changed;
   }
-  function wires(pointsById = positions) {
+  // A manual label keeps its offset from the visible endpoints' centre.
+  // Use actual card motion (including pushes and snap) from the start of
+  // the gesture, never the previous frame or the pointer displacement.
+  function translatedLabels(from, to) {
+    if (!labels.size || from === to) return labels;
+    const next = new Map(labels);
+    for (const { id, endpoints } of edges) {
+      const point = labels.get(id);
+      if (!point) continue;
+      let dx = 0, dy = 0;
+      for (const key of endpoints) {
+        const a = from.get(key), b = to.get(key);
+        if (!a || !b) continue;
+        dx += b.x - a.x;
+        dy += b.y - a.y;
+      }
+      if (dx || dy) next.set(id, {
+        x: cap(point.x + dx / endpoints.length, -1e8, 1e8),
+        y: cap(point.y + dy / endpoints.length, -1e8, 1e8),
+      });
+    }
+    return next;
+  }
+  function wires(pointsById = positions, manual = labels) {
     marks.clear();
     // Reserve every manual label before generating automatic midpoints,
     // independent of the order in which their documents were scanned.
     const boxes = [];
-    for (const [id, p] of labels) {
+    for (const [id, p] of manual) {
       const size = labelSizes.get(id);
       if (!size) continue;
       const hub = restoredLabel(p, size, boxes);
@@ -321,7 +346,7 @@ export function createBoard({
         el.style.top = p.y + "px";
         el.classList.toggle("rg-displaced", active);
       }
-      wires(points);
+      wires(points, translatedLabels(positions, points));
     }
     function push(point) {
       const start = previous || point;
@@ -422,8 +447,10 @@ export function createBoard({
     }
     if (drop) {
       fitted = false;
+      const before = new Map(positions);
       for (const [key, pos] of drop.displaced) positions.set(key, pos);
       for (const [key, p] of drop.targets) positions.set(key, p);
+      labels = translatedLabels(before, positions);
     }
     for (const id of positions.keys())
       if (!s.placed.has(id)) positions.delete(id);
@@ -495,13 +522,13 @@ export function createBoard({
   function focusBoard() {
     board.focus({ preventScroll: true });
   }
-  function updatePositions(points = positions) {
+  function updatePositions(points = positions, manual = labels) {
     for (const [id, el] of cards) {
       const p = points.get(id);
       el.style.left = p.x + "px";
       el.style.top = p.y + "px";
     }
-    wires(points);
+    wires(points, manual);
   }
 
   function previewNodes(snap) {
@@ -520,7 +547,9 @@ export function createBoard({
       board.style.setProperty("--snap-x", origin.x + p.x * camera.z + "px");
       board.style.setProperty("--snap-y", origin.y + p.y * camera.z + "px");
     }
-    updatePositions(drag.preview ?? positions);
+    const shown = drag.preview ?? positions;
+    drag.labelPreview = translatedLabels(drag.origin, shown);
+    updatePositions(shown, drag.labelPreview);
   }
   function controlKey(ev) {
     if (ev.key !== "Control" || ev.repeat || drag?.kind !== "node") return;
@@ -596,6 +625,13 @@ export function createBoard({
     if (drag.id !== ev.pointerId) return;
     const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (projection && drag.kind === "area") {
+      // Q07: switch back before hit testing the original rectangle.
+      const gesture = drag;
+      drag = null;
+      projection.dismiss();
+      drag = gesture;
+    }
     drag.moved = true;
     const { before, kind } = drag;
     if (kind === "area") {
@@ -632,6 +668,7 @@ export function createBoard({
   function cancel(ev) {
     if (!drag || (ev?.pointerId != null && ev.pointerId !== drag.id)) return;
     const { before } = finish();
+    if (projection) return;
     camera = before.camera;
     fitted = before.fitted;
     positions.clear();
@@ -651,7 +688,7 @@ export function createBoard({
     const claim = ev.target.closest("[data-mark]")?.dataset.mark;
     const mode = modeOf(ev);
     const rect = viewport();
-    const start = graphPoint(ev.clientX, ev.clientY, rect, camera);
+    const start = graphPoint(ev.clientX, ev.clientY, rect, projection?.saved.camera ?? camera);
     const kind = ev.button === 2 ? "pan" : mode !== "replace" ? "area" :
       node ? "node" : claim ? "label" : "area";
     const initial = selectedItems(state);
@@ -667,7 +704,10 @@ export function createBoard({
       before: snapshot(),
       wires: kind === "pan" && !node && !claim ? nearestWires(edges, start, camera.z) : [],
     };
-    if (kind === "node") drag.advance = createMovement(positions, sizes, moving, bounds);
+    if (kind === "node") {
+      drag.origin = new Map(positions);
+      drag.advance = createMovement(positions, sizes, moving, bounds);
+    }
     if (kind === "label") {
       drag.initialMarks = new Map(marks);
       drag.advance = createMovement(marks, labelSizes, new Set([claim]), bounds);
@@ -680,6 +720,10 @@ export function createBoard({
     move(ev);
     const gesture = finish();
     const { kind, node, claim, before, mode, initial } = gesture;
+    if (projection && kind === "area") {
+      projection.dismiss();
+      if (node && !state.placed.has(node)) return;
+    }
     released = !gesture.moved && kind === "node"
       ? { node, state, mark: state.mark, selection: selectionSnapshot(state) } : null;
     if (!gesture.moved) {
@@ -698,6 +742,7 @@ export function createBoard({
       if (gesture.preview) {
         for (const [id, p] of gesture.preview) positions.set(id, p);
       }
+      if (gesture.labelPreview) labels = gesture.labelPreview;
       if (kind === "label") {
         // Persist any repaired manual positions with this gesture. An
         // automatic label that returned to its midpoint stays automatic.
@@ -707,7 +752,8 @@ export function createBoard({
         }
       }
       const single = node && !initial.nodes.has(node) ? node : null;
-      if (moved) moved(before, single);
+      if (moved) moved(before, single, kind === "label" ? "라벨 이동" :
+        !single && initial.nodes.size > 1 ? "묶음 이동" : "이동");
       else if (single) select(single);
       else changed();
     }
@@ -798,15 +844,113 @@ export function createBoard({
   }
   const labelObserver = new ResizeObserver(resize);
   new ResizeObserver(resize).observe(board);
+  // The drawing may include a projected candidate. Neither personal storage,
+  // CLI reads nor undo history may observe that drawing as committed data.
+  let projection;
+  function clearPreview() {
+    if (!projection) return;
+    const { source, index, saved } = projection;
+    projection = null;
+    render(source, index, issues, true, saved);
+    camera = {...saved.camera};
+    fitted = saved.fitted;
+    cameraView();
+  }
+  function preview(source, index, ids, relation, dismiss, inset=0, readOnly=false) {
+    const saved = snapshot();
+    const view = {...camera};
+    const points = new Map(saved.positions);
+    const { w,h } = limits();
+    const space = Math.min(Math.max(0,h-34-height), inset);
+    const visible = readOnly ? ids.filter(id => source.placed.has(id)) : ids;
+    const centre = {x:-view.x/view.z, y:(space/2-view.y)/view.z};
+    if (!points.size && visible.length===2) {
+      // The stacked workspace at 200% has little vertical room. Reserve
+      // space for the connecting label before trying the general locator.
+      const horizontal=w/(2*width+158) >= (h-space-34)/(2*height+88);
+      for (const [i,id] of visible.entries()) {
+        const sign=i===0 ? -1 : 1;
+        points.set(id,{x:centre.x+(horizontal?sign*156:0),y:centre.y+(horizontal?0:sign*74)});
+      }
+    }
+    for (const id of visible) {
+      if (points.has(id)) continue;
+      const adjacent = new Set((index.links.get(id)||[]).flatMap(r=>r.nodes));
+      const near = [...adjacent].map(k=>points.get(k)).filter(Boolean);
+      const mean = axis => near.reduce((sum,p)=>sum+p[axis],0)/near.length;
+      const base = near.length ? {x:mean("x"), y:mean("y")} : centre;
+      points.set(id, locate(base,[...points.values()],w<560));
+    }
+    projection = {source,index,saved,dismiss,relation};
+    const s = {...source,placed:new Set([...source.placed,...visible])};
+    render(s,index,issues,true,{...saved,positions:[...points],camera:view,fitted:false});
+    const targets = visible.map(id=>points.get(id)).filter(Boolean);
+    if (relation && marks.has(relation)) targets.push(marks.get(relation));
+    if (targets.length) {
+      const xs = targets.map(p=>p.x), ys=targets.map(p=>p.y);
+      const l=Math.min(...xs), r=Math.max(...xs), t=Math.min(...ys), b=Math.max(...ys);
+      const z=view.z;
+      const fits = (l-width/2)*z+view.x >= -w/2 && (r+width/2)*z+view.x <= w/2 &&
+        (t-height/2)*z+view.y >= space-(h-34)/2 && (b+height/2)*z+view.y <= (h-34)/2;
+      if (!fits) {
+        const scale = Math.max(.04, Math.min(1,(w-26)/(r-l+width),(h-space-44)/(b-t+height)));
+        camera = {x:-scale*(l+r)/2, y:space/2-scale*(t+b)/2, z:scale};
+        cameraView();
+      }
+    }
+    if (!readOnly) for (const id of visible) {
+      const card = cards.get(id);
+      card?.classList.add("palette-preview");
+      if (card && !source.placed.has(id)) card.dataset.temporary = "true";
+    }
+    if (relation) {
+      const edge = edges.find(e=>e.id===relation);
+      edge?.label.classList.add("palette-preview");
+      edge?.paths[0]?.parentElement.classList.add("palette-preview");
+    }
+  }
+  function previewMove(id, label) {
+    const points = label ? marks : positions;
+    if (!projection || !points.has(id)) return;
+    const original = new Map(points);
+    const selected = selectedItems(projection.source);
+    const moving = !label && selected.nodes.has(id) ? selected.nodes : new Set([id]);
+    const advance = createMovement(points,label ? labelSizes : sizes,moving,bounds);
+    let lastX=0, lastY=0;
+    return (dx,dy,snap,release)=>{
+      advance((dx-lastX)/camera.z,(dy-lastY)/camera.z);
+      lastX=dx;
+      lastY=dy;
+      if (label) {
+        if (release) for (const [key,p] of marks) {
+          const start=original.get(key);
+          if (start && (p.x!==start.x || p.y!==start.y)) labels.set(key,p);
+        }
+        drawWires();
+      } else {
+        const centre=positions.get(id);
+        const shown=snap ? advance.preview(gridPoint(centre.x)-centre.x,gridPoint(centre.y)-centre.y) : positions;
+        if (release && snap) for (const [key,p] of shown) positions.set(key,p);
+        const shifted = translatedLabels(original, shown);
+        if (release) labels = shifted;
+        updatePositions(shown, shifted);
+      }
+    };
+  }
+  function previewSnapshot() {
+    return {positions:[...positions],labels:[...labels],bounds,camera:{...camera},fitted};
+  }
   function snapshot() {
     // A folder write or reload may happen before pointerup. Persist only
     // committed state. The renderer can still show the temporary placement.
-    return drag?.before ?? { positions: [...positions], labels: [...labels], bounds, camera: { ...camera }, fitted };
+    return projection?.saved ?? drag?.before ?? previewSnapshot();
   }
   function moveNode(id, x, y) {
     if (!positions.has(id) || drag || ![x,y].every(n => Number.isFinite(n) && Math.abs(n) <= 1e8))
       throw Error("TARGET_CHANGED");
+    const before = new Map(positions);
     positions.set(id, {x,y});
+    labels = translatedLabels(before, positions);
     fitted = false;
   }
   function restoreCamera(view) {
@@ -814,5 +958,6 @@ export function createBoard({
     fitted = false;
     cameraView();
   }
-  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, restoreCamera, listDrop, cancel, dragging: () => !!drag };
+  return { render, paint, focusBoard, fit, reveal, snapshot, moveNode, zoom, restoreCamera, listDrop, cancel, dragging: () => !!drag,
+    preview, clearPreview, previewMove, previewSnapshot };
 }

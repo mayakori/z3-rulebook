@@ -5,6 +5,7 @@ export const invoke = (name, args = {}) =>
 
 export function articleTarget(button) {
   const data = button?.dataset;
+  if (data?.docLink) return {id:data.docLink, ...(data.node && {node:true}), ...(data.anchor && {fragment:data.anchor})};
   if (data?.nodeOpen) return { id: data.nodeOpen, node: true };
   if (data?.open) return { id: data.open };
 }
@@ -19,9 +20,10 @@ export function registerArticleCommand({ project, selection, beforeOpen, onError
     accepts: (args) => args === undefined ||
       (typeof args?.id === "string" && !!args.id && (args.node === undefined || typeof args.node === "boolean")),
     enabled: (ctx, args) => !!project() && !!(args || target()),
-    async run({ id, node, receipt } = target()) {
+    async run({ id, node, receipt, fragment } = target()) {
       const request = { project: project(), id };
       if (node) request.node = true;
+      if (fragment) request.fragment = fragment;
       const remember = opener?.();
       beforeOpen?.();
       try {
@@ -92,6 +94,33 @@ export const problemName = (issue) =>
     : issue.kind === "self_conflict"
       ? "명제 자체 모순"
       : "명제 간 모순";
+
+// Rebuild only from the live verdicts. A related source is not a target.
+export function problemLabels(issues, byId) {
+  const labels = new Map();
+  function add(id, text) {
+    if (!labels.has(id)) labels.set(id, new Set());
+    labels.get(id).add(text);
+  }
+  for (const issue of issues) {
+    const name = problemName(issue);
+    for (const id of issue.targets) {
+      const doc = byId.get(id);
+      if (doc?.kind !== "definition" && doc?.kind !== "relation") continue;
+      add(id, name);
+      for (const node of doc.nodes)
+        if (byId.get(node)?.kind === "node") add(node, "연결된 명제의 " + name);
+    }
+  }
+  return new Map([...labels].map(([id, names]) => [id, [...names].join(" · ")]));
+}
+
+export function problemFlag(label) {
+  if (!label) return "";
+  const text = e(label);
+  return '<span class="flag bad" role="img" aria-label="' + text + '" title="' + text + '">' + ic("warn") + "</span>";
+}
+
 export function badge(ev) {
   if (ev.target.length)
     return (

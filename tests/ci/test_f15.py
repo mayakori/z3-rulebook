@@ -22,8 +22,11 @@ def test_f15_caption_evidence():
             "buttons": [[1800 - (3 - i) * 44 * scale, 0, 44 * scale, 41 * scale] for i in range(3)],
         }
     data = [sample(view, percent) for percent in (200, 100, 50) for view in views]
-    row = {"remaining": 0, "controls": views, "measurements": data}
+    row = {"remaining": 0, "controls": views, "measurements": data, "readerToolCounts": [3, 4]}
     assert validate(case, row) == "PASS"
+    for counts in ([4, 4], [3, 3], [4, 3]):
+        assert validate(case, dict(row, readerToolCounts=counts)) == "FAIL"
+    assert validate(case, {k: v for k, v in row.items() if k != "readerToolCounts"}) == "BLOCKED"
     assert validate(case, dict(row, measurements=data[:-1])) == "BLOCKED"
     for changed in [
         {"hits": [2, 8, 1, 20]},

@@ -1,11 +1,14 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { find, mount } from "./fixture.js";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { find, mountPage } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
-await import("../../src/workspace.js");
-const common = await import("../../src/common.js");
-const board = find("#rg-board");
-const filter = find("#find");
+const ipc = mountPage("workspace.html", "main");
+let common, board, input;
+beforeEach(async () => {
+  await import("../../src/workspace.js");
+  common = await import("../../src/common.js");
+  board = find("#rg-board");
+  input = find("#palette-query");
+});
 const open = { project: "power", id: "c" };
 const press = (el, key, opts = {}) => {
   const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...opts });
@@ -38,7 +41,7 @@ async function load(project, keybindings) {
 afterEach(() => {
   vi.restoreAllMocks();
   find("#help-sheet").removeAttribute("open");
-  filter.value = "";
+  if (document.activeElement===input) press(input,"Escape");
 });
 
 test("F05 plain F fits the sheet without intercepting typing and respects remapping", async () => {
@@ -60,10 +63,17 @@ test("F05 plain F fits the sheet without intercepting typing and respects remapp
   find("[data-camera=in]").click();
   const enlarged = transform();
   expect(enlarged).not.toBe(fitted);
-  filter.focus();
-  expect(press(filter, "f")).toBe(false);
+  input.focus();
+  expect(press(input, "f")).toBe(false);
+  press(input,"Escape");
   board.focus();
-  for (const opts of [{ ctrlKey: true }, { shiftKey: true }, { altKey: true }, { isComposing: true }])
+  // F09-B consumes Ctrl+F for read-only search. It must never fit the graph.
+  expect(press(board, "f", { ctrlKey: true })).toBe(true);
+  expect(document.activeElement).toBe(find("#palette-query"));
+  expect(transform()).toBe(enlarged);
+  press(document.activeElement,"Escape");
+  expect(document.activeElement).toBe(board);
+  for (const opts of [{ shiftKey: true }, { altKey: true }, { isComposing: true }])
     expect(press(board, "f", opts)).toBe(false);
   expect(transform()).toBe(enlarged);
   expect(press(board, "f")).toBe(true);
@@ -99,9 +109,67 @@ test("F07 help shows only the active fit and history shortcuts after collisions"
     expect(find("#help-fit-key").textContent).toBe("미지정");
     expect(find("#help-undo-key").textContent).toBe("미지정");
     expect(find("#help-redo-key").textContent).toBe("Ctrl+Shift+Z");
+    expect(find('[data-help-command="settings.open"]').textContent).toBe("Ctrl+,");
   } finally {
     delete dialog.showModal;
   }
+});
+
+test("Q14 Ctrl+B and the footer toggle fully hide the library while preserving the active tab and filter", async () => {
+  const library = find("#library"), divider = find("#library-divider"), button = find("#library-toggle");
+  const toggle = (target = board, opts = {}) => press(target, "b", { ctrlKey: true, ...opts });
+  await load("sidebar");
+  expect(button.hidden).toBe(false);
+  expect(button.getAttribute("aria-controls")).toBe("library");
+  expect(button.closest("#library")).toBeNull();
+  find("#rg-lib [data-group]").click();
+  expect(find("#rg-lib [data-group]").ariaExpanded).toBe("false");
+  expect(press(board, "f", { ctrlKey:true })).toBe(true);
+  input.value = "터빈";
+  input.dispatchEvent(new Event("input"));
+  expect(toggle(input)).toBe(false);
+  expect(input.value).toBe("터빈");
+  expect(find("#palette-results [data-result=t]")).toBeTruthy();
+  expect(find("#palette-results [data-result=o]")).toBeNull();
+  press(input,"Escape");
+  find("#favorites-tab").click();
+  expect(toggle(find("#favorites-tab"), { isComposing: true })).toBe(false);
+  expect(library.hidden).toBe(false);
+  expect(toggle(find("#favorites-tab"))).toBe(true);
+  expect(document.activeElement).toBe(board);
+  expect(library.hidden && divider.hidden).toBe(true);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(toggle(board, { repeat: true })).toBe(true);
+  expect(library.hidden).toBe(true);
+  button.click();
+  expect(library.hidden || divider.hidden).toBe(false);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
+  find("#elements-tab").click();
+  expect(find("#rg-lib [data-group]").ariaExpanded).toBe("false");
+  expect(find("[data-list=t]")).toBeTruthy();
+  expect(find("[data-list=o]").closest(".rg-entries").hidden).toBe(true);
+  expect(find("[data-el=t].rg-active")).toBeTruthy();
+  expect(toggle()).toBe(true);
+  expect(toggle()).toBe(true);
+  expect(library.hidden).toBe(false);
+});
+
+test("Q14 library toggle respects modal and menu ownership and the configured binding", async () => {
+  await load("sidebar-custom", [{ command: "library.toggle", key: "F8" }]);
+  const library = find("#library");
+  expect(press(board, "b", { ctrlKey: true })).toBe(false);
+  find("#issues").click();
+  press(board, "F8");
+  expect(library.hidden).toBe(false);
+  find("#issues").click();
+  find("#help-sheet").setAttribute("open", "");
+  expect(press(board, "F8")).toBe(false);
+  find("#help-sheet").removeAttribute("open");
+  expect(press(board, "F8")).toBe(true);
+  expect(library.hidden).toBe(true);
+  find("#library-toggle").click();
+  expect(library.hidden).toBe(false);
 });
 
 test("F05 board Delete respects IME modifiers consumption repeat and selection", async () => {
@@ -114,8 +182,9 @@ test("F05 board Delete respects IME modifiers consumption repeat and selection",
   board.addEventListener("keydown", (e) => e.preventDefault(), { once: true, capture: true });
   press(board, "Delete");
   expect(find("[data-el=t].rg-active")).toBeTruthy();
-  filter.focus();
-  expect(press(filter, "Backspace")).toBe(false);
+  input.focus();
+  expect(press(input, "Backspace")).toBe(false);
+  press(input,"Escape");
   expect(find("[data-el=t].rg-active")).toBeTruthy();
   board.focus();
   expect(press(board, "Backspace")).toBe(true);
@@ -178,7 +247,7 @@ test("F05 preserves widget precedence capture and modal focus", async () => {
 
 test("F05 switches folder bindings without leaking aliases or reinstalling zoom", async () => {
   const custom = [
-    { command: "node.hide", key: "J", when: "" },
+    { command: "node.unplace", key: "J", when: "" },
     { command: "app.zoomIn", key: "F7" },
     { command: "graph.zoomIn", key: "F8" },
   ];
@@ -191,13 +260,14 @@ test("F05 switches folder bindings without leaking aliases or reinstalling zoom"
   find("[data-camera=reset]").click();
   expect(press(board, "F8")).toBe(true);
   expect(find(".rg-ratio").textContent).toBe("115%");
-  filter.focus();
-  expect(press(filter, "j")).toBe(false);
+  input.focus();
+  expect(press(input, "j")).toBe(false);
+  press(input,"Escape");
   expect(find("[data-el=t]")).toBeTruthy();
   board.focus();
   expect(press(board, "j")).toBe(true);
   expect(find("[data-el=t]")).toBeNull();
-  await load("power-b", [{ command: "-node.hide" }]);
+  await load("power-b", [{ command: "-node.unplace" }]);
   expect(press(board, "j")).toBe(false);
   expect(press(board, "F7")).toBe(false);
   expect(press(board, "Delete")).toBe(false);
@@ -214,10 +284,11 @@ test("F05 typing wins over custom zoom letters without losing standard zoom chor
     { command: "app.zoomIn", key: "J" },
     { command: "app.zoomReset", key: "Backspace" },
   ]);
-  filter.focus();
-  expect(press(filter, "j")).toBe(false);
-  expect(press(filter, "Backspace")).toBe(false);
-  expect(press(filter, "-", { ctrlKey: true })).toBe(true);
+  input.focus();
+  expect(press(input, "j")).toBe(false);
+  expect(press(input, "Backspace")).toBe(false);
+  expect(press(input, "-", { ctrlKey: true })).toBe(true);
+  press(input,"Escape");
   await vi.waitFor(() => expect(zoom()).toEqual([["set_app_zoom", { percent: 90 }]]));
   board.focus();
   expect(press(board, "j")).toBe(true);

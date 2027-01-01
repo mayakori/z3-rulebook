@@ -1,11 +1,12 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { mount, find } from "./fixture.js";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
+const ipc = mountPage("workspace.html", "main");
 const title = "F15-P01 <제목 표시줄> · 개발";
-vi.stubGlobal("__RULEGRAPH_CAPTION__", title);
+vi.stubGlobal("__RULEGRAPH_CAPTION__", "Z3 Rulebook");
+vi.stubGlobal("__RULEGRAPH_DEV_TITLE__", title);
 vi.stubGlobal("__RULEGRAPH_SESSION_ID__", "test-session");
 const channels = [];
 vi.stubGlobal("BroadcastChannel", class {
@@ -13,9 +14,24 @@ vi.stubGlobal("BroadcastChannel", class {
   postMessage = vi.fn();
   close = vi.fn();
 });
-const { control, shortcutSettings } = await import("../../src/workspace.js");
-const { changeZoom } = await import("../../src/app-zoom.js");
-const { shortcuts } = await import("../../src/common.js");
+let control, shortcutSettings, changeZoom, shortcuts;
+beforeEach(async () => {
+  channels.length = 0;
+  ({ control, shortcutSettings } = await import("../../src/workspace.js"));
+  ({ changeZoom } = await import("../../src/app-zoom.js"));
+  ({ shortcuts } = await import("../../src/common.js"));
+  ipc.mockClear(); // Only count actions after the initial caption state query.
+});
+
+test("F15 product titles preserve the profile identifier", () => {
+  const read = file => readFileSync(resolve("../..", file), "utf8");
+  expect(JSON.parse(read("src-tauri/tauri.conf.json"))).toMatchObject({
+    productName:"Z3 Rulebook", identifier:"local.gamerules.rulegraph.preview",
+  });
+  for (const page of ["index","detail","workspace","article"])
+    expect(read("src/"+page+".html")).toContain("<title>Z3 Rulebook</title>");
+  expect(read("src/markdown/theme-controls.js")).toContain('new Option("Z3 Rulebook","rulegraph")');
+});
 
 test("F15 the outer frame uses the quiet divider in both activation states", () => {
   const style = document.createElement("style");
@@ -71,6 +87,22 @@ test("F15 merges the toolbar and keeps tools out of caption actions", () => {
   expect(bar.contains(find("#help"))).toBe(false);
   expect(find("#rg-inspect").firstElementChild.contains(find("#issues"))).toBe(true);
   expect(find("#rg-inspect").contains(find("#review"))).toBe(true);
+  const styles = document.createElement("style");
+  styles.textContent = ["workspace.css", "canvases.css"].map(file =>
+    readFileSync(resolve(import.meta.dirname, "../../src", file), "utf8")).join("\n");
+  document.head.append(styles);
+  const reader = document.createElement("div");
+  reader.className = "reading";
+  find("#rg-workbench").append(reader);
+  try {
+    for (const id of ["#rg-lib", "#rg-inspect-body", "#tree"]) {
+      expect(getComputedStyle(find(id)).getPropertyValue("scrollbar-gutter"), id).toBe("auto");
+    }
+    expect(getComputedStyle(reader).getPropertyValue("scrollbar-gutter")).toBe("stable");
+  } finally {
+    reader.remove();
+    styles.remove();
+  }
   const choose = find("#choose");
   for (const detail of [1, 2])
     choose.dispatchEvent(new MouseEvent("mousedown", { bubbles:true, detail }));
@@ -97,7 +129,7 @@ test("F15 settings are a separate reusable window and preserve CLI exclusion", a
   ipc.mockImplementation(async (cmd, args) => {
     if (cmd !== "settings_window") return;
     if (args.action === "open") open = true;
-    if (args.action === "close") open = false;
+    if (args.action === "close") return false;
     return open;
   });
   const call = (command, args = {}) => control({command, args, project:null});
@@ -105,21 +137,36 @@ test("F15 settings are a separate reusable window and preserve CLI exclusion", a
   expect(find("#settings-sheet")?.open).toBeFalsy();
   expect((await call("settings.open")).dialogOpen).toBe(true);
   await expect(call("selection.set", {id:"o"})).rejects.toThrow("BUSY");
-  expect((await call("dialog.close", {dialog:"settings"})).dialogOpen).toBe(false);
-  expect(open).toBe(false);
+  let finished = false;
+  const close = call("dialog.close", {dialog:"settings"}).then(result => { finished = true; return result; });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  expect(finished).toBe(false);
+  expect(shortcutSettings.isOpen()).toBe(true);
+  open = false;
+  window.dispatchEvent(new Event("settings-closed"));
+  expect((await close).dialogOpen).toBe(false);
+  expect(shortcutSettings.isOpen()).toBe(false);
 });
 
 test("F15 only the bound project edits the live shortcut writer", async () => {
   const channel = channels.find(c => c.name === "rulegraph.settings.test-session");
   expect(channel).toBeDefined();
   const writer = { edit: vi.fn(), flush: vi.fn().mockResolvedValue(true) };
-  const keybindings = [{command:"graph.zoomIn",key:"F8",global:false}];
+  const keybindings = [{command:"graph.zoomIn",key:"F8",global:false},{command:"graph.fit",key:"F9",global:false}];
   shortcutSettings.bindProject({ project:"B", keybindings:[] }, writer);
   const send = project => channel.onmessage({ data:{type:"edit", project, keybindings} });
   send("A");
   await shortcutSettings.flush();
   expect(writer.edit).not.toHaveBeenCalled();
-  send("B");
+  const help = find("#help-sheet");
+  help.open = true;
+  try {
+    send("B");
+    expect(find('[data-help-command="settings.open"]').textContent).toBe("Ctrl+,");
+    expect(find("#help-fit-key").textContent).toBe("F9");
+  } finally {
+    help.open = false;
+  }
   expect(shortcuts.keymap().overrides).toEqual(keybindings);
   await shortcutSettings.flush();
   expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings", keybindings);
@@ -139,6 +186,27 @@ test("F15 locking drains an in-flight edit before the folder changes", async () 
   expect(writer.edit).toHaveBeenCalledExactlyOnceWith("keybindings",keybindings);
   shortcutSettings.lock(false);
   window.dispatchEvent(new Event("settings-closed"));
+});
+
+test("F15 recent confirmation keeps caption active while blocking workspace input", async () => {
+  const confirm = find("#recent-confirm");
+  expect(confirm.parentElement.matches(".rg-window")).toBe(true);
+  confirm.show = () => { confirm.open = true; };
+  confirm.close = () => { confirm.open = false; };
+  try {
+    find("#recent-erase").click();
+    expect(confirm.open).toBe(true);
+    expect(find("#work").inert).toBe(true);
+    expect(find("footer").inert).toBe(true);
+    expect(find(".titlebar").closest("[inert]")).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", cancelable:true}));
+    await Promise.resolve();
+    expect(confirm.open).toBe(false);
+    expect(find("#work").inert).toBe(false);
+  } finally {
+    delete confirm.show;
+    delete confirm.close;
+  }
 });
 
 test("F15 releasing help never steals the next verification focus", async () => {
@@ -250,6 +318,36 @@ test("F15 closing settings preserves a new workspace focus", async () => {
   } finally {
     work.hidden = hidden;
   }
+});
+
+test("F15 caption presses release palette focus and retain the Codex draft",async()=>{
+  const board=find("#rg-board"),field=find("#palette-query"),host=find("#command-palette");
+  ipc.mockImplementation(async cmd=>cmd==="choose_folder"?{
+    project:"focus",folder:"발전 설비",revision:1,watching:true,warnings:[],docs:[],
+    report:{state:"none",issues:[],checks:{}},personal:{appZoom:100,keybindings:[]},
+  }:null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  board.focus();
+  await shortcuts.commands.run("commandPalette.open");
+  expect(document.activeElement).toBe(field);
+  const title=find(".rg-worktop");
+  title.dispatchEvent(new PointerEvent("pointerdown",{button:0,bubbles:true,cancelable:true}));
+  title.dispatchEvent(new MouseEvent("mousedown",{button:0,bubbles:true,cancelable:true,detail:1}));
+  expect(ipc).toHaveBeenCalledWith("caption_action",{action:"drag"});
+  expect(host.hasAttribute("data-open")).toBe(false);
+  expect(document.activeElement.id).toBe("rg-board");
+  await shortcuts.commands.run("codex.open");
+  field.value="보존할 초안";
+  field.dispatchEvent(new Event("input"));
+  field.dispatchEvent(new PointerEvent("pointerdown",{button:0,bubbles:true}));
+  expect(document.activeElement).toBe(field);
+  window.dispatchEvent(new Event("rulegraph-caption-press"));
+  expect(host.hasAttribute("data-open")).toBe(false);
+  expect(document.activeElement.id).toBe("rg-board");
+  await shortcuts.commands.run("codex.open");
+  expect(field.value).toBe("보존할 초안");
+  field.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
 });
 
 test("F15 a failed close keeps edits and offers explicit discard", async () => {

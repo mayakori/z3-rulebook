@@ -161,7 +161,7 @@ export async function launch(checkout, title, cargo = "cargo") {
     await writeFile(pending, JSON.stringify(config, null, 2), { flag: "wx" });
     await rename(pending, cfg);
     const label = title?.trim() || basename(project);
-    console.log("[Rulegraph] " + label + " " + devUrl + "/workspace.html");
+    console.log("[Z3 Rulebook] " + label + " " + devUrl + "/workspace.html");
     return await run(cargo, ["tauri", "dev", "--config", cfg, "--", "--locked"], {
       cwd: native,
       env: {
@@ -202,7 +202,7 @@ if (
       process.exitCode = code;
     })
     .catch((err) => {
-      console.error("[Rulegraph]", err.message);
+      console.error("[Z3 Rulebook]", err.message);
       process.exitCode = 1;
     });
 }

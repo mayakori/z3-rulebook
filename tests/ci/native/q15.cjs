@@ -35,8 +35,13 @@ single("Q15.NAV", async (app, row) => {
   const r = reader.page;
   r.on("pageerror", (e) => errors.push(e.name));
   await capture(r, "reader");
-  // The narrow reader scrolls the two columns together below its fixed caption.
-  const paper = r.locator("#body");
+  const paper = r.locator(".reading");
+  const restored = y => r.waitForFunction(expected => {
+    const pane = document.querySelector(".reading");
+    const img = pane.querySelector(".markdown-host img");
+    return img?.naturalWidth > 0 && pane.scrollTop === expected;
+  }, y);
+  await restored(0);
   const first = await paper.evaluate(el => {
     el.scrollTop = 44;
     return el.scrollTop;
@@ -44,11 +49,15 @@ single("Q15.NAV", async (app, row) => {
   assert.equal(first, 44);
   assert.equal((await r.locator(".titlebar").boundingBox()).y, 0);
   await r.locator('[data-doc-link="t"]').first().click();
-  await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="t"]').waitFor();
+  await r.waitForFunction(() => document.title.startsWith(
+    document.querySelector(".titlebar #document-title").textContent.trim() + " — "));
   await r.keyboard.press("Alt+ArrowLeft");
-  await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="c"]').waitFor();
+  await restored(first);
   row.link = await r.locator("#article-forward").isEnabled();
   row.reading = await paper.evaluate(el => el.scrollTop);
+  assert.ok((await r.title()).startsWith((await r.locator(".titlebar #document-title").textContent()).trim() + " — "));
   assert.equal(row.reading, first);
   assert.equal((await r.locator(".titlebar").boundingBox()).y, 0);
   const end = await paper.evaluate(el => {
@@ -57,16 +66,17 @@ single("Q15.NAV", async (app, row) => {
   });
   assert.ok(end >= first);
   await r.locator("#article-forward").click();
-  await r.locator(".facts .source").filter({ hasText: /· t$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="t"]').waitFor();
   await r.locator("#article-back").click();
-  await r.locator(".facts .source").filter({ hasText: /· c$/ }).waitFor();
+  await r.locator('.markdown-host[data-document-id="c"]').waitFor();
+  await restored(end);
   assert.equal(await paper.evaluate(el => el.scrollTop), end);
   await p.locator("#sheet-new").click();
   await p.locator("[data-work-tab='1'][aria-selected=true]").waitFor();
-  await r.locator("#article-return").click();
+  assert.equal(await r.locator("#article-return").count(), 0);
+  await closeReader(app, reader, true);
   await p.locator("[data-work-tab='0'][aria-selected=true]").waitFor();
   row.returned = await p.locator("[data-sheet-index='1']").isVisible();
-  await closeReader(app, reader);
   await p.locator("#recent-tab").click();
   await p.locator('[data-visit-id="t"]').waitFor();
   await p.locator("#recent-tab").hover();
@@ -117,13 +127,13 @@ single("Q15.NAV", async (app, row) => {
   const parent = await openReader(app, '[data-visit-id="c"]');
   parent.page.on("pageerror", e=>errors.push(e.name));
   await parent.page.locator('[data-doc-link="t"]').first().click();
-  await parent.page.locator(".facts .source").filter({hasText: /· t$/}).waitFor();
-  const child = await openReader({...app,page:parent.page}, '.claim-link [data-open="c"]');
+  await parent.page.locator('.markdown-host[data-document-id="t"]').waitFor();
+  const child = await openReader({...app,page:parent.page}, '.claim-link [data-doc-link="c"]',
+    { modifiers: ["Control"] });
   await parent.page.locator("#article-back").focus();
-  await child.page.locator("#article-return").click();
-  await parent.page.waitForFunction(()=>document.activeElement?.dataset.open==="c");
+  await closeReader(app, child, true);
+  await parent.page.waitForFunction(()=>document.activeElement?.dataset.docLink==="c");
   row.childReturned = await parent.page.locator("#article-back").isEnabled();
-  await closeReader(app, child);
   await closeReader(app, parent);
   assert.deepEqual(await ids(), row.visits);
   await p.locator('[data-visit-id="c"]').hover();

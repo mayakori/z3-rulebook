@@ -1,34 +1,17 @@
-#rg-workbench #library-tabs {
-  container: library-tabs / inline-size;
-}
 #rg-workbench #library-tabs button {
   min-width: 0;
   white-space: nowrap;
 }
-@container library-tabs (width < 275px) {
-  #rg-workbench #library-tabs b {
-    display: none;
-  }
+#rg-workbench #recent-tab .rg-i,
+#rg-workbench #library-tabs.compact-recent #recent-tab span {
+  display: none;
 }
-@container library-tabs (width < 212px) {
-  #rg-workbench #library-tabs .rg-i {
-    display: none;
-  }
-  #rg-workbench #library-tabs button {
-    padding-inline: 2px;
-  }
+#rg-workbench #library-tabs.compact-recent #recent-tab .rg-i {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
-@container library-tabs (width < 147px) {
-  #rg-workbench #library-tabs button span {
-    display: none;
-  }
-  #rg-workbench #library #library-tabs .rg-i {
-    display: block;
-    width: 16px;
-    height: 16px;
-  }
-}
-#rg-workbench .show-recent > :is(.filter, #list-place, #rg-lib) {
+#rg-workbench .show-recent > :is(#list-place, #rg-lib) {
   display: none;
 }
 #rg-workbench #recent-panel {

@@ -23,10 +23,14 @@ SUITES = {
     "WIN-HEAP": "heap",
     "F05.KEYS": "f05",
     "F07.MULTI": "f07",
+    "F08.UNDO": "f08",
+    "F16.READING": "f16",
     "Q14.PINS": "q14",
     "Q15.NAV": "q15",
+    "F18.CANVASES": "f18",
     "F13.SETTINGS": "f13",
     "F15.CAPTION": "f15",
+    "F09B.PALETTE": "f09b",
     "F14.CLI": "f14",
     "WIN_DEV-SHARED": "shared",
     "WIN_DEV-REBUILD": "rebuild",
@@ -42,11 +46,13 @@ def installed_evidence(row):
         "externalChanges": [True, True],
         "reportChanges": [True, True],
         "siblingUpdated": True,
+        "restoredChildInput": True,
         "folderSwitch": True,
         "missing": True,
         "remaining": 0,
     }
-    if not (distinct.keys() | required.keys() | {"folders", "restored"}) <= row.keys():
+    fields = distinct.keys() | required.keys() | {"folders", "restored", "restoredOwners"}
+    if not fields <= row.keys():
         return "BLOCKED"
     for key, count in distinct.items():
         values = row[key]
@@ -58,6 +64,18 @@ def installed_evidence(row):
     if not isinstance(folders, list) or len(folders) != 2 or not all(folders):
         return "BLOCKED"
     if folders[0] != folders[1] or row["restored"] != folders:
+        return "FAIL"
+    owners = row["restoredOwners"]
+    if not isinstance(owners, list) or len(owners) != 2 or not all(
+        isinstance(o, dict) and {"pid", "hwnd", "sessionId"} <= o.keys() for o in owners
+    ):
+        return "BLOCKED"
+    if (
+        any(type(o["pid"]) is not int or o["pid"] <= 0 or not o["hwnd"] for o in owners)
+        or owners[0]["pid"] == owners[1]["pid"]
+        or owners[0]["hwnd"] == owners[1]["hwnd"]
+        or [o["sessionId"] for o in owners] != row["sessionIds"][2:]
+    ):
         return "FAIL"
     return "PASS" if all(row[k] == v for k, v in required.items()) else "FAIL"
 
@@ -103,6 +121,8 @@ def validate(case, state, events, attempts):
     required.add("reader" if case["case"] == "WIN.F14.CLI" else "folder picker")
     if case["case"] == "WIN.F15.CAPTION":
         required.update({"reader", "settings", "caption"})
+    if case["case"] in ("WIN.F08.UNDO", "WIN.F09B.PALETTE", "WIN.F16.READING"):
+        required.add("reader")
     if not required <= {
         e["role"] for e in events
     }:

@@ -38,6 +38,52 @@ def validate(name, row):
     return win_dev.validate(case, state, events, runs)
 
 
+def test_q14_warning_insets_in_both_tabs():
+    panel = {"library": 108, "divider": 9, "offset": 108, "canvas": 498, "inspector": 112,
+             "expanded": "true", "tab": "favorites-tab"}
+    measure = {
+        "flagInset": 8, "textStart": 32, "groupStart": 32, "counters": 0,
+        "fonts": ["13px", "12px", "12px"], "tabFits": True,
+    }
+    row = {
+        "appZoom": 200, "mixed": ["t", "c"], "undo": ["t"],
+        "position": True, "restored": True, "folder": True, "remaining": 0,
+        "readCaretHidden": True, "moved": ["t", "c"], "placed": 1, "rowsFit": True,
+        "listEllipsis": True, "toggleKeys": 1, "readerZoom": 200, "listStars": 0,
+        "badges": ["연결된 명제의 제약 위반", "제약 위반"], "positionWarning": "제약 위반",
+        "footer": {"height": 36, "bottomGap": 0, "viewportGap": 0, "helpInside": True, "maxShift": 0},
+        "elementsLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
+        "favoritesLabel": {"narrow": deepcopy(measure), "wide": deepcopy(measure)},
+        "sidebar": {
+            "before": panel, "edge": True, "reopened": deepcopy(panel),
+            "hidden": {**panel, "library": 0, "divider": 0, "offset": 0, "canvas": 606, "expanded": "false"},
+        },
+    }
+    assert validate("Q14.PINS", row) == "PASS"
+    for tab in ("elementsLabel", "favoritesLabel"):
+        for width in ("narrow", "wide"):
+            bad = deepcopy(row)
+            bad[tab][width]["flagInset"] = 1 if tab == "elementsLabel" else 3
+            assert validate("Q14.PINS", bad) == "FAIL"
+            del bad[tab][width]["flagInset"]
+            assert validate("Q14.PINS", bad) == "BLOCKED"
+    for name, value in (("textStart", 40), ("counters", 1), ("fonts", ["12px", "11px", "11px"])):
+        bad = deepcopy(row)
+        bad["favoritesLabel"]["narrow"][name] = value
+        assert validate("Q14.PINS", bad) == "FAIL"
+    for name in ("library", "divider", "offset", "canvas"):
+        bad = deepcopy(row)
+        bad["sidebar"]["hidden"][name] += 1
+        assert validate("Q14.PINS", bad) == "FAIL"
+    for edge in (False, "false", 1):
+        bad = deepcopy(row)
+        bad["sidebar"]["edge"] = edge
+        assert validate("Q14.PINS", bad) == "FAIL"
+    bad = deepcopy(row)
+    del bad["sidebar"]
+    assert validate("Q14.PINS", bad) == "BLOCKED"
+
+
 def test_native_folder_transactions():
     row = {
         "window": {"label": "F13 단축키 설정", "title": "F13 단축키 설정"},
@@ -149,23 +195,19 @@ def test_dpi_drag_and_capture():
 
 
 def test_distinct_windows_dpi_requires_a_real_transfer():
-    from .windows_cases import compatibility
-
+    # Keep the existing Jenkins selector. A simulated scale cannot replace
+    # the native reading or establish a change of physical DPI.
     row = dpi_sample()
-    assert compatibility(row)["status"] == "BLOCKED"
-    assert "96" in compatibility(row)["reason"]
+    assert validate("DPI", row) == "PASS"
     first = row["scales"][0]
-    other = {"work": [1920, 0, 3840, 1080], "dpi": 144}
-    moved = dict(first, dpi=144, deviceScale=1.5, nativeBefore=other, nativeAfter=other)
-    row["scales"].insert(6, moved)
-    assert compatibility(row)["status"] == "BLOCKED"
-    moved["transferFrom"] = first["nativeAfter"]
-    assert compatibility(row)["status"] == "PASS"
-    moved["error"] = [2, 0]
-    assert compatibility(row)["status"] == validate("DPI", row) == "FAIL"
-    moved["error"] = [0, 0]
-    moved["transferFrom"] = other
-    assert compatibility(row)["status"] != "PASS"
+    first.update(dpi=144, deviceScale=1.5)
+    assert validate("DPI", row) == "FAIL"
+    first["nativeBefore"]["dpi"] = 144
+    assert validate("DPI", row) == "FAIL"
+    first["nativeAfter"]["dpi"] = 144
+    assert validate("DPI", row) == "PASS"
+    del first["nativeAfter"]
+    assert validate("DPI", row) == "BLOCKED"
 
 
 def test_real_report_evidence():
@@ -329,29 +371,19 @@ def test_extended_results_do_not_mask_real_failures():
     from .run import gate_status
 
     core = {"runner": "windows", "status": "PASS"}
-    compat = {"runner": "compatibility", "status": "BLOCKED"}
-    trend = {"runner": "trend", "status": "BLOCKED"}
-    assert gate_status(["PASS"], [core, compat, trend]) == (
-        "PASS",
-        "BLOCKED",
-        "BLOCKED",
-        "BLOCKED",
+    extra = {"runner": "extended", "status": "BLOCKED"}
+    trend = {"case": "TREND.MEMORY", "runner": "trend", "status": "BLOCKED"}
+    assert gate_status(["PASS"], [core, extra, trend]) == ("PASS", "BLOCKED", "BLOCKED")
+    assert gate_status(["PASS"], [core, trend]) == ("PASS", "BLOCKED", "PASS")
+    assert gate_status(["PASS"], [core, dict(trend, status="PASS")]) == ("PASS",) * 3
+    for item in [core, trend]:
+        ci, _, release = gate_status(["PASS"], [dict(item, status="FAIL")])
+        assert ci == release == "FAIL"
+    assert gate_status(["PASS"], [core, dict(extra, status="FAIL"), trend]) == (
+        "PASS", "BLOCKED", "FAIL"
     )
-    for item in [core, compat, trend]:
-        assert gate_status(["PASS"], [dict(item, status="FAIL")])[0] == "FAIL"
-    assert gate_status(
-        ["PASS"], [core, dict(compat, status="PASS"), dict(trend, status="PASS")]
-    ) == ("PASS", "PASS", "PASS", "PASS")
-    assert gate_status(
-        ["PASS"], [dict(core, status="FAIL"), compat, dict(trend, status="PASS")]
-    ) == ("FAIL", "BLOCKED", "PASS", "FAIL")
-    held = dict(trend, status="PASS", release_hold="D06-MEM-001")
-    assert gate_status(["PASS"], [core, dict(compat, status="PASS"), held]) == (
-        "PASS",
-        "PASS",
-        "PASS",
-        "BLOCKED",
-    )
+    held = dict(trend, status="PASS", release_hold="other-hold")
+    assert gate_status(["PASS"], [core, held]) == ("PASS", "PASS", "BLOCKED")
 
 
 def test_unavailable_extra_desktop_keeps_basic_verdict():

@@ -42,7 +42,7 @@ async function start(folder) {
   assert.ok(r.result.project);
   const meta=JSON.parse(fs.readFileSync(path.join(dir,r.sessionId+".json"),"utf8"));
   const pid=meta.pid;
-  const main=await wait("F14 window",()=>children(pid).find(w=>w.visible&&w.title.includes("Rulegraph")),8000);
+  const main=await wait("F14 window",()=>children(pid).find(w=>w.visible&&w.title.includes("Z3 Rulebook")),8000);
   global.checkDesktop("Tauri",main.h,pid,{hwnd:fmt(main.h)});
   apps.push({pid,main});
   for(const child of children(pid,main.h,true).filter(w=>/Chrome|WebView/i.test(w.cls)))

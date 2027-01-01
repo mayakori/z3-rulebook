@@ -1,0 +1,70 @@
+#rg-workbench .work-tools {
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:2px;
+}
+#rg-workbench .work-tools button {
+  width:26px;
+  height:26px;
+  color:var(--ink);
+  border-radius:3px;
+}
+#rg-workbench .work-tools button:hover:enabled,
+#rg-workbench .work-tools button[aria-pressed=true] {
+  color:var(--main);
+  background:var(--wash);
+}
+#rg-workbench #work-notice {
+  --accent:var(--main);
+  --hair:1px solid var(--stroke);
+  position:fixed;
+  inset:auto auto 44px 50%;
+  transform:translateX(-50%);
+  z-index:25;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  width:max-content;
+  max-width:calc(100% - 16px);
+  padding:8px 12px;
+  border-top-color:var(--accent);
+  font-size:14px;
+  font-weight:550;
+  pointer-events:none;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+#rg-workbench #work-notice[data-action=redo] { --accent:var(--teal); }
+#rg-workbench #work-notice[data-action=blocked] { --accent:var(--amber); }
+#rg-workbench #work-notice :is(.rg-i,span) { color:var(--accent); flex:none; }
+#rg-workbench #work-notice strong { font-weight:650; }
+#rg-workbench #work-notice button { pointer-events:auto; flex:none; padding:4px; }
+#rg-workbench #work-notice.fading button { pointer-events:none; }
+#rg-workbench #pin-tools { flex-wrap:wrap; gap:4px; }
+#rg-workbench #pin-tools .work-tools { margin-left:auto; }
+#rg-workbench #body-source {
+  display:block;
+  background:var(--paper);
+  font:inherit;
+  color:var(--ink);
+  resize:vertical;
+  width:100%;
+  min-height:clamp(160px,42vh,640px);
+  border:1px solid var(--main);
+  padding:10px;
+  line-height:1.65;
+  tab-size:2;
+}
+#rg-workbench #body-form { padding:10px; }
+#rg-workbench #body-form > div {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:8px;
+  font-size:13px;
+}
+#rg-workbench #body-form button { padding:5px 9px; border-radius:3px; }
+#rg-workbench #body-retry { background:var(--wash); color:var(--main); }
+#rg-workbench #body-message { flex:1; color:var(--soft); overflow-wrap:anywhere; }

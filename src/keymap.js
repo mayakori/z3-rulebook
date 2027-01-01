@@ -1,7 +1,54 @@
+export const READER_TAB_COMMANDS = Array.from({ length: 9 }, (_, index) => "reader.tab" + (index + 1));
+
+// A detail window has its own actions even when the canvas uses the same keys.
+const READER_KEYBINDINGS = [
+  { command: "reader.edit", key: "Ctrl+E", when: "detailView", fallback:true },
+  { command: "reader.save", key: "Ctrl+S", when: "detailView", fallback:true },
+  { command: "reader.newNote", key: "Ctrl+T", when: "detailView", fallback:true },
+  { command: "reader.renameNote", key: "F2", when: "detailView", fallback:true },
+  { command: "reader.close", key: "Escape", when: "detailView", fallback:true },
+  { command: "reader.next", key: "Ctrl+Tab", when: "detailView", fallback:true },
+  { command: "reader.previous", key: "Ctrl+Shift+Tab", when: "detailView", fallback:true },
+  ...READER_TAB_COMMANDS.map((command, index) => ({
+    command, key: "Ctrl+" + (index + 1), when: "detailView", fallback: true,
+  })),
+  { command: "reader.deleteNote", key: "Delete", when: "detailView && !inputFocused", fallback: true },
+];
+
+export function readerKeybindings(shared = DEFAULT_KEYBINDINGS) {
+  return [...READER_KEYBINDINGS, ...shared.map(binding =>
+    binding.command === "favorites.toggle" ? {...binding, when:"dataFolderOpen"} : binding)];
+}
+
+// Ctrl+9 follows the last tab even when there are more than nine tabs.
+export const CANVAS_TAB_KEYS = Array.from({length:8}, (_,i) => ({
+  command: "canvas.tab"+(i+1), key: "Ctrl+"+(i+1),
+}));
+
 // Only actions with an existing surface have local defaults. F15 owns the
 // session's Raw Input receiver. Its declaration never installs an OS hotkey.
 export const DEFAULT_KEYBINDINGS = [
+  { command: "node.add", key: "Shift+A", when: "rulesView && !inputFocused", fallback: true },
+  { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
+  { command: "codex.open", key: "Ctrl+Shift+P", fallback: true },
+  { command: "codex.attach", key: "Ctrl+`", fallback: true },
+  { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
+  {
+    command: "node.unplace",
+    key: "Delete",
+    aliases: ["Backspace"],
+    when: "rulesView && boardFocused && hasSelection && !inputFocused",
+  },
+  { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.new", key: "Ctrl+T", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.close", key: "Ctrl+W", when: "rulesView && !inputFocused", fallback: true },
+  ...CANVAS_TAB_KEYS.map(binding => ({ ...binding, when: "rulesView && !inputFocused", fallback: true })),
+  { command: "canvas.lastTab", key: "Ctrl+9", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.save", key: "Ctrl+S", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.saveAs", key: "Ctrl+Shift+S", when: "rulesView && !inputFocused", fallback: true },
+  { command: "canvas.toggleExplorer", key: "Ctrl+Shift+E", when: "rulesView && !inputFocused", fallback: true },
+  { command: "settings.open", key: "Ctrl+,", fallback: true },
   { command: "graph.fit", key: "F", fallback: true },
   { command: "favorites.toggle", key: "Ctrl+D", when: "dataFolderOpen && !inputFocused" },
   { command: "navigation.back", key: "Alt+ArrowLeft", aliases: ["BrowserBack"], when: "dataFolderOpen && !inputFocused" },
@@ -11,12 +58,6 @@ export const DEFAULT_KEYBINDINGS = [
   { command: "app.zoomIn", key: "Ctrl+Plus" },
   { command: "app.zoomOut", key: "Ctrl+Minus" },
   { command: "app.zoomReset", key: "Ctrl+0" },
-  {
-    command: "node.hide",
-    key: "Delete",
-    aliases: ["Backspace"],
-    when: "rulesView && boardFocused && hasSelection && !inputFocused",
-  },
   { command: "window.toggleMinimize", key: "Ctrl+Alt+`", global: true },
 ];
 
@@ -54,12 +95,16 @@ export function keyEventToSpec(event) {
   // Shift produces '+' on Korean/US keyboards. Fold it only for the
   // conventional Ctrl+= shortcut, never for an extra keypad modifier.
   const ctrl = event.ctrlKey && !event.altKey && !event.metaKey;
+  if (ctrl && code === "Backquote" && !shiftKey) key = "`";
+  if (ctrl && /^[ㄱ-ㅎㅏ-ㅣ]$/.test(key) && /^Key[A-Z]$/.test(code))
+    key = code.slice(3);
   if (key === "+" || key === "=" || code === "Equal" || code === "NumpadAdd") {
     if (ctrl && code !== "NumpadAdd") shiftKey = false;
     key = "Plus";
   } else if (key === "-" || code === "Minus" || code === "NumpadSubtract") {
     key = "Minus";
   } else if (code === "Digit0" && !shiftKey) key = "0";
+  else if (shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && code === "KeyA" && key === "ㅁ") key = "A";
   else if (key === " ") key = "Space";
   else if (key.length === 1) key = key.toUpperCase();
 
@@ -91,6 +136,20 @@ export function parseWhen(expr = "") {
   });
 }
 
+function uniqueAliases(key, extra) {
+  const seen = new Set([normKey(key)]);
+  return extra.filter(spec => {
+    const value = normKey(spec);
+    if (!value || seen.has(value)) return false;
+    seen.add(value);
+    return true;
+  });
+}
+function sameAliases(a = [], b = []) {
+  return a.length === b.length && a.every((spec, i) => normKey(spec) === normKey(b[i]));
+}
+
+
 function entry(value) {
   if (!value || typeof value.command !== "string") return null;
   const { command, key, when, global } = value;
@@ -99,6 +158,7 @@ function entry(value) {
   if (command.startsWith("-")) return { command };
   if (!parseKey(key)) return null;
   const binding = { command, key };
+  if (Array.isArray(value.aliases)) binding.aliases = uniqueAliases(key, value.aliases);
   if (when !== undefined) binding.when = when;
   if (global !== undefined) binding.global = global;
   return binding;
@@ -129,6 +189,23 @@ export function readKeybindings(contents) {
   return result;
 }
 
+// Older profiles edited Delete/Backspace together with Hide. Preserve the
+// exact enabled subset on unplace, leaving personal hide chords intact.
+function placementBindings(patches) {
+  const old = patches.findLast(b=>b.command==="node.hide" || b.command==="-node.hide");
+  if (!old || patches.some(b=>b.command.replace(/^-/,"")==="node.unplace")) return patches;
+  const keys = old.key ? [old.key, ...(old.aliases ?? (normKey(old.key)==="delete" ? ["Backspace"] : []))] : [];
+  const isDelete = key => ["delete","backspace"].includes(normKey(key));
+  const move = keys.filter(isDelete), keep = keys.filter(key=>!isDelete(key));
+  return patches.flatMap(binding => {
+    if (binding !== old) return binding.command.replace(/^-/,"")==="node.hide" ? [] : [binding];
+    const unplace = move.length
+      ? {...old,command:"node.unplace",key:move[0],aliases:move.slice(1)}
+      : {command:"-node.unplace"};
+    return keep.length ? [unplace,{...old,key:keep[0],aliases:keep.slice(1)}] : [unplace];
+  });
+}
+
 export function resolveKeymap(defaults, contents) {
   const byId = new Map();
   const fallbackIds = new Set();
@@ -136,7 +213,8 @@ export function resolveKeymap(defaults, contents) {
     byId.set(binding.command, binding);
     if (fallback) fallbackIds.add(binding.command);
   }
-  for (const patch of readKeybindings(contents)) {
+  const overrides = readKeybindings(contents);
+  for (const patch of byId.has("node.unplace") ? placementBindings(overrides) : overrides) {
     const id = patch.command;
     if (id.startsWith("-")) {
       if (!byId.delete(id.slice(1))) console.warn("[shortcuts] no binding to remove", id);
@@ -147,7 +225,7 @@ export function resolveKeymap(defaults, contents) {
     if (fallbackIds.delete(id)) byId.delete(id);
     const prior = byId.get(id);
     const next = { ...prior, ...patch };
-    if (prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
+    if (!patch.aliases && prior?.aliases && normKey(next.key) !== normKey(prior.key)) delete next.aliases;
     byId.set(id, next);
   }
   return [...byId.values()];
@@ -171,7 +249,7 @@ export function buildRows(commands, effective, defaults = DEFAULT_KEYBINDINGS) {
     const binding = byId.get(id);
     const key = binding?.key ?? null;
     const global = binding?.global ?? false;
-    const customized = normKey(key) !== normKey(def?.key) ||
+    const customized = !sameAliases(binding?.aliases, def?.aliases) || normKey(key) !== normKey(def?.key) ||
       global !== (def?.global ?? false) || binding?.when !== def?.when;
     const conflicts = [key, ...(binding?.aliases || [])]
       .flatMap((k) => groups.get(normKey(k)) || []).filter((other) => other !== id);
@@ -198,7 +276,7 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
   const order = new Set([...initial, ...explicit.keys(), ...desired.keys()]);
   for (const command of order) {
     if (!registeredIds.has(command) || !desired.has(command)) continue;
-    const { key, global } = desired.get(command);
+    const { key, global, aliases = [] } = desired.get(command);
     const def = defaults.find((b) => b.command === command);
     if (key === null) {
       if (def) out.push({ command: "-" + command });
@@ -206,15 +284,24 @@ export function computeOverrides(desired, defaults, previous, registeredIds) {
     }
     const when = explicit.get(command);
     const keepPriority = def?.fallback && explicit.has(command) &&
-      [...desired].some(([id, value]) => id !== command && normKey(value.key) === normKey(key));
+      [...desired].some(([id, value]) => id !== command &&
+        [value.key, ...(value.aliases || [])].some(other => normKey(other) === normKey(key)));
     // Re-adding a removed default moves it to the end at that point in the
     // file. Keep the removal so later edits cannot change the winner.
     if (def && removed.has(command) && explicit.has(command)) out.push({ command: "-" + command });
-    else if (def && !keepPriority && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
+    else if (def && !keepPriority && sameAliases(aliases, def.aliases) && normKey(def.key) === normKey(key) && (def.global ?? false) === global &&
         (when === undefined || when === def.when)) continue;
     const change = { command, key, global };
+    // [] explicitly clears a default alias. Keep single-key files unchanged.
+    if (aliases.length || def?.aliases) change.aliases = aliases;
     if (when !== undefined) change.when = when;
     out.push(change);
+  }
+  // A new explicit Hide assignment must not look like an old profile.
+  if (out.some(b=>b.command==="node.hide") && !out.some(b=>b.command.replace(/^-/,"")==="node.unplace")) {
+    const placement = defaults.find(b=>b.command==="node.unplace");
+    if (placement && registeredIds.has("node.unplace"))
+      out.push({command:placement.command,key:placement.key,aliases:placement.aliases});
   }
   return out.concat(previous.filter((p) => !registeredIds.has(p.command.replace(/^-/, ""))));
 }

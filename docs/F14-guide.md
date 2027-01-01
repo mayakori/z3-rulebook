@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0 -or !$state.result.project) { throw '실행 대상 확�
  "command":"document.read","args":{"documentId":"c","range":"full","includeLinked":true}}
 ```
 
-`full`은 `documents`에 각 문서의 `documentId / documentVersion / content / source`를 반환한다. `content`는 본문이고 `source`는 헤더를 포함한 원본이다. `includeLinked`는 직접 연결된 추가 설명까지다. `selection`은 단독 호출에서 `windowId`에 해당 상세 창을 지정한다. 현재 문서 버전의 선택 구간만 반환하며 선택이 사라졌으면 중단한다. `commands.list`와 `app.state`로 실제 상태를 확인한다.
+`full`은 `documents`에 각 문서의 `documentId / documentVersion / content / source`를 반환한다. `content`는 본문이고 `source`는 헤더를 포함한 원본이다. `includeLinked`는 직접 연결된 세부 문서를 포함한다. `data.get`의 `document.notes`에서 대상 ID를 찾아 해당 세부 문서의 ID와 버전으로 본문을 수정한다. 소유자 ID로 기존 본문 행을 열면 원래 본문이 어느 파일로 옮겨졌는지 확인할 수 있을 때만 [분리 저장](F16.md#분리-저장과-이전-자료) 전의 행 번호를 기준으로 현재 본문 위치를 찾는다. `selection`은 단독 호출에서 `windowId`에 해당 상세 창을 지정한다. 현재 문서 버전의 선택 구간만 반환하며 선택이 사라졌으면 중단한다. `commands.list`와 `app.state`로 실제 상태를 확인한다.
 
 ## 인스턴스 선택
 

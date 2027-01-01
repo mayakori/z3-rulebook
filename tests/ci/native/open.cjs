@@ -11,6 +11,7 @@ const {
   children,
   fmt,
   state,
+  checkWorkspaceSearch,
   selectFolder,
   fixture,
   wait,
@@ -44,10 +45,13 @@ async function workspaceControls(s, dir) {
   const size = await icon("#settings");
   assert.deepEqual(size, await icon("#help"));
   assert.ok(size.every((n) => n > 0));
-  const editor = await openSettings(s);
-  await editor.page.locator("#settings-sheet[open]").waitFor();
-  await Promise.all([editor.page.waitForEvent("close"), editor.page.keyboard.press("Escape")]);
-  await wait("settings HWND closed", () => !children(s.pid).some(w=>fmt(w.h)===fmt(editor.win.h)));
+  const { page: editor, win } = await openSettings(s);
+  assert.ok(await editor.locator("#settings-sheet[open]").isVisible());
+  await Promise.all([editor.waitForEvent("close"), editor.keyboard.down("Escape")]);
+  assert.ok(editor.isClosed());
+  await page.waitForFunction(() => document.activeElement.id === "settings");
+  await page.keyboard.up("Escape");
+  await wait("settings HWND closed", () => !children(s.pid).some(w=>fmt(w.h)===fmt(win.h)));
   const board = page.locator("#rg-board");
   const ratio = page.locator(".rg-ratio");
   const background = () => board.evaluate((el) => getComputedStyle(el).backgroundImage);
@@ -172,8 +176,10 @@ single("OPEN", async (s, row) => {
   assert.equal(first.report.z3.runId, original.runId);
   row.knownId = first.docs.find((d) => d.name === "증기터빈").id;
   assert.equal(row.knownId, "t");
-  await s.page.locator("#find").fill("증기");
+  await checkWorkspaceSearch(s.page);
+  await s.page.locator("#rg-lib [data-group=강화]").click();
   const before = await state(s);
+  assert.deepEqual(before.folded, ["강화"]);
   row.cancel = await finishPicker(s);
   assert.deepEqual(await state(s), before);
   assert.equal((await view(s)).project, first.project);
@@ -206,7 +212,8 @@ single("OPEN", async (s, row) => {
   const second = await view(s);
   const after = await state(s);
   assert.notEqual(second.project, first.project);
-  assert.equal(after.filter, "");
+  assert.equal(after.query, "");
+  assert.deepEqual(after.folded, []);
   assert.equal(after.nodes.length, 0);
   assert.equal(await s.page.locator("[data-list=external]").count(), 0);
   assert.ok(second.docs.some((d) => d.id === "shaft") && after.summary.includes("모순"));

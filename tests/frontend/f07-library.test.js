@@ -45,8 +45,13 @@ function click(el, opts = {}) {
   el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, ...opts }));
 }
 function search(value) {
-  find("#find").value = value;
-  find("#find").dispatchEvent(new Event("input"));
+  const field=find("#palette-query");
+  press(board,"f",{ctrlKey:true});
+  field.value=value;
+  field.dispatchEvent(new Event("input"));
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(field.value).toBe(value);
+  press(field,"Escape");
 }
 function point(type, x, y, el = window, opts = {}) {
   el.dispatchEvent(new PointerEvent(type, {
@@ -60,7 +65,7 @@ function start(el, x = 60, y = 150) {
 const move = (x, y, opts) => point("pointermove", x, y, window, opts);
 const end = (x, y, opts) => point("pointerup", x, y, window, opts);
 const captured = new Set();
-// jsdom has neither layout nor pointer capture. The list starts below the search box.
+// jsdom has neither layout nor pointer capture. The list starts below its toolbar.
 function layout() {
   let top = 80;
   for (const section of all(".rg-group")) {
@@ -196,7 +201,8 @@ test("F07 folded and empty destinations accept a row and show its actual categor
   expect(group("자원").ariaExpanded).toBe("true");
   expect(rows("자원")).toEqual(["s", "t"]);
   expect(item("t").querySelector(".rg-kind").textContent).toBe("설비");
-  expect(group("자원").querySelector(".rg-qty").textContent).toBe("2");
+  expect(group("자원").textContent).toBe("자원");
+  expect(group("자원").querySelector(".rg-qty")).toBeNull();
   press(item("o"), "ArrowDown", { altKey: true });
   expect(rows("설비")).toEqual([]);
   expect(group("설비").closest("section").textContent).toContain("비어 있음");
@@ -208,6 +214,42 @@ test("F07 folded and empty destinations accept a row and show its actual categor
   expect(item("t").querySelector(".rg-kind")).toBeNull();
   item("t").click();
   expect(find(".rg-kicker").textContent).toBe("설비");
+});
+
+test("F07 original categories fit the measured text area of each row including its path", async () => {
+  const { fitCategories } = await import("../../src/library.js");
+  const mockList = document.createElement("div");
+  let listWidth = 120;
+  Object.defineProperty(mockList, "clientWidth", { get: () => listWidth });
+  const add = (width, name, file) => {
+    const row = document.createElement("div");
+    row.innerHTML = '<span class="entry-name"><span class="entry-title"></span><small></small></span><span class="rg-kind">설비</span>';
+    const label = row.firstElementChild;
+    label.getBoundingClientRect = () => new DOMRect(0, 0, width, 20);
+    label.children[0].textContent = name;
+    label.children[1].textContent = file;
+    mockList.append(row);
+    return row.lastElementChild;
+  };
+  const short = add(42, "증기", "");
+  const long = add(42, "증기터빈", "");
+  const duplicate = add(42, "증기", "동명/증기.md");
+  const textWidths = { "": 0, "증기": 42, "증기터빈": 42.5, "동명/증기.md": 70 };
+  let current;
+  const range = vi.spyOn(document, "createRange").mockImplementation(() => ({
+    selectNodeContents: (el) => { current = el; },
+    getBoundingClientRect: () => new DOMRect(0, 0, textWidths[current.textContent], 16),
+  }));
+  try {
+    fitCategories(mockList);
+    expect([short.hidden, long.hidden, duplicate.hidden]).toEqual([false, true, true]);
+    listWidth = 320;
+    long.previousElementSibling.getBoundingClientRect = () => new DOMRect(0, 0, 43, 20);
+    fitCategories(mockList);
+    expect([short.hidden, long.hidden, duplicate.hidden]).toEqual([false, false, true]);
+  } finally {
+    range.mockRestore();
+  }
 });
 
 test("F07 section drag moves the whole folded section and never drops on the board", () => {
@@ -282,7 +324,8 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   expect(position("t")).toEqual([70, 40]);
   expect(position("u")).toEqual([-180, -85]);
   expect(find(".rg-active").dataset.el).toBe("t");
-  expect(find("#find").value).toBe("증 기 터");
+  expect(find("#palette-query").value).toBe("");
+  expect(item("u")).toBeTruthy();
   expect(document.activeElement).toBe(board);
   start(item("t"));
   move(500, 153);
@@ -291,7 +334,6 @@ test("F07 drop uses the release point in a panned zoomed sheet and reuses an exi
   expect(position("t")).toEqual([-70, -50]);
   await flushPersonal();
   expect(saves().at(-1).change.workspace.board).toMatchObject({ camera, fitted: false });
-  search("");
   start(item("s"));
   move(900, 513);
   end(900, 513);
@@ -432,24 +474,43 @@ test("F07 filtered sorting preserves hidden rows and arbitrary IDs and cannot le
   const id = '특수"] <b>', category = '개인" <script>';
   const nodes = [node(id, "<b>증기</b>", category), node("u", "출력 강화", category),
     node("a", "증기터빈", category), node("b", "석유", "자원")];
-  await choose(data(null, nodes));
+  const initial = data(null, nodes);
+  await choose(initial);
   search("증기");
+  group("자원").click();
+  expect(group("자원").ariaExpanded).toBe("false");
+  await flushPersonal();
+  expect(saves()).toHaveLength(1);
+  expect(saves()[0].change.workspace.folded).toContain("자원");
+  const beforeSort = saves().length;
   const [first, second] = rows(category);
   expect(first).toBe(id);
   press(item(id), "ArrowDown", { altKey: true });
-  expect(rows(category)).toEqual([second, first]);
+  expect(rows(category)).toEqual([second, first, "u"]);
   expect(document.activeElement).toBe(item(id));
   start(item(id));
   move(600, 255);
   expect(find(".rg-ghost").textContent).toBe("<b>증기</b>");
   expect(find(".rg-ghost b, #rg-lib b, #rg-lib script")).toBeNull();
-  search("");
+  point("pointercancel",600,255);
   end(600, 255);
   expect(cards()).toEqual([]);
   expect(rows(category)).toEqual(["a", id, "u"]);
   expect(rows("자원")).toEqual(["b"]);
+  expect(group("자원").ariaExpanded).toBe("false");
   await flushPersonal();
-  expect(saves()).toHaveLength(1);
+  expect(saves()).toHaveLength(beforeSort+1);
+  start(item(id));
+  move(600,255);
+  expect(find(".rg-ghost:not([hidden])")).toBeTruthy();
+  ipc.mockImplementation(async cmd => cmd==="refresh_folder"
+    ? {...initial,revision:2,docs:nodes.filter(n=>n.id!==id)} : null);
+  await control({command:"sync",project:initial.project,args:{}});
+  end(600,255);
+  expect(item(id)).toBeUndefined();
+  expect(find(".rg-ghost:not([hidden])")).toBeNull();
+  expect(cards()).toEqual([]);
+  expect(rows(category)).toEqual(["a","u"]);
 });
 
 test("F07 Shift toggles centres and keeps shared neighbours and independent cards", async () => {
@@ -507,11 +568,12 @@ test("F07 personal order survives search rename missing IDs conflicts and switch
   expect(groups()).toEqual(["자원", "설비", "효과"]);
   expect(rows("자원")).toEqual(["t", "s"]);
   group("자원").click();
+  expect(all("#rg-lib [data-list]")).toHaveLength(4);
   search("증기");
-  expect(find("#count").textContent).toBe("2 / 4");
-  expect(group("자원").disabled).toBe(true);
+  expect(all("#rg-lib [data-list]")).toHaveLength(4);
+  expect(find("#elements-tab").textContent).toBe("요소");
+  expect(group("자원").disabled).toBe(false);
   expect(rows("자원")).toEqual(["t", "s"]);
-  search("");
   expect(group("자원").ariaExpanded).toBe("false");
   await flushPersonal();
   const saved = saves().at(-1);
@@ -547,7 +609,7 @@ test("F07 section sorting while a node is missing preserves its row and keyboard
     ipc.mockImplementation(async (cmd) =>
       cmd === "refresh_folder" ? { ...folder, revision, docs } : null);
     window.dispatchEvent(new Event("focus"));
-    await vi.waitFor(() => expect(find("#count").textContent).toBe(String(count)));
+    await vi.waitFor(() => expect(all("#rg-lib [data-list]")).toHaveLength(count));
   }
   press(item("t"), "ArrowDown", { altKey: true });
   expect(rows("자원")).toEqual(["t", "s"]);

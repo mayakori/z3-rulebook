@@ -2,15 +2,15 @@
 
 **AI로 게임 데이터를 만들거나 수정할 때는 [AI용 데이터 작성 안내](docs/ai-data-guide.md)를 먼저 읽으세요.** 기획서와 함께 이 파일 하나를 전달하면 됩니다. 저장소가 없는 환경에서는 앱의 **? → AI용 데이터 작성 안내 → 안내서 복사** 또는 `gamerules help data --json`의 `markdown`에서 같은 내용을 얻습니다.
 
-Rulegraph는 Markdown의 게임 규칙과 외부 AI가 전달한 검증 결과를 보여 주는 Windows 앱입니다. **기본 검증기는 Z3입니다.** 외부 AI가 규칙을 수식으로 옮겨 검증하고, 앱은 명제 ID로 위반·모순과 근거를 연결합니다. 앱을 사용하는 PC에 Z3나 Lean을 설치할 필요가 없습니다.
+Z3 Rulebook은 Markdown의 게임 규칙과 외부 AI가 전달한 검증 결과를 보여 주는 Windows 앱입니다. **기본 검증기는 Z3입니다.** 외부 AI가 규칙을 수식으로 옮겨 검증하고, 앱은 명제 ID로 위반·모순과 근거를 연결합니다. 앱을 사용하는 PC에 Z3나 Lean을 설치할 필요가 없습니다.
 
 외부 데이터 폴더에서 작업하는 AI가 `AGENTS.md`를 지원하면 그 폴더의 기존 지침에 작성 안내 경로와 먼저 읽을 조건을 추가할 수 있습니다. 앱은 사용자의 폴더에 지침 파일을 자동으로 쓰지 않습니다.
 
-## Rulegraph 베어본 실행
+## Z3 Rulebook 베어본 실행
 
 초기 베어본은 **노드 리스트 → 노드 뷰 → 상세보기**에서 규칙과 검증 결과를 읽는 흐름을 제공합니다. 두 노드는 [한 줄 곡선](docs/node-view.md#연결선-모양)으로 잇고, 셋 이상이 참여하는 명제는 라벨 하나에 연결선을 모읍니다. [초기 구현 범위와 후속 작업](docs/barebone.md)을 확인할 수 있습니다.
 
-**개발 중에는 승인 여부와 관계없이 항상 [개발 실행기](src-tauri/dev.cmd)로 Rulegraph를 실행하고 자동 갱신을 유지합니다.** Windows에서 Node.js와 npm, Rust, Tauri 2 CLI 및 빌드 환경이 필요합니다. 프로젝트 루트에서 실행합니다.
+**개발 중에는 승인 여부와 관계없이 항상 [개발 실행기](src-tauri/dev.cmd)로 Z3 Rulebook을 실행하고 자동 갱신을 유지합니다.** Windows에서 Node.js와 npm, Rust, Tauri 2 CLI 및 빌드 환경이 필요합니다. 프로젝트 루트에서 실행합니다.
 
 ```powershell
 .\src-tauri\dev.cmd
@@ -38,7 +38,7 @@ Windows에서는 실행기별로 프로세스를 묶습니다. [개발용 실행
 
 1. **데이터 폴더 열기**로 [발전 설비 예시](<docs/examples/발전 설비 예시>)를 선택합니다. 30% 강화 시 증기터빈은 대당 130 kW로 석유 발전기 120 kW를 초과합니다.
 2. **증기터빈**을 누르면 직접 연결된 세 노드가 함께 나타납니다. ‘출력 ≤’ 라벨을 클릭해 ‘출력 상한’ 명제 행을 찾습니다. ↗를 누를 때마다 새 상세 창에서 설계 의도·이미지·검증 근거를 읽을 수 있습니다. 노드 이름 옆 **설명 ↗**로 해당 노드의 정의와 전체 Markdown을 읽을 수 있습니다. 명제 상세 창의 노드 이름을 눌러도 같은 내용을 엽니다.
-3. 마우스 왼쪽으로 카드를 끌고 오른쪽으로 화면을 옮깁니다. 캔버스 위에서 휠을 굴리면 포인터 위치를 기준으로 노드 뷰만 확대·축소합니다. `Ctrl+휠`도 같은 동작입니다. `Ctrl + 더하기/빼기`는 앱 전체 배율입니다. `Delete`는 선택한 카드를 화면에서만 숨깁니다. 노드 리스트와 설명 패널의 경계를 끌어 크기를 조정하고, 더블클릭하면 기본 크기로 되돌릴 수 있습니다. 검증 결과는 설명 패널 맨 위에서 확인합니다. 왼쪽 아래의 **?**로 도움말을, 바로 옆 톱니바퀴로 단축키 설정 창을 엽니다.
+3. 마우스 왼쪽으로 카드를 끌고 오른쪽으로 화면을 옮깁니다. 캔버스 위에서 휠을 굴리면 포인터 위치를 기준으로 노드 뷰만 확대·축소합니다. `Ctrl+휠`과 `Ctrl + 더하기/빼기`는 앱 전체 배율을 10%p씩 조절합니다. `Delete`와 `Backspace`는 선택한 카드의 배치를 현재 시트에서 삭제합니다. 숨김 상태를 유지하려면 카드를 우클릭해 **숨기기**를 선택합니다. 노드 리스트와 설명 패널의 경계를 끌어 크기를 조정하고, 더블클릭하면 기본 크기로 되돌릴 수 있습니다. 검증 결과는 설명 패널 맨 위에서 확인합니다. 왼쪽 아래의 **?**로 도움말을, 바로 옆 톱니바퀴로 단축키 설정 창을 엽니다.
 4. 외부에서 문서를 바꾸면 변경을 감지해 다시 읽습니다. 파일 감시가 불가능한 위치는 주기적으로 다시 확인합니다. [검증 결과 파일](docs/verification-results.md)이 없어도 열람할 수 있습니다. 폴더를 열거나 갱신해도 검증 코드가 실행되지 않습니다.
 5. 상단의 **폴더 변경**으로 [Lean 반례 탐색](<docs/examples/Lean 반례 탐색>)을 엽니다. 현재 보고서는 Z3로 생성했습니다. 쌍 보너스는 6대부터 상한을 초과하고, 제작·분해에서는 행동 5회로 광석이 6개에서 7개로 늘어납니다. 두 명제의 상세 창에 수치와 재고 변화가 표시됩니다.
 6. [Z3 발전 효율](<docs/examples/Z3 발전 효율>)을 열면 최소 발전량 75 kJ와 두 효율의 상한 72 kJ가 충돌합니다. **명제 간 모순 1건**에서 원인 집합에 속한 세 명제를 각각 열 수 있습니다.
@@ -61,6 +61,10 @@ uv run --locked python -I -B -X utf8 docs/examples/verify_z3.py "docs/examples/Z
 
 단일 Markdown 파일은 4 MiB, 검증 결과는 16 MiB, 로컬 이미지(PNG·JPEG·GIF·WebP)는 개별 12 MiB, 상세 창 합계 24 MiB까지 읽습니다. 링크된 외부 디렉터리, 원격 이미지, 원본의 HTML 실행은 허용하지 않습니다. 일반 메모와 `.git`, `.gamerules`, `.lake`, `.obsidian`, `node_modules` 내부 파일은 노드 목록에서 제외합니다.
 
+### Windows x64 설치판과 포터블판
+
+깨끗한 작업 브랜치의 루트에서 `uv run --locked python -m tests.cd.local`을 실행하면 Z3 Rulebook 설치 EXE와 포터블 ZIP을 만들고 격리 실행을 검사합니다. [D13 실행 조건과 결과 판정](docs/D13.md#로컬-후보-만들기)을 확인하세요. 로컬 검증용 무서명 후보이며 설치·게시하지 않습니다.
+
 ### 배포용 독립 실행 파일
 
 배포용 `.harness\Rulegraph-Barebone.exe`는 아래 명령으로 만듭니다. 빌드 당시의 화면 코드를 포함하며 개발 서버에 연결하지 않습니다.
@@ -73,7 +77,7 @@ uv run --locked python -I -B -X utf8 docs/examples/verify_z3.py "docs/examples/Z
 
 개발 실행기 검사는 전체 하네스에 포함됩니다. 따로 실행할 때는 `node --test tests/desktop-dev.test.mjs tests/desktop-isolation.test.mjs`를 사용합니다. 실제 Vite 서버와 창 없는 대체 프로세스로 포트·프로필·코드 갱신·강제 종료를 확인합니다.
 
-Windows의 PowerShell 7에서 `.\tests\background.ps1`을 실행하면 바로 프롬프트로 돌아옵니다. 하네스는 별도 프로세스에서 검사하며 Rulegraph, WebView2, 브라우저를 열지 않습니다. 이미 실행 중인 프리뷰를 닫을 필요도 없습니다.
+Windows의 PowerShell 7에서 `.\tests\background.ps1`을 실행하면 바로 프롬프트로 돌아옵니다. 하네스는 별도 프로세스에서 검사하며 Z3 Rulebook, WebView2, 브라우저를 열지 않습니다. 이미 실행 중인 프리뷰를 닫을 필요도 없습니다.
 
 ```powershell
 $run = .\tests\background.ps1
@@ -102,11 +106,10 @@ CI는 기본 하네스와 개별 테스트에 이어 실제 Windows 앱 검사 8
 | 추가 옵션 | 판정 범위 |
 | --- | --- |
 | 기본 명령 | 해제 대상 잔존 0건과 앱·노드 뷰 동작, WebView2 150%·200% 모의 검사를 요구합니다. |
-| `--compatibility` | 실제 Windows DPI가 다른 두 화면 사이의 창 이동도 요구합니다. 한 종류만 관측하면 호환성만 미검증입니다. |
 | `--extended` | 독립된 앱 쌍 3개로 메모리 증가 추세를 수집합니다. 기준 빌드가 없으면 추세 비교만 보류합니다. |
 | `--extended --memory-baseline <이전-실행의-evidence.json>` | 지정한 이전 정상 빌드의 같은 환경 3회와 비교합니다. 재현되는 증가에는 경고를 남기고, 유의한 회귀는 원인 확인까지 배포를 보류합니다. |
 
-판정은 `.harness/ci/<실행 ID>/evidence.json`의 `ci`, `compatibility`, `extended`, `release`에 남습니다. 같은 경로의 `installed/`, `open/`, `detail/`, `dpi/`, `report/`, `heap/`, `shared/`, `rebuild/`, `kill/`에 실측값을, 확장 실행에서는 `heap-2/`, `heap-3/`에 추가 측정값을 기록합니다. `--review`는 재검토 목록을 표시합니다. `--release`는 호환성·확장 검사와 최종 파일 대조 등 [배포 증거](docs/verification.md#사례별-ci-실행)를 모두 요구합니다. 실패는 종료 코드 1, 미검증은 2이며 이 명령은 배포하지 않습니다.
+판정은 `.harness/ci/<실행 ID>/evidence.json`의 `ci`, `extended`, `release`에 남습니다. 같은 경로의 `installed/`, `open/`, `detail/`, `dpi/`, `report/`, `heap/`, `shared/`, `rebuild/`, `kill/`에 실측값을, 확장 실행에서는 `heap-2/`, `heap-3/`에 추가 측정값을 기록합니다. `--review`는 재검토 목록을 표시합니다. `--release`는 확장 검사와 최종 파일 대조 등 [배포 증거](docs/verification.md#사례별-ci-실행)를 모두 요구합니다. 실패는 종료 코드 1, 미검증은 2이며 이 명령은 배포하지 않습니다.
 
 | 기본 검사 | 확인하는 동작 |
 |---|---|
@@ -127,7 +130,7 @@ Rust만 실행할 때는 `cargo test --locked --no-default-features --manifest-p
 
 기존 읽기 전용 프리뷰는 [Windows 프리뷰 빌드 스크립트](src-tauri/build-preview.cmd)로 빌드한 뒤 `.harness\Rulegraph.exe`를 실행합니다. 베어본 실행 파일에 `--preview`를 주어도 기존 예시를 열 수 있습니다. 아래의 창 재사용과 비교 동작은 이 프리뷰에 해당합니다.
 
-**앱 배율**은 메인 윈도우와 상세 창에서 `Ctrl` + `+`로 확대하고 `Ctrl` + `-`로 축소합니다. `Ctrl+0`으로 100%에 돌아갑니다. 일반 키보드의 `Ctrl+=`, `Ctrl+Shift+=`와 숫자패드의 더하기·빼기도 지원합니다. 50~200% 범위에서 10%p씩 조절하며, 같은 프리뷰 프로필의 창에 적용하고 다음 실행에도 복원합니다. 캔버스 위의 휠은 캔버스만 확대·축소합니다.
+**앱 배율**은 메인·상세·설정 창에서 `Ctrl` + `+`로 확대하고 `Ctrl` + `-`로 축소합니다. `Ctrl+0`으로 100%에 돌아갑니다. 일반 키보드의 `Ctrl+=`, `Ctrl+Shift+=`와 숫자패드의 더하기·빼기도 지원합니다. 50~200% 범위에서 10%p씩 조절하며, 같은 프리뷰 프로필의 창에 적용하고 다음 실행에도 복원합니다. 캔버스 위의 일반 휠은 캔버스만 확대·축소합니다. `Ctrl+휠`은 앱 전체에 적용합니다.
 
 1. 설명 패널의 정의 명제나 관련 명제 행에서 **↗**를 누르거나 **Alt+클릭**합니다. 각 명제의 세부 설명은 자체 제목 표시줄과 작업 표시줄 항목을 가진 상세 창으로 열립니다. 같은 문서를 다시 열면 기존 창을 복원합니다.
 2. 상세 창의 **비교**에서 다른 명제를 고르면 두 창을 현재 모니터에 좌우로 배치합니다. 창을 개별적으로 이동하거나 다른 모니터로 옮길 수 있습니다.
@@ -148,7 +151,7 @@ Rust만 실행할 때는 `cargo test --locked --no-default-features --manifest-p
 
 ## 데스크톱 앱 설계
 
-[Rulegraph 베어본](docs/barebone.md)은 노드 리스트와 노드 뷰에서 문제 명제를 찾아 상세보기에서 설계 의도와 근거를 함께 확인하는 흐름을 다룹니다. 외부 AI는 데이터 폴더 전체를 대상으로 [Z3 검증](docs/z3-verification.md)을 수행하고 문제 명제와 근거를 식별합니다. [화면 목업](<docs/mockups/Rulegraph 베어본 · 규칙 탐색과 오류 확인.html>)은 이 과정을 시연합니다.
+[Z3 Rulebook 베어본](docs/barebone.md)은 노드 리스트와 노드 뷰에서 문제 명제를 찾아 상세보기에서 설계 의도와 근거를 함께 확인하는 흐름을 다룹니다. 외부 AI는 데이터 폴더 전체를 대상으로 [Z3 검증](docs/z3-verification.md)을 수행하고 문제 명제와 근거를 식별합니다. [화면 목업](<docs/mockups/Rulegraph 베어본 · 규칙 탐색과 오류 확인.html>)은 이 과정을 시연합니다.
 
 [검증 결과와 문서 ID](docs/verification-results.md)에는 데이터 폴더의 `.gamerules/verification.json` 갱신 기준, [기존 v1](docs/verification-result.schema.json)과 [Z3 v2](docs/verification-result-v2.schema.json)의 호환 방식이 있습니다.
 
@@ -168,6 +171,8 @@ Rust만 실행할 때는 `cargo test --locked --no-default-features --manifest-p
 - [개발 진척도 관리](docs/desktop-system.md#개발-진척도-관리)는 `dc_browser`의 진행·완료·이력 문서 구조와 작업 단계별 기록 방법을 정리한 설계안입니다.
 
 ## Codex 하네스
+
+저장·IPC 작업을 시작할 때는 [D11 재발 방지 절차](docs/D11.md)에서 관련 유형을 골라 작업 계약에 반영합니다. `uv run --locked python -m tests.ci.lessons check`로 현재 계약과 테스트 연결을 확인할 수 있습니다.
 
 프로젝트 루트에서 Git, uv, Python 3.11 이상을 사용합니다. [Codex Harness 0.11.0](Tools/Packages/codex_harness-0.11.0-py3-none-any.whl)을 프로젝트에 포함하고 [uv.lock](uv.lock)에 버전을 고정했습니다.
 

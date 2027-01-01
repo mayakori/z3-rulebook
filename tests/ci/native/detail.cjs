@@ -22,7 +22,10 @@ single(
       readers(app).some((w) => fmt(w.h) === second.hwnd) &&
       !second.page.isClosed();
     assert.ok(row.peerAlive);
-    assert.match(await second.page.locator(".source").innerText(), /ID · c/);
+    assert.equal(await second.page.locator("#reader-tab-0").getAttribute("data-id"), "c");
+    assert.equal(await second.page.locator(".markdown-host").getAttribute("data-document-id"), "c");
+    assert.equal(await second.page.locator(".facts .source").count(), 0);
+    assert.match(await second.page.locator("#article-state").innerText(), /출력 상한\.md$/);
   },
   3,
 );

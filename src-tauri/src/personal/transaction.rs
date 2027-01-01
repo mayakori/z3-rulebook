@@ -239,6 +239,19 @@ pub(super) fn commit(
     changes: &Files,
     check: impl Fn() -> Result<(), String>,
 ) -> Result<(), String> {
+    commit_checked(dir, owner, old, changes, check, || Ok(()))
+}
+
+// A changed source can veto publication, never rollback of the destination.
+pub(super) fn commit_checked(
+    dir: &Path,
+    owner: &str,
+    old: &Files,
+    changes: &Files,
+    verify_target: impl Fn() -> Result<(), String>,
+    verify_source: impl Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    let check = || { verify_target()?; verify_source() };
     if pending(dir).map_err(|_| RECOVERY)? {
         return Err(RECOVERY.into());
     }
@@ -326,7 +339,7 @@ pub(super) fn commit(
         stop("committed");
         Ok(())
     })();
-    match recover(dir, owner, &check)? {
+    match recover(dir, owner, &verify_target)? {
         Some(true) => Ok(()),
         Some(false) => Err(result.err().unwrap_or_else(|| WRITE_ERROR.into())),
         None => Err(RECOVERY.into()),

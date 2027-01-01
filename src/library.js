@@ -1,9 +1,8 @@
 import { $, $$, cap, e, ic, root, shortcuts } from "./common.js";
 import { selectedItems } from "./selection.js";
-import { art } from "./project.js";
+import { art, problemFlag } from "./project.js";
 
 const category = (doc) => doc.category || "미분류";
-const normalize = (text) => text.replace(/\s/g, "").toLocaleLowerCase();
 const ranks = (ids = []) => new Map(ids.map((id, i) => [id, i]));
 const rank = (map, key) => map.get(key) ?? Infinity;
 const movableIds = ({ docs }) => docs.filter((doc) => !doc.conflict).map((doc) => doc.id);
@@ -71,23 +70,46 @@ function slotAt(ev, drag, groups) {
   return { section, to, marker: rows[after ? to - 1 : to], side: after ? "after" : "before" };
 }
 
-export function installLibrary({ graph, remember, open, place, blocked, settled, history, star }) {
+// Measure the actual remaining column after the icon, category, warning
+// and scrollbar have taken their space. Batch writes around the layout read.
+export function fitCategories(lib) {
+  const tags = [...lib.querySelectorAll(".rg-kind")];
+  if (!tags.length || !lib.clientWidth) return;
+  for (const tag of tags) tag.hidden = false;
+  const range = document.createRange();
+  const tight = tags.filter((tag) => {
+    const label = tag.previousElementSibling;
+    const available = label.getBoundingClientRect().width;
+    return [...label.children].some((line) => {
+      range.selectNodeContents(line);
+      return range.getBoundingClientRect().width > available;
+    });
+  });
+  for (const tag of tight) tag.hidden = true;
+}
+
+export function installLibrary({ graph, remember, open, place, blocked, settled, history }) {
   const lib = $("#rg-lib"), ghost = $(".rg-ghost"), zone = $(".rg-dropzone");
   const announcer = $("#rg-announcer");
   let state, index, problems, groups, visible, drag, suppressClick = false;
 
   const select = $("#list-select"), submit = $("#list-place");
+  const fit = () => fitCategories(lib);
+  const observer = new ResizeObserver(fit);
+  observer.observe(lib);
+  document.fonts?.ready.then(fit);
+  window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
   let picks = null, anchor = null;
   const ordered = (set) => groups.flatMap(movableIds).filter((id) => set.has(id));
   const unfolded = () => visible.flatMap((g) =>
-    $("#find").value.trim() || !state.folded.has(g.key) ? g.ids : []);
+    !state.folded.has(g.key) ? g.ids : []);
 
   function paintSelection() {
     if (!state) return;
     const selected = picks ?? selectedItems(state).nodes;
     const selecting = picks !== null;
     select.setAttribute("aria-pressed", selecting);
-    select.textContent = selecting ? "취소" : "선택";
+    select.setAttribute("aria-label", selecting ? "목록 선택 취소" : "여러 노드 선택");
     select.title = selecting ? "목록 선택 취소 · Esc" : "여러 항목 선택 · Ctrl+클릭";
     submit.hidden = !selecting;
     submit.disabled = !picks?.size;
@@ -102,6 +124,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     }
     for (const group of lib.querySelectorAll(".rg-group"))
       group.querySelector(".rg-folder").classList.toggle("is-current", !!group.querySelector(".is-active"));
+    fit();
   }
   function clearPicks() {
     picks = anchor = null;
@@ -142,9 +165,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     const active = !doc.conflict && (picks ?? selectedItems(state).nodes).has(doc.id);
     const warning = doc.conflict
       ? '<span class="badge warn">ID 충돌</span>'
-      : problems.has(doc.id)
-        ? '<span class="flag bad" aria-label="문제 명제와 연결">' + ic("warn") + "</span>"
-        : "";
+      : problemFlag(problems.get(doc.id));
     return (
       '<div class="rg-lib-row' + (active ? " is-active" : "") +
       '"><button class="rg-lib-item" data-list="' + e(doc.id) +
@@ -152,10 +173,11 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
       '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' +
       ' aria-description="목록에서 끌어 순서와 분류를 바꾸거나 노드 뷰에 놓으세요."' +
       (doc.conflict ? " disabled" : "") + ">" + art(doc) +
-      '<span class="entry-name">' + e(doc.name) +
+      '<span class="entry-name"><span class="entry-title" title="' + e(doc.name + " · " + category(doc)) +
+      '">' + e(doc.name) + "</span>" +
       (sameName ? "<small>" + e(doc.file) + "</small>" : "") + "</span>" +
-      (key === category(doc) ? "" : '<span class="rg-kind">' + e(category(doc)) + "</span>") +
-      warning + "</button>" + (doc.conflict ? "" : star?.(doc) || "") + "</div>"
+      (key === category(doc) ? "" : '<span class="rg-kind" title="' + e(category(doc)) + '">' + e(category(doc)) + "</span>") +
+      warning + "</button></div>"
     );
   }
 
@@ -173,32 +195,25 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     state = sheet;
     index = docs;
     problems = flags;
-    const q = normalize($("#find").value);
     groups = sections(index.nodes, state.library);
     index.listOrder = groups.flatMap(movableIds);
-    const results = q ? groups.map(({ key, docs }) => ({
-      key, docs: docs.filter((doc) => normalize(doc.name).includes(q)),
-    })).filter((g) => g.docs.length) : groups;
-    visible = results.map((g) => ({ key: g.key, ids: movableIds(g) }));
-    const count = results.reduce((n, g) => n + g.docs.length, 0);
-    $("#count").textContent = q ? count + " / " + index.nodes.length : count;
-    lib.innerHTML = results.map(({ key, docs }, i) => {
-      const closed = !q && state.folded.has(key);
+    visible = groups.map((g) => ({ key: g.key, ids: movableIds(g) }));
+    lib.innerHTML = groups.map(({ key, docs }, i) => {
+      const closed = state.folded.has(key);
       const current = docs.some((doc) => !doc.conflict && doc.id === state.selected);
       return (
         '<section class="rg-group"><h3><button class="rg-folder' + (current ? " is-current" : "") +
-        '" data-group="' + e(key) + '" aria-expanded="' + !closed +
+        '" data-group="' + e(key) + '" title="' + e(key) + '" aria-expanded="' + !closed +
         '" aria-controls="rg-entries-' + i + '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' +
         ' aria-description="클릭으로 접거나 펼치고, 제목을 끌어 순서를 바꿉니다."' +
-        (q ? " disabled" : "") + ">" + ic("right") +
-        "<span>" + e(key) + '</span><span class="rg-qty">' + docs.length +
+        ">" + ic("right") +
+        "<span>" + e(key) +
         '</span></button></h3><div class="rg-entries" id="rg-entries-' + i +
         '"' + (closed ? " hidden" : "") + ">" +
         (docs.map((doc) => row(doc, key)).join("") || '<span class="rg-folder-empty">비어 있음</span>') +
         "</div></section>"
       );
-    }).join("") || '<p class="hint">' +
-      (q ? "일치하는 노드가 없습니다." : "등록된 노드가 없습니다.") + "</p>";
+    }).join("") || '<p class="hint">등록된 노드가 없습니다.</p>';
     paintSelection();
     if (refocus) focus(refocus);
   }
@@ -216,6 +231,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     else state.folded.delete(key);
     button.ariaExpanded = String(!closed);
     button.closest("section").querySelector(".rg-entries").hidden = closed;
+    fit();
     button.focus({ preventScroll: true });
     remember();
   }
@@ -245,8 +261,7 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
       const target = dst.ids.filter(id => !moving.has(id));
       const oldRows = groups.find(g => g.key === dst.key);
       const rest = [...new Set([...old.order, ...index.listOrder])].filter(id => !moving.has(id));
-      // Anchor the block beside a visible ID. Search-filtered and dormant
-      // rows keep their relative order, even across categories.
+      // Anchor the block beside a visible ID. Dormant rows keep their relative order, even across categories.
       const atEnd = to === target.length || (after && to > 0);
       const ref = target[atEnd ? to - 1 : to];
       const at = ref === undefined ? rest.length : rest.indexOf(ref) + Number(atEnd);
@@ -289,8 +304,8 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
     }
   }
   $("#library").addEventListener("keydown", (ev) => {
-    if ($("#library").classList.contains("show-favorites") || ev.target.closest("[data-star]")) return;
-    if (drag || blocked() || shortcuts.widgetBlocked(ev) || ev.target === $("#find") ||
+    if ($("#library").hidden || $("#elements-tab").getAttribute("aria-selected") !== "true") return;
+    if (drag || blocked() || shortcuts.widgetBlocked(ev) ||
         ev.altKey || ev.metaKey) return;
     if (ev.ctrlKey && !ev.shiftKey && ev.key.toLowerCase() === "a") {
       picks = new Set(unfolded());
@@ -303,7 +318,6 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   });
   lib.addEventListener("keydown", (ev) => {
     const btn = ev.target;
-    if (btn.closest("[data-star]")) return;
     if (!btn.matches?.("button:enabled") || drag || blocked() || shortcuts.widgetBlocked(ev) ||
         ev.ctrlKey || ev.metaKey) return;
     if (ev.altKey && ["ArrowUp", "ArrowDown"].includes(ev.key)) {
@@ -316,7 +330,6 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   });
   lib.addEventListener("click", (ev) => {
     const btn = ev.target.closest("button:enabled");
-    if (btn?.hasAttribute("data-star")) return;
     if (!btn || drag || blocked(btn.hasAttribute("data-group"))) return;
     // A rerender may finish long after pointerup. Only another physical
     // press starts a new pointer gesture; keyboard activation has detail 0.
@@ -371,7 +384,6 @@ export function installLibrary({ graph, remember, open, place, blocked, settled,
   }
   lib.addEventListener("pointerdown", (ev) => {
     const btn = ev.target.closest("button:enabled");
-    if (btn?.hasAttribute("data-star")) return;
     if (!btn || drag || blocked() || ev.button !== 0 || !ev.isPrimary) return;
     suppressClick = false;
     drag = { ...source(btn), pointer: ev.pointerId, x: ev.clientX, y: ev.clientY };

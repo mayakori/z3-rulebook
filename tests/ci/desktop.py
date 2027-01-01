@@ -164,6 +164,9 @@ def start_driver(node, command, root, si, child):
 
 def run(root, dest, case, executable=None):
     if case not in {
+        "sandbox-client",
+        "sandbox-install",
+        "cd",
         "shared",
         "rebuild",
         "kill",
@@ -174,9 +177,13 @@ def run(root, dest, case, executable=None):
         "f05",
         "f07",
         "q14",
+        "f08",
+        "f16",
         "q15",
+        "f18",
         "f13",
         "f15",
+        "f09b",
         "f14",
         "dpi",
         "report",
@@ -207,7 +214,11 @@ def run(root, dest, case, executable=None):
         "clipboardChanges": 0,
         "clipboardReadable": bool(seq()),
         "start": time.time(),
-        "watchdogSeconds": suite_timeout(case),
+        # The outer watchdog covers guest startup, upgrade, uninstall and stop.
+        # Each individual launch and resource teardown retains its own deadline.
+        "watchdogSeconds": {"sandbox-client": 590, "sandbox-install": 390}.get(
+            case, suite_timeout(case)
+        ),
     }
     if not state["before"] or exists(tag) is not False:
         raise OSError("Cannot establish input desktop")
@@ -222,7 +233,26 @@ def run(root, dest, case, executable=None):
     try:
         if name(h) != tag or inputname() == tag:
             raise OSError("Cannot isolate desktop")
-        if case == "preview":
+        if case == "sandbox-client":
+            client, run_id = executable
+            if (
+                client.name != "WindowsSandboxRemoteSession.exe"
+                or str(uuid.UUID(run_id)) != run_id
+            ):
+                raise ValueError("Sandbox client and run ID required")
+            node = str(client)
+            args = [node, "--id", run_id]
+        elif case == "sandbox-install":
+            import sys
+
+            # Only the staged D13 guest runtime can launch the installer driver.
+            node = sys.executable
+            if pathlib.Path(node) != pathlib.Path(r"C:\D13\python.exe"):
+                raise OSError("D13 guest interpreter required")
+            # pythonw does not keep a console host in the measured job.
+            node = r"C:\D13\pythonw.exe"
+            args = [node, "-I", "-S", "-B", r"C:\D13\guest.py", tag, str(dest)]
+        elif case == "preview":
             node = check(shutil.which("pwsh.exe"))
             args = [
                 node,

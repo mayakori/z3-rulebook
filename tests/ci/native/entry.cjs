@@ -3,7 +3,7 @@ const fs = require("node:fs"),
   util = require("node:util");
 const [op, tag, dir] = process.argv.slice(2);
 if (
-  !["shared", "rebuild", "kill", "open", "detail", "dpi", "report", "heap", "installed", "f05", "f07", "f13", "f14", "f15", "q14", "q15"].includes(op) ||
+  !["cd", "shared", "rebuild", "kill", "open", "detail", "dpi", "report", "heap", "installed", "f05", "f07", "f08", "f13", "f14", "f15", "f16", "f09b", "f18", "q14", "q15"].includes(op) ||
   !/^RGTest-[a-f0-9]{12}$/.test(tag) ||
   !path.basename(process.cwd()).startsWith("win-dev-")
 )
@@ -49,5 +49,7 @@ const drives = kernel.func("uint32 __stdcall GetLogicalDrives()")();
 const driveType = kernel.func("uint32 __stdcall GetDriveTypeW(str16)");
 const remoteDrives = remoteDriveCount(drives, driveType);
 checkDesktop("automation", null, process.pid, { remoteDrives });
-if (remoteDrives === 0) require("./" + op + ".cjs");
-else console.log("BLOCKED: local-only drive namespace unavailable");
+if (remoteDrives === 0) {
+  process.env.RULEGRAPH_CI_WEBVIEW_LOG = dir;
+  require("./" + op + ".cjs");
+} else console.log("BLOCKED: local-only drive namespace unavailable");

@@ -1,0 +1,83 @@
+name: Z3 Rulebook updater signature
+run-name: ${{ inputs.operation }} · ${{ inputs.version }} · draft ${{ inputs.draft_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [key-check, sign]
+        default: key-check
+        required: true
+      version:
+        type: string
+        default: 0.1.0
+        required: true
+      target:
+        type: string
+        required: true
+      draft_id:
+        type: string
+      setup_sha:
+        type: string
+      zip_sha:
+        type: string
+
+permissions: {}
+concurrency:
+  group: z3-release-signing
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: >-
+      github.repository == 'mayakori/z3-rulebook' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'mayakori' && github.triggering_actor == 'mayakori' &&
+      github.sha == inputs.target
+    environment: z3-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      TARGET: ${{ inputs.target }}
+      DRAFT_ID: ${{ inputs.draft_id }}
+      SETUP_SHA: ${{ inputs.setup_sha }}
+      ZIP_SHA: ${{ inputs.zip_sha }}
+    steps:
+      - name: Fetch only the reviewed signing files at the approved revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]
+          for file in tests/cd/signing.py tests/cd/sign/{Cargo.toml,Cargo.lock,src/main.rs} src-tauri/updater.pub; do
+            mkdir -p "$(dirname "$file")"
+            gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$file"
+          done
+      - name: Build locked signer before reading secrets
+        run: cargo build --locked --release --manifest-path tests/cd/sign/Cargo.toml --target-dir signer
+      - name: Verify draft identity and download without executing
+        if: inputs.operation == 'sign'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/cd/signing.py fetch
+      - name: Check key pair or sign the verified installer
+        env:
+          OPERATION: ${{ inputs.operation }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ "$OPERATION" == key-check ]]; then
+            signer/release/sign-update key-check "$VERSION"
+          else
+            setup="Z3-Rulebook-$VERSION-windows-x64-setup.exe"
+            signer/release/sign-update release "$VERSION" "$setup" "$setup.sig"
+          fi
+      - name: Recheck draft and attach signature only
+        if: inputs.operation == 'sign'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/cd/signing.py attach

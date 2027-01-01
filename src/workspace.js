@@ -8,11 +8,14 @@ import {
   togglePlacement,
   art,
   evidence,
+  problemLabels,
   badge,
   tint,
 } from "./project.js";
 import { installLibrary, listOrder } from "./library.js";
 import { createBoard } from "./board.js";
+import { documents } from "./codex.js";
+import { installPalette } from "./palette.js";
 import {
   isClaim, modeOf, orderedClaims, relatedSelection, restoredSelection, selectedItems,
   selectionFields, selectionSnapshot, selectCard, selectClaim, selectNodes,
@@ -21,26 +24,64 @@ import { graphMenu } from "./graph-menu.js";
 import { graphHistory } from "./graph-history.js";
 import { installFavorites } from "./favorites.js";
 import { installSheets } from "./navigation.js";
+import "./canvas-explorer.js";
+import "./choice.js";
 import { installRecent } from "./recent.js";
 import { personalWriter, restoreSheet, snapshotSheet } from "./personal.js";
-import { bindFolderZoom, waitForZoom, currentZoom, changeZoom } from "./app-zoom.js";
+import { bindFolderZoom, waitForZoom, currentZoom, changeZoom, zoomSaveFailed } from "./app-zoom.js";
 import { installControl } from "./control.js";
 import { reportMenu } from "./verification.js";
 import { installPanes } from "./panes.js";
 import { issueDropdown } from "./issue-dropdown.js";
 import { installShortcutSettings } from "./shortcut-settings.js";
+import { CANVAS_TAB_KEYS } from "./keymap.js";
 
 const side = $("#rg-inspect-body"),
-  filter = $("#find"),
   panel = $("#review"),
   warnings = $("#warning-sheet"),
   dropdown = issueDropdown($("#issues"), panel, reportContent),
-  layoutPanes = installPanes($("#work"), shortcuts.widgetBlocked);
-export const shortcutSettings = installShortcutSettings(dropdown.close);
+  panes = installPanes($("#work"), shortcuts.widgetBlocked);
+export const shortcutSettings = installShortcutSettings(dropdown.close, message => {
+  if (settingsError === message) return;
+  settingsError = message;
+  updateSaveStatus();
+}, () => {
+  updateCanvasHints();
+  if ($("#help-sheet").open) updateHelpKeys();
+}, importSettings);
+
+async function importSettings(project) {
+  if (polling) await polling;
+  if (busy || stale || !personalQueue || catalog?.project !== project || $("#choose").disabled)
+    throw Error("현재 폴더를 확인해 주세요.");
+  busy = true;
+  const inert = root.inert;
+  root.inert = true;
+  $("#choose").disabled = true;
+  try {
+    if (!await flushPersonal()) throw Error("현재 설정을 먼저 저장해 주세요.");
+    let data, confirmed = true;
+    try {
+      data = await invoke("import_settings", {project});
+    } catch {
+      // A lost reply can follow a successful commit. Rebind without replaying the write.
+      confirmed = false;
+      data = await invoke("refresh_folder", {project, revision:0, force:false});
+    }
+    if (data.project !== project) throw Error("폴더가 변경되었습니다.");
+    apply(data, false, {personal:true});
+    await waitForZoom();
+    return confirmed;
+  } finally {
+    root.inert = inert;
+    $("#choose").disabled = false;
+    finishLoad();
+  }
+}
 let catalog,
   index,
   problems,
-  problemNodes,
+  listProblems,
   busy = false,
   queuedChoose = false,
   nextScan = 0,
@@ -59,9 +100,15 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
-let writer, sheet, pendingScan, storageNotice = "";
+let writer, personalQueue, sheet, pendingScan, storageNotice = "", settingsError = "", storageFailed = false;
+function updateSaveStatus() {
+  $("#retry-save").hidden = !(storageFailed || settingsError);
+  if (!storageFailed && !zoomSaveFailed) $("#discard-exit").hidden = true;
+  if (catalog && !stale) normalNotice();
+  else notice();
+}
 function notice(message) {
-  const text = [storageNotice, message].filter(Boolean).join(" · ");
+  const text = [storageNotice, settingsError, message].filter(Boolean).join(" · ");
   $("#status").textContent = $("#status").title = text;
 }
 function normalNotice() {
@@ -73,7 +120,7 @@ function normalNotice() {
   );
 }
 const graph = createBoard({
-  listDragging: () => list.dragging() || favorites.dragging(),
+  listDragging: () => list.dragging() || favorites.dragging() || sheets.dragging(),
   changed: remember,
   enterSheet(id, previous) {
     if (interactionBlocked()) return;
@@ -97,11 +144,11 @@ const graph = createBoard({
   highlight,
   openMenu,
   hoverWires,
-  moved(board, single) {
+  moved(board, single, command) {
     const before = history.snapshot(board);
     if (single) selectCard(state, index, single, "replace");
     updateSelection();
-    history.record(before);
+    history.record(before, command);
   },
   clearSelection() {
     Object.assign(state, selectionFields(index, [], null));
@@ -110,8 +157,7 @@ const graph = createBoard({
 });
 const list = installLibrary({
   graph, remember, settled: finishGestures, history: () => history,
-  star: doc => favorites.star(doc),
-  blocked: (foldOnly = false) => stale || $("#choose").disabled ||
+  blocked: (foldOnly = false) => stale || $("#choose").disabled || sheets.dragging() ||
     (!foldOnly && graph.dragging()) || !!$("dialog[open]"),
   place(ids, drop) {
     if (!ids.length || ids.some(id => index.byId.get(id)?.kind !== "node")) return;
@@ -148,11 +194,15 @@ function finishGestures() {
 const { commands } = shortcuts;
 const menu = graphMenu(graph.focusBoard);
 const history = graphHistory({ commands, graph, list, current: () => ({ state, index, page:sheets.page() }), render: draw, remember,
-  extraDrag: () => favorites.dragging() });
+  // Discard the projected camera and cards before applying a committed step.
+  beforeApply: () => palette.close(),
+  controls: true, extraDrag: () => favorites.dragging() || sheets.dragging() });
+const codexAction=ids=>palette.codexAction(documents(ids,index.byId));
 const favorites = installFavorites({
-  current: () => ({ state,index,writer,problems,catalog }),
+  codexAction,
+  current: () => ({ state,index,writer,problems,listProblems,catalog }),
   graph, list, history, menu, openNode: openListNode, settled: finishGestures,
-  blocked: () => stale || $("#choose").disabled || !!$("dialog[open]"),
+  blocked: () => stale || $("#choose").disabled || sheets.dragging() || !!$("dialog[open]"),
   place({nodes,explicit,claims,skipped,duplicates},drop,folder) {
     if(!nodes.length) {
       favorites.report(skipped ? "사용 가능한 대상 없음 · " + skipped + "개 제외" : "빈 폴더입니다.");
@@ -174,16 +224,38 @@ const favorites = installFavorites({
       (skipped?" · "+skipped+"개 제외":"")+(duplicates?" · 중복 "+duplicates+"개":""));
   },
 });
-const interactionBlocked = () => stale || !catalog || $("#choose").disabled ||
+const interactionBlocked = () => root.inert || stale || !catalog || $("#choose").disabled ||
   graph.dragging() || list.dragging() || favorites.dragging() || menu.visible() || !!$("dialog[open]");
 const recent = installRecent({
   current: () => ({index,catalog,writer}), blocked: interactionBlocked, notice, showContentDialog,
 });
+// A panel with display:none has no scroll box. Wait for the corresponding
+// tab or pane to become visible instead of writing and reading a zero offset.
+function sheetScroll(element, owner, field, visible) {
+  let pending = false;
+  function restore() {
+    if (!pending || !visible()) return;
+    pending = false;
+    element.scrollTop = sheets.page()?.[field] ?? 0;
+  }
+  new MutationObserver(restore).observe(owner,{attributes:true,attributeFilter:["class","hidden"]});
+  return {
+    show() { pending = true; restore(); },
+    capture(page) { if (!pending && visible()) page[field] = element.scrollTop; },
+  };
+}
+const listScroll = sheetScroll($("#rg-lib"),$("#library"),"listTop",() =>
+  !$("#library").hidden && $("#elements-tab").getAttribute("aria-selected")==="true");
+const inspectorScroll = sheetScroll(side,side,"inspectorTop",()=>!side.hidden);
 const sheets = installSheets({
-  get: () => ({index}), blocked: interactionBlocked, save: remember,
+  get: () => ({index, writer:personalQueue, project:catalog?.project}), blocked: interactionBlocked,
+  save: remember, capture, showContentDialog, closeIssues:dropdown.close,
+  history,
   show(page) {
+    palette.close();
     history.endWheel();
     const libraryState = state.library;
+    const previousSort = state.sort;
     state = initial();
     sheet = page.view;
     if (sheet) Object.assign(state, restoreSheet(sheet,index));
@@ -192,12 +264,72 @@ const sheets = installSheets({
       selectNodes(state,index,[page.center],page.center);
     }
     state.library = libraryState;
+    state.sort = page.panelSort ?? previousSort;
     inspectedId = null;
-    filter.value = page.filter || "";
     list.clearPicks();
     dropdown.close();
-    draw(true,true,sheet?.board);
-    graph.focusBoard();
+    draw(false,true,sheet?.board);
+    listScroll.show();
+    inspectorScroll.show();
+    remember();
+    if (!$("#explorer").contains(document.activeElement)) graph.focusBoard();
+  },
+});
+const palette = installPalette({
+  graph,menu,notify:notice,
+  codexSelection:()=>documents(favorites.selectedIds(),index.byId),
+  current:()=>({data:catalog,index,state,writer}),
+  // A scan started before Enter can invalidate the currently highlighted row.
+  checkSource() {
+    const project=catalog.project;
+    const verify=()=>{
+      if (busy || stale || catalog.project!==project || $("#choose").disabled) return false;
+      void load("palette");
+      return polling;
+    };
+    // A poll that began before the gesture can return an unchanged revision.
+    // A CLI replacement has no poll promise: never use its cached predecessor.
+    return polling ? polling.then(verify) : verify();
+  },
+  blocked:()=>interactionBlocked() || !panel.hidden || $("#work").inert,
+  favorite(id,ev,resume) {
+    const doc=index.byId.get(id);
+    if (!doc) return;
+    const actions=[["detail","세부 설명 열기",()=>{
+      resume();
+      if (index.byId.get(id)===doc) void commands.run("document.open",{id,node:true});
+    }]];
+    const unpin=favorites.previewUnpin(doc);
+    if (unpin) actions.push([unpin[0],unpin[1],()=>{unpin[2]();resume();}]);
+    menu.open({x:ev.clientX,y:ev.clientY,previous:document.activeElement,previewNode:doc},doc.name,actions);
+  },
+  apply({ids,operation,layout,direct,manual}) {
+    const before=history.snapshot();
+    const camera=graph.snapshot().camera;
+    const removing=operation==="remove";
+    const changed=removing || manual || ids.some(id=>!state.placed.has(id)) ||
+      ids.length!==before.selection.nodes.length ||
+      ids.some(id=>!before.selection.nodes.includes(id)) ||
+      ["x","y","z"].some(k=>camera[k]!==layout.camera[k]);
+    if (!changed) return false;
+    if (removing) {
+      const id=ids[0];
+      state.placed.delete(id);
+      state.companions.delete(id);
+      state.expanded.delete(id);
+      const attached=new Set((index.links.get(id)||[]).map(r=>r.id));
+      layout.labels=layout.labels.filter(([key])=>!attached.has(key));
+      selectNodes(state,index,before.selection.nodes.filter(n=>n!==id),before.selection.direct);
+    } else {
+      for (const id of ids) {
+        state.placed.add(id);
+        state.companions.delete(id);
+      }
+      selectNodes(state,index,ids,direct || (ids.length===1 ? ids[0] : before.selection.direct));
+    }
+    draw(true,true,layout);
+    history.record(before);
+    return true;
   },
 });
 shortcuts.setContext((target) => ({
@@ -208,22 +340,65 @@ shortcuts.setContext((target) => ({
   boardFocused: !!target?.closest?.("#rg-board"),
   listFocused: !!target?.closest?.("#library"),
   recentFocused: !!target?.closest?.("#recent-panel, #recent-tab"),
-  menuOpen: !panel.hidden || menu.visible(),
+  menuOpen: !panel.hidden || menu.visible() || !$("#recent-menu").hidden || sheets.menuOpen(),
   // The native folder dialog is outside the WebView. Its entire transaction
   // owns the input until the new writer is installed or the user cancels.
-  dialogOpen: $("#choose").disabled,
+  dialogOpen: root.inert || $("#choose").disabled,
   busy,
 }));
 commands.register({
-  id: "node.hide",
-  title: "선택한 노드를 화면에서 숨기기",
-  enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
-    !ctx.inputFocused && !ctx.menuOpen && !graph.dragging() && !list.dragging() && !favorites.dragging(),
-  run: () => remove([...selectedItems(state).nodes]),
+  id: "library.toggle",
+  title: "노드 리스트 접기·펼치기",
+  enabled: (ctx) => ctx.rulesView && !ctx.menuOpen && !ctx.dialogOpen &&
+    !panes.dragging() && !graph.dragging() && !list.dragging() && !favorites.dragging() && !sheets.dragging(),
+  run: panes.toggleLibrary,
 });
+$("#library-toggle").onclick = () => commands.run("library.toggle");
+const canvasCommands = [
+  ["canvas.new","새 캔버스 탭 열기",sheets.openBlank],
+  ["canvas.close","현재 캔버스 탭 닫기",sheets.closeActive],
+  ...CANVAS_TAB_KEYS.map(({command},i)=>[command,`${i+1}번째 캔버스 탭으로 이동`,()=>sheets.selectTab(i)]),
+  ["canvas.lastTab","마지막 캔버스 탭으로 이동",()=>sheets.selectTab(-1)],
+  ["canvas.save","캔버스 저장",sheets.saveCurrent,true],
+  ["canvas.saveAs","다른 이름으로 저장",sheets.saveCopy,true],
+  ["canvas.toggleExplorer","캔버스 탐색기 열기·닫기",sheets.toggleExplorer],
+];
+for (const [id,title,run,writes] of canvasCommands) {
+  commands.register({
+    id,title,run,
+    enabled:ctx=>ctx.rulesView && !ctx.dialogOpen && !ctx.menuOpen &&
+      !panes.dragging() && !sheets.dragging() && !interactionBlocked() &&
+      (!writes || sheets.canSave()),
+  });
+}
+$("#sheet-new").onclick=()=>commands.run("canvas.new");
+$("#save").onclick=event=>commands.run(event.shiftKey ? "canvas.saveAs" : "canvas.save");
+$("#explore").onclick=()=>commands.run("canvas.toggleExplorer");
+function updateCanvasHints() {
+  sheets.updateCloseHint();
+  for (const [selector,ids] of [["#sheet-new",["canvas.new"]],["#save",["canvas.save","canvas.saveAs"]],["#explore",["canvas.toggleExplorer"]]]) {
+    const button=$(selector), keys=ids.flatMap(id=>shortcuts.localKeys(id));
+    button.title=ids.map(id=>[commands.get(id).title,...shortcuts.localKeys(id),
+      ...(id==="canvas.saveAs"?["Shift+클릭"]:[])].join(" · ")).join("\n");
+    if (keys.length) button.setAttribute("aria-keyshortcuts",keys.join(" "));
+    else button.removeAttribute("aria-keyshortcuts");
+  }
+}
+updateCanvasHints();
+for (const [id, title, hide] of [
+  ["node.unplace", "선택 노드 배치 삭제", false],
+  ["node.hide", "선택한 노드를 화면에서 숨기기", true],
+]) {
+  commands.register({
+    id, title,
+    enabled: (ctx) => ctx.rulesView && ctx.boardFocused && ctx.hasSelection &&
+      !ctx.inputFocused && !ctx.menuOpen && !graph.dragging() && !list.dragging() && !favorites.dragging(),
+    run: () => remove([...selectedItems(state).nodes], hide),
+  });
+}
 registerArticleCommand({
   project: () => !stale && catalog?.project,
-  opener: sheets.opener,
+  opener: () => sheets.opener(palette.forReader(articleTarget(document.activeElement)?.id)),
   selection: () => {
     if (state.mark) return { id: state.mark };
     if (state.selected && index.byId.has(state.selected))
@@ -236,7 +411,7 @@ registerArticleCommand({
 });
 
 function library() {
-  list.render(state, index, problemNodes);
+  list.render(state, index, listProblems);
 }
 
 function row(r) {
@@ -299,7 +474,7 @@ function row(r) {
     ' 상세 창 열기" title="새 상세 창에서 열기">' +
     ic("pop") +
     "</button>" +
-    favorites.star(r) + restore +
+    restore +
     "</div>"
   );
 }
@@ -332,7 +507,7 @@ function inspect() {
   const defs = claims.filter((r) => r.kind === "definition");
   const { definition, description, excerpt } = n.intro || {};
   const fallback = n.notes?.length
-    ? "추가 세부 문서 " + n.notes.length + "개"
+    ? "세부 문서 " + n.notes.length + "개"
     : n.intro?.hasBody
       ? "설명에서 원문을 확인할 수 있습니다."
       : "작성된 정의나 설명이 없습니다.";
@@ -370,10 +545,7 @@ function inspect() {
       (intro ? "" : '<p class="hint">' + fallback + "</p>")) +
     '</section><section class="rg-rule-section"><div class="rg-rule-heading"><h3>관련 명제 <span class="rg-tally">' +
     links.length +
-    '</span></h3><select id="claim-sort" aria-label="관련 명제 정렬">' +
-    '<option value="status">상태순</option><option value="name">이름순</option>' +
-    '<option value="modified">최근 수정순</option><option value="created">추가순</option>' +
-    '</select></div><div class="rg-rules">' +
+    '</span></h3><rg-claim-sort control-id="claim-sort"></rg-claim-sort></div><div class="rg-rules">' +
     links.map(row).join("") +
     "</div></section>";
   $("#claim-sort").value = state.sort;
@@ -381,15 +553,26 @@ function inspect() {
 side.addEventListener("change", (ev) => {
   if (ev.target.id !== "claim-sort") return;
   state.sort = ev.target.value;
-  inspect();
-  $("#claim-sort").focus({ preventScroll: true });
+  const rows = side.querySelector(".rg-rule-section .rg-rules");
+  const focus = rows.contains(document.activeElement) ? document.activeElement : null;
+  const byId = new Map([...rows.children].map(el=>[el.querySelector("[data-rule]").dataset.rule, el]));
+  const links = orderedClaims(index.links.get(state.selected) || [], state.placed, problems, state.sort);
+  rows.append(...links.map(link=>byId.get(link.id)));
+  focus?.focus({preventScroll:true});
 });
-function remember() {
-  if (!catalog || stale || !sheets.page()) return;
+function capture() {
+  const page = sheets.page();
+  if (!catalog || stale || !page) return;
   sheet = snapshotSheet(state, graph.snapshot(), sheet, index);
-  sheets.page().filter = filter.value;
-  const workspace = sheets.snapshot(sheet);
-  writer?.edit("workspace", workspace);
+  if (side.hidden && page.view?.selected !== sheet.selected) page.inspectorTop = 0;
+  page.view = sheet;
+  page.panelSort = state.sort;
+  listScroll.capture(page);
+  inspectorScroll.capture(page);
+}
+function remember() {
+  capture();
+  if (catalog && !stale && sheets.page()) writer?.edit("workspace", sheets.snapshot(sheet));
 }
 function draw(edit = true, reset = false, saved, drop) {
   library();
@@ -405,7 +588,7 @@ function updateSelection() {
   favorites.paint();
   remember();
 }
-function remove(ids) {
+function remove(ids, hide = true) {
   if (!ids.length) return;
   const before = history.snapshot();
   const { nodes, direct } = selectedItems(state);
@@ -413,13 +596,23 @@ function remove(ids) {
     state.placed.delete(id);
     state.companions.delete(id);
     state.expanded.delete(id);
-    state.hidden.add(id);
+    if (hide) state.hidden.add(id);
+    else state.hidden.delete(id);
     state.missing.delete(id);
   }
   selectNodes(state, index, [...nodes].filter((id) => state.placed.has(id)), direct);
   draw(true, false, graph.snapshot());
-  history.record(before);
+  history.record(before, hide ? "숨김" : "배치 삭제");
   graph.focusBoard();
+}
+function showHidden(ids) {
+  const before = history.snapshot();
+  for (const id of ids) {
+    state.hidden.delete(id);
+    state.placed.add(id);
+  }
+  draw();
+  history.record(before, "다시 표시");
 }
 function highlight(id, detail, mode = "replace") {
   if (detail) {
@@ -447,9 +640,10 @@ function openMenu(gesture) {
   }
   const claim = gesture.claim || wires[0];
   if (!node && !claim) {
-    menu.open(gesture, "노드 뷰", [
-      ["fit", "화면에 맞추기", () => commands.run("graph.fit")],
-    ]);
+    const actions = [["fit", "화면에 맞추기", () => commands.run("graph.fit")]];
+    const hidden = [...state.hidden].filter(id => index.byId.get(id)?.kind === "node");
+    if (hidden.length) actions.push(["reveal", "숨긴 노드 다시 표시", () => showHidden(hidden)]);
+    menu.open(gesture, "노드 뷰", actions);
     return;
   }
   const current = selectedItems(state);
@@ -465,6 +659,7 @@ function openMenu(gesture) {
     }],
   ];
   if (nodes.size) actions.push(["hide", "선택 노드 " + nodes.size + "개 숨기기", () => remove([...nodes])]);
+  if (nodes.size) actions.push(["unplace", "선택 노드 배치 삭제", () => remove([...nodes], false)]);
   if (nodes.size > 1 || state.between) actions.push(["between",
     state.between ? "선택 사이 관계 강조 해제" : "선택 사이 관계 강조", () => {
       state.between = !state.between;
@@ -472,9 +667,9 @@ function openMenu(gesture) {
     }]);
   if (index.byId.has(node || claim)) actions.push(["detail", "세부 설명 열기",
     () => commands.run("document.open", { id: node || claim, node: !!node })]);
-  if ([...nodes,...claims].some(id=>index.byId.has(id))) {
-    actions.push(favorites.command());
-  }
+  const unpin = favorites.unpinAction();
+  if (unpin) actions.push(unpin);
+  actions.push(codexAction([...nodes,...claims]));
   menu.open(gesture, "노드 " + nodes.size + "개 · 명제 " + claims.size + "개", actions);
 }
 function warningContent() {
@@ -486,8 +681,9 @@ function warningContent() {
 function reportContent() {
   $("#entries").innerHTML = reportMenu(catalog.report, index.byId);
 }
-function apply(data, background = false) {
-  const reset = catalog?.project !== data.project;
+function apply(data, background = false, { personal, replaceSheet, replacePins, replaceVisits, replaceSearch } = {}) {
+  const projectChanged = catalog?.project !== data.project;
+  const reset = replaceSheet || projectChanged;
   // A watcher revision can advance without any change to the rendered
   // documents. Keep the live pointer/focus targets in that case, including
   // when a scan finishes just after a drag has been cancelled.
@@ -510,29 +706,42 @@ function apply(data, background = false) {
     return;
   }
   pendingScan = null;
+  if (reset) palette.close();
+  else if (!sameView) palette.suspend();
   const menuChanged = menu.visible() && !reset &&
     [...selectedItems(state).nodes, ...selectedItems(state).claims]
       .some((id) => index.byId.get(id)?.kind !== next.byId.get(id)?.kind);
-  if (!preserveGesture) menu.close(true);
+  // The temporary card's menu is bound to the old index, even on a
+  // report-only refresh. Return focus to the query before repainting it.
+  if (!preserveGesture || (!sameView && menu.previewNode())) menu.close(true);
   if (!preserveGesture) favorites.cancel();
-  if (changedIds) history.clear();
-  if (reset) {
-    state = initial();
-    sheet = sheets.bind(data.personal?.workspace);
-    if (sheet) Object.assign(state, restoreSheet(sheet, next));
+  if (replacePins && !reset) history.clearPins();
+  // F14 refreshes the writer after a personal edit. A setting change
+  // must keep the active sheet and undo stack intact.
+  if (reset || personal) {
     storageNotice = data.personal?.notice || "";
-    $("#retry-save").hidden = true;
-    $("#discard-exit").hidden = true;
-    writer = !data.personal || data.personal.available === false ? null : personalWriter(data, (message, failed) => {
-      if (catalog?.project !== data.project) return;
-      storageNotice = message;
-      $("#retry-save").hidden = !failed;
-      if (!failed) $("#discard-exit").hidden = true;
-      normalNotice();
-    });
-    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
+    storageFailed = false;
+    updateSaveStatus();
+    let nextWriter;
+    const localOnly = data.personal?.canvasesLocal === true || data.personal?.settingsOnly === true;
+    if (data.personal && (data.personal.available !== false || localOnly)) {
+      nextWriter = personalWriter(data, (message, failed) => {
+        if (personalQueue !== nextWriter || catalog?.project !== data.project) return;
+        storageNotice = message;
+        storageFailed = failed;
+        updateSaveStatus();
+      });
+    }
+    personalQueue = nextWriter;
+    writer = localOnly ? null : nextWriter;
+    bindFolderZoom(data.project, data.personal?.appZoom, (n) => personalQueue?.edit("appZoom", n));
+  }
+  if (reset) {
+    history.clear();
+    state = initial();
+    sheet = sheets.bind(data.personal);
+    if (sheet) Object.assign(state, restoreSheet(sheet, next));
     inspectedId = null;
-    filter.value = "";
     dropdown.close();
     if (warnings.open) warnings.close();
   } else if (!sameView) {
@@ -572,19 +781,18 @@ function apply(data, background = false) {
         related.includes(base) ? base : null, state.mark));
     } else Object.assign(state, nextSelection);
   }
-  shortcutSettings.bindProject(data, writer);
+  shortcutSettings.bindProject(data, personalQueue);
   index = next;
+  history.refresh();
   catalog = data;
   nextScan = Date.now() + 5000;
   stale = false;
   problems = new Set(data.report.issues.flatMap((issue) => issue.targets));
+  listProblems = problemLabels(data.report.issues, index.byId);
   // Warning and path changes must not replace a live list or navigation button.
-  if (recentChanged) recent.bind(data, reset);
-  favorites.bind(data, reset);
+  if (recentChanged || replaceVisits) recent.bind(data, reset || replaceVisits);
+  favorites.bind(data, projectChanged || replacePins);
   if (!sameView) sheets.paint();
-  problemNodes = new Set(
-    [...problems].flatMap((id) => index.byId.get(id)?.nodes || []),
-  );
   $("#folder-parent").textContent = data.folderParent || "";
   $("#folder-separator").textContent = data.folderParent ? "\\" : "";
   $("#folder").textContent = data.folder;
@@ -595,7 +803,7 @@ function apply(data, background = false) {
   $("#choose span").classList.add("rg-sr");
   $("#choose").setAttribute("aria-label", "폴더 변경");
   $("#choose").title = "폴더 변경 · 현재 폴더 " + folderPath;
-  if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Rulegraph";
+  if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Z3 Rulebook";
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
   $("#issues").title = summary;
@@ -609,9 +817,11 @@ function apply(data, background = false) {
   $("#warnings").hidden = !data.warnings.length;
   $("#warnings").textContent = "데이터 확인 " + data.warnings.length + "건";
   $("#welcome").hidden = true;
-  $("#work").hidden = false;
-  if (reset) layoutPanes();
+  $("#library-toggle").hidden = $("#work").hidden = false;
+  if (reset) panes.layout();
   if (!sameView) draw(false, reset, reset ? sheet?.board : graph.snapshot());
+  palette.bind(replaceSearch);
+  if (!sameView || replaceSearch) palette.refresh();
   if (!sameView) {
     if (!panel.hidden) reportContent();
     else $("#entries").replaceChildren();
@@ -625,7 +835,8 @@ function apply(data, background = false) {
 export async function flushPersonal() {
   await shortcutSettings.flush();
   await waitForZoom();
-  return writer ? writer.flush() : true;
+  const ok = !personalQueue || await personalQueue.flush();
+  return ok && !zoomSaveFailed;
 }
 // Pause both sources of edits during a normal close, even if Windows or
 // the CLI initiated it while a shortcut save was still being debounced.
@@ -671,6 +882,7 @@ function finishLoad() {
 async function load(action) {
   const choosing = action === "choose";
   if (choosing) {
+    palette.close();
     list.cancel();
     favorites.cancel();
     // A background refresh can delay the picker. Lock editing as soon as
@@ -688,17 +900,20 @@ async function load(action) {
   try {
     if (choosing && editorLock && (await editorLock) === false)
       throw Error("설정 창의 편집을 확인할 수 없습니다.");
-    if (choosing && writer) {
+    if (choosing) {
       $("#work").inert = true;
       if (!(await flushPersonal())) return;
     }
     const data = choosing
       ? await invoke("choose_folder")
       : await invoke("refresh_folder", {
-          force: catalog?.watching === false && Date.now() >= nextScan,
+          force: action==="palette" || (catalog?.watching === false && Date.now() >= nextScan),
           project: catalog?.project || "",
           revision: stale ? 0 : catalog?.revision || 0,
         });
+    // During a dev reload the native folder may arrive before the saved
+    // WebView zoom. Fit the board only after the caption and viewport agree.
+    if (data && !catalog) await waitForZoom();
     if (data) apply(data, !choosing);
     else if (choosing) catalog ? normalNotice() : notice();
   } catch (err) {
@@ -708,10 +923,12 @@ async function load(action) {
       list.cancel();
       favorites.cancel();
       stale = true;
+      palette.close();
+      $("#command-palette").hidden = true;
       dropdown.close();
       $("#entries").replaceChildren();
       if (warnings.open) warnings.close();
-      $("#work").hidden = true;
+      $("#library-toggle").hidden = $("#work").hidden = true;
       $("#welcome").hidden = false;
       $("#summary").textContent = "원본 확인 불가";
       $("#issues").title = "원본 확인 불가";
@@ -735,7 +952,10 @@ async function load(action) {
 }
 
 $("#start").onclick = $("#choose").onclick = () => load("choose");
-$("#retry-save").onclick = shortcutSettings.retry;
+$("#retry-save").onclick = () => {
+  if (personalQueue && !writer) void personalQueue.retry();
+  return shortcutSettings.retry();
+};
 // showModal() would also make the window controls inert. Constrain the
 // modal layer to the workspace and leave its sibling caption operable.
 function showContentDialog(dialog) {
@@ -765,11 +985,18 @@ function showContentDialog(dialog) {
   dialog.show();
   visibility.observe(dialog, { attributes:true, attributeFilter:["open"] });
 }
-$("#help").onclick = () => {
-  dropdown.close();
+function updateHelpKeys() {
+  const keys = CANVAS_TAB_KEYS.map(({command}) => shortcuts.localKeys(command).join(" / ") || "미지정");
+  $("#help-tab-keys").textContent = keys.every((key,i) => key===CANVAS_TAB_KEYS[i].key)
+    ? "Ctrl+1~8로 왼쪽부터 해당 캔버스 탭으로 이동"
+    : keys.map((key,i) => `${i+1}번째 ${key}`).join(" · ");
   for (const row of $("#help-sheet").querySelectorAll("[data-help-command]")) {
     row.textContent = shortcuts.localKeys(row.dataset.helpCommand).join(" / ") || "미지정";
   }
+}
+$("#help").onclick = () => {
+  dropdown.close();
+  updateHelpKeys();
   showContentDialog($("#help-sheet"));
 };
 
@@ -814,6 +1041,7 @@ commands.register({
   accepts: (focus) => focus === undefined || typeof focus === "boolean",
   enabled: (ctx) => ctx.rulesView && !$("#issues").disabled,
   run(focus = true) {
+    sheets.hideExplorer();
     if (panel.hidden) dropdown.open(focus);
     else dropdown.close(focus);
   },
@@ -825,21 +1053,12 @@ $("#warnings").onclick = () => {
   showContentDialog(warnings);
 };
 $("#dismiss").onclick = () => warnings.close();
-filter.oninput = () => {
-  if (catalog) library();
-};
 root.addEventListener("click", (ev) => {
   const btn = ev.target.closest("button");
   if (!btn) return;
   const d = btn.dataset;
   if (d.rule) highlight(d.rule, ev.altKey, modeOf(ev));
-  if (d.restore) {
-    const before = history.snapshot();
-    state.hidden.delete(d.restore);
-    state.placed.add(d.restore);
-    draw();
-    history.record(before);
-  }
+  if (d.restore) showHidden([d.restore]);
   if (d.open || d.nodeOpen) void commands.run("document.open", articleTarget(btn));
 });
 function hover(ev, on) {
@@ -895,7 +1114,6 @@ if (restore?.opened) {
         library: state.library,
         expanded: [...state.expanded],
         companions: [...state.companions],
-        filter: filter.value,
         board: graph.snapshot(),
       }),
     );
@@ -915,11 +1133,9 @@ if (restore?.opened) {
       state.expanded = new Set(view.expanded);
       state.companions = new Set(view.companions);
       Object.assign(state, restoredSelection(view, index, state.placed));
-      filter.value = view.filter;
       draw(false, true, view.board);
     } catch {
       state = initial();
-      filter.value = "";
       draw(false, true);
     }
   });
@@ -936,8 +1152,7 @@ export async function control({command, args, project}) {
     try {
       const next = await invoke("refresh_folder", {project, revision:0, force:false});
       if (!next || next.project !== project) throw Error("TARGET_CHANGED");
-      if (args.personal) catalog = undefined;
-      apply(next);
+      apply(next, false, args);
       return {project};
     } finally { finishLoad(); }
   }
@@ -946,11 +1161,12 @@ export async function control({command, args, project}) {
     sheetId: "main", project, selected: [...selectedItems(state).nodes],
     representative: state.selected, marks: [...selectedItems(state).claims],
     placed: [...state.placed], hidden: [...state.hidden], mark: state.mark,
-    folded: [...state.folded], query: filter.value, board: graph.snapshot(),
+    folded: [...state.folded], query: palette.findQuery(), board: graph.snapshot(),
     appZoom: currentZoom(), dragging:graph.dragging() || list.dragging() || favorites.dragging(), verificationVisible:!panel.hidden,
     dialogOpen: shortcutSettings.isOpen() || !!document.querySelector("dialog[open]"),
   });
   if (command === "state") return snapshot();
+  if (command !== "flush" && !palette.isCodex()) palette.close();
   if (command === "dialog.close") {
     if (args.dialog === "settings" && shortcutSettings.isOpen()) await shortcutSettings.close();
     else if (args.dialog === "help" && $("#help-sheet").open) $("#help-sheet").close();
@@ -1016,7 +1232,7 @@ export async function control({command, args, project}) {
       const before = history.snapshot();
       graph.moveNode(args.id, args.x, args.y);
       draw();
-      history.record(before);
+      history.record(before, "이동");
       break;
     }
     case "claim.highlight": {
@@ -1028,8 +1244,7 @@ export async function control({command, args, project}) {
       break;
     }
     case "search.set":
-      filter.value = args.query;
-      library();
+      if (args.query && !palette.find(args.query)) throw Error("BUSY");
       break;
     case "category.set":
       if (!index.nodes.some(n => (n.category || "미분류") === args.category))

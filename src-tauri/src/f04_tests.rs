@@ -74,6 +74,50 @@ fn empty_cancel_and_failed_selection_preserve_last_successful_folder() {
 }
 
 #[test]
+fn webview_failure_markers_are_scoped_and_redacted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("webview-error.json");
+    let error = "failed to create webview: private path WindowsError(HRESULT(0x80070057))";
+    crate::ci_webview::record(tmp.path(), "other", error);
+    crate::ci_webview::record(tmp.path(), "tauri_runtime_wry", "unrelated failure");
+    assert!(!path.exists());
+    crate::ci_webview::record(tmp.path(), "tauri_runtime_wry", error);
+    crate::ci_webview::record(tmp.path(), "tauri_runtime_wry", "failed to create webview: later");
+    let value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"pid":std::process::id(),"hresult":"0x80070057"})
+    );
+}
+
+#[test]
+fn only_ticketed_main_windows_skip_initial_focus() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let shared = folder(root, "A");
+    let runs = [start(root), start(root), start(root)];
+    for run in &runs {
+        assert!(run.session.initial_focus("main"));
+        run.session.selected(&shared).unwrap();
+    }
+    drop(runs);
+    let first = start(root);
+    assert!(first.session.initial_focus("main"));
+    assert_eq!(first.children.len(), 2);
+    let dir = root.join("GameRules");
+    for ticket in &first.children {
+        let child = Session::start(&dir, Some(ticket)).unwrap();
+        assert!(!child.session.initial_focus("main"));
+        assert!(child.session.initial_focus("reader-1"));
+        assert!(child.session.initial_focus("settings"));
+        assert!(Session::start(&dir, Some(ticket)).is_err());
+    }
+    assert!(start(root).session.initial_focus("main"));
+    let cli = Session::start_mode(&dir, None, false).unwrap();
+    assert!(cli.session.initial_focus("main"));
+}
+
+#[test]
 fn interrupted_instances_restore_duplicates_once_with_new_ids() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

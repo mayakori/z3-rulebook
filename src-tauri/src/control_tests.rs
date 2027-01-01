@@ -18,7 +18,8 @@ impl Ui for Surface {
             "document.open" => {
                 self.0.set(self.0.get() + 1);
                 Ok(
-                    json!({"applied":true,"windowId":"reader-1","documentId":args["documentId"],"line":args["line"],"focused":true}),
+                    json!({"applied":true,"windowId":"reader-1","documentId":args["documentId"],"line":args["line"],"focused":true,
+                        "tabId":args["tabId"],"bodyLine":args["bodyLine"]}),
                 )
             }
             "sync" | "flush" => Ok(json!({})),
@@ -113,6 +114,16 @@ fn cli_rejects_partial_ids_and_explains_commands() {
     assert!(api::arguments(&["document.open", "--session", &sid, "--document", "c"]).is_err());
     assert_eq!(api::help("document.open").unwrap()["execution"], "direct");
     assert!(api::help("shell.run").is_none());
+    let f = Fixture::new();
+    let mut empty = f.raw("commands.list", json!({}));
+    empty["project"] = Value::Null;
+    let reply = f.svc.handle(&Workspace::default(), &f.ui, empty);
+    let commands = reply["result"]["commands"].as_array().unwrap();
+    for cmd in ["settings.open", "dialog.close", "help.open"] {
+        let spec = commands.iter().find(|item| item["id"] == cmd).unwrap();
+        assert_eq!(spec["enabled"], true, "{cmd}");
+    }
+    assert_eq!(api::help("settings.open").unwrap()["effects"]["opensWindow"], true);
     assert!(api::decode(br#"{"v":2,"v":2}"#).is_err());
     assert!(api::decode(&vec![32; 65537]).is_err());
 }
@@ -165,6 +176,112 @@ fn read_and_edit_linked_note_then_restore() {
         )
     );
 }
+#[test]
+fn detached_notes_keep_cli_edits_on_physical_sources() {
+    let f = Fixture::new();
+    let id = Uuid::new_v4().to_string();
+    // A single operation list can still migrate a legacy document.
+    f.run("change.apply", json!({"operations":[
+        {"op":"update","id":"c","documentVersion":f.version("c"),"body":""},
+        {"op":"create","id":id,"path":"명제/기본.md","fields":{"종류":"세부문서","이름":"설계","기본대상":"c"},"body":"설명"}
+    ]}));
+    let host = f.run("data.get", json!({"id":"c"}));
+    assert!(host["document"].get("primaryNoteId").is_none());
+    assert_eq!(host["document"]["notes"], json!([id,"simulation","supply"]));
+    assert_eq!(f.run("document.links",json!({"documentId":id}))["incoming"],json!(["c"]));
+    let docs = f.run(
+        "document.read",
+        json!({"documentId":"c","includeLinked":true}),
+    );
+    assert_eq!(docs["documents"][0]["content"], "");
+    assert_eq!(docs["documents"][1]["documentId"], id);
+    assert_eq!(docs["documents"][1]["content"], "설명");
+    // Old links to the owner's first body row and direct links to the new
+    // note stay valid. Requests beyond the body fail in both address spaces.
+    for (target, line) in [("c", 12), (id.as_str(), 7)] {
+        let opened=f.run("document.open", json!({"documentId":target,"line":line}));
+        assert_eq!(opened["line"],line);
+        assert_eq!(opened["bodyLine"], 1);
+        if target == "c" {
+            assert_eq!(opened["tabId"], id);
+        }
+        let past=f.send(f.raw("document.open", json!({"documentId":target,"line":line+1})));
+        assert_eq!(past["error"]["code"], "TARGET_CHANGED");
+    }
+    for key in ["body", "appendParagraph"] {
+        let req = json!({"operations":[{"op":"update","id":"c",
+            "documentVersion":host["documentVersion"],(key):"잘못된 대상"}]});
+        let answer = f.send(f.raw("change.apply", req));
+        assert_eq!(answer["error"]["code"], "INVALID_REQUEST", "{answer}");
+        assert!(answer["error"]["message"].as_str().unwrap().contains(&id));
+    }
+    f.run(
+        "change.apply",
+        json!({"operations":[{"op":"update","id":id,
+        "documentVersion":f.version(&id),"appendParagraph":"추가 근거"}]}),
+    );
+    assert_eq!(f.version("c"), host["documentVersion"]);
+    let note = f.run("document.read", json!({"documentId":id}));
+    assert!(note["documents"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("추가 근거"));
+    assert_eq!(f.run("verification.get", json!({}))["state"], "complete");
+}
+
+#[test]
+fn reverse_note_links_are_checked_for_stage_and_restore() {
+    let f = Fixture::new();
+    let note = |owner: &str, role: &str| {
+        let id = Uuid::new_v4().to_string();
+        json!({"op":"create","id":id,"path":format!("{id}.md"),"fields":
+            {"종류":"세부문서","이름":"기본",(role):owner},"body":"별도 본문"})
+    };
+    let rejected = |op: Value| {
+        let response = f.send(f.raw("change.stage", json!({"operations":[op]})));
+        assert_eq!(response["error"]["code"], "BROKEN_REFERENCE", "{response}");
+    };
+    rejected(note("missing", "추가대상"));
+    rejected(note("missing", "기본대상"));
+    // A note can own tabs too. Neither spelling of the inverse link
+    // suppresses inline content or limits the number of attached files.
+    f.run("change.stage", json!({"operations":[note("supply", "기본대상")]}));
+    f.run("change.stage", json!({"operations":[note("c", "기본대상")]}));
+    let clear = f.run(
+        "change.apply",
+        json!({"operations":[{"op":"update","id":"c",
+        "documentVersion":f.version("c"),"body":""}]}),
+    );
+    let one = note("c", "기본대상");
+    let two = note("c", "기본대상");
+    let id = one["id"].as_str().unwrap();
+    let added = f.run("change.apply", json!({"operations":[one,two]}));
+    let host = f.run("data.get", json!({"id":"c"}));
+    assert!(host["document"].get("legacyNoteId").is_none());
+    assert_eq!(host["document"]["notes"].as_array().unwrap().len(), 4);
+    let line=f.send(f.raw("document.open",json!({"documentId":"c","line":12})));
+    assert_eq!(line["error"]["code"],"TARGET_CHANGED");
+    rejected(json!({"op":"delete","id":"c","documentVersion":f.version("c")}));
+    rejected(json!({"op":"delete","id":"supply","documentVersion":f.version("supply")}));
+    // Removing an unshared reverse link leaves no dangling physical edge.
+    f.run("change.stage",json!({"operations":[{"op":"delete","id":id,"documentVersion":f.version(id)}]}));
+    let undo = json!({"changeId":clear["changeId"]});
+    f.run("change.restore", undo);
+    assert_eq!(
+        f.run("document.read", json!({"documentId":id}))["documents"][0]["content"],
+        "별도 본문"
+    );
+    // Restoring the creation explicitly removes the inverse edge as well.
+    f.run("change.restore", json!({"changeId":added["changeId"]}));
+    assert_eq!(f.run("document.links",json!({"documentId":"c"}))["notes"],json!(["simulation","supply"]));
+    assert!(
+        f.run("document.read", json!({"documentId":"c"}))["documents"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("경계 사례")
+    );
+}
+
 #[test]
 fn edits_detect_competing_writers_and_invalid_links() {
     let f = Fixture::new();
@@ -220,6 +337,35 @@ fn create_move_delete_and_confine_paths() {
         6
     );
 }
+#[test]
+fn replaying_a_create_after_deletion_cannot_revive_the_document() {
+    let f = Fixture::new();
+    let id = Uuid::new_v4().to_string();
+    let create = f.raw(
+        "change.apply",
+        json!({"operations": [{
+            "op": "create", "id": id, "path": "once.md",
+            "fields": {"종류": "세부문서", "이름": "설명"}, "body": "메모"
+        }]}),
+    );
+    let receipt = f.send(create.clone());
+    assert_eq!(receipt["exitCode"], 0, "{receipt}");
+    assert!(receipt["result"]["changeId"].is_string());
+    let path = f.root.join("once.md");
+    assert!(path.is_file());
+    f.run(
+        "change.apply",
+        json!({"operations": [{
+            "op": "delete", "id": id, "documentVersion": f.version(&id)
+        }]}),
+    );
+    assert!(!path.exists());
+    let revision = f.send(f.raw("app.state", json!({})))["revision"].clone();
+    assert_eq!(f.send(create), receipt);
+    assert!(!path.exists());
+    assert_eq!(f.send(f.raw("app.state", json!({})))["revision"], revision);
+}
+
 #[test]
 fn changed_claim_requires_pending_and_current_evidence() {
     let f = Fixture::new();
@@ -551,6 +697,7 @@ fn control_can_open_a_note_and_identifies_source_lines() {
         main,
         p,
         "supply".into(),
+        None,
         None,
     ))
     .unwrap();
@@ -940,4 +1087,61 @@ fn review_unreadable_report_keeps_folder_and_document_access() {
     assert!(f.run("folder.open", json!({"folder":f.root}))["applied"]
         .as_bool()
         .unwrap());
+}
+
+#[test]
+fn codex_controls_the_bound_app_and_edits_the_original_by_version() {
+    use crate::workspace::codex::agent::dispatch;
+    let f = Fixture::new();
+    let call = |cmd: &str, args: Value, rev: Value| {
+        dispatch(
+            f.svc.id,
+            &f.project,
+            &json!({"command":cmd,"argsJson":args.to_string(),"revision":rev}),
+            |q| Ok(f.send(q)),
+        )
+    };
+    let old = f.version("supply");
+    let state = call("app.state", json!({}), Value::Null);
+    let shown = call(
+        "document.open",
+        json!({"documentId":"c"}),
+        state["revision"].clone(),
+    );
+    assert_eq!(shown["result"]["windowId"], "reader-1");
+    let edit = json!({"operations":[{"op":"update","id":"supply","documentVersion":old,"appendParagraph":"조작 검증"}]});
+    let saved = call("change.apply", edit.clone(), shown["revision"].clone());
+    assert_eq!(saved["exitCode"], 0);
+    assert_ne!(old, f.version("supply"));
+    let stale = call("change.apply", edit, saved["revision"].clone());
+    assert_ne!(stale["exitCode"], 0);
+    let result = call(
+        "change.restore",
+        json!({"changeId":saved["result"]["changeId"]}),
+        saved["revision"].clone(),
+    );
+    assert_eq!(result["exitCode"], 0);
+    assert_eq!(f.version("supply"), old);
+    f.ws.select(f.root.clone()).unwrap();
+    assert_eq!(
+        call("app.state", json!({}), Value::Null)["error"]["code"],
+        "TARGET_CHANGED"
+    );
+}
+
+#[test]
+fn codex_rejects_foreign_targets_and_unversioned_writes() {
+    use crate::workspace::codex::agent::dispatch;
+    for args in [
+        json!({"command":"verification.clear","argsJson":"{\"runId\":\"x\"}","revision":0}),
+        json!({"command":"folder.open","argsJson":"{}","revision":0}),
+        json!({"command":"plan.apply","argsJson":"{}","revision":0}),
+        json!({"command":"node.show","argsJson":"{}","sessionId":"other","revision":0}),
+        json!({"command":"node.show","argsJson":"{\"ids\":[\"t\"]}"}),
+    ] {
+        let denied = dispatch(Uuid::new_v4(), "project", &args, |_| {
+            panic!("unexpected control")
+        });
+        assert_ne!(denied["exitCode"], 0);
+    }
 }

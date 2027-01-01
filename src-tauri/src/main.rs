@@ -3,6 +3,8 @@
 #[cfg(any(test, all(windows, feature = "desktop")))]
 mod caption;
 mod catalog;
+#[cfg(any(test, all(windows, feature = "desktop")))]
+mod ci_webview;
 pub mod api;
 #[cfg(windows)]
 pub mod pipe;
@@ -12,6 +14,11 @@ mod personal;
 mod report;
 mod sessions;
 mod storage;
+mod window_snap;
+#[cfg(all(windows, feature = "desktop", not(test)))]
+mod tray;
+#[cfg(all(windows, feature = "desktop", not(test)))]
+mod updates;
 mod workspace;
 #[cfg(all(windows, not(test), feature = "desktop"))]
 use workspace::control::desktop;
@@ -64,6 +71,21 @@ struct Bounds {
     y: i32,
     width: u32,
     height: u32,
+}
+
+// Size the three-pane workspace once, before it becomes visible. The
+// builder and work area are both in logical units, independent of Windows DPI.
+fn main_size(percent: u16, work: Option<(f64, f64)>) -> (f64, f64) {
+    let zoom = f64::from(percent) / 100.;
+    let width = (1440. * zoom).max(1216.);
+    let height = (900. * zoom).max(746.);
+    match work {
+        Some((w, h)) => (
+            width.min((w * 0.92).floor().max(680.)).min(w),
+            height.min((h * 0.92).floor().max(510.)).min(h),
+        ),
+        None => (width, height),
+    }
 }
 
 fn split(area: Bounds) -> [Bounds; 2] {
@@ -136,7 +158,7 @@ fn detail_window(
         app,
         label,
         WebviewUrl::App("detail.html".into()),
-        &format!("{title} — Rulegraph"),
+        &format!("{title} — Z3 Rulebook"),
     )
     .zoom_hotkeys_enabled(false)
     .inner_size(858., 665.)
@@ -190,24 +212,33 @@ async fn open_detail(window: WebviewWindow, id: String, compare: bool) -> Result
     show_document(&window, &id, compare).map(|_| ())
 }
 
-// Keep the native Ctrl+wheel gesture disabled so the graph owns its camera.
+// The shared frontend handles Ctrl+wheel. Disable the native duplicate zoom.
 // Each view applies the shared preference to its own WebView, never another HWND.
 #[tauri::command]
-fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> Result<(), String> {
+fn set_app_zoom(window: WebviewWindow, percent: u16, persist: Option<bool>) -> Result<bool, String> {
     if !(50..=200).contains(&percent) || percent % 10 != 0 {
         return Err("앱 배율은 50%에서 200%까지 10% 단위로 조절할 수 있습니다.".into());
     }
     window
         .set_zoom(f64::from(percent) / 100.0)
         .map_err(|e| e.to_string())?;
-    if persist == Some(true) {
-        if let Some(profile) = window.try_state::<dev::Profile>() {
-            if let Err(e) = profile.save_zoom(percent) {
-                eprintln!("개발 배율 저장 실패: {e}");
-            }
-        }
+    if window.label() == "main" {
+        window.state::<Workspace>().app_zoom.store(percent, std::sync::atomic::Ordering::Release);
     }
-    Ok(())
+    // A failed write must not roll back a successfully applied WebView zoom.
+    Ok(persist != Some(true) || save_dev_zoom(window, percent).is_ok())
+}
+
+#[tauri::command]
+fn save_dev_zoom(window: WebviewWindow, percent: u16) -> Result<(), String> {
+    if window.label() != "main" || !(50..=200).contains(&percent) || percent % 10 != 0 {
+        return Err("INVALID_REQUEST".into());
+    }
+    window
+        .try_state::<dev::Profile>()
+        .ok_or("DEV_UNAVAILABLE")?
+        .save_zoom(percent)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -222,6 +253,8 @@ fn ai_data_guide() -> &'static str {
 
 #[cfg(not(test))]
 fn main() {
+    #[cfg(all(windows, feature = "desktop"))]
+    ci_webview::install();
     let arg = std::env::args_os().nth(1);
     let compare = arg.as_deref() == Some(std::ffi::OsStr::new("--compare"));
     let preview = cfg!(feature = "preview-start")
@@ -250,33 +283,83 @@ fn main() {
     });
     builder
         .manage(workspace)
+        .manage(updates::Pending::default())
+        .plugin(tauri_plugin_updater::Builder::new()
+            .pubkey(include_str!("../updater.pub").trim()).build())
+        .manage(tray::Hidden::default())
+        .on_menu_event(tray::menu)
         .manage(desktop::Bridge::default())
         .invoke_handler(tauri::generate_handler![
+            updates::update_info,
+            updates::update_check,
+            updates::update_prepare,
+            updates::update_cancel,
             desktop::control_ready,
             desktop::control_take,
             desktop::control_reply,
             open_detail,
             caption::caption_action,
+            window_snap::set_snap_distance,
+            window_snap::set_window_behavior,
             caption::caption_layout,
+            workspace::codex::codex_focus,
+            workspace::codex::codex_status,
+            workspace::codex::codex_connect,
+            workspace::codex::codex_send,
             workspace::settings_window,
             workspace::workspace_close,
             set_app_zoom,
+            save_dev_zoom,
             dev_zoom,
             ai_data_guide,
             workspace::choose_folder,
             workspace::save_personal,
+            workspace::import_settings,
+            workspace::open_canvas_folder,
             workspace::refresh_folder,
             workspace::open_article,
             workspace::navigation::navigate_article,
             workspace::navigation::return_to_origin,
+            workspace::body::save_article_body,
+            workspace::notes::edit_article_note,
+            workspace::deletion::preview_article_delete,
+            workspace::deletion::delete_article_note,
+            workspace::body::travel_article_body,
+            workspace::body::release_article_edit,
+            workspace::body::set_article_editing,
+            workspace::reader::article_embed,
+            workspace::reader::article_image,
+            workspace::reader::save_reader_width,
+            workspace::reader::finish_article_edit,
+            workspace::navigation::palette_window,
             workspace::read_article
         ])
         .on_window_event(move |w, event| {
             #[cfg(windows)]
-            match event {
-                tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
-                    let workspace = w.state::<Workspace>();
-                    if workspace.flush_before_close.load(Ordering::Acquire) {
+            let explicit_close = matches!(event, tauri::WindowEvent::CloseRequested { .. })
+                && w.label().starts_with("reader-")
+                && w.state::<Workspace>().take_explicit_close(w.label());
+            #[cfg(windows)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                use workspace::CloseStep;
+                let tray = w.label() == "main" && w.app_handle().tray_by_id(tray::ID).is_some();
+                match w.state::<Workspace>().close_step(w.label(), tray) {
+                    CloseStep::Hide => {
+                        api.prevent_close();
+                        tray::hide(w.app_handle());
+                        return;
+                    }
+                    CloseStep::Edit(label, resume_main) => {
+                        api.prevent_close();
+                        if resume_main {
+                            if let Some(main) = w.get_webview_window("main") {
+                                let _ = main.eval("window.dispatchEvent(new CustomEvent('workspace-close-failed',{detail:'세부 문서 편집을 확인해 주세요.'}))");
+                            }
+                        }
+                        workspace::reader::request_close(w.app_handle(), w.label(), &label);
+                        return;
+                    }
+                    CloseStep::Flush => {
                         if let Some(main) = w.get_webview_window("main") {
                             if main.eval("window.dispatchEvent(new Event('workspace-close'))").is_ok() {
                                 api.prevent_close();
@@ -284,6 +367,13 @@ fn main() {
                             }
                         }
                     }
+                    CloseStep::Proceed => {}
+                }
+            }
+            #[cfg(windows)]
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
+                    let workspace = w.state::<Workspace>();
                     if let Some(session) = w.try_state::<sessions::Session>() {
                         if let Err(reason) = session.finish() {
                             api.prevent_close();
@@ -296,7 +386,9 @@ fn main() {
                     }
                 }
                 tauri::WindowEvent::CloseRequested { .. } if w.label().starts_with("reader-") => {
-                    if w.is_focused().unwrap_or(false) {
+                    if explicit_close || w.is_focused().unwrap_or(false)
+                        || w.get_webview_window(w.label()).as_ref().is_some_and(desktop::focused)
+                    {
                         let _ = workspace::navigation::restore_origin(w.app_handle(), w.label());
                     }
                 }
@@ -329,9 +421,18 @@ fn main() {
                     .dev_url
                     .as_ref()
                     .and_then(|url| url.port())
-                    .ok_or("Rulegraph 개발 실행기를 사용하세요.")?;
+                    .ok_or("Z3 Rulebook 개발 실행기를 사용하세요.")?;
                 app.manage(dev::Profile::load(&config.identifier, port)?);
             }
+            let zoom = app.try_state::<dev::Profile>().and_then(|dev| dev.zoom())
+                .or_else(|| app.state::<Workspace>().startup_zoom())
+                .unwrap_or(100);
+            // Tauri centers a window without an explicit position on the primary monitor.
+            let work = app.primary_monitor().ok().flatten().map(|screen| {
+                let area = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+                (area.width, area.height)
+            });
+            let (width, height) = main_size(zoom, work);
             let dashboard = dev::window(
                 app,
                 "main",
@@ -344,14 +445,14 @@ fn main() {
                     .into(),
                 ),
                 if preview {
-                    "Rulegraph — 발전 설비"
+                    "Z3 Rulebook — 발전 설비"
                 } else {
-                    "Rulegraph"
+                    "Z3 Rulebook"
                 },
             )
             .zoom_hotkeys_enabled(false)
-            .inner_size(1216., 746.)
-            .min_inner_size(680., 510.)
+            .inner_size(width, height)
+            .min_inner_size(width.min(680.), height.min(510.))
             .center()
             .prevent_overflow()
             .build()?;
@@ -362,8 +463,13 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Rulegraph startup failed");
+        .build(tauri::generate_context!())
+        .expect("Z3 Rulebook startup failed")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                updates::on_exit(app);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -393,6 +499,35 @@ mod tests {
         for invalid in ["", "main", "../detail.html", "https://example.com"] {
             assert!(document_title(invalid).is_none());
         }
+    }
+
+    #[test]
+    fn main_window_scales_once_inside_the_logical_work_area() {
+        assert_eq!(main_size(100,None),(1440.,900.));
+        assert_eq!(main_size(50,None),(1216.,746.));
+        assert_eq!(main_size(150,Some((3200.,1800.))),(2160.,1350.));
+        assert_eq!(main_size(200,Some((2560.,1392.))),(2355.,1280.));
+        let dpi=1.5;
+        assert_eq!(main_size(200,Some((2560./dpi,1392./dpi))),(1570.,853.));
+        assert_eq!(main_size(200,Some((1080.,1872.))),(993.,1722.));
+        assert_eq!(main_size(100,Some((700.,530.))),(680.,510.));
+        assert_eq!(main_size(200,Some((640.,480.))),(640.,480.));
+    }
+
+    #[test]
+    fn main_window_uses_restored_folder_zoom_before_the_webview_loads() {
+        let tmp=tempfile::tempdir().unwrap();
+        let base=tmp.path().join("profile");
+        let root=tmp.path().join("data");
+        std::fs::create_dir(&root).unwrap();
+        let session=sessions::Session::start(&base,None).unwrap().session;
+        let target=sessions::FolderRef::capture(&root).unwrap();
+        let mut settings=personal::Store::local_settings(&target.path,session.local_root()).unwrap();
+        settings.save(personal::Change::AppZoom(160)).unwrap();
+        let ws=Workspace::default();
+        assert_eq!(ws.startup_zoom(),None);
+        ws.select_installed(target,None,Some(&session)).unwrap();
+        assert_eq!(ws.startup_zoom(),Some(160));
     }
 
     #[test]

@@ -1,8 +1,8 @@
-import { expect, test, vi } from "vitest";
-import { mount, find } from "./fixture.js";
+import { beforeEach, expect, test, vi } from "vitest";
+import { mountPage, find } from "./page-fixture.js";
 
-const ipc = mount("workspace.html", "main");
-await import("../../src/workspace.js");
+const ipc = mountPage("workspace.html", "main");
+beforeEach(async () => { await import("../../src/workspace.js"); });
 const { locate, vacant } = await import("../../src/board.js");
 const nodes = ["a", "b", "d", "e"].map((id, i) => ({
   id,
@@ -147,12 +147,11 @@ test("switching folders keeps the current view until another folder opens", asyn
   expect(find("#folder").hidden).toBe(false);
   expect(find("#folder").textContent).toBe("발전 설비");
   find("[data-list=a]").click();
-  const filter = find("#find");
-  filter.value = "증기";
-  filter.dispatchEvent(new Event("input"));
+  find("[data-group=설비]").click();
+  expect(find("#find")).toBeNull();
   const checkOriginal = () => {
     expect(find("#folder").textContent).toBe("발전 설비");
-    expect(filter.value).toBe("증기");
+    expect(find("[data-group=설비]").ariaExpanded).toBe("false");
     expect(find(".rg-active").dataset.el).toBe("a");
     expect(count(".rg-vertex")).toBe(3);
   };
@@ -180,9 +179,9 @@ test("switching folders keeps the current view until another folder opens", asyn
   });
   expect(change.textContent.trim()).toBe("폴더 변경");
   expect(find("#folder").textContent).toBe("제작 실험");
-  expect(document.title).toBe("제작 실험 — Rulegraph");
+  expect(document.title).toBe("제작 실험 — Z3 Rulebook");
   expect(find("#rg-lib").textContent).toContain("광석");
-  expect(filter.value).toBe("");
+  expect(find("[data-group=설비]").ariaExpanded).toBe("true");
   expect(count(".rg-vertex, .rg-mark, .rg-active")).toBe(0);
   expect(find("#summary").textContent).toBe("결과 없음");
   expectIdleFooter();
@@ -193,10 +192,14 @@ test("search, direct neighbours, one hub for a three-way rule, and navigation", 
   expect(count(".rg-vertex")).toBe(0);
   expect(count(".rg-lib-item .flag")).toBe(3);
   expect(count(".entry-name small")).toBe(2);
-  const filter = find("#find");
-  filter.value = "석유발";
-  filter.dispatchEvent(new Event("input"));
-  expect(count(".rg-lib-item")).toBe(1);
+  const board = find("#rg-board"), field = find("#palette-query");
+  board.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"f",ctrlKey:true}));
+  field.value = "석유발";
+  field.dispatchEvent(new Event("input"));
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(count("#palette-results [data-result]")).toBe(1);
+  expect(count("#rg-lib .rg-lib-item")).toBe(4);
+  field.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"Escape"}));
   find("[data-list=b]").click();
   expect(count(".rg-vertex")).toBe(3);
   expect(count(".rg-mark")).toBe(1);
@@ -282,6 +285,8 @@ test("new cards occupy empty space and never displace previous nodes", () => {
   expect(vacant({ x: 1, y: -2 }, positions)).toBe(false);
 });
 
+// WORKSPACE.WHEEL keeps its original CI selector. F08-007 routes the Ctrl
+// gesture through the app and leaves plain wheel zoom inside the canvas.
 test("wheel zoom belongs to the canvas, with or without Ctrl", async () => {
   await start({ ...data(), project: "zoom" });
   const board = find("#rg-board");
@@ -305,15 +310,27 @@ test("wheel zoom belongs to the canvas, with or without Ctrl", async () => {
   expect(wheel(find("#rg-lib"), 120)).toBe(false);
   expect(wheel(board, 0)).toBe(false);
   expect(ratio()).toBe("110%");
-  expect(wheel(board, 120, true)).toBe(true);
-  expect(ratio()).toBe("100%");
   expect(ipc.mock.calls.some(([cmd]) => cmd === "set_app_zoom")).toBe(false);
+  expect(wheel(board, 120, true)).toBe(true);
+  expect(ratio()).toBe("110%");
+  expect(wheel(find("#rg-inspect"), -120, true)).toBe(true);
+  expect(wheel(find("#rg-lib"), -120, true)).toBe(true);
+  expect(wheel(board, 120, true)).toBe(true);
+  expect(wheel(board, 0, true)).toBe(false);
+  const {waitForZoom}=await import("../../src/app-zoom.js");
+  await waitForZoom();
+  expect(ipc.mock.calls.filter(([cmd])=>cmd==="set_app_zoom").map(([,args])=>args.percent))
+    .toEqual([90,100,110,100]);
+  expect(ratio()).toBe("110%");
+  expect(wheel(board,120)).toBe(true);
+  expect(ratio()).toBe("100%");
 });
 
 test("the node's own prose and linked definition have separate document targets", async () => {
   const folder = { ...data(), project: "node" };
   folder.docs[0] = {
     ...nodes[0],
+    notes:["guide"],
     intro: {
       definition: "기본 정의",
       description: "설명",
@@ -323,6 +340,7 @@ test("the node's own prose and linked definition have separate document targets"
   await start(folder);
   find("[data-list=a]").click();
   const view = find("#rg-inspect");
+  expect(view.textContent).not.toContain("추가 세부 문서 1개");
   expect(view.textContent).toContain("기본 정의");
   expect(view.textContent).toContain("설명");
   expect(view.textContent).toContain("<img onerror=oops> 본문");

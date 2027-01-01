@@ -44,6 +44,12 @@
   padding: 10px 14px 12px;
   border-bottom: var(--hair);
 }
+/* The typing block spans 15 pitches of 19.05 mm. Compensate for app
+   enlargement at the limit only. Narrow maps keep their available width. */
+.ks-map-head, #shortcut-map {
+  max-inline-size: calc(15 * 0.75in / max(1, var(--app-zoom, 1)));
+  margin-inline: auto;
+}
 .ks-map-head, .ks-legend, .ks-legend span, .ks-toolbar, .ks-field,
 .ks-controls, .ks-bottom, .ks-keys, #shortcut-conflicts div {
   display: flex;

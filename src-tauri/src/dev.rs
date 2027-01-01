@@ -140,7 +140,18 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
         .initialization_script("window.__RULEGRAPH_CONTROL__ = 2;");
     #[cfg(all(windows, feature = "desktop", not(test)))]
     if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {
-        return builder.title(title).initialization_script(&script.0);
+        let builder = if let Some(data) = crate::sessions::portable_data() {
+            builder.data_directory(data.join("WebView2"))
+        } else {
+            builder
+        };
+        let focus = app
+            .try_state::<crate::sessions::Session>()
+            .is_none_or(|session| session.initial_focus(&label));
+        return builder
+            .focused(focus)
+            .title(title)
+            .initialization_script(&script.0);
     }
     let Some(profile) = app.try_state::<Profile>() else {
         return builder.title(title);
@@ -180,18 +191,19 @@ mod tests {
 
     #[test]
     fn dev_main_shows_only_the_task_but_readers_keep_the_document() {
-        let task = "F13 단축키 설정";
-        for port in [1420, 1421] {
-            let suffix = format!(" [{task} · {port}]");
-            assert_eq!(window_title("main", "Rulegraph", task, &suffix), task);
-            assert_eq!(
-                window_title("main", "Rulegraph — 발전 설비", task, &suffix),
-                task
-            );
-            assert_eq!(
-                window_title("reader-1", "출력 상한 — Rulegraph", task, &suffix),
-                format!("출력 상한 — Rulegraph{suffix}")
-            );
+        for task in ["F13 단축키 설정", "F15 제목 표시줄", "Rulegraph · main c890073"] {
+            for port in [1420, 1421] {
+                let suffix = format!(" [{task} · {port}]");
+                assert_eq!(window_title("main", "Z3 Rulebook", task, &suffix), task);
+                assert_eq!(
+                    window_title("main", "Z3 Rulebook — 발전 설비", task, &suffix),
+                    task
+                );
+                assert_eq!(
+                    window_title("reader-1", "출력 상한 — Z3 Rulebook", task, &suffix),
+                    format!("출력 상한 — Z3 Rulebook{suffix}")
+                );
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-import { $, $$, e, ic, root, shortcuts } from "./common.js";
+import { $, $$, root, shortcuts } from "./common.js";
 import { selectedItems, orderedClaims, isClaim } from "./selection.js";
 import {
   emptyPins,
@@ -7,9 +7,11 @@ import {
   status,
   placement,
   reconcilePins,
+  removePins,
   togglePins,
 } from "./favorite-model.js";
 import { installFavoriteList } from "./favorite-list.js";
+import { pinHistory } from "./pin-history.js";
 
 function validPoint(p) {
   return (
@@ -34,6 +36,7 @@ function validPoint(p) {
 // Only the main window writes. Reader windows request operations on a
 // project-specific channel and receive their own document's marks.
 export function installFavorites({
+  codexAction,
   current,
   graph,
   list,
@@ -45,11 +48,22 @@ export function installFavorites({
   blocked,
 }) {
   let model = emptyPins(),
+    pinRevision,
     project,
     readOnly = false,
     channel,
     sources = {};
   const pending = new Map();
+  const receipts = new Map();
+  const edits = pinHistory({
+    current: () => model,
+    blocked: () => readOnly || !active(),
+    publish(next) {
+      clearFeedback();
+      publish(reconcilePins(next, byId(), sources));
+    },
+  });
+  window.addEventListener("rulegraph-released", ev => receipts.delete(ev.detail));
   const deferred = new Map();
   let wake;
   const byId = () => current().index.byId;
@@ -71,27 +85,7 @@ export function installFavorites({
   function matches(item) {
     return model.items.some((p) => pinKey(p) === pinKey(item));
   }
-  function star(doc) {
-    return (
-      '<button class="pin-star" data-star="' +
-      e(doc.id) +
-      '" aria-pressed="' +
-      matches(doc) +
-      '" title="' +
-      e(doc.name) +
-      ' 즐겨찾기" aria-label="' +
-      e(doc.name) +
-      ' 즐겨찾기">' +
-      ic("star") +
-      "</button>"
-    );
-  }
   function paint() {
-    for (const b of $$("[data-star]")) {
-      const d = byId().get(b.dataset.star);
-      b.disabled = readOnly;
-      b.setAttribute("aria-pressed", String(!!d && matches(d)));
-    }
     panel.render();
   }
   function sync(label) {
@@ -99,40 +93,64 @@ export function installFavorites({
       type: "state",
       label,
       revision: current().catalog.revision,
+      pinRevision,
       readOnly,
       keys: model.items.filter((p) => !p.lost).map(pinKey),
     });
   }
   function publish(next) {
     model = next;
+    pinRevision = crypto.randomUUID();
     if (!readOnly) current().writer?.edit("pins", model);
     paint();
     sync();
   }
-  function change(next, message) {
+  function change(next, message, reader) {
     if (readOnly) {
       report("개인 기록을 복구한 뒤 폴더를 다시 열어 주세요.");
       return;
     }
     if (JSON.stringify(next) === JSON.stringify(model)) return;
-    history.recordPins(model, next, (view) => {
-      clearFeedback();
-      publish(reconcilePins(view, byId(), sources));
-    });
+    const command = message?.startsWith("즐겨찾기 추가") ? "고정 추가" :
+      message?.startsWith("즐겨찾기 해제") ? "고정 해제" : message || "폴더 접기·펼치기";
+    const step = edits.capture(next, command);
+    if (reader) {
+      const token = crypto.randomUUID();
+      if (!receipts.has(reader)) receipts.set(reader,new Map());
+      const entries=receipts.get(reader);
+      for (const [id,entry] of entries) if (entry.undone) entries.delete(id);
+      entries.set(token,step);
+      if (entries.size>256) entries.delete(entries.keys().next().value);
+      channel.postMessage({type:"record", label:reader, token, command});
+    } else history.recordPins(step);
     publish(next);
     if (message) report(message);
   }
-  function command(items) {
+  function toggle(items, reader) {
     const missing = items.filter((p) => !matches(p));
     const action = missing.length ? "추가" : "해제";
     const label = "즐겨찾기 " + action + " " + (missing.length || items.length) + "개";
-    return ["favorite", label, () => change(togglePins(model, items), label)];
+    change(togglePins(model, items), label, reader);
+  }
+  const changedNotice = "즐겨찾기가 변경됐습니다. 해제할 항목을 다시 선택하세요.";
+  function unpinAction(items = selected(true), action = "favorite") {
+    if (readOnly || !items.length || !items.every(matches)) return null;
+    const label = "즐겨찾기 해제 " + items.length + "개";
+    const seen = pinRevision;
+    return [
+      action,
+      label,
+      () => {
+        if (pinRevision !== seen) return report(changedNotice);
+        change(removePins(model, items), label);
+      },
+    ];
   }
   function selected(graphOnly = false) {
     const { state, index, problems } = current();
-    const picks = graphOnly
+    const picks = graphOnly || $("#library").hidden
       ? null
-      : (panel.selection() ?? (!$("#favorite-panel").hidden ? null : list.picked()));
+      : (panel.selection() ?? ($("#elements-tab").getAttribute("aria-selected") === "true" ? list.picked() : null));
     if (picks) return picks.map((p) => (typeof p === "string" ? shortcut(index.byId.get(p)) : p));
     const { nodes, claims } = selectedItems(state);
     const ids = index.listOrder.filter((id) => nodes.has(id));
@@ -170,6 +188,7 @@ export function installFavorites({
   const panel = installFavoriteList({
     get: () => ({ model, readOnly, ...current() }),
     change,
+    unpinAction,
     menu,
     list,
     graph,
@@ -190,12 +209,6 @@ export function installFavorites({
     },
     true,
   );
-  root.addEventListener("click", (ev) => {
-    const button = ev.target.closest("[data-star]");
-    if (!button || !active()) return;
-    const doc = byId().get(button.dataset.star);
-    if (doc) command([shortcut(doc)])[2]();
-  });
   root.addEventListener("contextmenu", (ev) => {
     const button = ev.target.closest("[data-list],[data-rule]");
     if (!button || button.disabled || !active()) return;
@@ -203,16 +216,28 @@ export function installFavorites({
     const id = button.dataset.list || button.dataset.rule;
     const picks = selected(),
       item = byId().get(id);
-    if (item)
-      menu.open({ x: ev.clientX, y: ev.clientY, previous: button }, item.name, [
-        command(picks.some((p) => p.id === id && !p.point) ? picks : [shortcut(item)]),
-      ]);
+    if (!item) return;
+    const targets = picks.some(p=>p.id===id && !p.point) ? picks : [shortcut(item)];
+    const actions = [unpinAction(targets),codexAction(targets.map(p=>p.id))].filter(Boolean);
+    menu.open({ x: ev.clientX, y: ev.clientY, previous: button }, item.name, actions);
   });
+  // A preview card is not part of the sheet selection. Its focused menu
+  // accepts the configured favorite shortcut without committing the card.
+  function preview() {
+    const doc = menu.previewNode();
+    return doc && byId().get(doc.id) === doc ? doc : null;
+  }
   shortcuts.commands.register({
     id: "favorites.toggle",
     title: "즐겨찾기 추가·해제",
-    enabled: (ctx) => ctx.rulesView && !ctx.recentFocused && !readOnly && !ctx.menuOpen && active() && selected().length > 0,
-    run: () => command(selected())[2](),
+    enabled: (ctx) => ctx.rulesView && !ctx.recentFocused && !readOnly && active() &&
+      (ctx.menuOpen ? !!preview() : selected().length > 0),
+    run: () => {
+      const doc = preview();
+      if (!doc) return toggle(selected());
+      menu.close(true);
+      toggle([shortcut(doc)]);
+    },
   });
 
   // A reader may resolve an off-budget anchor during a dialog or drag.
@@ -243,6 +268,14 @@ export function installFavorites({
   }
   function receive({ data }) {
     if (!data || !project) return;
+    if (data.type==="release-all") {
+      receipts.delete(data.label);
+      return;
+    }
+    if (data.type === "release") {
+      receipts.get(data.label)?.delete(data.token);
+      return;
+    }
     if (data.type === "ready") {
       sync(data.label);
       if (data.revision === current().catalog.revision && pending.has(data.label))
@@ -278,10 +311,20 @@ export function installFavorites({
     }
     settleLocations();
     if (data.type === "undo" || data.type === "redo") {
-      history.travelPins(data.type === "redo");
+      const {label,token}=data;
+      const step=receipts.get(label)?.get(token);
+      const redo=data.type==="redo";
+      try {
+        if (!step || !!step.undone !== redo) throw Error("고정 기록 확인 필요");
+        step.apply(redo);
+        step.undone=!redo;
+        channel.postMessage({type:"applied",label,token,redo});
+      } catch (err) {
+        channel.postMessage({type:"error",label,token,message:err.message});
+      }
       return;
     }
-    if (data.type !== "toggle" && data.type !== "repair") return;
+    if (!["toggle", "repair", "unpin"].includes(data.type)) return;
     const { item } = data,
       doc = byId().get(item?.id);
     // Require Q14's synchronized revision and the document versions captured
@@ -319,6 +362,11 @@ export function installFavorites({
       }
       target = { ...target, kind: "position", origin: origin.id, point: item.point };
     }
+    if (data.type === "toggle" && typeof data.expected === "boolean" && matches(target)!==data.expected) {
+      sync(data.label);
+      channel.postMessage({type:"error",label:data.label,message:"다른 창에서 고정 상태가 변경되었습니다."});
+      return;
+    }
     if (data.type === "repair") {
       const old = model.items.find((p) => p.lost && pinKey(p) === data.key);
       if (
@@ -337,6 +385,7 @@ export function installFavorites({
       change(
         { ...model, items: model.items.map((p) => (p === old ? { ...target, folder: p.folder } : p)) },
         "즐겨찾기 위치 재지정",
+        data.label,
       );
       channel.postMessage({ type: "repaired", label: data.label });
     } else if (model.items.some((p) => p.lost && pinKey(p) === pinKey(target))) {
@@ -345,7 +394,15 @@ export function installFavorites({
         label: data.label,
         message: "위치 유실 항목을 열어 새 위치를 지정하세요.",
       });
-    } else command([target])[2]();
+    } else if (data.type === "unpin") {
+      // A document revision can stay unchanged across an unpin and re-pin.
+      if (data.pinRevision !== pinRevision) {
+        sync(data.label);
+        channel.postMessage({ type: "error", label: data.label, message: changedNotice });
+        return;
+      }
+      change(removePins(model, [target]), "즐겨찾기 해제 1개", data.label);
+    } else toggle([target], data.label);
     if (!current().writer)
       channel.postMessage({ type: "error", label: data.label, message: "이번 창에서만 유지됩니다." });
   }
@@ -354,10 +411,13 @@ export function installFavorites({
       clearFeedback();
       channel?.close();
       pending.clear();
+      receipts.clear();
+      edits.clear();
       deferred.clear();
       clearTimeout(wake);
       project = data.project;
       model = data.personal?.pins || emptyPins();
+      pinRevision = crypto.randomUUID();
       readOnly = !!data.personal?.pinsReadOnly;
       if (readOnly)
         model = { ...model, folders: model.folders.map((f) => ({ ...f, collapsed: false })) };
@@ -385,9 +445,10 @@ export function installFavorites({
   return {
     bind,
     paint,
-    star,
     report,
-    command: () => command(selected(true)),
+    unpinAction,
+    selectedIds:()=>selected().filter(p=>!p.point).map(p=>p.id),
+    previewUnpin: doc => unpinAction([shortcut(doc)]),
     cancel: panel.cancel,
     dragging: panel.dragging,
   };

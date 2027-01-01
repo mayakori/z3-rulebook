@@ -3,6 +3,7 @@ const {
   base,
   boot,
   attach,
+  assertPeerWindow,
   children,
   cleanup,
   processes,
@@ -12,6 +13,7 @@ const {
   ps,
   selectFolder,
   state,
+  checkWorkspaceSearch,
   snapshot,
   note,
   fmt,
@@ -26,6 +28,7 @@ const fs = require("node:fs"),
 const { setTimeout: delay } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 const { profiles, releaseEvidence } = require("./lifetime.cjs");
+const { checkWebview } = require("./webview.cjs");
 const { execFileSync } = require("node:child_process");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
 const kernel = ffi.load("kernel32.dll");
@@ -75,11 +78,19 @@ async function check(name, iteration, fn) {
   save();
   try {
     await fn(row);
+    checkWebview(global.runFolder);
     row.status = "PASS";
     note(name, iteration, "PASS");
   } catch (e) {
     row.status = "FAIL";
-    row.failure = e.message.slice(0, 500);
+    // Playwright can also fail outside our wait loop. Keep the runtime cause first.
+    let reason = e.message;
+    try {
+      checkWebview(global.runFolder);
+    } catch (cause) {
+      if (!reason.includes(cause.message)) reason = cause.message + " / " + reason;
+    }
+    row.failure = reason.slice(0, 500);
     throw e;
   } finally {
     row.finished = stamp();
@@ -157,9 +168,8 @@ async function startPair(label) {
 async function assertPeer(s, prior) {
   assert.equal(await nonce(s), s.nonce);
   assert.ok(alive(s.pid) && alive(s.proc.pid) && alive(s.procID));
-  assert.ok(
-    children(s.pid).some((w) => w.visible && fmt(w.h) === fmt(s.handle) && w.title.includes(s.tag)),
-  );
+  assertPeerWindow(s);
+  assert.equal(await s.page.title(),s.title,"peer WebView title changed");
   assert.equal(hash(s.exe), s.apphash);
   const result = await state(s);
   assert.deepEqual(result, prior, "peer state");
@@ -219,7 +229,7 @@ async function changeLayout(s) {
   await p.mouse.move(cx + 34, cy + 19, { steps: 6 });
   await p.mouse.up();
   await wait("drag", async () => JSON.stringify((await state(s)).nodes) !== JSON.stringify(old.nodes));
-  await p.locator("#find").fill("증기");
+  await checkWorkspaceSearch(p);
   await p.locator("[data-camera=in]").click();
   await wait("camera zoom", async () => (await state(s)).camera !== old.camera);
 }

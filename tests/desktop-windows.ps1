@@ -62,7 +62,7 @@ $desktop = $automation::RootElement
 function Wait-RulegraphItem([scriptblock]$Probe, [string]$Description) {
     $end = [DateTime]::UtcNow.AddSeconds(25)
     do {
-        if ($process.HasExited) { throw "Rulegraph exited before $Description" }
+        if ($process.HasExited) { throw "Z3 Rulebook exited before $Description" }
         $result = & $Probe
         if ($result) { return $result }
         Start-Sleep -Milliseconds 120
@@ -102,9 +102,9 @@ try {
 
 try {
     $ownProcess = [System.Windows.Automation.PropertyCondition]::new($automation::ProcessIdProperty, $process.Id)
-    $main = Wait-RulegraphItem { Get-RulegraphWindow 'Rulegraph — 발전 설비' } 'dashboard'
-    $left = Wait-RulegraphItem { Get-RulegraphWindow '출력 상한 — Rulegraph' } 'power limit'
-    $right = Wait-RulegraphItem { Get-RulegraphWindow '강화 효과 — Rulegraph' } 'upgrade'
+    $main = Wait-RulegraphItem { Get-RulegraphWindow 'Z3 Rulebook — 발전 설비' } 'dashboard'
+    $left = Wait-RulegraphItem { Get-RulegraphWindow '출력 상한 — Z3 Rulebook' } 'power limit'
+    $right = Wait-RulegraphItem { Get-RulegraphWindow '강화 효과 — Z3 Rulebook' } 'upgrade'
     $handles = @($main, $left, $right) | ForEach-Object { $_.Current.NativeWindowHandle }
     if ($handles -contains 0 -or ($handles | Sort-Object -Unique).Count -ne 3) {
         throw 'Expected three distinct top-level window handles.'
@@ -125,16 +125,16 @@ try {
     $leftControls.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
     $null = Wait-RulegraphItem { $leftControls.Current.WindowVisualState -eq 'Normal' } 'restore'
     $leftControls.Close()
-    $null = Wait-RulegraphItem { -not (Get-RulegraphWindow '출력 상한 — Rulegraph') } 'closing one window'
+    $null = Wait-RulegraphItem { -not (Get-RulegraphWindow '출력 상한 — Z3 Rulebook') } 'closing one window'
     (Get-RulegraphControls $main).Close()
-    $null = Wait-RulegraphItem { -not (Get-RulegraphWindow 'Rulegraph — 발전 설비') } 'closing dashboard'
+    $null = Wait-RulegraphItem { -not (Get-RulegraphWindow 'Z3 Rulebook — 발전 설비') } 'closing dashboard'
     if ($right.Current.NativeWindowHandle -ne $handles[2]) { throw 'Other detail window lost.' }
     Write-Output 'PASS independent minimize, restore, close, and detail window surviving dashboard close'
 } finally {
     if (!$keep -and !$process.HasExited) {
         foreach ($window in $desktop.FindAll([System.Windows.Automation.TreeScope]::Children, $ownProcess)) {
             try {
-                if ($window.Current.Name -like '*Rulegraph*') { (Get-RulegraphControls $window).Close() }
+                if ($window.Current.Name -like '*Z3 Rulebook*') { (Get-RulegraphControls $window).Close() }
             } catch { Write-Verbose $_ }
         }
         if (!$process.WaitForExit(10000)) { $process.Kill(); throw 'Preview failed to exit normally.' }
