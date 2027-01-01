@@ -28,7 +28,8 @@ export function installSettingsUI(editor, send) {
       if (field === "size") preview(value);
       return;
     }
-    appearance = {...appearance, [field]:value};
+    $("#copy-result").textContent = "";
+    appearance = appearanceOf({...appearance, [field]:value});
     paint();
     send({type:"appearance", appearance});
   }
@@ -51,7 +52,21 @@ export function installSettingsUI(editor, send) {
     $(".sample span").style.fontSize = n + "px";
     $("#drag").textContent = pending ? "놓으면 " + snap(n) + "px로 적용합니다." : "";
   }
+  let importing = false, available = false;
+  for (const id of ["tray","snapping"]) {
+    $("#" + id).onchange = event => change(id, event.target.checked);
+  }
+  $("#copy-all").onclick = () => {
+    if (importing) return;
+    importing = true;
+    $("#copy-all").disabled = true;
+    $("#copy-result").textContent = "설정을 가져오는 중…";
+    send({type:"import-settings"});
+  };
   function paint() {
+    $("#tray").checked = !!appearance.tray;
+    $("#snapping").checked = appearance.snapping !== false;
+    $("#snap").inert = appearance.snapping === false;
     paintAppearance(appearance);
     $("#shortcut-list").style.fontSize = appearance.size === defaults.size ? "" : "var(--size)";
     for (const b of $$("[data-theme]")) pressed(b, b.dataset.theme === appearance.theme);
@@ -136,6 +151,7 @@ export function installSettingsUI(editor, send) {
     if (value !== appearance.snapDistance) change("snapDistance", value);
   }
   function stepDistance(delta) {
+    if (appearance.snapping === false) return;
     setSnapDistance((readSnapDistance() ?? appearance.snapDistance) + delta);
   }
   snapDistance.onfocus = snapDistance.onclick = () => snapDistance.select();
@@ -278,13 +294,15 @@ export function installSettingsUI(editor, send) {
   function selectTab(next, publish = true) {
     if (tab !== next) stopInput();
     tab = next;
-    if (publish) send({type:"tab", tab: tab === tabs[1] ? "shortcut" : "appearance"});
+    if (publish) send({type:"tab", tab: tab.id.slice(0,-4)});
     for (const b of tabs) {
       b.setAttribute("aria-selected", String(b === tab));
       b.tabIndex = b === tab ? 0 : -1;
     }
-    $("#appearance-panel").hidden = tab !== tabs[0];
-    $("#editor").hidden = tab !== tabs[1];
+    $("#preferences").hidden = tab === tabs[2];
+    $("#general-panel").hidden = tab !== tabs[0];
+    $("#appearance-panel").hidden = tab !== tabs[1];
+    $("#editor").hidden = tab !== tabs[2];
     $("#shortcut-panel").hidden = $("#editor").hidden;
     tab.focus({ preventScroll: true });
   }
@@ -292,7 +310,7 @@ export function installSettingsUI(editor, send) {
     b.onclick = () => selectTab(b);
     b.onkeydown = (ev) => {
       if (ev.isComposing || ev.defaultPrevented) return;
-      const next = { ArrowUp: tabs[1 - tabs.indexOf(b)], ArrowDown: tabs[1 - tabs.indexOf(b)], Home: tabs[0], End: tabs[1] };
+      const next = { ArrowUp: tabs[(tabs.indexOf(b)+2)%3], ArrowDown: tabs[(tabs.indexOf(b)+1)%3], Home: tabs[0], End: tabs[2] };
       if (Object.hasOwn(next, ev.key)) {
         ev.preventDefault();
         selectTab(next[ev.key]);
@@ -317,7 +335,22 @@ export function installSettingsUI(editor, send) {
   return {
     feedback,
     stopInput,
+    imported(text) {
+      importing = false;
+      $("#copy-all").disabled = !available;
+      $("#copy-result").textContent = text;
+    },
     show(data, fresh) {
+      if (fresh) {
+        importing = false;
+        $("#copy-result").textContent = "";
+      }
+      $("#tray").disabled = !data.folder;
+      available = !!data.writable && !!data.previousFolder;
+      $("#copy-all").disabled = importing || !available;
+      $("#copy-info").textContent = !data.folder ? "먼저 데이터 폴더를 열어 주세요."
+        : !data.writable ? "현재 폴더에 설정을 저장할 수 없습니다."
+        : data.previousFolder ? data.previousFolder + " → " + data.folder : "설정을 가져올 직전 폴더가 없습니다.";
       appearance = appearanceOf(data.appearance);
       percent = data.zoom ?? currentZoom();
       $("#scope").textContent = data.writable ? (data.folder || "") + " · 자동 저장" : "이 창에만 적용";
@@ -325,8 +358,8 @@ export function installSettingsUI(editor, send) {
         zoomDraft = undefined;
         if (window.__RULEGRAPH_SETTINGS__) sheet.dataset.independent = "true";
         editor.open();
-        selectTab(data.tab === "shortcut" ? tabs[1] : tabs[0], false);
-        $(".appearance-scroll").scrollTop = $("#shortcut-panel").scrollTop = 0;
+        selectTab(tabs.find(b => b.id === data.tab + "-tab") ?? tabs[0], false);
+        $("#general-panel").scrollTop = $("#appearance-panel").scrollTop = $("#shortcut-panel").scrollTop = 0;
       }
       paint();
     },

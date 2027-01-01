@@ -37,7 +37,7 @@ tauri = { version = "2", default-features = false, features = ["test"] }
 
 [features]
 default = ["desktop", "custom-protocol"]
-desktop = ["dep:tauri-build", "tauri/default", "dep:rfd"]
+desktop = ["dep:tauri-build", "tauri/default", "tauri/tray-icon", "dep:rfd"]
 preview-start = []
 custom-protocol = ["tauri/custom-protocol"]
 

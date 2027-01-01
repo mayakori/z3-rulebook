@@ -10,6 +10,8 @@ export const stack = font => font === defaults.font
 
 export function appearanceOf(raw) {
   return {
+    ...(raw?.tray === true && {tray:true}),
+    ...(raw?.snapping === false && {snapping:false}),
     theme: ["light", "dark"].includes(raw?.theme) ? raw.theme : defaults.theme,
     font: ["Malgun Gothic", "Gulim", "Segoe UI"].includes(raw?.font) ? raw.font : defaults.font,
     size: Number.isInteger(raw?.size) && raw.size >= 8 && raw.size <= 36 && raw.size % 2 === 0

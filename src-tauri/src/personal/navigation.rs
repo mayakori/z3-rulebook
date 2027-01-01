@@ -54,9 +54,15 @@ pub(super) fn valid_workspace(mut value: Value) -> bool {
         let Some(active) = nav["active"].as_u64() else {
             return false;
         };
-        if nav.as_object().is_none_or(|o| o.len() != 3)
+        let links = nav.get("links");
+        if nav.as_object().is_none_or(|o| o.len() != 3 + usize::from(links.is_some()))
             || nav["version"] != 1
             || active >= tabs.len() as u64
+            || links.is_some_and(|v| v.as_array().is_none_or(|a| {
+                a.len() != tabs.len() || a.iter().any(|id| {
+                    !id.is_null() && !id.as_str().is_some_and(canvases::valid_id)
+                })
+            }))
         {
             return false;
         }
@@ -68,7 +74,9 @@ pub(super) fn valid_workspace(mut value: Value) -> bool {
                 return false;
             }
             for (depth, item) in sheets.iter().enumerate() {
-                if item.as_object().is_none_or(|o| o.len() != 2)
+                let canvas = item.get("canvasId");
+                if item.as_object().is_none_or(|o| o.len() != 2 + usize::from(canvas.is_some()))
+                    || canvas.is_some_and(|id| !id.as_str().is_some_and(canvases::valid_id))
                     || (if depth == 0 {
                         item.get("center") != Some(&Value::Null)
                     } else {

@@ -1,6 +1,24 @@
 //! Q22 uses physical, visible frame coordinates throughout. Only the Windows
 //! adapter translates to and from the invisible resize border.
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+#[tauri::command]
+pub fn set_window_behavior(
+    window: crate::WebviewWindow,
+    snapping: bool,
+    tray: bool,
+    folder: Option<String>,
+) -> Result<(), String> {
+    if window.label() != "main" || (tray && folder.as_deref().is_none_or(str::is_empty)) {
+        return Err("INVALID_REQUEST".into());
+    }
+    ENABLED.store(snapping, Ordering::Relaxed);
+    #[cfg(all(windows, feature = "desktop", not(test)))]
+    crate::tray::configure(&window, tray, folder.as_deref().unwrap_or_default())?;
+    Ok(())
+}
 
 #[cfg(all(windows, feature = "desktop", not(test)))]
 pub(crate) mod native;
@@ -238,6 +256,11 @@ mod tests {
             assert!(set_snap_distance(source, distance).is_err());
             assert_eq!(DISTANCE.load(Ordering::Relaxed), 25);
         }
+        assert!(set_window_behavior(window("reader"), false, false, None).is_err());
+        set_window_behavior(main.clone(), false, false, None).unwrap();
+        assert!(!ENABLED.load(Ordering::Relaxed));
+        set_window_behavior(main.clone(), true, false, None).unwrap();
+        assert!(ENABLED.load(Ordering::Relaxed));
         set_snap_distance(main, DEFAULT_DISTANCE).unwrap();
     }
 

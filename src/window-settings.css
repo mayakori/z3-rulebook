@@ -43,7 +43,7 @@
   font-weight: 660;
   box-shadow: inset 3px 0 var(--main);
 }
-#appearance-panel, #editor {
+#preferences, #editor {
   min-width: 0;
   display: flex;
   flex: 1;
@@ -185,7 +185,7 @@
   white-space: nowrap;
   overflow: auto;
 }
-#appearance-panel .ks-bottom { flex: none; flex-wrap: wrap; }
+#preferences .ks-bottom { flex: none; flex-wrap: wrap; }
 #appearance-status { margin-left: auto; }
 #rg-workbench :is(#appearance-retry,#retry,#choose) { color: var(--main); font-weight: 620; }
 #editor #shortcut-panel { display: flex; flex: 1; min-width: 0; }
@@ -468,3 +468,32 @@
 #rg-workbench.settings-window #shortcut-list { max-height: none; }
 #rg-workbench #settings-sheet .ks-bottom { flex-wrap: wrap; }
 #rg-workbench .settings-layout :is(.appearance-scroll,.ks-map-box,#shortcut-panel,#editor) { min-width: 0; }
+
+#general-panel .option {
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  margin-top:16px; min-height:30px; font-size:var(--body-size, 14px); line-height:1.5;
+}
+#general-panel label.option { cursor:pointer; }
+#rg-workbench #general-panel section > h2 { color:var(--main); }
+#rg-workbench #general-panel input[role=switch] {
+  appearance:none; cursor:pointer; width:36px; height:20px; padding:3px; margin:0;
+  border:0; border-radius:12px; background:var(--soft); flex:none;
+}
+#general-panel input[role=switch]::before {
+  content:""; display:block; width:14px; height:14px; background:white; border-radius:50%;
+}
+#rg-workbench #general-panel input[role=switch]:checked { background:var(--brand); }
+#general-panel input[role=switch]:checked::before { transform:translateX(16px); }
+#rg-workbench #general-panel input:focus-visible { outline-offset:3px; }
+#snap { margin-top:12px; }
+#snap[inert] { opacity:.48; }
+#rg-workbench #general-panel #snap h2 { font-weight:400; font-size:var(--body-size, 14px); }
+#general-panel .option:has(#copy-all) { flex-wrap:wrap; gap:8px; }
+#rg-workbench #copy-all {
+  padding:7px 14px; border-radius:5px; background:var(--brand); color:white;
+  font-weight:600; font-size:13px; flex:none; max-width:100%; white-space:normal;
+}
+#rg-workbench #copy-all:hover:enabled { filter:brightness(1.1); }
+#rg-workbench #copy-all:disabled { opacity:.5; }
+#rg-workbench #general-panel #copy-info { margin-top:4px; font-weight:600; color:var(--ink); }
+#rg-workbench #general-panel #copy-result { color:var(--main); font-weight:600; }

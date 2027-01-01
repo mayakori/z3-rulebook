@@ -59,9 +59,9 @@ test("F13 opens appearance and shortcut tabs before folder selection and filters
   expect(find("#settings .rg-i")).toBeTruthy();
   find("#settings").click();
   expect(sheet().open).toBe(true);
-  expect(all("#settings-sheet [role=tab]").map(b => b.textContent.trim())).toEqual(["외형", "단축키"]);
-  expect(find("#appearance-tab").getAttribute("aria-selected")).toBe("true");
-  expect(document.activeElement).toBe(find("#appearance-tab"));
+  expect(all("#settings-sheet [role=tab]").map(b => b.textContent.trim())).toEqual(["일반", "외형", "단축키"]);
+  expect(find("#general-tab").getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(find("#general-tab"));
   clickTabAndFilter();
   find("#appearance-tab").click();
   expect(find("#shortcut-tab").getAttribute("aria-selected")).toBe("false");
@@ -84,7 +84,7 @@ test("F13 opens a single settings tab before folder selection and filters live c
   expect(new Set(ids())).toEqual(new Set(shortcuts.commands.list().map((c) => c.id)));
   expect(sheet().textContent).not.toContain("갤러리");
   expect(sheet().textContent).not.toContain("저장됨");
-  expect(find("[role=switch]")).toBeNull();
+  expect(find("#shortcut-panel [role=switch]")).toBeNull();
   expect(document.activeElement).toBe(find("#shortcut-tab"));
   mode("name");
   expect(document.activeElement).toBe(find("#shortcut-name"));
@@ -161,8 +161,21 @@ test("F13 key search synchronizes physical presses releases and focus without in
   mode("key");
   expect(document.activeElement).toBe(find("#shortcut-key"));
   expect(press("Control", { ctrlKey: true })).toBe(true);
-  const ctrlCommands = ["app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo", "favorites.toggle", "commandPalette.open", "rule.find", "library.toggle"];
+  const ctrlCommands = [
+    "app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo",
+    "favorites.toggle", "commandPalette.open", "rule.find", "library.toggle", "canvas.new", "canvas.close",
+    ...Array.from({length:8}, (_,i) => "canvas.tab"+(i+1)), "canvas.lastTab", "canvas.save",
+  ];
   expect(ids()).toEqual(ctrlCommands);
+  expect(key("s").dataset.state).toBe("bound");
+  press("Shift", {ctrlKey:true,shiftKey:true});
+  expect(ids()).toEqual(expect.arrayContaining(["canvas.saveAs","canvas.toggleExplorer"]));
+  press("Shift", {ctrlKey:true}, "keyup");
+  expect(key("t").dataset.state).toBe("bound");
+  expect(key("w").dataset.state).toBe("bound");
+  expect(row("canvas.close").textContent).toContain("현재 캔버스 탭 닫기");
+  for (let i=1;i<=9;i++) expect(key(String(i)).dataset.state).toBe("bound");
+  expect(row("canvas.lastTab").textContent).toContain("마지막 캔버스 탭으로 이동");
   expect(key("b").dataset.state).toBe("bound");
   press("Alt", { ctrlKey: true, altKey: true });
   expect(ids()).toEqual([]);
@@ -297,7 +310,7 @@ test("F13 exposes global scope only for eligible commands and preserves the Q20 
   });
   try {
     open();
-    const switches = all("#settings-sheet [role=switch]");
+    const switches = all("#shortcut-panel [role=switch]");
     expect(switches).toHaveLength(1);
     expect(switches[0].getAttribute("aria-checked")).toBe("true");
     switches[0].click();

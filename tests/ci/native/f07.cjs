@@ -169,6 +169,22 @@ single("F07.MULTI", async (app, row, attempt) => {
   assert.deepEqual(await active(), ["o","t"]);
   assert.deepEqual((await layout()).cards, original.cards);
   await shot("label-over-card.png");
+  // c was moved manually. Dragging the selected pair from o must carry c
+  // with t in the graph's own coordinate system, including at 200% app zoom.
+  const carried = await layout();
+  const oilBefore = await centre(o);
+  await p.mouse.move(...oilBefore);
+  await p.mouse.down();
+  try {
+    await p.mouse.move(oilBefore[0]-12,oilBefore[1],{steps:4});
+  } finally {
+    await p.mouse.up();
+  }
+  const dragged = await centre(t), following = await centre(other);
+  assert.ok(Math.abs(dragged[0]-nodeAfter[0])>5);
+  assert.ok(following.every((n,i)=>Math.abs(n-dragged[i])<=1));
+  await p.keyboard.press("Control+z");
+  assert.deepEqual(await layout(),carried);
   await p.keyboard.press("Control+z");
   assert.deepEqual(await layout(), original);
 

@@ -51,3 +51,6 @@ origin = "F03_VIEW.ACK_REVERT@391c549"
 missed = "응답을 잃기 전에 저장한 값과 그 뒤 되돌린 값이 같아도 디스크에는 중간 값이 남을 수 있다."
 rule = "A에서 B로 저장한 뒤 응답 유실 전후에 A로 돌아간다. 같은 대상의 저장 상태를 확인하고, 확인할 수 없으면 마지막 A를 재시도할 때까지 미저장으로 둔다."
 previous = "F03_VIEW.LOST_ACK"
+
+[task.F18]
+topics = ["loss"]

@@ -63,7 +63,7 @@ test("F13 locks both settings panels without disabling window controls", async (
 });
 
 test("F13 switches two tabs and cancels capture without erasing search", () => {
-  expect([...sheet.querySelectorAll("[role=tab]")].map(b=>b.textContent.trim())).toEqual(["외형","단축키"]);
+  expect([...sheet.querySelectorAll("[role=tab]")].map(b=>b.textContent.trim())).toEqual(["일반","외형","단축키"]);
   expect(find("#appearance-panel").hidden).toBe(false);
   expect(find("#shortcut-panel").hidden).toBe(true);
   click("#shortcut-tab");
@@ -83,6 +83,7 @@ test("F13 switches two tabs and cancels capture without erasing search", () => {
 });
 
 test("F13 snap defaults to 12 and edits valid physical distances only", () => {
+  click("#general-tab");
   const input = find("#snap-distance");
   expect(input.value).toBe("12");
   click("#snap-plus");
@@ -270,4 +271,22 @@ test("F13 returning to the window does not restart key search capture", () => {
   expect(field.textContent).toBe(query);
   field.click();
   expect(field.dataset.capturing).toBe("true");
+});
+
+test("F13 general changes behavior and requests one whole import", async () => {
+  click("#general-tab");
+  expect(find("#general-panel").hidden).toBe(false);
+  expect(find("#copy-all").disabled).toBe(true);
+  expect(find("#tray").checked).toBe(false);
+  expect(find("#snapping").checked).toBe(true);
+  await snapshot({writable:true, previousFolder:"재료"});
+  click("#snapping");
+  expect(find("#snap").inert).toBe(true);
+  click("#tray");
+  expect(messages("appearance").at(-1).appearance).toMatchObject({tray:true,snapping:false});
+  expect(find("#copy-info").textContent).toBe("재료 → 발전 설비");
+  expect(find("#copy-all").textContent.trim()).toBe("직전 폴더에서 설정 가져오기");
+  click("#copy-all");
+  click("#copy-all");
+  expect(messages("import-settings")).toEqual([{project:"A",type:"import-settings"}]);
 });

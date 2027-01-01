@@ -143,8 +143,8 @@ test("F08 replacing only the sheet keeps document pin receipts valid",async()=>{
 test("F08 feedback uses one plain command and does not capture text input",async()=>{
   await open();
   find("[data-list=t]").click();
-  find("#find").focus();
-  expect(press("z",find("#find"))).toBe(true);
+  find("#palette-query").focus();
+  expect(press("z",find("#palette-query"))).toBe(true);
   expect(card("t")).toBeTruthy();
   find("#rg-board").focus();
   press("z");
@@ -201,11 +201,17 @@ test("F08 fades the current command before hiding and cancels obsolete completio
 
 test("F08 closing a tab retires only its layout and leaves global pins",async()=>{
   await open();
+  const dialog=find("#unsaved");
+  dialog.showModal=()=>{dialog.open=true;};
+  dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new Event("close"));};
   pinNode("o");
   find("[data-list=t]").click();
   find("#sheet-new").click();
   find("[data-work-tab='0']").click();
-  find("#sheet-close").click();
+  find("[data-close-tab='0']").click();
+  expect(find("#unsaved").open).toBe(true);
+  find('[data-answer="discard"]').click();
+  expect(document.querySelectorAll("[data-work-tab]")).toHaveLength(1);
   press("z");
   find("#favorites-tab").click();
   expect(pins()).toEqual([]);

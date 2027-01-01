@@ -147,12 +147,11 @@ test("switching folders keeps the current view until another folder opens", asyn
   expect(find("#folder").hidden).toBe(false);
   expect(find("#folder").textContent).toBe("발전 설비");
   find("[data-list=a]").click();
-  const filter = find("#find");
-  filter.value = "증기";
-  filter.dispatchEvent(new Event("input"));
+  find("[data-group=설비]").click();
+  expect(find("#find")).toBeNull();
   const checkOriginal = () => {
     expect(find("#folder").textContent).toBe("발전 설비");
-    expect(filter.value).toBe("증기");
+    expect(find("[data-group=설비]").ariaExpanded).toBe("false");
     expect(find(".rg-active").dataset.el).toBe("a");
     expect(count(".rg-vertex")).toBe(3);
   };
@@ -182,7 +181,7 @@ test("switching folders keeps the current view until another folder opens", asyn
   expect(find("#folder").textContent).toBe("제작 실험");
   expect(document.title).toBe("제작 실험 — Rulegraph");
   expect(find("#rg-lib").textContent).toContain("광석");
-  expect(filter.value).toBe("");
+  expect(find("[data-group=설비]").ariaExpanded).toBe("true");
   expect(count(".rg-vertex, .rg-mark, .rg-active")).toBe(0);
   expect(find("#summary").textContent).toBe("결과 없음");
   expectIdleFooter();
@@ -193,10 +192,14 @@ test("search, direct neighbours, one hub for a three-way rule, and navigation", 
   expect(count(".rg-vertex")).toBe(0);
   expect(count(".rg-lib-item .flag")).toBe(3);
   expect(count(".entry-name small")).toBe(2);
-  const filter = find("#find");
-  filter.value = "석유발";
-  filter.dispatchEvent(new Event("input"));
-  expect(count(".rg-lib-item")).toBe(1);
+  const board = find("#rg-board"), field = find("#palette-query");
+  board.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"f",ctrlKey:true}));
+  field.value = "석유발";
+  field.dispatchEvent(new Event("input"));
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(count("#palette-results [data-result]")).toBe(1);
+  expect(count("#rg-lib .rg-lib-item")).toBe(4);
+  field.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"Escape"}));
   find("[data-list=b]").click();
   expect(count(".rg-vertex")).toBe(3);
   expect(count(".rg-mark")).toBe(1);
