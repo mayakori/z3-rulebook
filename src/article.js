@@ -13,6 +13,7 @@ import { installReaderMenu } from "./reader-menu.js";
 import { readerPosition } from "./reader-position.js";
 import { installReaderSearch } from "./reader-search.js";
 import { installReaderNotes, noteTitle } from "./reader-notes.js";
+import { installReaderDelete } from "./reader-delete.js";
 import { mountEditor, refreshEditorSource, renderMarkdown, resolveAnchor, sourceOffset } from "./reader-markdown.js";
 import { watchReaderTheme } from "./reader-theme.js";
 
@@ -58,7 +59,9 @@ function migrate(from,next){
 const position=readerPosition({part:visible,view:()=>view,active:()=>favorites.active()});
 const editor=installReaderHistory({
   current:()=>current,selected,display,paintTabs,notify,migrate,
-  noteActive:()=>notes.active(),noteWriting:()=>notes.writing(),finishNote:()=>notes.commit(),
+  noteActive:()=>notes.active() || deletion.active(),
+  noteWriting:()=>notes.writing() || deletion.writing(),
+  finishNote:()=>deletion.active()?deletion.finish():notes.commit(),
   composing:()=>!!view?.compositionStarted,
   unavailable:()=>unavailable,
   confirmBody({id,body,contentVersion}){
@@ -89,7 +92,7 @@ window.addEventListener("focus",()=>root.classList.remove("window-blurred"));
 const navigation=installReaderNavigation({
   current:()=>current,parts:()=>parts,selected,capture:position.capture,display,notify,blocked,focus,jump,
   beforeNavigate:editor.beforeNavigate,
-  tabClick:(tab,event)=>notes.tabClick(tab,event),
+  tabClick:(tab,event)=>{deletion.interrupt();return notes.tabClick(tab,event);},
   closeSearch:()=>palette.close({restore:true}),pendingRepair:()=>favorites.pendingRepair(),
   select(next,page){
     menu.close();
@@ -120,10 +123,14 @@ const palette=installPalette({
   readerSearch:search,current:()=>({data:current}),menu,notify,
   blocked:()=>!revision || blocked() || navigation.pending(),
 });
+const noteBlocked=()=>blocked() || navigation.pending() || unavailable || !!view?.compositionStarted ||
+  palette.isOpen() || menu.visible();
 const notes=installReaderNotes({
   current:()=>current,parts:()=>parts,selected,editor,navigation,display,paintTabs,focus,notify,
-  revealTab:()=>fitTabs(true),
-  blocked:()=>blocked() || navigation.pending() || unavailable || !!view?.compositionStarted || palette.isOpen() || menu.visible(),
+  revealTab:()=>fitTabs(true),blocked:noteBlocked,
+});
+const deletion=installReaderDelete({
+  current:()=>current,parts:()=>parts,selected,editor,navigation,display,focus,blocked:noteBlocked,lockSource,
 });
 
 function setup(){
@@ -188,7 +195,7 @@ function paintTabs(){
   if(!current || notes.renaming())return;
   const rail=$("#document-tabs"),add=$("#reader-note-add");
   rail.hidden=!parts.length;
-  add.hidden=!!parts.length;
+  add.hidden=!!part;
   add.disabled=unavailable || !(current.rootVersion || current.contentVersion);
   add.querySelector("kbd").textContent=shortcuts.localKeys("reader.newNote")[0] || "";
   const prior=rail.scrollLeft;
@@ -198,10 +205,10 @@ function paintTabs(){
     const state=editor.status(p.id);
     const note=state || p.error;
     const key=navigation.tabShortcut(i);
-    const hint=[p.file || p.name,key,"Ctrl+클릭으로 새 창에서 열기"].filter(Boolean).join(" · ");
+    const hint=p.error || [p.file || p.name,key,"Ctrl+클릭으로 새 창에서 열기"].filter(Boolean).join(" · ");
     return `<div class="tab-slot" role="presentation"><button class="doc-tab" role="tab" data-id="${e(p.id)}" id="reader-tab-${i}"
       aria-selected="${selected}" aria-controls="reader-pane" tabindex="${selected?0:-1}"
-      aria-label="${e([name,note].filter(Boolean).join(" · "))}" aria-haspopup="menu"
+      aria-label="${e([name,note].filter(Boolean).join(" · "))}" ${p.error && !p.recovery?'aria-disabled="true"':'aria-haspopup="menu"'}
       ${key?`aria-keyshortcuts="${e(key.replace(/\bCtrl\b/i,"Control"))}"`:""} title="${e(hint)}">
       <span>${e(name)}</span>${state?'<i class="draft-dot"></i>':""}
       ${note && note!=="자동 저장 중"?`<small class="warn">${e(note)}</small>`:""}</button></div>`;
@@ -344,7 +351,7 @@ function display(data,page,locked=false){
   parts=editor.bind(data,editingId);
   const target=fragment ? fragmentTab(data) : page?.id;
   part=parts.find(x=>x.id===target && (!x.error || x.recovery)) ||
-    parts.find(x=>!x.error && !x.conflict) || parts[0];
+    parts.find(x=>!x.error && !x.conflict) || parts.find(x=>x.error!=="삭제됨");
   showFile();
   notes.refresh();
   if(locked){

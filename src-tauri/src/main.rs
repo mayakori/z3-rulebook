@@ -283,6 +283,8 @@ fn main() {
             workspace::navigation::return_to_origin,
             workspace::body::save_article_body,
             workspace::notes::edit_article_note,
+            workspace::deletion::preview_article_delete,
+            workspace::deletion::delete_article_note,
             workspace::body::travel_article_body,
             workspace::body::release_article_edit,
             workspace::body::set_article_editing,

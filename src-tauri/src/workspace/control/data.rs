@@ -1,5 +1,5 @@
 use super::*;
-use crate::{catalog::Document, personal, report::Report};
+use crate::{catalog::{deleted, Catalog, Document}, personal, report::Report};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
@@ -89,7 +89,7 @@ pub(super) fn open_target(f: &Folder, args: &V) -> Res<V> {
     Ok(result)
 }
 
-fn index(docs: &[Document]) -> Res<BTreeMap<String, Kind>> {
+fn index(docs: &[Document], retained: impl Fn(&str, &str) -> bool) -> Res<BTreeMap<String, Kind>> {
     let mut map = BTreeMap::new();
     for d in docs {
         if d.id.is_empty() || map.insert(d.id.clone(), d.kind).is_some() {
@@ -99,6 +99,11 @@ fn index(docs: &[Document]) -> Res<BTreeMap<String, Kind>> {
     for d in docs {
         for (ids, kind) in [(&d.nodes, Kind::Node), (&d.notes, Kind::Note)] {
             for id in ids {
+                // Only an existing edge to an acknowledged deletion may
+                // remain unresolved. New references still require a live ID.
+                if kind == Kind::Note && !map.contains_key(id) && retained(&d.id, id) {
+                    continue;
+                }
                 if map.get(id) != Some(&kind) {
                     return Err(format!("BROKEN_REFERENCE:{} -> {id}", d.id));
                 }
@@ -106,6 +111,12 @@ fn index(docs: &[Document]) -> Res<BTreeMap<String, Kind>> {
         }
     }
     Ok(map)
+}
+
+fn index_catalog(current: &Catalog) -> Res<()> {
+    index(&current.docs, |owner, id| current.deleted.get(id).is_some_and(|entry| {
+        entry.owners.iter().any(|old| old == owner)
+    })).map(drop)
 }
 fn inputs(docs: &[Document]) -> BTreeMap<String, String> {
     docs.iter()
@@ -117,7 +128,7 @@ fn validate_report(f: &Folder, bytes: &[u8]) -> Res<Report> {
     if bytes.len() as u64 > storage::MAX_REPORT {
         return Err("REQUEST_TOO_LARGE".into());
     }
-    index(&f.catalog.docs)?;
+    index_catalog(&f.catalog)?;
     if !f.catalog.warnings.is_empty() {
         return Err("BROKEN_REFERENCE".into());
     }
@@ -355,6 +366,14 @@ fn stamp(f: &Folder) -> Res<String> {
     }
     Ok(catalog::digest(&serde_json::to_string(&hashes).unwrap()))
 }
+
+// The confirmation binds every path to its exact scanned bytes. commit()
+// computes the same digest from disk immediately before publication.
+pub(in crate::workspace) fn scan_stamp(catalog: &Catalog) -> String {
+    let hashes: BTreeMap<_, _> = catalog.docs.iter()
+        .map(|doc| (&doc.file, &doc.source_version)).collect();
+    catalog::digest(&serde_json::to_string(&hashes).unwrap())
+}
 fn parse_file(path: &str, body: &str, id: &str) -> Res<Document> {
     if body.len() as u64 > storage::MAX_MD {
         return Err("REQUEST_TOO_LARGE".into());
@@ -367,31 +386,47 @@ fn parse_file(path: &str, body: &str, id: &str) -> Res<Document> {
 // Catalog::scan adds reverse-linked tabs to the UI list. A draft must
 // validate the physical 추가문서 list and the reverse links independently,
 // including when undoing the creation of a tab.
-fn physical_docs(f: &Folder) -> Res<Vec<Document>> {
+type RetainedLinks = HashMap<String, HashSet<String>>;
+
+fn physical_docs(f: &Folder) -> Res<(Vec<Document>, RetainedLinks)> {
     let owners: HashSet<_> = f
         .catalog
         .docs
         .iter()
         .filter_map(|d| d.tab_owner.as_ref())
+        .chain(f.catalog.deleted.values().flat_map(|d| &d.owners))
         .collect();
     let mut docs = f.catalog.docs.clone();
+    let mut retained = RetainedLinks::new();
     for owner in docs.iter_mut().filter(|d| owners.contains(&d.id)) {
         let text = raw(f, owner)?;
         if catalog::digest(&text) != owner.source_version {
             return Err("STALE_STATE".into());
         }
         owner.notes = parse_file(&owner.file, &text, &owner.id)?.notes;
+        // A reverse edge or a historical marker alone cannot authorize a
+        // new YAML reference. Preserve only IDs still present in the file.
+        for id in &owner.notes {
+            if f.catalog.deleted.get(id).is_some_and(|entry| entry.owners.contains(&owner.id)) {
+                retained.entry(owner.id.clone()).or_default().insert(id.clone());
+            }
+        }
     }
-    Ok(docs)
+    Ok((docs, retained))
 }
 
-fn check_links(docs: &[Document]) -> Res<()> {
-    let kinds = index(docs)?;
+fn check_links(docs: &[Document], current: &Catalog, retained: &RetainedLinks, restoring: bool) -> Res<()> {
+    let kinds = index(docs, |owner, id| retained.get(owner).is_some_and(|ids| ids.contains(id)))?;
     for note in docs {
         let Some(id) = &note.tab_owner else {
             continue;
         };
-        if !kinds.contains_key(id) {
+        if !kinds.contains_key(id) && !current.deleted.get(id).is_some_and(|entry| {
+            entry.children.contains(&note.id)
+                && (current.find(&note.id).is_some_and(|old| old.tab_owner.as_ref() == Some(id))
+                    || restoring && current.deleted.get(&note.id)
+                        .is_some_and(|child| child.tab_owner.as_ref() == Some(id)))
+        }) {
             return Err(format!("BROKEN_REFERENCE:{} -> {id}", note.id));
         }
     }
@@ -403,8 +438,8 @@ fn stage(f: &Folder, ops: &V, uploads: &HashMap<String, Upload>) -> Res<Draft> {
         .as_array()
         .filter(|x| !x.is_empty() && x.len() <= 128)
         .ok_or("INVALID_REQUEST")?;
-    index(&f.catalog.docs)?;
-    let mut docs = physical_docs(f)?;
+    index_catalog(&f.catalog)?;
+    let (mut docs, retained) = physical_docs(f)?;
     let mut seen = HashSet::new();
     let mut dest = HashSet::new();
     let mut old = Files::new();
@@ -509,7 +544,7 @@ fn stage(f: &Folder, ops: &V, uploads: &HashMap<String, Upload>) -> Res<Draft> {
     {
         return Err("REQUEST_TOO_LARGE".into());
     }
-    check_links(&docs)?;
+    check_links(&docs, &f.catalog, &retained, false)?;
     check_assets(&f.root, &docs, &old, &new)?;
     Ok(Draft {
         ticket: None,
@@ -542,8 +577,21 @@ fn history(base: &Path, identity: &str) -> Res<PathBuf> {
     }
     dir.canonicalize().map_err(err)
 }
+// Only native journal entries can refer to this fixed metadata directory.
+// stage() and asset_op() continue rejecting all user-supplied hidden paths.
+fn journal_path(root: &Path, file: &str) -> Res<PathBuf> {
+    if !deleted::marker_path(file) {
+        return validate_path(root, file);
+    }
+    let dir = storage::checked_path(root, Path::new(deleted::DIR)).map_err(err)?;
+    if !dir.is_dir() || dir.canonicalize().map_err(err)? != dir {
+        return Err("DENIED:path".into());
+    }
+    Ok(root.join(file))
+}
+
 fn read_optional(root: &Path, file: &str) -> Res<Option<String>> {
-    let path = validate_path(root, file)?;
+    let path = journal_path(root, file)?;
     match path.symlink_metadata() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(err(e)),
@@ -564,7 +612,7 @@ fn replace(
     new: Option<&String>,
     ticket: Uuid,
 ) -> Res<()> {
-    let target = validate_path(root, path)?;
+    let target = journal_path(root, path)?;
     if old == new {
         return Ok(());
     }
@@ -752,10 +800,10 @@ fn inverse(f: &Folder, base: &Path, key: &str) -> Res<Draft> {
             return Err("STALE_STATE".into());
         }
     }
-    let mut docs = physical_docs(f)?;
+    let (mut docs, retained) = physical_docs(f)?;
     docs.retain(|doc| !d.new.contains_key(&doc.file));
     for (p, s) in &d.old {
-        if is_image(p) {
+        if is_image(p) || deleted::marker_path(p) {
             continue;
         }
         let doc = catalog::parse(Path::new(p), s)?.ok_or("INVALID_REQUEST")?;
@@ -764,7 +812,7 @@ fn inverse(f: &Folder, base: &Path, key: &str) -> Res<Draft> {
         }
         docs.push(doc)
     }
-    check_links(&docs)?;
+    check_links(&docs, &f.catalog, &retained, true)?;
     check_assets(&f.root, &docs, &d.new, &d.old)?;
     Ok(Draft {
         ticket: None,
@@ -800,6 +848,69 @@ fn commit(
     Ok(
         json!({"changeId":change,"batchCount":1,"documentIds":d.ids,"documentCount":d.ids.len(),"assetCount":d.assets,"verificationPending":d.verify,"runId":args["runId"]}),
     )
+}
+
+// A reader deletion never edits the owner's verification inputs. Journal
+// the note and its label together so change.restore can undo both writes.
+pub(in crate::workspace) fn delete_article(
+    f: &mut Folder,
+    base: &Path,
+    root_id: &str,
+    id: &str,
+    stamp: String,
+) -> Res<String> {
+    let (doc, text) = source(f, id)?;
+    if catalog::digest(&text) != doc.source_version || !doc.has_article() {
+        return Err("STALE_STATE".into());
+    }
+    validate_path(&f.root, &doc.file)?;
+    let mut old = Files::new();
+    let mut new = Files::new();
+    let marker = deleted::DeletedNote::new(&f.catalog, doc, root_id);
+    if doc.kind == Kind::Note || !marker.suppressed_legacy.is_empty() {
+        marker.validate()?;
+        let path = marker.path();
+        let encoded = serde_json::to_string(&marker).map_err(err)?;
+        if encoded.len() as u64 > storage::MAX_MD {
+            return Err("REQUEST_TOO_LARGE".into());
+        }
+        let dir = report_dir(f)?.join("deleted-notes");
+        if !dir.try_exists().map_err(err)? {
+            fs::create_dir(&dir).map_err(err)?;
+        }
+        if let Some(previous) = read_optional(&f.root, &path)? {
+            old.insert(path.clone(), previous);
+        }
+        new.insert(path, encoded);
+    }
+    if doc.kind != Kind::Note {
+        if doc.id != root_id {
+            return Err("TARGET_CHANGED".into());
+        }
+        let header = &text[..crate::workspace::body::body_offset(doc, &text).0];
+        let checked = parse_file(&doc.file, header, id)?;
+        if checked.hash != doc.hash || !checked.body.is_empty() {
+            return Err("STALE_STATE".into());
+        }
+        new.insert(doc.file.clone(), header.to_owned());
+    }
+    old.insert(doc.file.clone(), text);
+    let draft = Draft {
+        ticket: None,
+        detached_owner: None,
+        project: f.id.clone(),
+        identity: personal::identity(&f.root).map_err(err)?,
+        stamp,
+        old,
+        new,
+        ids: vec![id.to_owned()],
+        verify: false,
+        run: V::Null,
+        reviewed: true,
+        assets: 0,
+    };
+    let result = commit(f, base, &draft, &json!({}), &mut None)?;
+    Ok(string(&result, "changeId")?.to_owned())
 }
 
 // Moving the inline Markdown to its own note must recover as a unit after a
@@ -1114,7 +1225,9 @@ fn read(f: &Folder, cmd: &str, a: &V) -> Res<V> {
             let (first, _) = source(f, string(a, "documentId")?)?;
             let mut list = vec![&first.id];
             if a["includeLinked"] == true {
-                list.extend(first.notes.iter());
+                list.extend(first.notes.iter().filter(|id| {
+                    !f.catalog.deleted.get(*id).is_some_and(|entry| entry.owners.contains(&first.id))
+                }));
             }
             let mut docs = vec![];
             let mut size = 0;
@@ -1141,7 +1254,7 @@ fn read(f: &Folder, cmd: &str, a: &V) -> Res<V> {
             if a.get("scope").is_some_and(|v| v != "all") {
                 return Err("INVALID_REQUEST".into());
             }
-            index(&f.catalog.docs)?;
+            index_catalog(&f.catalog)?;
             let mut h = json!({});
             for doc in &f.catalog.docs {
                 if doc.kind != Kind::Note {

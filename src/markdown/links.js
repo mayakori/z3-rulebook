@@ -11,10 +11,12 @@ function decode(value) {
   try { return decodeURIComponent(value); } catch { return null; }
 }
 
-export function targets(part, input, wiki = true) {
+function candidates(part, input, wiki) {
   const path = input.replaceAll("\\","/");
   if (!path) return [part];
-  const docs = catalog(part);
+  // Keep deleted and unreadable references in ambiguity checks. A live
+  // namesake must never inherit a link while the scan is incomplete.
+  const docs = (part.documents ?? [part]).filter(d=>!d.conflict);
   const id = /^(?:id|rulegraph):(.+)$/.exec(path);
   if (id) return docs.filter(d=>d.id===id[1]);
   if (/^\/|[:?\0]/.test(path)) return [];
@@ -37,13 +39,18 @@ export function targets(part, input, wiki = true) {
   return docs.filter(d=>stem(d.file)===relative);
 }
 
+export function targets(part, input, wiki = true) {
+  const found=candidates(part,input,wiki);
+  return found.some(doc=>doc.error) ? [] : found;
+}
+
 function linkHtml(part, raw, alias, node, sourceLabel, labelStart, depth) {
   const {from:at,to,name} = node;
   const wiki = name!=="Link", embed = name==="Embed";
   const [file,...fragments] = raw.split("#");
   const path = wiki ? file : decode(file);
   const anchor = wiki ? fragments.join("#") : decode(fragments.join("#"));
-  const matches = path==null || anchor==null ? [] : targets(part,path,wiki);
+  const matches = path==null || anchor==null ? [] : candidates(part,path,wiki);
   const doc = matches.length === 1 ? matches[0] : null;
   const noteById = wiki && doc?.kind==="note" && file==="id:"+doc.id;
   const heading = anchor && (noteById ? doc.name+"#"+anchor : raw.replace(/^#/,""));
@@ -53,6 +60,10 @@ function linkHtml(part, raw, alias, node, sourceLabel, labelStart, depth) {
   const pos = noteById && !alias ? -1 : sourceLabel.indexOf(title);
   const location = pos<0 ? 'data-md-from="'+at+'" data-md-to="'+to+'"' : 'data-md-from="'+(labelStart+pos)+'"';
   const token = '<span '+location+'>'+esc(title)+'</span>';
+  if(doc?.error){
+    const status=doc.error==="삭제됨" ? "삭제됨" : "확인 불가";
+    return '<span class="unresolved" title="'+status+'">'+token+' <small>'+status+'</small></span>';
+  }
   if (!doc) {
     const reason = matches.length ? "동명 문서 · 폴더 경로를 포함해 주세요." : "연결된 문서를 찾을 수 없습니다.";
     return '<span class="unresolved" title="'+reason+'">'+token+'</span>';

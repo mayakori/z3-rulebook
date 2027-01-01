@@ -10,6 +10,8 @@ pub(super) struct Target {
     name: String,
     file: String,
     conflict: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<&'static str>,
 }
 
 impl From<&Document> for Target {
@@ -20,7 +22,27 @@ impl From<&Document> for Target {
             name: doc.name.clone(),
             file: doc.file.clone(),
             conflict: doc.conflict,
+            error: None,
         }
+    }
+}
+
+impl From<&crate::catalog::deleted::DeletedNote> for Target {
+    fn from(note: &crate::catalog::deleted::DeletedNote) -> Self {
+        Self {
+            id: note.id.clone(),
+            kind: Kind::Note,
+            name: note.name.clone(),
+            file: note.file.clone(),
+            conflict: false,
+            error: Some("삭제됨"),
+        }
+    }
+}
+
+impl Target {
+    pub(super) fn uncertain(note: &crate::catalog::deleted::DeletedNote) -> Self {
+        Self { error: Some("확인 불가"), ..Self::from(note) }
     }
 }
 
@@ -51,10 +73,14 @@ impl Reader {
             explicit_close: false,
             fragment,
             images: Default::default(),
+            deletion: None,
         }
     }
 
     pub(super) fn show(&mut self, detail: &Detail) {
+        if self.id != detail.doc.id {
+            self.deletion = None;
+        }
         self.id = detail.doc.id.clone();
         self.kind = detail.doc.kind;
         self.images = Arc::clone(&detail.images);

@@ -5,6 +5,7 @@ mod personal_tests;
 mod f16_tests;
 pub(crate) mod control;
 pub(crate) mod body;
+pub(crate) mod deletion;
 pub(crate) mod navigation;
 pub(crate) mod notes;
 pub(crate) mod reader;
@@ -100,6 +101,7 @@ struct Reader {
     images: Arc<Mutex<markdown::ReaderImages>>,
     // Only sources actually shown in this window may be saved after navigation.
     opened: HashMap<String, (Kind, Vec<String>)>,
+    deletion: Option<deletion::Confirmation>,
 }
 
 #[derive(Serialize)]
@@ -378,6 +380,8 @@ impl Folder {
             .notes
             .iter()
             .map(|key| {
+                let deleted = self.catalog.deleted.get(key)
+                    .filter(|entry| entry.owners.contains(&doc.id));
                 let source = self.source(key).and_then(|note| {
                     (note.kind == Kind::Note).then_some(note)
                         .ok_or_else(|| format!("세부 문서 종류 변경 · {}", note.file))
@@ -404,11 +408,12 @@ impl Folder {
                         body: String::new(),
                         body_start: 0,
                         source_blocks: vec![],
-                        error: Some(error),
+                        error: Some(if deleted.is_some() { "삭제됨".into() } else { error }),
                         content_version: String::new(),
                         runs: vec![],
-                        title: format!("연결할 수 없는 세부 문서 · {key}"),
-                        file: String::new(),
+                        title: deleted.map(|d| d.name.clone())
+                            .unwrap_or_else(|| format!("연결할 수 없는 세부 문서 · {key}")),
+                        file: deleted.map(|d| d.file.clone()).unwrap_or_default(),
                         html: String::new(),
                     },
                 }
@@ -456,7 +461,10 @@ impl Folder {
             images: Arc::new(Mutex::new(images)),
             body_start: doc.body_start,
             fragment: None,
-            documents: self.catalog.docs.iter().map(reader::Target::from).collect(),
+            documents: self.catalog.docs.iter().map(reader::Target::from)
+                .chain(self.catalog.deleted.values().map(reader::Target::from))
+                .chain(self.catalog.uncertain.values().map(reader::Target::uncertain))
+                .collect(),
             reader_widths: personal["readerWidths"].clone(),
             document_theme: personal["documentTheme"].clone(),
             content_version: navigation::content_version(doc),

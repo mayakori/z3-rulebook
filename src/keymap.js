@@ -12,6 +12,7 @@ const READER_KEYBINDINGS = [
   ...READER_TAB_COMMANDS.map((command, index) => ({
     command, key: "Ctrl+" + (index + 1), when: "detailView", fallback: true,
   })),
+  { command: "reader.deleteNote", key: "Delete", when: "detailView && !inputFocused", fallback: true },
 ];
 
 export function readerKeybindings(shared = DEFAULT_KEYBINDINGS) {

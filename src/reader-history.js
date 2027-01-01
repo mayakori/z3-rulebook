@@ -195,7 +195,7 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   }
   function record(ticket,id){
     history.record({
-      command:"본문 수정",
+      command:"본문 수정",articleId:id,
       async apply(redo){
         if(dirty(id) || [...drafts.values()].some(d=>d.pending?.migratedId===id))
           throw Error("자동 저장이 끝난 뒤 다시 시도하세요.");
@@ -419,7 +419,13 @@ export function installReaderHistory({current,selected,display,redisplay,redraw,
   });
   window.addEventListener("pagehide",()=>clearTimeout(timer),{once:true});
   return {history,bind,blocked,hasChanges,dirty,input,tools,visible,missing,begin,confirmMigration,
-    updateNoteState(){protect();schedule();},
+    hasProblem:()=>[...drafts.values()].some(problem),
+    updateNoteState(){const guard=protect();schedule();return guard;},
+    removed(id){
+      editing=false;
+      forget(id);
+      history.discard(step=>step.articleId===id);
+    },
     confirmRename({id,version},detail,confirmed){
       // Typing can resume in the body while the name is being published.
       // Only the receipt for our own rename can advance that draft's base.

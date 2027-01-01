@@ -55,6 +55,18 @@
           </rg-number-slider>
         </footer>
         <div id="reader-menu" role="menu" hidden></div>
+        <dialog id="reader-delete-dialog" aria-labelledby="reader-delete-heading"
+          aria-describedby="reader-delete-title reader-delete-file reader-delete-owners reader-delete-message">
+          <h2 id="reader-delete-heading">세부 문서를 삭제할까요?</h2>
+          <p id="reader-delete-title"></p>
+          <p id="reader-delete-file"></p>
+          <p id="reader-delete-owners"></p>
+          <p id="reader-delete-message"></p>
+          <div>
+            <button id="reader-delete-cancel" type="button" autofocus>취소</button>
+            <button id="reader-delete-confirm" type="button">삭제</button>
+          </div>
+        </dialog>
         <dialog id="reader-conflict" aria-labelledby="compare-title">
           <h2 id="compare-title">원본 변경</h2>
           <p></p>

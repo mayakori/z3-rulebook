@@ -53,7 +53,7 @@ rule = "A에서 B로 저장한 뒤 응답 유실 전후에 A로 돌아간다. �
 previous = "F03_VIEW.LOST_ACK"
 
 [task.F16]
-topics = ["delay", "loss"]
+topics = ["delay", "loss", "replay"]
 
 [[lesson]]
 topic = "delay"

@@ -58,6 +58,7 @@ impl Fixture {
         fs::write(root.join("d.md"), "---\nID: d\n종류: 정의명제\n소유노드: t\n이름: 출력 상한\n명제: 터빈의 출력\n추가문서: [s]\n---\n[강화](설명/s.md#표)").unwrap();
         let app = mock_builder()
             .manage(Workspace::default())
+            .manage(data.clone())
             .invoke_handler(tauri::generate_handler![
                 open_article,
                 read_article,
@@ -70,6 +71,8 @@ impl Fixture {
                 crate::caption::caption_action,
                 body::save_article_body,
                 notes::edit_article_note,
+                deletion::preview_article_delete,
+                deletion::delete_article_note,
                 body::travel_article_body,
                 body::set_article_editing
             ])
@@ -106,6 +109,36 @@ impl Fixture {
         invoke(w, "read_article", json!({"revision":0})).unwrap()
     }
 
+    fn deletion(&self, w: &WebviewWindow, root: &str, part: &Value) -> (Value, Value) {
+        let id = part.get("id").unwrap_or(&part["doc"]["id"]);
+        let mut args = json!({"project":self.project,"rootId":root,"id":id,
+                              "version":part["contentVersion"]});
+        let preview = invoke(w, "preview_article_delete", args.clone()).unwrap();
+        assert_eq!(&preview["id"], id);
+        assert!(preview["token"].as_str().is_some_and(|token| !token.is_empty()));
+        args["token"] = preview["token"].clone();
+        args["action"] = json!("delete");
+        (args, preview)
+    }
+
+    fn restore_deletion(&self, change: &Value) {
+        struct Surface;
+        impl control::Ui for Surface {
+            fn call(&self, _: &str, _: &Value, _: Option<&str>) -> Result<Value, String> {
+                Ok(json!({"windows":["main"]}))
+            }
+        }
+        let service = control::Service::new(Uuid::new_v4(), self.data.clone(), json!({}));
+        let send = |cmd: &str, args: Value| {
+            service.handle(&self.app.state::<Workspace>(), &Surface,
+                json!({"v":2,"sessionId":service.id.to_string(),"project":self.project,
+                       "requestId":Uuid::new_v4().to_string(),"command":cmd,"args":args,"ifRevision":0}))
+        };
+        assert_eq!(send("app.state", json!({}))["revision"], 0);
+        let restored = send("change.restore", json!({"changeId":change}));
+        assert_eq!(restored["exitCode"], 0, "{restored}");
+    }
+
     fn edit_note(
         &self,
         w: &WebviewWindow,
@@ -122,6 +155,280 @@ impl Fixture {
                    "name":name,"create":create}),
         )
     }
+}
+
+#[test]
+fn reader_delete_replay_and_replaced_target_are_safe() {
+    let f = Fixture::new();
+    let w = f.open(&f.main, "d", "");
+    let other = f.open(&f.main, "d", "");
+    let initial = f.detail(&w);
+    let host = fs::read(f.root.join("d.md")).unwrap();
+    let saved = f.edit_note(&w, "d", "d", &initial["rootVersion"], "기록", true).unwrap();
+    let tab = &saved["detail"]["extras"][1];
+    let path = f.root.join(tab["file"].as_str().unwrap());
+    let bytes = fs::read(&path).unwrap();
+    f.detail(&other);
+    let (before, info) = f.deletion(&w, "d", tab);
+    assert_eq!(info["file"], tab["file"]);
+    assert_eq!(info["title"], "기록");
+    assert_eq!(info["kind"], "note");
+    assert_eq!(info["owners"], json!([{"id":"d","name":"출력 상한"}]));
+    assert_eq!(info["verify"], false);
+    assert_eq!(info["canDelete"], true);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert!(invoke(&other, "delete_article_note", before.clone()).is_err());
+    let replace = f.root.join("moved.md");
+    fs::rename(&path, &replace).unwrap();
+    assert!(invoke(&w, "delete_article_note", before).is_err());
+    assert_eq!(fs::read(&replace).unwrap(), bytes);
+    fs::rename(&replace, &path).unwrap();
+    // Replacing the file with a byte-identical copy is still a new target.
+    // Keep the original outside the catalog so its ID does not conflict.
+    let (swapped, _) = f.deletion(&w, "d", tab);
+    fs::rename(&path, f.data.join("previous.md")).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    assert!(invoke(&w, "delete_article_note", swapped).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    // A failed physical removal must roll back its deletion marker too.
+    let (locked, _) = f.deletion(&w, "d", tab);
+    let original = fs::metadata(&path).unwrap().permissions();
+    let mut protected = original.clone();
+    protected.set_readonly(true);
+    fs::set_permissions(&path, protected).unwrap();
+    let failed = invoke(&w, "delete_article_note", locked);
+    fs::set_permissions(&path, original).unwrap();
+    assert!(failed.is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let markers = f.root.join(".gamerules/deleted-notes");
+    if markers.exists() {
+        assert!(fs::read_dir(markers).unwrap().next().is_none());
+    }
+    let (request, _) = f.deletion(&w, "d", tab);
+    let substitute = |key: &str, value: Value| {
+        let mut changed = request.clone();
+        changed[key] = value;
+        assert!(invoke(&w, "delete_article_note", changed).is_err(), "{key}");
+    };
+    substitute("id", json!("s"));
+    substitute("version", json!("다른 버전"));
+    substitute("rootId", json!("t"));
+    substitute("action", json!("unlink"));
+    let deleted = invoke(&w, "delete_article_note", request.clone()).unwrap();
+    assert_eq!(deleted["id"], tab["id"]);
+    assert_eq!(deleted["closed"], false);
+    assert_eq!(deleted["detail"]["doc"]["notes"], json!(["s"]));
+    assert!(Uuid::parse_str(deleted["changeId"].as_str().unwrap()).is_ok());
+    assert!(!path.exists());
+    assert_eq!(fs::read(f.root.join("d.md")).unwrap(), host);
+    // The same physical path and contents can be restored before a lost
+    // reply is retried. Only the receipt can be replayed, never the delete.
+    fs::write(&path, &bytes).unwrap();
+    let replay = invoke(&w, "delete_article_note", request.clone()).unwrap();
+    assert_eq!(replay["changeId"], deleted["changeId"]);
+    substitute("id", json!("s"));
+    substitute("action", json!("unlink"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert_eq!(fs::read_to_string(f.root.join("설명/s.md")).unwrap(), format!("{HEADER}{TEXT}"));
+}
+
+#[test]
+fn reader_delete_preserves_inline_owner_and_removes_explicit_link() {
+    let f = Fixture::new();
+    let path = f.root.join("d.md");
+    let raw = fs::read_to_string(&path).unwrap()
+        .replace("추가문서: [s]", "추가문서: [s] # 보존").replace('\n', "\r\n");
+    fs::write(&path, format!("\u{feff}{raw}")).unwrap();
+    let w = f.open(&f.main, "d", "");
+    let detail = f.detail(&w);
+    let (request, info) = f.deletion(&w, "d", &detail["extras"][0]);
+    assert_eq!(info["verify"], false);
+    assert_eq!(info["canUnlink"], false);
+    assert_eq!(info["canDelete"], true);
+    let removed = invoke(&w, "delete_article_note", request).unwrap();
+    assert_eq!(removed["closed"], false);
+    assert_eq!(removed["detail"]["doc"]["notes"], json!([]));
+    assert_eq!(removed["detail"]["body"], detail["body"]);
+    assert!(!f.root.join("설명/s.md").exists());
+    let updated = fs::read_to_string(&path).unwrap();
+    assert_eq!(updated, format!("\u{feff}{raw}"));
+    assert!(updated.ends_with("[강화](설명/s.md#표)"));
+    let report = f.root.join(".gamerules/verification.json");
+    assert!(!report.exists());
+    let legacy = f.root.join("previous.md");
+    fs::write(&legacy, "---\nID: earlier\n종류: 세부문서\n이름: 이전\n기본대상: d\n---\n다른 글").unwrap();
+    let (remove_inline, preview) = f.deletion(&w, "d", &removed["detail"]);
+    assert_eq!(preview["kind"], "inline");
+    assert_eq!(preview["verify"], false);
+    assert_eq!(preview["canUnlink"], false);
+    let cleared = invoke(&w, "delete_article_note", remove_inline).unwrap();
+    assert_eq!(cleared["closed"], false);
+    assert_eq!(cleared["detail"]["body"], "");
+    assert_eq!(cleared["detail"]["doc"]["text"], detail["doc"]["text"]);
+    assert!(cleared["detail"]["doc"].get("legacyNoteId").is_none());
+    assert_eq!(cleared["detail"]["extras"][0]["id"], "earlier");
+    assert_eq!(cleared["detail"]["extras"][0]["body"], "다른 글");
+    assert_eq!(fs::read_to_string(&path).unwrap(), updated.split_once("[강화]").unwrap().0);
+    assert!(!report.exists());
+    assert!(invoke(&w, "preview_article_delete", json!({"project":f.project,"rootId":"d",
+        "id":"d","version":cleared["detail"]["rootVersion"]})).is_err());
+    let reopened = f.detail(&f.open(&f.main, "d", ""));
+    assert_eq!(reopened["body"], "");
+    assert!(reopened["doc"].get("legacyNoteId").is_none());
+    assert_eq!(reopened["doc"]["notes"], json!(["earlier"]));
+    assert_eq!(fs::read_to_string(legacy).unwrap(),
+        "---\nID: earlier\n종류: 세부문서\n이름: 이전\n기본대상: d\n---\n다른 글");
+    f.restore_deletion(&cleared["changeId"]);
+    assert_eq!(fs::read_to_string(path).unwrap(), updated);
+}
+
+#[test]
+fn reader_delete_guards_children_links_drafts_and_standalone() {
+    let f = Fixture::new();
+    let host = f.open(&f.main, "s", "");
+    let first = f.detail(&host);
+    let added = f.edit_note(&host, "s", "s", &first["rootVersion"], "하위", true).unwrap();
+    let id = added["id"].as_str().unwrap();
+    let child = f.open(&f.main, id, "");
+    let detail = f.detail(&child);
+    let path = f.root.join(detail["doc"]["file"].as_str().unwrap());
+    let before = fs::read(&path).unwrap();
+    let other = f.open(&f.main, "d", "");
+    f.detail(&other);
+    let (request, _) = f.deletion(&host, "s", &added["detail"]);
+    invoke(&other, "set_article_editing", json!({"editing":true})).unwrap();
+    assert!(invoke(&host, "delete_article_note", request).is_err());
+    invoke(&other, "set_article_editing", json!({"editing":false})).unwrap();
+    assert!(f.root.join("설명/s.md").exists());
+    // The child has its own reader and no writable tab for s. Its pending
+    // edit cannot block a different document or be dismissed by deletion.
+    invoke(&child, "set_article_editing", json!({"editing":true})).unwrap();
+    let (request, _) = f.deletion(&host, "s", &added["detail"]);
+    let removed = invoke(&host, "delete_article_note", request.clone()).unwrap();
+    assert_eq!(removed["closed"], true);
+    assert!(removed["detail"].is_null());
+    assert!(!f.root.join("설명/s.md").exists());
+    let replay = invoke(&host, "delete_article_note", request).unwrap();
+    assert_eq!(replay["changeId"], removed["changeId"]);
+    assert_eq!(replay["closed"], true);
+    assert!(!f.root.join("설명/s.md").exists());
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert_eq!(f.detail(&child)["doc"]["id"], id);
+    assert!(f.app.state::<Workspace>().draft_owner(Some(child.label())).is_some());
+    invoke(&child, "set_article_editing", json!({"editing":false})).unwrap();
+    assert_eq!(f.detail(&other)["extras"][0]["error"], "삭제됨");
+    assert!(Catalog::read(&f.root.canonicalize().unwrap()).unwrap().warnings.is_empty());
+    let (delete_child, _) = f.deletion(&child, id, &detail);
+    let second = invoke(&child, "delete_article_note", delete_child).unwrap();
+    assert!(!path.exists());
+    let reopened = Catalog::read(&f.root.canonicalize().unwrap()).unwrap();
+    assert!(!reopened.incomplete_scan, "{:?}", reopened.warnings);
+    assert!(reopened.warnings.is_empty());
+    f.restore_deletion(&second["changeId"]);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(Catalog::read(&f.root.canonicalize().unwrap()).unwrap().warnings.is_empty());
+    f.restore_deletion(&removed["changeId"]);
+    assert_eq!(f.detail(&f.open(&f.main, "s", ""))["extras"][0]["id"], id);
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn reader_delete_shared_keeps_deleted_aliases_and_restore() {
+    let f = Fixture::new();
+    let path = f.root.join("설명/s.md");
+    let raw = format!("{}{TEXT}", HEADER.replace("# 보존", "추가대상: t\r\n탭순서: 0"));
+    fs::write(&path, &raw).unwrap();
+    let w = f.open(&f.main, "d", "");
+    let detail = f.detail(&w);
+    let tab = &detail["extras"][0];
+    let (stale, info) = f.deletion(&w, "d", tab);
+    assert_eq!(info["owners"].as_array().unwrap().len(), 2);
+    assert_eq!(info["canDelete"], true);
+    assert_eq!(info["canUnlink"], false);
+    let another = f.root.join("external.md");
+    fs::write(&another, "---\nID: external\n종류: 노드\n이름: 외부\n추가문서: [s]\n---\n").unwrap();
+    assert!(invoke(&w, "delete_article_note", stale).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    let (request, updated) = f.deletion(&w, "d", tab);
+    assert_eq!(updated["owners"].as_array().unwrap().len(), 3);
+    let answer = invoke(&w, "delete_article_note", request).unwrap();
+    assert_eq!(answer["detail"]["extras"], json!([]));
+    assert!(!path.exists());
+    let other = f.open(&f.main, "t", "");
+    let shown = f.detail(&other);
+    let missing = &shown["extras"][0];
+    assert_eq!(missing["id"], "s");
+    assert_eq!(missing["title"], "강화율");
+    assert_eq!(missing["error"], "삭제됨");
+    assert!(shown["documents"].as_array().unwrap().iter().any(|d|
+        d["id"] == "s" && d["name"] == "강화율" && d["file"] == "설명/s.md" && d["error"] == "삭제됨"));
+    assert_eq!(f.detail(&f.open(&f.main, "d", ""))["extras"], json!([]));
+    let catalog = Catalog::read(&f.root.canonicalize().unwrap()).unwrap();
+    assert!(catalog.warnings.is_empty());
+    assert_eq!(catalog.find("external").unwrap().notes, ["s"]);
+    assert!(catalog.find("s").is_none());
+    fs::write(&path, "---\n종류: 세부문서\nID: s\n").unwrap();
+    let namesake = f.root.join("new.md");
+    fs::write(&namesake, "---\n종류: 세부문서\n이름: 강화율\nID: namesake\n---\n새 자료").unwrap();
+    let incomplete = f.detail(&other);
+    assert!(incomplete["documents"].as_array().unwrap().iter().all(|d| d["error"] != "삭제됨"));
+    assert!(incomplete["documents"].as_array().unwrap().iter().any(|d|
+        d["id"] == "s" && d["name"] == "강화율" && d["file"] == "설명/s.md" && d["error"] == "확인 불가"));
+    assert!(incomplete["extras"].as_array().unwrap().is_empty());
+    fs::remove_file(namesake).unwrap();
+    fs::write(&path, &raw).unwrap();
+    assert_eq!(f.detail(&w)["extras"][0]["body"], tab["body"]);
+    assert_eq!(f.detail(&other)["extras"][0]["body"], tab["body"]);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(f.detail(&other)["extras"][0]["error"], "삭제됨");
+    let definition = f.root.join("d.md");
+    let original = fs::read_to_string(&definition).unwrap();
+    fs::write(&definition, original.replace("추가문서: [s]\n", "")).unwrap();
+    f.detail(&w);
+
+    // The existing control history restores the exact file and its links.
+    struct Surface;
+    impl control::Ui for Surface {
+        fn call(&self, _: &str, _: &Value, _: Option<&str>) -> Result<Value, String> {
+            Ok(json!({"windows":["main"]}))
+        }
+    }
+    let service = control::Service::new(Uuid::new_v4(), f.data.clone(), json!({}));
+    let send = |cmd: &str, args: Value, revision: u64| service.handle(
+        &f.app.state::<Workspace>(), &Surface,
+        json!({"v":2,"sessionId":service.id.to_string(),"project":f.project,
+               "requestId":Uuid::new_v4().to_string(),"command":cmd,"args":args,"ifRevision":revision}),
+    );
+    let state = send("app.state", json!({}), 0);
+    let revision = state["revision"].as_u64().unwrap();
+    let read = send("document.read", json!({"documentId":"t","includeLinked":true}), revision);
+    assert_eq!(read["result"]["documents"].as_array().unwrap().len(), 1);
+    let create = |path: &str| send("change.stage", json!({"operations":[{
+        "op":"create","id":Uuid::new_v4().to_string(),"path":path,
+        "fields":{"종류":"노드","이름":"신규","추가문서":["s"]}
+    }]}), revision);
+    assert_eq!(create("새 연결.md")["error"]["code"], "BROKEN_REFERENCE");
+    let marker = format!(".gamerules/deleted-notes/{}.json", crate::catalog::digest("s"));
+    assert_eq!(create(&marker)["error"]["code"], "INVALID_REQUEST");
+    // Only an existing physical YAML reference can survive a subsequent
+    // update. Neither the reverse edge on t nor the removed one on d counts.
+    let stage = |owner: &str| {
+        let target = send("data.get", json!({"id":owner}), revision);
+        send("change.stage", json!({"operations":[{
+            "op":"update","id":owner,"documentVersion":target["result"]["documentVersion"],
+            "set":{"추가문서":["s"]}
+        }]}), revision)
+    };
+    assert_eq!(stage("external")["exitCode"], 0);
+    for owner in ["t", "d"] {
+        let response = stage(owner);
+        assert_eq!(response["error"]["code"], "BROKEN_REFERENCE", "{owner} · {response}");
+    }
+    let restore = send("change.restore", json!({"changeId":answer["changeId"]}), revision);
+    assert_eq!(restore["exitCode"], 0, "{restore}");
+    assert_eq!(fs::read_to_string(path).unwrap(), raw);
+    fs::write(definition, original).unwrap();
+    assert_eq!(f.detail(&w)["extras"][0]["id"], "s");
 }
 
 #[test]

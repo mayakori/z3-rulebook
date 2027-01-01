@@ -1,3 +1,5 @@
+pub(crate) mod deleted;
+
 use crate::{
     report::Report,
     storage::{self, MAX_MD, MAX_REPORT},
@@ -91,6 +93,10 @@ pub struct Catalog {
     pub incomplete_scan: bool,
     pub folder: String,
     pub docs: Vec<Document>,
+    #[serde(skip)]
+    pub(crate) deleted: BTreeMap<String, deleted::DeletedNote>,
+    #[serde(skip)]
+    pub(crate) uncertain: BTreeMap<String, deleted::DeletedNote>,
     pub warnings: Vec<String>,
     pub report: Report,
 }
@@ -544,8 +550,30 @@ impl Catalog {
                 Err(e) => warnings.push(format!("{} · {e}", p.display())),
             }
         }
-        // Unknown IDs on a partial scan may still refer to unreadable documents.
+        // Missing files with no receipt, conflicting IDs and unreadable
+        // sources must never be presented as confirmed user deletions.
+        let mut deleted = deleted::read(root).unwrap_or_else(|reason| {
+            warnings.push(reason);
+            BTreeMap::new()
+        });
         let incomplete_scan = !warnings.is_empty();
+        // A cleared inline body has no missing document. Its receipt only
+        // excludes the unrelated notes that were already present then.
+        let mut suppressed = BTreeMap::new();
+        deleted.retain(|id, entry| {
+            if !entry.suppressed_legacy.is_empty() {
+                suppressed.insert(id.clone(), std::mem::take(&mut entry.suppressed_legacy));
+                return false;
+            }
+            !counts.contains_key(id)
+        });
+        // The link resolver must keep old names reserved during a partial
+        // read, but no tab, write permission or link exception can use them.
+        let uncertain = if incomplete_scan {
+            std::mem::take(&mut deleted)
+        } else {
+            BTreeMap::new()
+        };
         let mut blocked = incomplete_scan;
         let mut types = BTreeMap::new();
         let mut sources = BTreeMap::new();
@@ -568,9 +596,18 @@ impl Catalog {
         // Existing shared references retain their order. Sort reverse links
         // by declared tab order and ID, independent of filesystem traversal.
         let mut attached = BTreeMap::<String, Vec<(u64, String, bool)>>::new();
+        for receipt in deleted.values() {
+            if let Some(owner) = &receipt.tab_owner {
+                attached.entry(owner.clone()).or_default()
+                    .push((receipt.tab_order, receipt.id.clone(), receipt.from_inline));
+            }
+        }
         for note in &docs {
             let Some(owner) = &note.tab_owner else { continue };
             if !types.contains_key(owner) {
+                if deleted.get(owner).is_some_and(|d| d.children.contains(&note.id)) {
+                    continue;
+                }
                 warnings.push(format!("{} · 세부 문서 연결 대상을 확인하세요 ({owner})", note.file));
                 continue;
             }
@@ -578,13 +615,18 @@ impl Catalog {
                 .push((note.tab_order, note.id.clone(), note.from_inline));
         }
         for d in &mut docs {
-            let Some(mut links) = attached.remove(&d.id) else { continue };
+            let mut links = attached.remove(&d.id).unwrap_or_default();
+            if links.is_empty() && d.notes.is_empty() {
+                continue;
+            }
             links.sort();
             // An unreadable file could claim the same former body.
             if !incomplete_scan && !d.has_article() {
                 let mut candidates = links.iter().filter(|(_, _, legacy)| *legacy);
                 if let Some((_, id, _)) = candidates.next() {
-                    if candidates.next().is_none() && types.get(id) == Some(&Kind::Note) {
+                    if candidates.next().is_none() && types.get(id) == Some(&Kind::Note)
+                        && !suppressed.get(&d.id).is_some_and(|ids| ids.contains(id))
+                    {
                         d.legacy_note = Some(id.clone());
                     }
                 }
@@ -596,6 +638,7 @@ impl Catalog {
             let after = links.split_off(links.partition_point(|(order, _, _)| *order == 0));
             d.notes.splice(..0, links.into_iter().map(|(_, id, _)| id));
             d.notes.extend(after.into_iter().map(|(_, id, _)| id));
+            d.notes.retain(|id| !deleted.get(id).is_some_and(|entry| entry.hidden_in.as_ref() == Some(&d.id)));
         }
         for d in &docs {
             for id in &d.nodes {
@@ -608,7 +651,9 @@ impl Catalog {
                 }
             }
             for id in &d.notes {
-                if types.get(id) != Some(&Kind::Note) {
+                if types.get(id) != Some(&Kind::Note)
+                    && !deleted.get(id).is_some_and(|entry| entry.owners.contains(&d.id))
+                {
                     warnings.push(format!("{} · 세부 문서를 찾을 수 없습니다 ({id})", d.file))
                 }
             }
@@ -634,6 +679,8 @@ impl Catalog {
                 .to_string_lossy()
                 .into_owned(),
             docs,
+            deleted,
+            uncertain,
             warnings,
             report,
         })

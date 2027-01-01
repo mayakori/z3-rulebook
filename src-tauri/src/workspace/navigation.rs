@@ -25,6 +25,8 @@ impl Folder {
         // A changed attachment can invalidate the transition even when the
         // destination's own bytes match. Keep the entire checked snapshot.
         if self.catalog.warnings != fresh.warnings
+            || self.catalog.deleted != fresh.deleted
+            || self.catalog.uncertain != fresh.uncertain
             || self.catalog.docs.len() != fresh.docs.len()
             || self.catalog.docs.iter().zip(&fresh.docs).any(|(old, new)| {
                 old.path != new.path || old.source_version != new.source_version

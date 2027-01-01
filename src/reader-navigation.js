@@ -34,7 +34,15 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     }
   }
   function bind(data){
-    if(project===data.project)return;
+    if(project===data.project){
+      // A confirmed deletion elsewhere invalidates old visits too. A
+      // transient read error must leave the route available for recovery.
+      const deleted=new Set();
+      for(const records of [data.extras,data.documents || []])
+        for(const doc of records)if(doc.error==="삭제됨")deleted.add(doc.id);
+      if(deleted.size)prune(entry=>deleted.has(entry.id) || deleted.has(entry.root),selected()?.id);
+      return;
+    }
     channel?.close();
     project=data.project;
     tabs.clear();
@@ -79,6 +87,19 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     if(dir)stack(dir).pop();
     else forward.length=0;
     stack(dir==="back"?"forward":"back").push(previous);
+    controls();
+  }
+  function removed(id,inline,next){
+    // Removing inline prose leaves the owner and visits to its other
+    // notes intact. A deleted file can also be the root of an old visit.
+    prune(entry=>entry.id===id || !inline && entry.root===id,next);
+  }
+  function prune(gone,next){
+    for(const list of [back,forward]){
+      for(let i=list.length-1;i>=0;i--)if(gone(list[i]))list.splice(i,1);
+      while(list.at(-1)?.root===current().doc.id && list.at(-1).id===next)list.pop();
+    }
+    for(const map of [tabs,children])for(const [key,entry] of map)if(gone(entry))map.delete(key);
     controls();
   }
   function tab(id,{dir,locate=false}={}){
@@ -278,5 +299,5 @@ export function installReaderNavigation({current, selected, parts, capture, disp
     const command=READER_TAB_COMMANDS[index];
     if(command && selectable(parts()[index]))return shortcuts.localKeys(command)[0];
   }
-  return {bind,pending,opener,tab,tabShortcut,activate,search,migrate,generation:()=>generation};
+  return {bind,pending,opener,tab,tabShortcut,activate,search,migrate,removed,generation:()=>generation};
 }

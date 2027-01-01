@@ -179,6 +179,12 @@
 #rg-workbench.article dialog > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:12px; }
 #rg-workbench.article dialog button { padding:6px 10px; border:1px solid var(--line); border-radius:3px; }
 #rg-workbench.article dialog button:hover { color:var(--main); background:var(--wash); }
+#rg-workbench.article #reader-delete-dialog { width:min(420px,94vw); overflow-wrap:anywhere; }
+#rg-workbench #reader-delete-title { font-weight:650; }
+#rg-workbench #reader-delete-file { color:var(--soft); font-size:12px; }
+#rg-workbench #reader-delete-owners:not(:empty), #rg-workbench #reader-delete-message { margin-top:10px; }
+#rg-workbench #reader-delete-confirm { color:var(--hot); border-color:var(--hotline); }
+#rg-workbench #reader-delete-dialog button:disabled { opacity:.6; }
 /* The button sizes the tab while its label is being edited. */
 #rg-workbench.article #reader-note-name {
   position:absolute; top:5px; left:5px; height:25px; width:calc(100% - 10px);

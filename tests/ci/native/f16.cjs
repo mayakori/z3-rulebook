@@ -222,7 +222,76 @@ async function expectEmptyOwner(app) {
   assert.equal(await next.page.locator(activeTab+" span").innerText(),"운전 조건");
   assert.equal(fs.readFileSync(file,"utf8"),header);
   await screenshot(next.page,"one-linked-note");
+  await next.page.locator(".reading").focus();
+  await next.page.keyboard.press("Delete");
+  await next.page.locator("#reader-delete-dialog[open]").waitFor({timeout:5000});
+  await next.page.locator("#reader-delete-confirm").click();
+  await next.page.locator("#reader-note-add").waitFor({timeout:8000});
+  assert.equal(await next.page.locator("#document-tabs [role=tab]").count(),0);
+  assert.equal(fs.readFileSync(file,"utf8"),header);
   await escapeWindow(app,next);
+  const blank=await open(null);
+  assert.equal(await blank.page.locator("#document-tabs [role=tab]").count(),0);
+  await escapeWindow(app,blank);
+}
+
+async function expectSharedDelete(app) {
+  const dir=fixture("F16-delete-"+app.pid);
+  const node=path.join(dir,"요소","증기터빈.md");
+  const owner=path.join(dir,"명제","출력 상한.md");
+  const note=path.join(dir,"자료","강화율별 시뮬레이션.md");
+  const report=path.join(dir,".gamerules","verification.json");
+  const example=fs.readFileSync(node,"utf8").replace(/^ID: t/m,"ID: t\n추가문서: [simulation]")+
+    "\n\n[[id:simulation|강화율표]]를 참고한다.\n";
+  fs.writeFileSync(node,example);
+  const copy=fs.readFileSync(note), intact=fs.readFileSync(owner), verification=fs.readFileSync(report);
+  await selectFolder(app,dir);
+  await app.page.locator("[data-list=t]").click();
+  const openNode=()=>openReader(app,"#rg-inspect-body [data-node-open=t]",{name:"증기터빈",id:"t"});
+  const other=await openNode();
+  await other.page.locator(".markdown-host [data-doc-link=simulation]").waitFor({timeout:5000});
+  const reader=await openReader(app);
+  const {page}=reader;
+  await page.keyboard.press("Control+2");
+  await selected(page,"simulation");
+  const dialog=page.locator("#reader-delete-dialog[open]");
+  const ask=async()=>{
+    await page.keyboard.press("Delete");
+    await dialog.waitFor({timeout:5000});
+    assert.ok(await page.locator("#reader-delete-cancel").evaluate(el=>el===document.activeElement));
+    const text=await dialog.innerText();
+    for(const term of ["강화율별 시뮬레이션","증기터빈","삭제됨"])assert.ok(text.includes(term),text);
+  };
+  await ask();
+  await screenshot(page,"delete-confirm");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden",timeout:4000});
+  assert.equal(await current(page),"simulation");
+  assert.deepEqual(fs.readFileSync(note),copy);
+  await ask();
+  await page.locator("#reader-delete-confirm").click();
+  await selected(page,"supply");
+  assert.equal(await page.locator(noteSelector("simulation")).count(),0);
+  assert.ok(!fs.existsSync(note));
+  assert.deepEqual(fs.readFileSync(owner),intact);
+  assert.deepEqual(fs.readFileSync(report),verification);
+  assert.equal(fs.readFileSync(node,"utf8"),example);
+  const deleted=async p=>{
+    await p.locator(noteSelector("simulation")).filter({hasText:"삭제됨"}).waitFor({timeout:9000});
+    await p.locator(".markdown-host").filter({hasText:"삭제됨"}).waitFor({timeout:7000});
+    assert.equal(await p.locator(".markdown-host [data-doc-link=simulation]").count(),0);
+    assert.equal(await current(p),"t");
+  };
+  await deleted(other.page);
+  await screenshot(other.page,"delete-other");
+  await closeReader(app,other,true);
+  await closeReader(app,reader,true);
+  const reopened=await openReader(app);
+  assert.equal(await reopened.page.locator(noteSelector("simulation")).count(),0);
+  await closeReader(app,reopened,true);
+  const linked=await openNode();
+  await deleted(linked.page);
+  await escapeWindow(app,linked);
 }
 
 async function expectCaptionAfterReload(app) {
@@ -877,5 +946,6 @@ single("F16.READING", async (app, row) => {
   await closeAfterTyping(app, third, dir, false);
   await expectIndependentNotes(app,dir);
   await expectEmptyOwner(app);
+  await expectSharedDelete(app);
   assert.deepEqual(errors, []);
 });

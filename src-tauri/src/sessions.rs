@@ -67,10 +67,10 @@ impl FolderRef {
     }
 }
 
-// The volume and file index identify the directory through junctions, short
-// paths and other aliases. A copy at another location has a different index.
+// The volume and file index identify a directory or a document through
+// aliases. A replacement at the same path has a different index.
 #[cfg(windows)]
-fn identity(folder: &Path) -> Result<String> {
+pub(crate) fn identity(path: &Path) -> Result<String> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     use windows::Win32::{
         Foundation::HANDLE,
@@ -79,10 +79,10 @@ fn identity(folder: &Path) -> Result<String> {
     let file = OpenOptions::new()
         .access_mode(0)
         .custom_flags(0x0200_0000)
-        .open(folder)
+        .open(path)
         .map_err(error)?; // FILE_FLAG_BACKUP_SEMANTICS
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
-    // SAFETY: file owns a live directory handle for the duration of this call.
+    // SAFETY: file owns a live handle for the duration of this call.
     unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
         .map_err(error)?;
     if info.nFileIndexHigh == 0 && info.nFileIndexLow == 0 {
@@ -95,9 +95,9 @@ fn identity(folder: &Path) -> Result<String> {
 }
 
 #[cfg(unix)]
-fn identity(folder: &Path) -> Result<String> {
+pub(crate) fn identity(path: &Path) -> Result<String> {
     use std::os::unix::fs::MetadataExt;
-    let meta = folder.metadata().map_err(error)?;
+    let meta = path.metadata().map_err(error)?;
     Ok(format!("{}-{}", meta.dev(), meta.ino()))
 }
 
