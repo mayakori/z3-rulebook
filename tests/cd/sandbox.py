@@ -1,7 +1,9 @@
 """D13: run the verified NSIS candidate in a disposable Windows Sandbox."""
 
 import argparse
+import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -94,6 +96,48 @@ def candidate(name):
     }
 
 
+def verified_runtimes():
+    # Windows Sandbox can inherit newer host binaries with an older registry.
+    # Only hashes cross the boundary. Never execute or copy host runtime files.
+    from .guest import RUNTIME_FILES, RUNTIME_ROOT
+
+    script = r"""
+$ErrorActionPreference = 'Stop'
+$env:PSModulePath = "$PSHOME\Modules"
+foreach ($file in ($env:D13_RUNTIME_FILES | ConvertFrom-Json)) {
+    $sig = Get-AuthenticodeSignature -LiteralPath $file
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') { exit 1 }
+    if ((Get-Item -LiteralPath $file).VersionInfo.FileVersion -ne $env:D13_RUNTIME_VERSION) { exit 1 }
+}
+"""
+    result = {}
+    for folder in RUNTIME_ROOT.glob("*"):
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", folder.name):
+            continue
+        paths = [folder / rel for rel in RUNTIME_FILES]
+        if not all(file.is_file() and file.resolve() == file for file in paths):
+            continue
+        try:
+            hashes = {rel: digest(folder / rel)["sha256"] for rel in RUNTIME_FILES}
+            subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                env=dict(
+                    os.environ,
+                    D13_RUNTIME_FILES=json.dumps(list(map(str, paths))),
+                    D13_RUNTIME_VERSION=folder.name,
+                ),
+                capture_output=True,
+                check=True,
+                timeout=45,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            if all(digest(folder / rel)["sha256"] == h for rel, h in hashes.items()):
+                result[folder.name] = hashes
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return result
+
+
 def stage(src, run_id, current, previous):
     # Ship a private interpreter and standard library. No user packages, home,
     # checkout, build logs or credentials are mounted in the guest.
@@ -122,7 +166,7 @@ def stage(src, run_id, current, previous):
     for name in ("__init__.py", "desktop.py", "policy.py", "windows_cases.py"):
         shutil.copyfile(HERE.parent / "ci" / name, src / "ci" / name)
     shutil.copyfile(HERE / "guest.py", src / "guest.py")
-    manifest = {"run": run_id}
+    manifest = {"run": run_id, "verifiedRuntimes": verified_runtimes()}
     for key, pair in (("setup", current), ("previous", previous)):
         if pair:
             path, record = pair
@@ -245,6 +289,8 @@ def verdict(row, run_id, sha, upgrade):
         for st in states
     ):
         return "FAIL"
+    if row.get("defaultRuntimeLaunch") != "PASS":
+        return "BLOCKED"
     return "PASS" if all(isolated(state) for state in states) else "BLOCKED"
 
 

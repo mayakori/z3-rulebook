@@ -1,6 +1,8 @@
 import json
+import shutil
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -49,6 +51,7 @@ def test_sandbox_verdict():
         "run": "abc",
         "status": "PASS",
         "sha256": "xyz",
+        "defaultRuntimeLaunch": "PASS",
         "setup": {"readyMs": 30000, "closeMs": 10000, "remaining": 0},
         "checks": dict.fromkeys(s.REQUIRED, True),
         "isolation": {
@@ -70,6 +73,9 @@ def test_sandbox_verdict():
     assert s.verdict(result, "abc", "xyz", False) == "BLOCKED"
     result["hostIsolation"] = {**result["isolation"], "id": "RGTest-abcdef012345"}
     assert s.verdict(result, "abc", "xyz", False) == "PASS"
+    for status in (None, "BLOCKED"):
+        row = {**result, "defaultRuntimeLaunch": status}
+        assert s.verdict(row, "abc", "xyz", False) == "BLOCKED"
     bad = json.loads(json.dumps(result))
     bad["hostIsolation"]["testInput"] = 1
     assert s.verdict(bad, "abc", "xyz", False) == "FAIL"
@@ -107,19 +113,104 @@ def test_sandbox_guest_refuses_host():
         guest.guard("main", Path("C:/D13"))
     with pytest.raises(RuntimeError):
         guest.guard("WDAGUtilityAccount", Path("C:/host"))
+    with pytest.raises(RuntimeError, match="Sandbox guest required"):
+        guest.repair_registration("1.0.0.1", "1.0.0.2")
 
 
-def test_sandbox_webview(tmp_path):
-    from .guest import runtime_path
+def test_sandbox_runtime_identity(monkeypatch, tmp_path):
+    from . import guest
 
-    versions = ["159.0.4402.72", "159.0.4402.78"]
-    assert runtime_path(tmp_path, versions[0]) is None
-    for version in reversed(versions):
-        path = tmp_path / version
-        path.mkdir()
-        (path / "msedgewebview2.exe").touch()
-        (path / "msedge.dll").touch()
-    assert runtime_path(tmp_path, versions[0]).name == versions[0]
-    (tmp_path / versions[0] / "msedge.dll").unlink()
-    assert runtime_path(tmp_path, versions[0]).name == versions[1]
-    assert runtime_path(tmp_path, "../../outside") is None
+    monkeypatch.setattr(guest, "windows_user", lambda: "host")
+    monkeypatch.setenv("USERNAME", "WDAGUtilityAccount")
+    monkeypatch.setattr(guest, "__file__", str(guest.BASE / "guest.py"))
+    with pytest.raises(RuntimeError, match="Sandbox guest required"):
+        guest.repair_registration("1.0.0.1", "1.0.0.2")
+
+    monkeypatch.setattr(guest, "RUNTIME_ROOT", tmp_path)
+    version = "1.0.1.2"
+    for rel in guest.RUNTIME_FILES:
+        path = tmp_path / version / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"original")
+
+    def verify(*args, **kwargs):
+        assert kwargs["check"]
+        path.write_bytes(b"replaced during verification")
+
+    monkeypatch.setattr(s.subprocess, "run", verify)
+    assert s.verified_runtimes() == {}
+    assert version in s.verified_runtimes()
+
+
+def test_sandbox_registration_plan():
+    from . import guest
+
+    old, new = "1.0.1.2", "1.0.1.3"
+    prev = str(guest.RUNTIME_ROOT / old)
+    expected = str(guest.RUNTIME_ROOT / new)
+    assert guest.registration_plan(old, new, old, prev) == {
+        "pv": new,
+        "EBWebView": expected,
+    }
+    for version, path in [(old, "D:/unrelated"), (new, prev), (old, None)]:
+        with pytest.raises(ValueError):
+            guest.registration_plan(old, new, version, path)
+
+
+def test_sandbox_runtime_repair(tmp_path):
+    from . import guest
+
+    old, new = "1.0.0.1", "1.0.0.2"
+    files = {}
+    for name in guest.RUNTIME_FILES:
+        path = tmp_path / new / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(name.encode())
+        files[name] = guest.sha(path)
+    verified = {new: files}
+    assert guest.repair_target(tmp_path, old, verified) == new
+    for version in (new, "", "../outside", "1.0.0.3"):
+        assert guest.repair_target(tmp_path, version, verified) is None
+    assert guest.repair_target(tmp_path, old, {}) is None
+    assert guest.repair_target(tmp_path, old, {new: {}}) is None
+    path.write_bytes(b"wrong")
+    assert guest.repair_target(tmp_path, old, verified) is None
+    path.write_bytes(name.encode())
+    (tmp_path / old).mkdir()
+    (tmp_path / old / "msedge.dll").touch()
+    assert guest.repair_target(tmp_path, old, verified) is None
+    shutil.copytree(tmp_path / new, tmp_path / "1.0.0.4")
+    assert guest.repair_target(tmp_path, "1.0.0.0", verified) is None
+
+
+def test_sandbox_webview(monkeypatch, tmp_path):
+    from . import guest
+
+    monkeypatch.setenv("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", "stale-path")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(guest, "private_desktop", lambda *args: None)
+    monkeypatch.setattr(guest.c.windll.kernel32, "SetErrorMode", lambda mode: None)
+
+    def launch(args, *, cwd, env):
+        assert "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER" not in env
+        assert env["LOCALAPPDATA"] == str(tmp_path)
+        raise OSError("default launch failed")
+
+    monkeypatch.setattr(guest.subprocess, "Popen", launch)
+    for restore in (False, True):
+        with pytest.raises(OSError, match="default launch failed"):
+            guest.app_test(None, "test", tmp_path / "app.exe", tmp_path, restore)
+
+    proc = Mock(pid=42)
+    proc.poll.return_value = None
+    monkeypatch.setattr(guest.subprocess, "Popen", lambda *args, **kwargs: proc)
+    monkeypatch.setattr(guest, "window_classes", lambda *args: ["#32770"])
+
+    def timeout(*args):
+        raise ValueError("App did not start")
+
+    monkeypatch.setattr(guest, "wait_for", timeout)
+    with pytest.raises(ValueError, match="App did not start.*#32770"):
+        guest.app_test(None, "test", tmp_path / "app.exe", tmp_path, False)
+    proc.terminate.assert_called_once()
+    proc.wait.assert_called_once_with(timeout=10)

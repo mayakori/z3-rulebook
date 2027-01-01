@@ -53,6 +53,97 @@ def value(key, field="", hive=winreg.HKEY_CURRENT_USER):
         return None
 
 
+RUNTIME_FILES = (
+    "msedgewebview2.exe",
+    "msedge.dll",
+    "EBWebView/x64/EmbeddedBrowserWebView.dll",
+)
+RUNTIME_ROOT = Path("C:/Program Files (x86)/Microsoft/EdgeWebView/Application")
+MACHINE_CLIENT = (
+    r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients"
+    r"\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+)
+
+
+def repair_target(root, registered, verified):
+    """Only fix a stale guest image, never choose between installations."""
+    pattern = r"[0-9]+(?:\.[0-9]+){3}"
+    if not re.fullmatch(pattern, registered) or not root.is_dir():
+        return None
+    if any((root / registered / rel).exists() for rel in RUNTIME_FILES):
+        return None
+    candidates = [
+        d
+        for d in root.iterdir()
+        if re.fullmatch(pattern, d.name)
+        and all((d / rel).is_file() for rel in RUNTIME_FILES)
+    ]
+    if len(candidates) != 1:
+        return None
+    target = candidates[0]
+    if tuple(map(int, target.name.split("."))) <= tuple(
+        map(int, registered.split("."))
+    ):
+        return None
+    hashes = verified.get(target.name, {})
+    for rel in RUNTIME_FILES:
+        file = target / rel
+        if file.resolve() != file or hashes.get(rel) != sha(file):
+            return None
+    return target.name
+
+
+def registration_plan(previous, target, state_version, state_path):
+    require(
+        state_version == previous
+        and state_path
+        and Path(state_path) == RUNTIME_ROOT / previous,
+        "Unexpected WebView2 ClientState",
+    )
+    return {"pv": target, "EBWebView": str(RUNTIME_ROOT / target)}
+
+
+def windows_user():
+    user = c.create_unicode_buffer(257)
+    size = w.DWORD(len(user))
+    if not c.windll.advapi32.GetUserNameW(user, c.byref(size)):
+        raise c.WinError()
+    return user.value
+
+
+def repair_registration(previous, target):
+    guard(windows_user(), Path(__file__).resolve().parent)
+    guard(os.environ.get("USERNAME", ""), Path(__file__).resolve().parent)
+    require(
+        Path(sys.executable) == BASE / "pythonw.exe"
+        and OUT.is_dir()
+        and len(sys.argv) == 3
+        and Path(sys.argv[2]) == BASE / ".harness/win-dev-install/evidence",
+        "Unexpected guest driver",
+    )
+    mode = winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
+    state_key = MACHINE_CLIENT.replace("Clients", "ClientState")
+    with (
+        winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, MACHINE_CLIENT, 0, mode) as key,
+        winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, state_key, 0, mode) as state,
+    ):
+        require(
+            winreg.QueryValueEx(key, "pv") == (previous, winreg.REG_SZ),
+            "Runtime registration changed",
+        )
+        plan = registration_plan(
+            previous,
+            target,
+            winreg.QueryValueEx(state, "pv")[0],
+            winreg.QueryValueEx(state, "EBWebView")[0],
+        )
+        for name, data in plan.items():
+            winreg.SetValueEx(state, name, 0, winreg.REG_SZ, data)
+            require(winreg.QueryValueEx(state, name)[0] == data, "ClientState mismatch")
+        winreg.SetValueEx(key, "pv", 0, winreg.REG_SZ, target)
+    require(runtime() == target, "Guest runtime registration did not persist")
+
+
 def runtime():
     client = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
     for prefix, hive in (
@@ -64,22 +155,6 @@ def runtime():
         if registered:
             return registered
     return ""
-
-
-def runtime_path(root, registered):
-    pattern = r"[0-9]+(?:\.[0-9]+){3}"
-    if not re.fullmatch(pattern, registered) or not root.is_dir():
-        return None
-    versions = [
-        p
-        for p in root.iterdir()
-        if re.fullmatch(pattern, p.name)
-        and p.resolve() == p
-        and all((p / f).is_file() for f in ("msedgewebview2.exe", "msedge.dll"))
-    ]
-    if root / registered in versions:
-        return root / registered
-    return versions[0] if len(versions) == 1 else None
 
 
 def wait_for(check, seconds, reason):
@@ -121,18 +196,51 @@ def active_children(desktop):
     return counts[10] - 1
 
 
-def app_test(desktop, tag, exe, data, restore, webview):
+def window_classes(desktop, process_id):
+    find = desktop.win(
+        desktop.u, "FindWindowExW", w.HWND, w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR
+    )
+    cls = desktop.win(desktop.u, "GetClassNameW", c.c_int, w.HWND, w.LPWSTR, c.c_int)
+    hwnd = None
+    names = []
+    for _ in range(128):
+        hwnd = find(None, hwnd, None, None)
+        if not hwnd:
+            break
+        pid = w.DWORD()
+        desktop.pidof(hwnd, c.byref(pid))
+        if pid.value == process_id:
+            name = c.create_unicode_buffer(128)
+            if cls(hwnd, name, len(name)):
+                names.append(name.value)
+    return names
+
+
+def app_test(desktop, tag, exe, data, restore):
     # Exercise the exact registered action without launching the Explorer shell.
     private_desktop(desktop, tag)
     start = time.monotonic()
     # Turn missing-DLL dialogs into immediate loader errors on the private desktop.
     c.windll.kernel32.SetErrorMode(3)
     env = os.environ.copy()
-    if webview:
-        env["WEBVIEW2_BROWSER_EXECUTABLE_FOLDER"] = str(webview)
+    env.pop("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", None)
     proc = subprocess.Popen(
         [exe] if restore else [exe, "--open-folder", data], cwd=exe.parent, env=env
     )
+    try:
+        return check_running_app(desktop, tag, exe, data, proc, start)
+    except Exception as exc:
+        if proc.poll() is not None:
+            raise
+        try:
+            classes = window_classes(desktop, proc.pid)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+        raise ValueError(f"{exc}; window classes={classes}") from exc
+
+
+def check_running_app(desktop, tag, exe, data, proc, start):
     state = Path(os.environ["LOCALAPPDATA"]) / "GameRules"
     directory = state / "control-v2"
 
@@ -228,22 +336,16 @@ def install(desktop, tag, manifest, row):
 
     require(clean() and not folder.exists(), "Guest is not clean")
     checks["pristine"] = True
+    row["defaultRuntimeLaunch"] = "NOT_RUN"
     registered = runtime()
-    webview = runtime_path(
-        Path("C:/Program Files (x86)/Microsoft/EdgeWebView/Application"), registered
+    info = row["webview"] = {"registered": registered, "override": False}
+    target = repair_target(
+        RUNTIME_ROOT, registered, manifest.get("verifiedRuntimes", {})
     )
-    if not webview:
-        row.update(
-            status="BLOCKED", reason="Guest WebView2 unavailable; networking disabled"
-        )
-        return
-    override = webview.name != registered
-    row["defaultRuntimeLaunch"] = "BLOCKED" if override else "NOT_RUN"
-    row["webview"] = {
-        "registered": registered,
-        "installed": webview.name,
-        "override": override,
-    }
+    if target and value(MACHINE_CLIENT, "pv", winreg.HKEY_LOCAL_MACHINE) == registered:
+        private_desktop(desktop, tag)
+        repair_registration(registered, target)
+        info["repairedTo"] = target
     original = {}
     for key in ("previous", "setup"):
         if key not in manifest:
@@ -274,9 +376,9 @@ def install(desktop, tag, manifest, row):
             all(sha(p) == expected for p, expected in original.items()),
             "Upgrade data lost",
         )
-        row[key] = app_test(
-            desktop, tag, exe, data, restore, webview if override else None
-        )
+        row["defaultRuntimeLaunch"] = "FAIL"
+        row[key] = app_test(desktop, tag, exe, data, restore)
+        row["defaultRuntimeLaunch"] = "PASS"
     checks.update(setup=True, registration=True, files=True)
     if "previous" in manifest:
         checks["upgrade"] = True
@@ -289,8 +391,6 @@ def install(desktop, tag, manifest, row):
     )
     checks["folderCommand"] = True
     checks["app"] = True
-    if not override:
-        row["defaultRuntimeLaunch"] = "PASS"
     private_desktop(desktop, tag)
     subprocess.run([uninstaller, "/S"], timeout=60, check=True)
     wait_for(clean, 30, "Uninstall did not remove registered files or menus")

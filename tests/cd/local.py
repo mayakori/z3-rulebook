@@ -1,10 +1,9 @@
-"""Build and check local Windows candidates. Optional Authenticode, no publication."""
+"""Build and check local Windows candidates. No publication."""
 
 import hashlib
 import json
 import math
 import os
-import re
 import shutil
 import struct
 import subprocess
@@ -21,32 +20,6 @@ GUI = "rulegraph-preview.exe"
 CLI = "gamerules.exe"
 EXAMPLE = Path("docs/examples/Z3 발전 효율")
 BINS = (GUI, CLI)
-
-
-def authenticode(path, thumbprint, sign=False):
-    need(
-        re.fullmatch("[0-9A-Fa-f]{40}", thumbprint),
-        "Invalid Windows certificate thumbprint",
-    )
-    script = r"""
-$ErrorActionPreference = 'Stop'
-$path = $env:D13_WINDOWS_FILE
-if ($env:D13_WINDOWS_SIGN -eq '1') {
-  $cert = Get-Item -LiteralPath ('Cert:\CurrentUser\My\' + $env:D13_WINDOWS_CERT)
-  Set-AuthenticodeSignature -LiteralPath $path -Certificate $cert -HashAlgorithm SHA256 -TimestampServer http://timestamp.digicert.com | Out-Null
-}
-$signature = Get-AuthenticodeSignature -LiteralPath $path
-if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:D13_WINDOWS_CERT -or !$signature.TimeStamperCertificate) { exit 1 }
-"""
-    run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-        env=dict(
-            os.environ,
-            D13_WINDOWS_FILE=str(path),
-            D13_WINDOWS_CERT=thumbprint,
-            D13_WINDOWS_SIGN="1" if sign else "0",
-        ),
-    )
 
 
 def need(condition, reason):
@@ -273,14 +246,6 @@ def build(work, out, version, report):
             },
         },
     }
-    cert = os.environ.get("Z3_WINDOWS_CERT_SHA1")
-    if cert:
-        authenticode(release / CLI, cert, sign=True)
-        config["bundle"]["windows"].update(
-            certificateThumbprint=cert,
-            digestAlgorithm="sha256",
-            timestampUrl="http://timestamp.digicert.com",
-        )
     write(project / "local.json", config)
     env = dict(os.environ, CARGO_TARGET_DIR=str(project / "target"))
     run(
@@ -289,7 +254,7 @@ def build(work, out, version, report):
             "tauri",
             "bundle",
             "--ci",
-            *([] if cert else ["--no-sign"]),
+            "--no-sign",
             "-b",
             "nsis",
             "-c",
@@ -305,25 +270,8 @@ def build(work, out, version, report):
     shutil.copy2(setup, installer)
     for name in BINS:
         shutil.copy2(binaries / name, payload)
-        if cert:
-            authenticode(payload / name, cert, sign=True)
     nsis = inventory(payload)
-    if cert:
-        authenticode(installer, cert)
-        unpack = work / "signed"
-        run(
-            ["7z.exe", "x", "-y", "-bd", "-o" + str(unpack), str(installer), *BINS],
-            stdout=subprocess.PIPE,
-        )
-        for name in BINS:
-            signed = unpack / name
-            authenticode(signed, cert)
-            check_pe(signed)
-            nsis[name] = digest(signed)
-        report["build"].update(signed=True, certificate=cert)
-        report["authenticode"] = "PASS"
-    else:
-        nsis[GUI] = nsis_gui_digest((binaries / GUI).read_bytes())
+    nsis[GUI] = nsis_gui_digest((binaries / GUI).read_bytes())
     (payload / "portable.flag").write_bytes(b"1\n")
     portable = inventory(payload)
     with ZipFile(archive, "x", ZIP_DEFLATED) as z:

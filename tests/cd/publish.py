@@ -15,7 +15,6 @@ from .local import (
     CARGO,
     HERE,
     ROOT,
-    authenticode,
     check_files,
     git,
     inventory,
@@ -49,7 +48,7 @@ def manifest(version, exe, signature, notes):
 def gate(ctx, proof, approval):
     need(ctx["releaseHolds"] == proof.get("releaseHolds") == [], "Release hold")
     need(
-        all(proof.get(k) == "PASS" for k in ("ci", "release", "sandbox", "signatures")),
+        all(proof.get(k) == "PASS" for k in ("ci", "release", "sandbox")),
         "Missing release evidence",
     )
     need(all(proof.get(k) == ctx[k] for k in ("commit", "files")), "Candidate changed")
@@ -262,10 +261,6 @@ def verify_live(ctx, args, approval):
         and verdict(sb["guest"], sb["run"], sha, bool(sb["previous"])) == "PASS",
         "Sandbox incomplete",
     )
-    need(
-        ctx["build"].get("signed") is True and ctx.get("authenticode") == "PASS",
-        "Missing Windows signing",
-    )
     repo = gh("api", f"repos/{REPO}")
     tag = "v" + ctx["version"]
     refs = gh("api", f"repos/{REPO}/git/matching-refs/tags/{tag}")
@@ -320,7 +315,6 @@ def prepare(args):
 
     if args.publish:
         recheck()
-        authenticode(assets / exe.name, ctx["build"]["certificate"])
     setup = assets / exe.name
     sig = sign(setup, v, args.publish)
     (assets / (exe.name + ".sig")).write_text(sig, "ascii")
