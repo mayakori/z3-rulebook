@@ -7,6 +7,14 @@ const { selectFolder, fixture } = require("./native.cjs");
 
 single("F18.CANVASES", async (app,row) => {
   const p=app.page, at=s=>p.locator(s);
+  // Capture the complete WebView surface even at 200% app zoom.
+  const capture=async file=>{
+    const cdp=await p.context().newCDPSession(p);
+    try {
+      const {data}=await cdp.send("Page.captureScreenshot",{format:"png"});
+      fs.writeFileSync(path.join(global.runFolder,file),Buffer.from(data,"base64"));
+    } finally { await cdp.detach(); }
+  };
   const errors=[];
   p.on("pageerror", error=>errors.push(error.name));
   const dir=await example(app,"캔버스");
@@ -228,7 +236,7 @@ single("F18.CANVASES", async (app,row) => {
     }))));
     assert.ok(await at("#tree .drop-list").isVisible());
     assert.equal((await at(".canvas-insertion").boundingBox()).height,2);
-    await p.screenshot({path:path.join(global.runFolder,"canvas-insert.png")});
+    await capture("canvas-insert.png");
   });
   const treeOrder=()=>at("#tree [data-canvas] span").allTextContents();
   assert.deepEqual(await treeOrder(),["추가 배치","보낼 배치"]);
@@ -252,7 +260,7 @@ single("F18.CANVASES", async (app,row) => {
     assert.ok(await at("#canvas-drop").isVisible());
     assert.equal(await at("#canvas-ghost").getAttribute("data-kind"),"open");
     assert.equal(await at("[data-work-tab]").count(),beforeDrop);
-    await p.screenshot({path:path.join(global.runFolder,"canvas-open.png")});
+    await capture("canvas-open.png");
   });
   row.openedBatch=await at("[data-work-tab]").count()-beforeDrop;
   assert.deepEqual((await at("[data-work-tab] span").allTextContents()).slice(-2),["추가 배치","보낼 배치"]);
@@ -275,5 +283,18 @@ single("F18.CANVASES", async (app,row) => {
   const drafts=(await at("[data-work-tab]").allTextContents()).slice(-3);
   assert.equal(new Set(drafts).size,3);
   assert.deepEqual(await panes(),before);
+  await p.keyboard.press("Control+0");
+  await p.waitForFunction(()=>document.documentElement.style.getPropertyValue("--app-zoom")==="1");
+  await at("#explore").click();
+  await entry("보낼 배치").dblclick();
+  await at("[data-camera=fit]").click();
+  await drag(entry("보낼 배치"),entry("추가 배치"),.25,async()=>{
+    assert.ok(await at("#tree .drop-list").isVisible());
+    assert.equal(await at("#canvas-ghost").getAttribute("data-kind"),"insert");
+    await capture("canvas-desktop.png");
+    await p.keyboard.press("Escape");
+  });
+  assert.deepEqual(await treeOrder(),["추가 배치","보낼 배치"]);
+  assert.equal(await at("#tree .canvas-insertion, #tree .drop-list").count(),0);
   assert.deepEqual(errors,[]);
 });
