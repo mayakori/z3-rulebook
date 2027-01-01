@@ -28,6 +28,43 @@ const choose = async () => {
   await vi.waitFor(() => expect(find("#choose").disabled).toBe(false));
 };
 
+test("F18 pending window close blocks new canvas edits and restores shortcuts after a failed close",async()=>{
+  let rejectClose;
+  ipc.mockImplementation((cmd,args)=>{
+    if (cmd==="choose_folder") return catalog("closing-canvas");
+    if (cmd==="workspace_close" && args.proceed)
+      return new Promise((_,reject)=>{ rejectClose=reject; });
+    return true;
+  });
+  await choose();
+  const root=find("#rg-workbench");
+  const press=(key,shiftKey=false)=>document.body.dispatchEvent(new KeyboardEvent("keydown",{
+    key,ctrlKey:true,shiftKey,bubbles:true,cancelable:true,
+  }));
+  const edits=()=>ipc.mock.calls.filter(([cmd])=>cmd==="save_personal").length;
+  const tabs=()=>document.querySelectorAll("[data-work-tab]").length;
+  window.dispatchEvent(new Event("workspace-close"));
+  await vi.waitFor(()=>expect(rejectClose).toBeTypeOf("function"));
+  const before=edits();
+  try {
+    expect(root.inert).toBe(true);
+    for (const [key,shift] of [["t",false],["e",true],["s",false],["s",true]]) {
+      expect(press(key,shift)).toBe(true);
+    }
+    expect(tabs()).toBe(1);
+    expect(find("#explorer").hidden).toBe(true);
+    expect(edits()).toBe(before);
+  } finally {
+    rejectClose(Error("close rejected"));
+    await vi.waitFor(()=>expect(root.inert).toBe(false));
+  }
+  expect(press("t")).toBe(false);
+  expect(tabs()).toBe(2);
+  expect(press("e",true)).toBe(false);
+  expect(find("#explorer").hidden).toBe(false);
+  await flushPersonal();
+});
+
 test("F13 settings open uses live zoom and accepts only current reader requests", async () => {
   ipc.mockImplementation((cmd, args) => {
     if (cmd === "choose_folder") return catalog("here");
@@ -68,12 +105,15 @@ test("F13 settings sync preserves F07 search and undo until the sheet is replace
   await choose();
   find("[data-list=t]").click();
   expect(find("[data-el=t]")).toBeTruthy();
-  const query = find("#find");
-  query.value = "증";
-  query.dispatchEvent(new Event("input"));
+  const folded = () => find("#rg-lib [data-group]").ariaExpanded==="false";
+  find("#rg-lib [data-group]").click();
+  expect(folded()).toBe(true);
+  const query = () => control({command:"state",project,args:{}}).then(state=>state.query);
+  await control({command:"search.set",project,args:{query:"증"}});
   data.personal.appearance = {theme:"dark"};
   await control({command:"sync", project, args:{personal:true,replaceSheet:false}});
-  expect(query.value).toBe("증");
+  expect(await query()).toBe("증");
+  expect(folded()).toBe(true);
   expect(find("[data-el=t]")).toBeTruthy();
   data.personal.pins = {version:1, folders:[], items:[{kind:"node",id:"t",name:"증기",folder:""}]};
   await control({command:"sync", project, args:{personal:true,replacePins:true}});
@@ -84,7 +124,7 @@ test("F13 settings sync preserves F07 search and undo until the sheet is replace
   find("#recent-tab").click();
   expect(find('[data-visit-id="t"]')).toBeTruthy();
   find("#elements-tab").click();
-  expect(query.value).toBe("증");
+  expect(folded()).toBe(true);
   const board = find("#rg-board");
   board.focus();
   const undo = () => !board.dispatchEvent(new KeyboardEvent("keydown", {
@@ -92,8 +132,11 @@ test("F13 settings sync preserves F07 search and undo until the sheet is replace
   }));
   expect(undo()).toBe(true);
   expect(find("[data-el=t]")).toBeNull();
+  await control({command:"search.set",project,args:{query:"증"}});
+  expect(await query()).toBe("증");
   await control({command:"sync", project, args:{personal:true,replaceSheet:true}});
-  expect(query.value).toBe("");
+  expect(await query()).toBe("");
+  expect(folded()).toBe(false);
   expect(undo()).toBe(false);
 });
 

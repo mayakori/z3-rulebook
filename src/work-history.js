@@ -84,6 +84,11 @@ export function workHistory({ commands, allowed, beforeApply, controls = false }
     }
     refresh();
   }
+  function discardRedo() {
+    endWheel();
+    for (const step of future.splice(0)) step.release?.();
+    refresh();
+  }
   for (const [index, action] of actions.entries()) {
     const [from, to] = index ? [future, past] : [past, future];
     const id = "graph." + action;
@@ -126,7 +131,7 @@ export function workHistory({ commands, allowed, beforeApply, controls = false }
     if (controls) $("#work-" + action).onclick = () => void commands.run(id);
   }
   refresh();
-  return {record, refresh, endWheel, discard, clear: () => discard(() => true), busy: () => pending};
+  return {record, refresh, endWheel, discard, discardRedo, clear: () => discard(() => true), busy: () => pending};
 }
 
 export function sameCamera(a, b) {

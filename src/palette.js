@@ -654,5 +654,13 @@ export function installPalette({reader=false, current, blocked, graph, apply, me
     if (!session) return;
     restoreVisual();
   }
-  return {bind,close,refresh,suspend,forReader,isOpen:()=>!!session};
+  // Keep the existing CLI command on the same read-only search as Ctrl+F.
+  function find(text) {
+    if (!ready()) return false;
+    open("find");
+    update(text);
+    return true;
+  }
+  return {bind,close,refresh,suspend,forReader,isOpen:()=>!!session,find,
+    findQuery:()=>mode()==="find" ? session.text : ""};
 }

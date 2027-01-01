@@ -280,6 +280,7 @@ fn main() {
             workspace::choose_folder,
             workspace::save_personal,
             workspace::import_settings,
+            workspace::open_canvas_folder,
             workspace::refresh_folder,
             workspace::open_article,
             workspace::navigation::navigate_article,

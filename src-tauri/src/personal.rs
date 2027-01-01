@@ -1,5 +1,7 @@
 //! Personal state is bound by native code to an already chosen folder.
 //! The webview supplies only the current project token and a typed change.
+mod canvases;
+mod canvas_files;
 mod exclusion;
 mod navigation;
 mod pins;
@@ -255,10 +257,11 @@ enum Slot {
     Favorites,
     Bookmarks,
     Visits,
+    Canvases,
     Search,
 }
 use Slot::*;
-const SLOTS: [Slot; 4] = [Profile, Settings, Keybindings, Workspace];
+const SLOTS: [Slot; 5] = [Profile, Settings, Keybindings, Workspace, Canvases];
 impl Slot {
     fn name(self) -> &'static str {
         match self {
@@ -269,6 +272,7 @@ impl Slot {
             Favorites => "favorites.json",
             Bookmarks => "bookmarks.json",
             Visits => "visit-history.json",
+            Canvases => "canvases.json",
             Search => "search-history.json",
         }
     }
@@ -296,6 +300,7 @@ impl Slot {
             }
             Workspace => navigation::valid_workspace(v),
             Visits => navigation::valid_visits(&v),
+            Canvases => canvases::valid(v),
             Search => navigation::valid_search(&v),
             Favorites | Bookmarks => pins::valid_file(self, &v),
         }
@@ -305,6 +310,7 @@ impl Slot {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Change {
+    Canvases(Value),
     Workspace(Value),
     AppZoom(u16),
     Appearance(Appearance),
@@ -385,6 +391,10 @@ pub(crate) fn identity(root: &Path) -> io::Result<String> {
 pub struct Store {
     settings_only: bool,
     pins: pins::PinStore,
+    // Project-scoped sequence. Recreating the same bytes does not make
+    // older requests valid again.
+    canvas_generation: u64,
+    canvas_files_warning: bool,
     root: PathBuf,
     identity: String,
     owner: String,
@@ -427,6 +437,8 @@ impl Store {
         let mut s = Self {
             settings_only,
             pins: pins::PinStore::new(id),
+            canvas_generation: 0,
+            canvas_files_warning: false,
             root: root.into(),
             identity: key,
             owner,
@@ -491,7 +503,7 @@ impl Store {
             return Err(OWNERSHIP.into());
         }
         let mut any = false;
-        for key in [Workspace, Settings, Keybindings] {
+        for key in [Workspace, Settings, Keybindings, Canvases] {
             if dir.join(key.name()).try_exists().map_err(|_| RECOVERY)? {
                 any = true;
                 break;
@@ -623,6 +635,9 @@ impl Store {
 
     fn notice(&self) -> String {
         let mut notice = self.notice.trim().to_owned();
+        if self.canvas_files_warning {
+            notice = format!("{notice} 캔버스는 저장됐지만 탐색기 파일 갱신에 실패했습니다.").trim().into();
+        }
         if self.pins.visits_damaged {
             notice = format!("{notice} {RECOVERY} · visit-history.json").trim().into();
         }
@@ -643,9 +658,17 @@ impl Store {
             .join(", ");
         format!("{RECOVERY} · {names} {notice}")
     }
+    fn canvas_revision(&self) -> Value {
+        json!(self.files.get(&Canvases).map(|text| {
+            format!("{}-{}", self.canvas_generation, digest(text))
+        }))
+    }
     pub fn view(&self) -> Value {
         let mut value = json!({
             "workspace":self.value(Workspace),
+            "canvases":self.value(Canvases),
+            "canvasRevision":self.canvas_revision(),
+            "canvasesReadOnly":self.invalid.contains(&Canvases) || self.blocked,
             "keybindings":self.value(Keybindings),
             "appearance":self.value(Settings).get("appearance").cloned()
                 .unwrap_or_else(|| json!(Appearance::default())),
@@ -748,7 +771,33 @@ impl Store {
                 _ => return Err(RECOVERY.into()),
             }
         }
+        let mut advance_canvas = false;
         let (key, value) = match change {
+            Change::Canvases(mut v) => {
+                let fields = v.as_object_mut().ok_or(WRITE_ERROR)?;
+                let expected = fields.remove("ifMatch").unwrap_or(Value::Null);
+                let check_only = match fields.remove("checkOnly") {
+                    Some(Value::Bool(yes)) => yes,
+                    None => false,
+                    _ => return Err(WRITE_ERROR.into()),
+                };
+                // A project token outlives multiple updates of the same list.
+                // A lost acknowledgement may retry the exact current contents.
+                let revision = self.canvas_revision();
+                let already_saved = v == self.value(Canvases);
+                if expected != revision && !already_saved {
+                    return Err("캔버스 목록이 변경되었습니다. 현재 작업을 유지합니다.".into());
+                }
+                // Reconcile a lost acknowledgement without applying the
+                // earlier snapshot again in front of a newer queued edit.
+                if check_only {
+                    return Ok(json!({"canvasRevision":revision, "notice":self.notice()}));
+                }
+                // Identical retries still check the actual file in commit(),
+                // but must not invalidate the last acknowledged revision.
+                advance_canvas = !already_saved;
+                (Canvases, v)
+            }
             Change::Pins(v) => return self.save_pins(v),
             Change::Visits(v) => return self.save_visits(v),
             Change::Search(v) => return self.save_search(v),
@@ -777,7 +826,13 @@ impl Store {
             }
             Change::Keybindings(keys) => (Keybindings, json!(keys)),
         };
-        let next = value.to_string();
+        let next = if key == Canvases && !advance_canvas {
+            // Preserve both a previously accepted file's exact bytes and its
+            // revision on an idempotent retry, including arbitrary JSON spacing.
+            self.files.get(&key).cloned().ok_or(RECOVERY)?
+        } else {
+            value.to_string()
+        };
         if self.invalid.contains(&key) {
             // Once the user has moved a damaged file aside, there is no
             // previous value to overwrite. A new external file stays protected.
@@ -794,7 +849,12 @@ impl Store {
         if self.invalid.contains(&key) || !key.valid(&next, &self.owner) {
             return Err(RECOVERY.into());
         }
-        self.commit_changes(Files::from([(key, next)]), None)
+        let mut response = self.commit_changes(Files::from([(key, next)]), None)?;
+        if key == Canvases {
+            if advance_canvas { self.canvas_generation += 1; }
+            response["canvasRevision"] = self.canvas_revision();
+        }
+        Ok(response)
     }
 
     fn commit_changes(&mut self, mut changes: Files, source: Option<&Self>) -> Result<Value, String> {
@@ -846,7 +906,13 @@ impl Store {
             || self.verify(loc, portable),
             || source.map_or(Ok(()), Store::check_source),
         )?;
+        let publish_canvases = changes.contains_key(&Canvases);
         self.files.extend(changes);
+        // The committed collection is authoritative even if an exported
+        // file is locked. Opening its folder retries the synchronization.
+        if publish_canvases {
+            self.canvas_files_warning = self.canvas_directory(None).is_err();
+        }
         Ok(json!({"notice":self.notice()}))
     }
 }

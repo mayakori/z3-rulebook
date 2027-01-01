@@ -176,6 +176,7 @@ def run(root, dest, case, executable=None):
         "q14",
         "f08",
         "q15",
+        "f18",
         "f13",
         "f15",
         "f09b",

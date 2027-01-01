@@ -3,6 +3,7 @@ const {
   base,
   boot,
   attach,
+  assertPeerWindow,
   children,
   cleanup,
   processes,
@@ -12,6 +13,7 @@ const {
   ps,
   selectFolder,
   state,
+  checkWorkspaceSearch,
   snapshot,
   note,
   fmt,
@@ -157,9 +159,8 @@ async function startPair(label) {
 async function assertPeer(s, prior) {
   assert.equal(await nonce(s), s.nonce);
   assert.ok(alive(s.pid) && alive(s.proc.pid) && alive(s.procID));
-  assert.ok(
-    children(s.pid).some((w) => w.visible && fmt(w.h) === fmt(s.handle) && w.title.includes(s.tag)),
-  );
+  assertPeerWindow(s);
+  assert.equal(await s.page.title(),s.title,"peer WebView title changed");
   assert.equal(hash(s.exe), s.apphash);
   const result = await state(s);
   assert.deepEqual(result, prior, "peer state");
@@ -219,7 +220,7 @@ async function changeLayout(s) {
   await p.mouse.move(cx + 34, cy + 19, { steps: 6 });
   await p.mouse.up();
   await wait("drag", async () => JSON.stringify((await state(s)).nodes) !== JSON.stringify(old.nodes));
-  await p.locator("#find").fill("증기");
+  await checkWorkspaceSearch(p);
   await p.locator("[data-camera=in]").click();
   await wait("camera zoom", async () => (await state(s)).camera !== old.camera);
 }
