@@ -2466,7 +2466,7 @@ id = "D13"
 scope = "F01"
 runner = "pytest"
 source = "tests/cd/test_local.py"
-dependencies = ["tests/cd/local.py","tests/cd/hooks.nsh","tests/ci/native/cd.cjs"]
+dependencies = ["tests/cd/local.py","tests/cd/사용안내.txt","tests/cd/hooks.nsh","tests/ci/native/cd.cjs"]
 decisions = ["B00-016","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
 given = "로컬 후보 모의 파일과 격리 측정값"
 keep = "실제 배포 승인과 구분한다."
@@ -2504,14 +2504,19 @@ id = "D13_PUBLIC"
 scope = "F01"
 runner = "pytest"
 source = "tests/cd/test_publish.py"
-dependencies = ["tests/cd/publish.py","tests/ci/policy.py","tests/cd/sign/src/main.rs","tests/cd/sign/Cargo.lock","tests/cd/sign/Cargo.toml","src-tauri/updater.pub"]
-decisions = ["B00-018","B00-015","B00-016","B00-014","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+dependencies = ["tests/cd/publish.py","tests/cd/z3-sign.yml","tests/cd/signing.py","src-tauri/tauri.conf.json","tests/ci/jenkins_gate.py","tests/ci/policy.py","tests/cd/sign/src/main.rs","tests/cd/sign/Cargo.lock","tests/cd/sign/Cargo.toml","src-tauri/updater.pub"]
+decisions = ["B00-019","B00-020","B00-018","B00-015","B00-016","B00-014","Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
 given = "공개 릴리스 모의 후보"
 keep = "외부 게시 없이 검사"
 cases = [
   { key="JSON", test="test_public_manifest", input="버전과 설치 파일", expected="정확한 URL과 서명만 허용" },
   { key="GATE", test="test_public_gate", input="Windows 코드 서명 없이 필수 증거 목록, 다른 파일과 보류, 미승인", expected="확장 검사와 후보 검사 각 3건 필수, 불일치·보류·미승인 게시 거부" },
-  { key="ROUNDTRIP", test="test_public_roundtrip", input="베타 초안·공개·재다운로드 대역", expected="해시 대조 후 공개, 정식판 유지" },
+  { key="REFLOG", test="test_main_receipt_uses_actual_transition", input="이전 main이 두 번째 부모인 전진 병합, 변경된 참조와 이력 누락", expected="main의 실제 직전 커밋을 사용하고 이력 누락과 불일치를 거부" },
+  { key="ENVIRONMENT", test="test_signing_environment", input="서명 환경의 승인자·브랜치 제한·시크릿 누락", expected="소유자 승인과 main 단일 브랜치 및 키 쌍 없이는 게시 중단" },
+  { key="RUN_ID", test="test_remote_signature_bound_to_run", input="서명 실행 ID·리비전·이벤트·결론과 원격 서명 파일 불일치", expected="요청한 실행의 성공 증거와 파일 대조 후에만 서명 반환" },
+  { key="SIGN_REQUEST", test="test_signing_request_checks_draft", input="서명 전 초안 ID, 대상, 태그, 설치판과 ZIP 해시 변조", expected="검토한 비공개 초안에만 서명" },
+  { key="ROUNDTRIP", test="test_public_roundtrip", input="베타 초안 ID별 업로드·서명·공개·재다운로드 대역", expected="해시 대조 후 공개, 정식판 유지" },
+  { key="BAD_SIG", test="test_reject_untrusted_signature", input="공개키로 검증되지 않는 업데이트 서명", expected="업데이트 메타데이터 생성과 공개 요청 차단" },
   { key="DRAFT", test="test_public_draft", input="원격 파일 해시 불일치", expected="초안에서 중단" },
 ]
 

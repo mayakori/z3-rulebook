@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from . import signing
 from .local import (
     BUILD,
     CARGO,
@@ -98,6 +99,8 @@ def upload(version, notes, folder, files, target, client=gh, recheck=None, recor
     drafts = [r for r in client("api", API) if r["tag_name"] == tag and r["draft"]]
     need(len(drafts) == 1, "Cannot identify uploaded draft")
     draft = drafts[0]
+    if record:
+        record("draft", draft["html_url"], draft["id"])
     match_assets(draft, files)
     need(
         draft["target_commitish"] == target
@@ -106,10 +109,40 @@ def upload(version, notes, folder, files, target, client=gh, recheck=None, recor
         "Draft metadata changed",
     )
     check_files(folder, files)
-    if recheck:
-        recheck()
+    need(recheck is not None, "Release gate required before signing")
+    recheck()
+    exe, archive = signing.names(version)
+    hashes = {key: item["sha256"] for key, item in files.items()}
+    signing.validate(draft, str(draft["id"]), target, version, hashes)
+    signature = remote_signature(draft["id"], target, version, hashes)
+    sig_path = folder / (exe + ".sig")
+    sig_path.write_text(signature, encoding="ascii")
+    verify_signature(folder / exe, version, sig_path)
+    finish_assets(folder, version, exe, signature, notes)
+    for name in ("latest.json", "SHA256SUMS"):
+        client(*signing.upload_args(draft["id"], folder / name))
+    completed = inventory(folder)
+    need(
+        set(completed) == {exe, archive, exe + ".sig", "latest.json", "SHA256SUMS"}
+        and all(completed[k] == item for k, item in files.items()),
+        "Changed release payload",
+    )
+    files = completed
+    recheck()
+    fresh = client("api", f"{API}/{draft['id']}")
+    need(
+        fresh["draft"]
+        and fresh["id"] == draft["id"]
+        and fresh["tag_name"] == tag
+        and fresh["target_commitish"] == target
+        and fresh["body"] == notes
+        and fresh["prerelease"] == beta,
+        "Draft changed before publication",
+    )
+    match_assets(fresh, files)
+    check_files(folder, files)
     if record:
-        record("pending", draft["html_url"])
+        record("pending", draft["html_url"], draft["id"])
     published = client(
         "api",
         f"{API}/{draft['id']}",
@@ -120,13 +153,13 @@ def upload(version, notes, folder, files, target, client=gh, recheck=None, recor
         "-f",
         "make_latest=" + ("false" if beta else "true"),
     )
-    if record:
-        record("public", published["html_url"])
     need(
         not published["draft"] and published["tag_name"] == tag,
         "Publication not confirmed",
     )
     match_assets(published, files)
+    if record:
+        record("public", published["html_url"], draft["id"])
     need(
         client("api", f"repos/{REPO}/commits/{tag}")["sha"] == target,
         "Wrong published tag",
@@ -137,7 +170,7 @@ def upload(version, notes, folder, files, target, client=gh, recheck=None, recor
     return published["html_url"]
 
 
-def sign(exe, version, live):
+def build_signer():
     run(
         [
             "cargo",
@@ -152,27 +185,122 @@ def sign(exe, version, live):
             str(BUILD / "sign"),
         ]
     )
-    tool = BUILD / "sign/release/sign-update.exe"
-    if live:
-        # Decrypt in the account that provisioned the key. Only the pipe to
-        # the signing process receives private bytes, never argv or build logs.
-        script = r"""
-$ErrorActionPreference='Stop'
-$path = Join-Path $env:LOCALAPPDATA 'Z3Rulebook-Release/public-v1.dpapi'
-$s = ConvertTo-SecureString -String ([IO.File]::ReadAllText($path).Trim())
-[Net.NetworkCredential]::new('', $s).Password | & $env:D13_TOOL release $env:D13_VERSION $env:D13_SETUP
-exit $LASTEXITCODE
-"""
-        result = run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-            env=dict(
-                os.environ, D13_TOOL=str(tool), D13_VERSION=version, D13_SETUP=str(exe)
-            ),
-            stdout=subprocess.PIPE,
+    return BUILD / "sign/release/sign-update.exe"
+
+
+def verify_signature(exe, version, signature):
+    run([build_signer(), "verify", version, exe, signature])
+
+
+def finish_assets(assets, version, exe, signature, notes):
+    write(assets / "latest.json", manifest(version, assets / exe, signature, notes))
+    sums = "".join(f"{item['sha256']}  {k}\n" for k, item in inventory(assets).items())
+    (assets / "SHA256SUMS").write_text(sums, "ascii", newline="\n")
+
+
+def check_signing_environment():
+    env = f"repos/{REPO}/environments/z3-release"
+    settings = gh("api", env)
+    reviewers = [
+        member["reviewer"].get("login")
+        for rule in settings["protection_rules"]
+        if rule["type"] == "required_reviewers"
+        for member in rule["reviewers"]
+    ]
+    policy = gh("api", env + "/deployment-branch-policies")
+    branches = [(item["type"], item["name"]) for item in policy["branch_policies"]]
+    names = {entry["name"] for entry in gh("api", env + "/secrets")["secrets"]}
+    need(
+        reviewers == ["mayakori"]
+        and (settings.get("deployment_branch_policy") or {}).get(
+            "custom_branch_policies"
         )
-    else:
-        result = run([tool, "preview", version, exe], stdout=subprocess.PIPE)
-    return result.stdout.decode("ascii").strip()
+        and policy["total_count"] == 1
+        and branches == [("branch", "main")]
+        and {"TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"}
+        <= names,
+        "Incomplete or unprotected z3-release environment",
+    )
+
+
+def check_signing_files(target):
+    import base64
+
+    files = {
+        ".github/workflows/z3-sign.yml": HERE / "z3-sign.yml",
+        **{
+            name: ROOT / name
+            for name in (
+                "tests/cd/signing.py",
+                "tests/cd/sign/Cargo.toml",
+                "tests/cd/sign/Cargo.lock",
+                "tests/cd/sign/src/main.rs",
+                "src-tauri/updater.pub",
+            )
+        },
+    }
+    for name, source in files.items():
+        row = gh("api", f"repos/{REPO}/contents/{name}?ref={target}")
+        text = base64.b64decode(row["content"]).decode("utf8").replace("\r\n", "\n")
+        need(text == source.read_text("utf8"), f"Unexpected signing file: {name}")
+
+
+def remote_signature(draft_id, target, version, hashes):
+    exe, archive = signing.names(version)
+    response = gh(
+        "api",
+        f"repos/{REPO}/actions/workflows/z3-sign.yml/dispatches",
+        "-H",
+        "X-GitHub-Api-Version: 2026-03-10",
+        "-f",
+        "ref=main",
+        "-f",
+        "inputs[operation]=sign",
+        "-f",
+        f"inputs[target]={target}",
+        "-f",
+        f"inputs[draft_id]={draft_id}",
+        "-f",
+        f"inputs[version]={version}",
+        "-f",
+        f"inputs[setup_sha]={hashes[exe]}",
+        "-f",
+        f"inputs[zip_sha]={hashes[archive]}",
+    )
+    run_id = str(int(response["workflow_run_id"]))
+    print(
+        f"Review signing request: https://github.com/{REPO}/actions/runs/{run_id}",
+        flush=True,
+    )
+    gh("run", "watch", run_id, "--exit-status", "-R", REPO)
+    result = gh("api", f"repos/{REPO}/actions/runs/{run_id}")
+    need(
+        result["head_sha"] == target
+        and result["event"] == "workflow_dispatch"
+        and result["conclusion"] == "success",
+        "Signing run mismatch",
+    )
+    draft = gh("api", f"{API}/{draft_id}")
+    need(draft["draft"] and draft["tag_name"] == "v" + version, "Draft changed")
+    (sig,) = [a for a in draft["assets"] if a["name"] == exe + ".sig"]
+    need(0 < sig["size"] < 8192, "Invalid signature size")
+    data = run(
+        [
+            "gh",
+            "api",
+            "--hostname",
+            "github.com",
+            f"{API}/assets/{int(sig['id'])}",
+            "-H",
+            "Accept: application/octet-stream",
+        ],
+        stdout=subprocess.PIPE,
+    ).stdout
+    need(
+        "sha256:" + hashlib.sha256(data).hexdigest() == sig["digest"],
+        "Signature changed",
+    )
+    return data.decode("ascii")
 
 
 def required_cases(catalog):
@@ -184,6 +312,17 @@ def required_cases(catalog):
         for c in policy.expand(catalog)
         if c["runner"] not in j.REQUIRED and policy.release_required(c)
     }
+
+
+def previous_main(revision):
+    # A fast-forward can land on a merge whose first parent is a work branch.
+    # Compare against the actual last main transition, independently of Jenkins.
+    history = git("reflog", "show", "-2", "--format=%H", "refs/heads/main").splitlines()
+    need(
+        len(history) == 2 and history[0] == revision and history[1] != revision,
+        "Missing or stale main reflog",
+    )
+    return history[1]
 
 
 def verify_live(ctx, args, approval):
@@ -226,9 +365,7 @@ def verify_live(ctx, args, approval):
     j.confirm(
         receipt,
         ticket,
-        git("rev-parse", revision + "^1")
-        if len(git("rev-list", "--parents", "-1", revision).split()) > 2
-        else j.oid(receipt["old"]),
+        j.oid(previous_main(revision)),
         revision,
         receipt["build"],
     )
@@ -261,6 +398,7 @@ def verify_live(ctx, args, approval):
         and verdict(sb["guest"], sb["run"], sha, bool(sb["previous"])) == "PASS",
         "Sandbox incomplete",
     )
+    check_signing_environment()
     repo = gh("api", f"repos/{REPO}")
     tag = "v" + ctx["version"]
     refs = gh("api", f"repos/{REPO}/git/matching-refs/tags/{tag}")
@@ -273,6 +411,7 @@ def verify_live(ctx, args, approval):
         )
     need(
         repo["visibility"] == "public"
+        and repo["default_branch"] == "main"
         and gh("api", f"repos/{REPO}/commits/{repo['default_branch']}")["sha"]
         == args.target,
         "Review the public repository and its current commit",
@@ -315,12 +454,22 @@ def prepare(args):
 
     if args.publish:
         recheck()
-    setup = assets / exe.name
-    sig = sign(setup, v, args.publish)
-    (assets / (exe.name + ".sig")).write_text(sig, "ascii")
-    write(assets / "latest.json", manifest(v, setup, sig, notes))
-    sums = "".join(f"{item['sha256']}  {k}\n" for k, item in inventory(assets).items())
-    (assets / "SHA256SUMS").write_text(sums, "ascii", newline="\n")
+        check_signing_files(args.target)
+        need(
+            not any(
+                r["tag_name"] == "v" + v
+                for page in gh("api", API, "--paginate", "--slurp")
+                for r in page
+            ),
+            "Existing release or draft: inspect before retry",
+        )
+    else:
+        result = run(
+            [build_signer(), "preview", v, assets / exe.name], stdout=subprocess.PIPE
+        )
+        sig = result.stdout.decode("ascii").strip()
+        (assets / (exe.name + ".sig")).write_text(sig, "ascii")
+        finish_assets(assets, v, exe.name, sig, notes)
     files = inventory(assets)
     need(
         all(files[k] == value for k, value in ctx["files"].items()),
@@ -341,16 +490,21 @@ def prepare(args):
     if args.publish:
         recheck()
 
-        def record(state, url):
+        def record(state, url, draft_id):
             report.update(
-                published=True if state == "public" else None, url=url, verified=False
+                assets=inventory(assets),
+                phase=state,
+                draftId=draft_id,
+                published={"draft": False, "pending": None, "public": True}[state],
+                url=url,
+                verified=False,
             )
             write(root / "result.json", report)
 
         url = upload(
             v, notes, assets, files, args.target, recheck=recheck, record=record
         )
-        report["verified"] = True
+        report.update(phase="verified", verified=True)
         report.update(published=True, url=url)
         write(root / "result.json", report)
         print(url)
