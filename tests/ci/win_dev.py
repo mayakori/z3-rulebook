@@ -44,11 +44,13 @@ def installed_evidence(row):
         "externalChanges": [True, True],
         "reportChanges": [True, True],
         "siblingUpdated": True,
+        "restoredChildInput": True,
         "folderSwitch": True,
         "missing": True,
         "remaining": 0,
     }
-    if not (distinct.keys() | required.keys() | {"folders", "restored"}) <= row.keys():
+    fields = distinct.keys() | required.keys() | {"folders", "restored", "restoredOwners"}
+    if not fields <= row.keys():
         return "BLOCKED"
     for key, count in distinct.items():
         values = row[key]
@@ -60,6 +62,18 @@ def installed_evidence(row):
     if not isinstance(folders, list) or len(folders) != 2 or not all(folders):
         return "BLOCKED"
     if folders[0] != folders[1] or row["restored"] != folders:
+        return "FAIL"
+    owners = row["restoredOwners"]
+    if not isinstance(owners, list) or len(owners) != 2 or not all(
+        isinstance(o, dict) and {"pid", "hwnd", "sessionId"} <= o.keys() for o in owners
+    ):
+        return "BLOCKED"
+    if (
+        any(type(o["pid"]) is not int or o["pid"] <= 0 or not o["hwnd"] for o in owners)
+        or owners[0]["pid"] == owners[1]["pid"]
+        or owners[0]["hwnd"] == owners[1]["hwnd"]
+        or [o["sessionId"] for o in owners] != row["sessionIds"][2:]
+    ):
         return "FAIL"
     return "PASS" if all(row[k] == v for k, v in required.items()) else "FAIL"
 

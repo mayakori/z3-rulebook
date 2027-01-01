@@ -9,6 +9,47 @@ import test from "node:test";
 import { launch, lockWorktree, serve } from "../src-tauri/dev.mjs";
 import testEnvironment from "./ci/native/environment.cjs";
 
+test("restored pages belong to their native processes regardless of arrival order", async () => {
+  const { ownedPages } = await import("./ci/native/webview.cjs");
+  await mkdir(resolve(import.meta.dirname, "../.harness"), { recursive: true });
+  const dir = await mkdtemp(resolve(import.meta.dirname, "../.harness/owners-"));
+  try {
+    const host = "11111111-1111-4111-8111-111111111111";
+    const child = "22222222-2222-4222-8222-222222222222";
+    const persist = (sessionId, pid) =>
+      writeFile(resolve(dir, sessionId + ".json"), JSON.stringify({ sessionId, pid }));
+    const lookup = (pages, owners) => ownedPages(pages, owners, dir, async page => page);
+    await persist(child, 42);
+    assert.equal(await lookup([child], [41]), undefined);
+    assert.equal(await lookup([child, host], [41, 42]), undefined);
+    await persist(host, 41);
+    assert.deepEqual(await lookup([child, host], [41]), [host]);
+    assert.deepEqual(await lookup([child, host], [41, 42]), [host, child]);
+    assert.equal(await lookup([child, child], [41, 42]), undefined);
+    assert.equal(await lookup(["../bad"], [41]), undefined);
+    await persist(child, 41);
+    assert.equal(await lookup([child, host], [41, 42]), undefined);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test("WebView creation diagnostics identify the failing host without raw messages", async () => {
+  const { checkWebview } = await import("./ci/native/webview.cjs");
+  await mkdir(resolve(import.meta.dirname, "../.harness"), { recursive: true });
+  const dir = await mkdtemp(resolve(import.meta.dirname, "../.harness/webview-"));
+  try {
+    checkWebview(dir);
+    const file = resolve(dir, "webview-error.json");
+    await writeFile(file, JSON.stringify({pid:123, hresult:"0x80070057", extra:"private"}));
+    assert.throws(() => checkWebview(dir), {message:"WebView creation failed (PID 123, HRESULT 0x80070057)"});
+    await writeFile(file, JSON.stringify({pid:321, hresult:"private"}));
+    assert.throws(() => checkWebview(dir), {message:"WebView creation failed (PID 321, HRESULT unknown)"});
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
 test("a lost restored HWND cannot hide the first failure or strand the CDP driver", async () => {
   const { withInstalledHosts, spawnInstalled } = await import("./ci/native/lifetime.cjs");
   let references = 0;

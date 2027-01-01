@@ -37,6 +37,10 @@ def test_installed_session_evidence():
             "pids": [101, 102],
             "windows": ["401", "402"],
             "sessionIds": ["one", "two", "three", "four"],
+            "restoredOwners": [
+                {"pid": 103, "hwnd": "403", "sessionId": "three"},
+                {"pid": 104, "hwnd": "404", "sessionId": "four"},
+            ],
             "folders": ["발전 설비", "발전 설비"],
             "restored": ["발전 설비", "발전 설비"],
             "cancelled": 0,
@@ -44,6 +48,7 @@ def test_installed_session_evidence():
             "externalChanges": [True, True],
             "reportChanges": [True, True],
             "siblingUpdated": True,
+            "restoredChildInput": True,
             "folderSwitch": True,
             "missing": True,
             "remaining": 0,
@@ -55,6 +60,14 @@ def test_installed_session_evidence():
         return win_dev.validate(case, state, events, [dict(row) for row in runs])
 
     assert result() == "PASS"
+    owners = runs[0].pop("restoredOwners")
+    assert result() == "BLOCKED"
+    runs[0]["restoredOwners"] = owners
+    for key, bad in (("pid", 103), ("hwnd", "403"), ("sessionId", "one")):
+        original = owners[1][key]
+        owners[1][key] = bad
+        assert result() == "FAIL", key
+        owners[1][key] = original
     for key, bad in [
         ("pids", [101, 101]),
         ("windows", ["401", "401"]),
@@ -67,6 +80,7 @@ def test_installed_session_evidence():
         ("independentViews", False),
         ("folderSwitch", False),
         ("siblingUpdated", False),
+        ("restoredChildInput", False),
         ("missing", False),
         ("remaining", 1),
     ]:

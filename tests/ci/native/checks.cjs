@@ -26,6 +26,7 @@ const fs = require("node:fs"),
 const { setTimeout: delay } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 const { profiles, releaseEvidence } = require("./lifetime.cjs");
+const { checkWebview } = require("./webview.cjs");
 const { execFileSync } = require("node:child_process");
 const ffi = require(path.join(base, "A/tests/frontend/node_modules/koffi"));
 const kernel = ffi.load("kernel32.dll");
@@ -75,11 +76,19 @@ async function check(name, iteration, fn) {
   save();
   try {
     await fn(row);
+    checkWebview(global.runFolder);
     row.status = "PASS";
     note(name, iteration, "PASS");
   } catch (e) {
     row.status = "FAIL";
-    row.failure = e.message.slice(0, 500);
+    // Playwright can also fail outside our wait loop. Keep the runtime cause first.
+    let reason = e.message;
+    try {
+      checkWebview(global.runFolder);
+    } catch (cause) {
+      if (!reason.includes(cause.message)) reason = cause.message + " / " + reason;
+    }
+    row.failure = reason.slice(0, 500);
     throw e;
   } finally {
     row.finished = stamp();

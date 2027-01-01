@@ -3,6 +3,8 @@
 #[cfg(any(test, all(windows, feature = "desktop")))]
 mod caption;
 mod catalog;
+#[cfg(any(test, all(windows, feature = "desktop")))]
+mod ci_webview;
 pub mod api;
 #[cfg(windows)]
 pub mod pipe;
@@ -229,6 +231,8 @@ fn ai_data_guide() -> &'static str {
 
 #[cfg(not(test))]
 fn main() {
+    #[cfg(all(windows, feature = "desktop"))]
+    ci_webview::install();
     let arg = std::env::args_os().nth(1);
     let compare = arg.as_deref() == Some(std::ffi::OsStr::new("--compare"));
     let preview = cfg!(feature = "preview-start")

@@ -6,7 +6,7 @@ const { spawn } = require("node:child_process");
 const { setTimeout: delay } = require("node:timers/promises");
 const { randomUUID } = require("node:crypto");
 const { scenario, check, startPair, end, replaceFile, selectNode } = require("./checks.cjs");
-const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, selectFolder, state, wait } = require("./native.cjs");
+const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, selectFolder, state, wait, waitForView } = require("./native.cjs");
 const { chromium } = require(path.resolve("A/tests/frontend/node_modules/playwright-core"));
 const ffi = require(path.resolve("A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll"), kernel = ffi.load("kernel32.dll");
@@ -22,6 +22,7 @@ const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const data = path.join(base, "data");
 const envFor = require("./environment.cjs");
 const { withInstalledHosts, spawnInstalled } = require("./lifetime.cjs");
+const { ownedPages } = require("./webview.cjs");
 const openSettings = require("./settings.cjs");
 
 function verify(s, kill = false) {
@@ -69,7 +70,7 @@ async function gone(s, force = false) {
 }
 
 async function observe(pid, tracked) {
-  const main = await wait("Rulegraph HWND", () =>
+  const main = await waitForView("Rulegraph HWND", () =>
     children(pid).find((w) => w.visible && w.title.includes("Rulegraph")), 30000);
   const s = { pid, handle: main.h };
   verify(s);
@@ -141,6 +142,7 @@ async function run(row, tracked) {
   const local = fs.mkdtempSync(path.join(base, "installed-data-"));
   const root = path.join(local, "GameRules");
   const history = path.join(root, "sessions.json");
+  const registry = path.join(root, "control-v2");
   const env = envFor(process.env, data);
   for (const key of Object.keys(env))
     if (/^(LOCALAPPDATA|GAMERULES_DATA_DIR|RULEGRAPH_RESTORE_TICKET|WEBVIEW2_.*)$/i.test(key)) delete env[key];
@@ -155,12 +157,14 @@ async function run(row, tracked) {
     global.checkDesktop("installed launcher", null, child.pid);
     const s = await observe(child.pid, tracked);
     const portFile = path.join(profile, "EBWebView", "DevToolsActivePort");
-    const port = await wait("isolated WebView2 port", () => {
+    const port = await waitForView("isolated WebView2 port", () => {
       const p = Number(fs.readFileSync(portFile, "utf8").split("\n")[0]);
       return Number.isInteger(p) && p > 0 && p <= 65535 && p;
     }, 6000);
     s.browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {timeout:5000});
-    s.page = await wait("bundled workspace", () => pages(s.browser)[0], 8000);
+    [s.page] = await waitForView("bundled workspace", () =>
+      ownedPages(pages(s.browser), [s.pid], registry, sessionId), 8000);
+    verify(s);
     s.page.setDefaultTimeout(3000);
     await s.page.waitForFunction(() => !!document.querySelector("#choose")?.onclick);
     s.id = await sessionId(s.page);
@@ -256,18 +260,24 @@ async function run(row, tracked) {
   // The two restored hosts share this test launch's isolated browser data
   // directory. Verify both native owners, then both pages and session IDs.
   const restored = await launch();
-  const child = await wait("restored process", () => {
+  const child = await waitForView("restored process", () => {
     const raw = ps("Get-CimInstance Win32_Process -Filter ('ParentProcessId = ' + $env:RG_PARENT) | " +
       "Where-Object { $_.ExecutablePath -eq $env:RG_EXE } | Select-Object -ExpandProperty ProcessId",
       {RG_PARENT: String(restored.pid), RG_EXE: exe});
     return raw && Number(raw);
   }, 10000);
   const sibling = await observe(child, tracked);
-  const tabs = await wait("two restored windows", () => {
+  const restoredHosts = [restored, sibling];
+  const tabs = await waitForView("two restored windows", () => {
     const views = pages(restored.browser);
-    return views.length === 2 && views;
+    return views.length === 2 && ownedPages(views, [restored.pid, sibling.pid], registry, sessionId);
   },10000);
   const ids = await Promise.all(tabs.map(sessionId));
+  assert.equal(ids[0], restored.id);
+  row.restoredOwners = restoredHosts.map((host, i) => {
+    verify(host);
+    return {pid:host.pid, hwnd:fmt(host.handle), sessionId:ids[i]};
+  });
   row.sessionIds = [a.id,b.id,...ids];
   for (const id of ids) assert.match(id,uuid);
   assert.equal(new Set(row.sessionIds).size,4);
@@ -277,6 +287,12 @@ async function run(row, tracked) {
     return p.locator("#folder").textContent();
   }));
   assert.deepEqual(row.restored,row.folders);
+  // Skipping startup focus must not make the additional window non-interactive.
+  const search = tabs[1].locator("#find");
+  await search.click({timeout:3000});
+  await tabs[1].keyboard.press("x");
+  assert.equal(await search.inputValue({timeout:3000}), "x");
+  row.restoredChildInput = true;
   await gone(sibling);
   await gone(restored);
   assert.equal(read(history).open.length,0);
