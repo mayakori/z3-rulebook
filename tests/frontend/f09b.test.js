@@ -592,7 +592,7 @@ test("F09C app controls keep the editing session visible during a node move",asy
   await open();
   press("P",{ctrlKey:true,shiftKey:true});
   input("배치");
-  expect(find("#codex-status").textContent).toContain("첫 복사 시 자동 연결");
+  expect(find("#codex-status").textContent).toContain("복사 후 Codex 창으로 전환");
   await control({command:"node.show",project:data.project,args:{ids:["t"]}});
   await control({command:"node.move",project:data.project,args:{id:"t",x:124,y:100}});
   expect(find("#codex-tray").hidden).toBe(false);
@@ -612,13 +612,11 @@ test("F09C failure blocks waiting jobs in sibling windows only until resubmissio
 });
 
 
-function handoffMocks({id="bound",copy=async()=>{},connect=async()=>({threadId:"new"}),openChat=async()=>{}}={}){
+function handoffMocks({copy=async()=>{},focusWindow=async()=>{}}={}){
   const writeText=vi.fn(copy);
   Object.defineProperty(navigator,"clipboard",{value:{writeText},configurable:true});
   ipc.mockImplementation(async(cmd,args)=>{
-    if(cmd==="codex_status")return id?{threadId:id}:null;
-    if(cmd==="codex_connect")return connect(args);
-    if(cmd==="codex_open")return openChat(args);
+    if(cmd==="codex_focus")return focusWindow(args);
     if(cmd==="codex_send")throw "active writer";
     return null;
   });
@@ -626,68 +624,71 @@ function handoffMocks({id="bound",copy=async()=>{},connect=async()=>({threadId:"
 }
 const codexField=()=>press("P",{ctrlKey:true,shiftKey:true});
 
-test("F09C Enter copies once before opening the existing conversation without sending",async()=>{
+test("F09C Enter copies once before focusing Codex without opening a conversation",async()=>{
   await open();
   const gate=Promise.withResolvers();
   const {writeText,calls}=handoffMocks({copy:()=>gate.promise});
   codexField();
-  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
   input("  ");press("Enter");
   input("질문 그대로");
   press("Enter",{isComposing:true});press("Enter",{repeat:true});
   press("Enter",{ctrlKey:true});
-  expect(find("#codex-review").textContent).toContain("bound");
+  expect(find("#codex-review").textContent).toContain("질문 그대로");
   press("Enter",{ctrlKey:true});
   expect(writeText).not.toHaveBeenCalled();
   press("Enter");press("Enter");
   await vi.waitFor(()=>expect(writeText.mock.calls).toEqual([["질문 그대로"]]));
-  expect(calls("codex_open")).toEqual([]);
+  expect(calls("codex_focus")).toEqual([]);
   gate.resolve();
-  await vi.waitFor(()=>expect(calls("codex_open")).toEqual([{project:data.project,threadId:"bound"}]));
+  await vi.waitFor(()=>expect(calls("codex_focus")).toEqual([{project:data.project}]));
   expect(calls("codex_connect")).toEqual([]);
+  expect(calls("codex_open")).toEqual([]);
+  expect(calls("codex_status")).toEqual([]);
   expect(calls("codex_send")).toEqual([]);
   expect(field().value).toBe("질문 그대로");
   expect(find("#codex-status").textContent).not.toContain("bound");
-  expect(find("#codex-open").title).toBe("");
-  find("#codex-open").click();
-  await vi.waitFor(()=>expect(calls("codex_open")).toHaveLength(2));
+  expect(find("#codex-focus").title).toBe("");
+  find("#codex-focus").click();
+  await vi.waitFor(()=>expect(calls("codex_focus")).toHaveLength(2));
   expect(writeText).toHaveBeenCalledTimes(1);
 });
 
-test("F09C copies only concise references and reuses the automatically connected thread",async()=>{
+test("F09C copies only concise references without a session",async()=>{
   await open();
   await control({command:"selection.set",project:data.project,args:{id:"t"}});
-  const {writeText,calls}=handoffMocks({id:null});
+  const {writeText,calls}=handoffMocks();
   press("`",{ctrlKey:true});
   input("설명");press("Enter");press("Enter");
-  await vi.waitFor(()=>expect(calls("codex_open")).toHaveLength(1));
+  await vi.waitFor(()=>expect(calls("codex_focus")).toHaveLength(1));
   const [question,json]=writeText.mock.calls[0][0].split("\n\nRulegraph 참조\n");
   expect(question).toBe("설명");
   expect(JSON.parse(json)).toEqual([{kind:"node",id:"t",name:"증기터빈",file:"t.md"}]);
   expect(find(".codex-item")).toBeTruthy();
-  expect(calls("codex_open")[0].threadId).toBe("new");
+  expect(calls("codex_focus")[0]).toEqual({project:data.project});
   find(".codex-item button:last-child").click();
   input("다음");press("Enter");
-  await vi.waitFor(()=>expect(calls("codex_open")).toHaveLength(2));
+  await vi.waitFor(()=>expect(calls("codex_focus")).toHaveLength(2));
   expect(writeText.mock.calls[1]).toEqual(["다음"]);
-  expect(calls("codex_connect")).toEqual([{project:data.project}]);
+  expect(calls("codex_connect")).toEqual([]);
+  expect(calls("codex_open")).toEqual([]);
   expect(calls("codex_send")).toEqual([]);
 });
 
 test("F09C keeps the draft and distinguishes clipboard failure from open failure",async()=>{
   await open();
-  const {writeText,calls}=handoffMocks({openChat:async()=>{throw "열기 실패";}});
+  const {writeText,calls}=handoffMocks({focusWindow:async()=>{throw "열기 실패";}});
   writeText.mockRejectedValueOnce(Error());
   codexField();
-  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
   input("남길 질문");press("Enter");
   await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("복사하지 못"));
-  expect(calls("codex_open")).toEqual([]);
+  expect(calls("codex_focus")).toEqual([]);
   press("Enter");
   await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("복사했지만"));
   expect(field().value).toBe("남길 질문");
   expect(calls("codex_send")).toEqual([]);
-  expect(calls("codex_open")).toHaveLength(1);
+  expect(calls("codex_focus")).toHaveLength(1);
 });
 
 test("F09C never switches after a late copy from a replaced project",async()=>{
@@ -695,7 +696,7 @@ test("F09C never switches after a late copy from a replaced project",async()=>{
   const gate=Promise.withResolvers();
   const {writeText,calls}=handoffMocks({copy:()=>gate.promise});
   codexField();
-  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
   input("첫 폴더");press("Enter");
   await vi.waitFor(()=>expect(writeText).toHaveBeenCalledTimes(1));
   press("Escape");
@@ -703,22 +704,22 @@ test("F09C never switches after a late copy from a replaced project",async()=>{
   await open();
   gate.resolve();
   await new Promise(resolve=>setTimeout(resolve,0));
-  expect(calls("codex_open")).toEqual([]);
+  expect(calls("codex_focus")).toEqual([]);
   expect(calls("codex_send")).toEqual([]);
 });
 
 async function cancelHandoff(cancel){
   await open();
   const gate=Promise.withResolvers();
-  const {writeText,calls}=handoffMocks({id:null,connect:()=>gate.promise});
+  const {writeText,calls}=handoffMocks({copy:()=>gate.promise});
   codexField();input("초안");press("Enter");
-  await vi.waitFor(()=>expect(calls("codex_connect")).toHaveLength(1));
+  await vi.waitFor(()=>expect(writeText).toHaveBeenCalledTimes(1));
   cancel();
-  gate.resolve({threadId:"new"});
-  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
-  expect(writeText).not.toHaveBeenCalled();
+  gate.resolve();
+  await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
+  expect(writeText.mock.calls).toEqual([["초안"]]);
   expect(calls("codex_send")).toEqual([]);
-  expect(calls("codex_open")).toEqual([]);
+  expect(calls("codex_focus")).toEqual([]);
 }
 test("F09C composition cancels the pending handoff",async()=>{
   try {await cancelHandoff(()=>field().dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true})));}
@@ -727,33 +728,35 @@ test("F09C composition cancels the pending handoff",async()=>{
 test("F09C edits cancel the pending handoff",()=>cancelHandoff(()=>input("수정")));
 test("F09C closing a draft cancels the pending handoff",()=>cancelHandoff(()=>{press("Escape");codexField();}));
 
-test("F09C an unsuccessful connection never sends or switches to another conversation",async()=>{
+test("F09C a missing window leaves a copy without launching Codex",async()=>{
   await open();
-  const {writeText,calls}=handoffMocks({id:null,connect:async()=>{throw "연결 실패";}});
+  const {writeText,calls}=handoffMocks({focusWindow:async()=>{throw "Codex 창이 열려 있지 않습니다.";}});
   codexField();input("보존");press("Enter");
-  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("연결 실패"));
+  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("창이 열려 있지 않습니다"));
   expect(field().value).toBe("보존");
-  expect(writeText).not.toHaveBeenCalled();
+  expect(writeText.mock.calls).toEqual([["보존"]]);
+  expect(calls("codex_focus")).toHaveLength(1);
   expect(calls("codex_open")).toEqual([]);
   expect(calls("codex_send")).toEqual([]);
 });
 
-test("F09C manual connection never copies and an edit during copying prevents switching",async()=>{
+test("F09C manual focus never copies and an edit during copying prevents switching",async()=>{
   await open();
-  const {writeText,calls}=handoffMocks({id:null});
+  const {writeText,calls}=handoffMocks();
   codexField();
   input("첫 문장");
-  find("#codex-connect").click();
-  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  find("#codex-focus").click();
+  await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
   expect(writeText).not.toHaveBeenCalled();
+  expect(calls("codex_focus")).toHaveLength(1);
   expect(calls("codex_open")).toEqual([]);
   const gate=Promise.withResolvers();
   writeText.mockReturnValueOnce(gate.promise);
   press("Enter");input("수정된 문장");
   gate.resolve();
-  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
   expect(writeText.mock.calls).toEqual([["첫 문장"]]);
   expect(field().value).toBe("수정된 문장");
-  expect(calls("codex_open")).toEqual([]);
+  expect(calls("codex_focus")).toHaveLength(1);
   expect(calls("codex_send")).toEqual([]);
 });

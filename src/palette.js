@@ -324,7 +324,7 @@ export function installPalette({readerSearch, codexSelection, sourceChanged, cur
       if (action==="codex") {
         input.value=draft;
         show();
-        say("Codex 입력 · Enter로 복사 후 Codex 열기");
+        say("Codex 입력 · Enter로 복사 후 Codex 창으로 전환");
       } else update(session.text);
     } else {
       if(reader && session.collapsed){

@@ -278,7 +278,7 @@ fn main() {
             window_snap::set_snap_distance,
             window_snap::set_window_behavior,
             caption::caption_layout,
-            workspace::codex::codex_open,
+            workspace::codex::codex_focus,
             workspace::codex::codex_status,
             workspace::codex::codex_connect,
             workspace::codex::codex_send,

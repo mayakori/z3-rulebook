@@ -1136,7 +1136,7 @@ test("F09C attaches the mixed selection once and keeps the draft across review",
   key("Enter",ctrl);
   expect(input.selectionStart).toBe(1);
   key("Enter");
-  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("연결"));
+  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("복사하지 못했습니다"));
   key("Escape");
   expect(menu().disabled).toBe(true);
   key("Escape");

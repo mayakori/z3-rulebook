@@ -45,7 +45,8 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
     }
     expect(input.value).toBe(draft);
     press("Enter");press("Enter",{ctrlKey:true});
-    await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("연결하지 못했습니다"));
+    await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
+    expect(find("#codex-status").textContent).toContain("복사하지 못했습니다");
     cycle();
     expect(host.dataset.mode).toBe("find");
     expect(document.activeElement).toBe(input);
@@ -75,9 +76,6 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   expect(document.activeElement).toBe(find(".reading"));
   expect(ipc.mock.calls.filter(([cmd])=>cmd!=="read_article")).toEqual([
     ["set_article_editing",{editing:false,reset:true}],
-    // Only Enter requests a connection. A failed connection never sends the draft.
-    ...Array.from({length:3},()=>[["codex_status",{project:"abc"}],["codex_connect",{project:"abc"}]]).flat(),
-    ["codex_status",{project:"abc"}],
   ]);
   press("p",{ctrlKey:true});
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"abc"});
@@ -113,16 +111,16 @@ test("F09B reader sends Ctrl P to main and searches only the displayed document"
   press("Escape");
   const writeText=vi.fn(async()=>{});
   Object.defineProperty(navigator,"clipboard",{value:{writeText},configurable:true});
-  ipc.mockImplementation(async cmd=>cmd==="codex_status"?{threadId:"reader-thread"}:null);
+  ipc.mockImplementation(async()=>null);
   press("f",true);press("Tab");
-  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  await vi.waitFor(()=>expect(find("#codex-focus")).toBeTruthy());
   search("상세 질문");
   press("Enter",true);
   expect(writeText).not.toHaveBeenCalled();
   press("Enter",true);press("Enter");
-  await vi.waitFor(()=>expect(ipc).toHaveBeenCalledWith("codex_open",{project:"single",threadId:"reader-thread"}));
+  await vi.waitFor(()=>expect(ipc).toHaveBeenCalledWith("codex_focus",{project:"single"}));
   expect(writeText.mock.calls).toEqual([["상세 질문"]]);
-  expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send" || cmd==="codex_connect")).toBe(false);
+  expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send" || cmd==="codex_connect" || cmd==="codex_open")).toBe(false);
   press("Escape");press("p",true);
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"single"});
 });

@@ -63,10 +63,9 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   const tray=$("#codex-tray"), count=$("#codex-count");
   const items=new Map();
   let reviewing=false;
-  const fresh=()=>({threadId:null,busy:false,notice:"",epoch:0});
+  const fresh=()=>({busy:false,notice:"",epoch:0});
   let session=fresh();
   const project=()=>current().data?.project;
-  const destination=()=>session.threadId ? "현재 폴더 · Codex "+session.threadId : "현재 폴더 · 첫 복사 시 자동 연결";
   const stale=()=>[...items.values()].some(i=>i.stale);
 
   function status(){
@@ -75,36 +74,22 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     const line=document.createElement("div");
     line.className="codex-session";
     box.replaceChildren(line);
-    const id=session.threadId;
     if (!session.busy) {
       const button=document.createElement("button");
-      button.id=id?"codex-open":"codex-connect";
-      button.textContent=id?"Codex에서 열기":"Codex 연결";
-      button.onclick=()=>void handoff(id?"open":"connect");
+      button.id="codex-focus";
+      button.textContent="Codex 창으로 전환";
+      button.onclick=()=>void handoff(false);
       line.append(button);
     }
     const warning=stale()?"원본이 변경됐습니다. 해당 첨부를 해제하고 다시 선택하세요.":"";
-    const hint=id?"Enter로 복사 후 열기":"전체 액세스 · 첫 복사 시 자동 연결";
     const notice=document.createElement("span");
     notice.className="codex-notice";
-    notice.textContent=[session.notice || hint,warning].filter(Boolean).join(" · ");
+    notice.textContent=[session.notice || "Enter로 복사 후 Codex 창으로 전환",warning].filter(Boolean).join(" · ");
     line.append(notice);
     const target=$("#codex-target");
-    if (target) target.textContent=destination()+" · 전체 액세스 · Enter로 복사 후 열기";
+    if (target) target.textContent="질문과 첨부 참조 · Enter로 복사 후 Codex 창으로 전환";
   }
 
-  async function sync(){
-    const state=session;
-    if (state.busy || !project() || tray.hidden) return;
-    const epoch=++state.epoch;
-    try {
-      const live=await invoke("codex_status",{project:project()});
-      if (state!==session || state.epoch!==epoch || live?.busy) return;
-      state.threadId=live?.threadId || null;
-      status();
-    } catch { /* The native open command also checks folder and thread. */ }
-  }
-  window.addEventListener("focus",sync);
   function invalidate(){
     session.epoch++;
     session.notice="";
@@ -112,9 +97,8 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   input.addEventListener("compositionstart",invalidate);
 
   // Enter never resumes a writer. The desktop client owns paste and send.
-  async function handoff(action="copy"){
+  async function handoff(copying=true){
     if (!ready() || session.busy) return;
-    const copying=action==="copy";
     if (copying && (!input.value.trim() || stale())) return;
     const state=session,epoch=++state.epoch;
     const {project:token,revision}=current().data;
@@ -124,7 +108,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       (!stale() && (!items.size || current().data.revision===revision) &&
        clipboardMessage(input.value,items.values())===message));
     state.busy=true;
-    state.notice=state.threadId?"Codex 열기 준비 중…":"Codex 연결 중…";
+    state.notice=copying?"복사 중…":"Codex 창으로 전환 중…";
     status();
     let copied=false;
     try {
@@ -132,17 +116,6 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
         if (!currentRequest()) return;
         if (blocked) {
           state.notice="다른 창에서 복사에 실패했습니다. 다시 시도하세요.";
-          return;
-        }
-        if (!state.threadId) {
-          const live=await invoke("codex_connect",{project:token});
-          if (state!==session || project()!==token) return;
-          if (!live?.threadId) throw "Codex에 연결하지 못했습니다.";
-          state.threadId=live.threadId;
-        }
-        if (!currentRequest()) return;
-        if (action==="connect") {
-          state.notice="연결됨 · Enter로 복사 후 열기";
           return;
         }
         if (!valid()) {
@@ -162,12 +135,14 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
             return;
           }
         }
-        await invoke("codex_open",{project:token,threadId:state.threadId});
+        await invoke("codex_focus",{project:token});
         if (currentRequest()) state.notice=copied?"복사됨 · Codex에서 Ctrl+V":"";
       });
     } catch(err) {
-      if (currentRequest()) state.notice=copied?"메시지를 복사했지만 Codex를 열지 못했습니다.":
-        typeof err==="string"?err:"Codex를 열지 못했습니다.";
+      if (currentRequest()) {
+        const reason=typeof err==="string"?err:"Codex 창으로 전환할 수 없습니다.";
+        state.notice=(copied?"메시지를 복사했지만 ":"")+reason;
+      }
     } finally {
       state.busy=false;
       if (state===session) status();
@@ -183,7 +158,6 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     return true;
   }
   function render(active=true) {
-    const entering=active && tray.hidden;
     tray.hidden=count.hidden=!active;
     tray.replaceChildren();
     if (!active) {
@@ -240,7 +214,6 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     feedback.setAttribute("role","status");
     tray.append(feedback);
     status();
-    if (entering) void sync();
   }
   function toggleReview(){
     if (!reviewing && !input.value.trim()) return;

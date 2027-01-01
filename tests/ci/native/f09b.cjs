@@ -349,7 +349,7 @@ single("F09B.PALETTE",async(app,row)=>{
   });
   assert.ok(aligned,"Codex uses the caption height, palette edges and shortcut font");
   const controlsAligned=await page.locator("#codex-status").evaluate(box=>{
-    const button=box.querySelector("#codex-connect");
+    const button=box.querySelector("#codex-focus");
     const notice=box.querySelector(".codex-notice");
     const toggle=document.querySelector(".codex-toggle");
     const rect=el=>el.getBoundingClientRect();
@@ -363,8 +363,8 @@ single("F09B.PALETTE",async(app,row)=>{
     const line=box.querySelector(".codex-session");
     const prior=[...line.childNodes];
     const link=document.createElement("button"), answer=document.createElement("div");
-    link.id="codex-open";
-    link.textContent="Codex에서 열기";
+    link.id="codex-focus";
+    link.textContent="Codex 창으로 전환";
     answer.className="codex-answer";
     answer.textContent="ㅎㅇ 👋 뭐 도와드릴까요?";
     line.replaceChildren(link);
@@ -389,8 +389,23 @@ single("F09B.PALETTE",async(app,row)=>{
   await q.press("Control+Enter");
   assert.ok(await page.locator("#codex-review").isVisible());
   await q.press("Control+Enter");
-  await q.press("Enter");
-  await page.locator("#codex-status").filter({hasText:"격리 검사에서는 Codex 연결을 시작하지 않습니다."}).waitFor({timeout:5000});
+  // Keep the system clipboard untouched. The native command is also barred
+  // from switching windows on the isolated desktop.
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
+      async writeText(text){
+        const [question,refs]=text.split("\n\nRulegraph 참조\n");
+        window.copyVerified=question==="비교" && JSON.parse(refs).length===2;
+      }
+    }});
+  });
+  try {
+    await q.press("Enter");
+    await page.locator("#codex-status").filter({hasText:"격리 검사에서는 Codex 창으로 전환하지 않습니다."}).waitFor({timeout:5000});
+    assert.equal(await page.evaluate(()=>window.copyVerified),true);
+  } finally {
+    await page.evaluate(()=>{delete navigator.clipboard;delete window.copyVerified;});
+  }
   await q.press("Escape");
   assert.deepEqual(row.committed,["f","o"]);
   await page.keyboard.press("Control+z");

@@ -605,7 +605,7 @@ decisions = ["Q13-003"]
 given = "닫힌 프로젝트의 팔레트 요청"
 keep = "외부 프로세스와 전송 없음"
 cases = [
-  {key="STALE", test="ipc_tests::codex_ipc_rejects_wrong_project_before_launch", input="상태 조회·연결·전송 IPC에 만료된 프로젝트 전달", expected="실행 전에 프로젝트 불일치로 거부"},
+  {key="STALE", test="ipc_tests::codex_ipc_rejects_wrong_project_before_launch", input="창 포커스·상태 조회·연결·전송 IPC에 만료된 프로젝트 전달", expected="창 전환이나 실행 전에 프로젝트 불일치로 거부"},
 ]
 
 [[behavior]]
@@ -627,7 +627,7 @@ id = "F09C_SESSION"
 scope = "F09C"
 runner = "rust"
 source = "src-tauri/src/workspace/codex.rs"
-dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/workspace/codex/transport.rs"]
+dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/main.rs","src-tauri/src/workspace/codex/transport.rs","src-tauri/src/workspace/codex/focus.rs"]
 decisions = ["Q13-003","Q13-019"]
 given = "ChatGPT 사용 권한과 프로젝트별 세션 및 서로 다른 턴의 이벤트"
 keep = "실제 외부 호출 없이 폴더·계정·응답 경계를 검증"
@@ -635,7 +635,8 @@ cases = [
   {key="PARTIAL", test="workspace::codex::tests::retains_partial_edits_when_the_answer_fails", input="저장 후 화면 반영과 응답 실패", expected="저장된 변경 ID와 화면 확인 안내 보존"},
   {key="RESUME", test="workspace::codex::tests::full_access_resumes_only_the_named_thread", input="전체 액세스 대화 생성과 같은 ID 재개, 다른 ID와 권한 불일치", expected="최초 생성에만 앱 도구 등록, 권한과 대상이 일치할 때만 재개"},
   {key="TOOL", test="workspace::codex::tests::only_current_turn_can_execute_a_tool_once", input="다른 스레드·턴 및 중복 호출", expected="현재 대화와 턴에 묶인 도구만 한 번 실행"},
-  {key="LINK", test="workspace::codex::tests::opens_only_the_bound_codex_conversation", input="현재 대화와 다른 UUID, 임의 경로 및 폴더명", expected="현재 세션에만 Codex 링크와 구분 가능한 제목 생성"},
+  {key="FOCUS", test="workspace::codex::tests::identifies_codex_windows_by_package_not_caption", input="Windows 패키지 ID·표시 이름·다른 게시자", expected="설치된 Codex 패키지 창만 포커스 대상으로 인정"},
+  {key="LINK", test="workspace::codex::tests::names_the_folder_session", input="한국어 폴더명", expected="기존 세션 제목 규칙 유지, 창 전환에 대화 링크 사용 폐기"},
   {key="REF", test="workspace::codex::tests::validates_reference_shape_and_location", input="예시 노드와 표 파일 위치·중첩 필드·버전 누락·검사 실행 ID 변경", expected="파일과 위치를 대조하고 불필요한 필드 거부"},
   {key="ACCOUNT", test="workspace::codex::tests::only_included_chatgpt_usage", input="API 키와 구독 한도 소진·미확인·한도 정보 누락", expected="포함 사용량 확인 전 전송 차단"},
   {key="PROJECT", test="workspace::codex::tests::separate_projects_and_reject_stale_targets", input="메인과 상세의 연결 공유, 폴더 재선택과 닫힌 상세 창", expected="세션 분리 및 오래된 대상 거부"},
@@ -649,20 +650,20 @@ runner = "vitest"
 source = "tests/frontend/f09b.test.js"
 dependencies = ["docs/F09-C.md", "src/palette.css", "src/palette.js", "src/palette-view.js", "src/codex.js", "src/workspace.js"]
 decisions = ["Q13-001", "Q13-003"]
-given = "현재 폴더 대화와 클립보드·창 전환 대역"
+given = "현재 폴더와 클립보드·Codex 창 포커스 대역"
 keep = "Enter는 복사와 전환만 실행한다. 00f5fe2까지의 자동 전송 대기열은 사용자 요청으로 대체했다."
 cases = [
   { key="BARRIER", test="F09C failure blocks waiting jobs in sibling windows only until resubmission", input="앞 창 실패 후 다른 창 대기 작업과 새 작업", expected="이전 대기 항목만 보류하고 이후 직접 제출은 허용" },
   { key="CONTROL", test="F09C app controls keep the editing session visible during a node move", input="Codex 입력 중 제어 명령으로 노드 배치·이동", expected="앱 제어 상태와 입력을 유지하고 위치 변경" },
-  { key="CONNECT", test="F09C Enter copies once before opening the existing conversation without sending", input="기존 대화에서 조합·공백·확인·중복 Enter와 열기 버튼", expected="원문 한 번 복사 후 같은 대화만 열고 자동 전송 없음" },
-  { key="AUTO", test="F09C copies only concise references and reuses the automatically connected thread", input="노드 첨부 후 첫 Enter와 해제 후 재입력", expected="짧은 참조만 포함하고 같은 대화 재사용" },
+  { key="CONNECT", test="F09C Enter copies once before focusing Codex without opening a conversation", input="조합·공백·확인·중복 Enter와 창 전환 버튼", expected="원문 한 번 복사 후 창만 활성화하고 대화 열기·연결·전송 없음" },
+  { key="AUTO", test="F09C copies only concise references without a session", input="노드 첨부 후 첫 Enter와 해제 후 재입력", expected="짧은 참조만 포함하고 대화 생성 없이 창 활성화" },
   { key="ERROR", test="F09C keeps the draft and distinguishes clipboard failure from open failure", input="복사 실패와 대화 열기 실패", expected="단계별 안내와 초안 보존, 실패 시 직접 전송 금지" },
   { key="LATE", test="F09C never switches after a late copy from a replaced project", input="복사 대기 중 다른 폴더 선택", expected="이전 요청에서 새 창 전환 없음" },
-  { key="IME", test="F09C composition cancels the pending handoff", input="연결 대기 중 조합 시작", expected="복사와 전환 취소" },
-  { key="CANCEL", test="F09C edits cancel the pending handoff", input="연결 대기 중 수정", expected="이전 문장 복사 방지" },
-  { key="CLOSE", test="F09C closing a draft cancels the pending handoff", input="연결 대기 중 닫기와 재진입", expected="닫힌 요청은 재개하지 않음" },
-  { key="MANUAL", test="F09C manual connection never copies and an edit during copying prevents switching", input="수동 연결 후 복사 대기 중 문장 수정", expected="연결만으로는 복사하지 않고 복사 도중 수정 시 화면 전환 없음" },
-  { key="OFFLINE", test="F09C an unsuccessful connection never sends or switches to another conversation", input="자동 연결 실패", expected="초안 유지 및 자동 전송·전환 차단" },
+  { key="IME", test="F09C composition cancels the pending handoff", input="복사 중 조합 시작", expected="창 전환 취소" },
+  { key="CANCEL", test="F09C edits cancel the pending handoff", input="복사 중 수정", expected="창 전환 취소" },
+  { key="CLOSE", test="F09C closing a draft cancels the pending handoff", input="복사 중 닫기와 재진입", expected="닫힌 요청은 재개하지 않음" },
+  { key="MANUAL", test="F09C manual focus never copies and an edit during copying prevents switching", input="창 전환 버튼 후 복사 대기 중 문장 수정", expected="창 전환만으로는 복사하지 않고 복사 도중 수정 시 화면 전환 없음" },
+  { key="OFFLINE", test="F09C a missing window leaves a copy without launching Codex", input="열려 있는 창 없음", expected="복사와 초안 유지, 앱 실행과 전송 없음" },
 ]
 
 [[behavior]]
@@ -711,7 +712,7 @@ decisions = ["Q02-004","Q02-005","Q05-009","F16-030","F16-031","F16-032","F16-05
 given = "발전 설비 폴더와 독립된 창별 상태"
 keep = "폴더 격리, 원본·선택·초안·방문 기록 분리"
 cases = [
-  { key="SCOPE", test="F09B reader sends Ctrl P to main and searches only the displayed document", input="상세 창 Ctrl+F·Ctrl+P", expected="현재 창 본문 포함, 열지 않은 원문 제외, Codex에서 Enter로 복사·열기만 실행, 직접 호출한 팔레트는 메인" },
+  { key="SCOPE", test="F09B reader sends Ctrl P to main and searches only the displayed document", input="상세 창 Ctrl+F·Ctrl+P", expected="현재 창 본문 포함, 열지 않은 원문 제외, Codex에서 Enter로 복사·창 포커스만 실행, 직접 호출한 팔레트는 메인" },
   { key="OPEN_TABS", test="F09B reader sends Ctrl P to main and finds text in every open description", input="상세 창 Shift+A·Ctrl+F·Tab·Shift+Tab·아이콘 클릭·Ctrl+P", expected="Shift+A는 무시하고 상세 창은 검색·Codex만 순환하고 검색어와 초안을 따로 유지한다. Ctrl+P는 메인의 명령을 연다." },
 ]
 
@@ -1346,7 +1347,7 @@ decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029","F16-030","F16-03
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
-  { key="PALETTE", test="F09B.PALETTE", input="Shift+A로 노드 추가 목록을 열고 Esc로 취소, Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합과 wrxq 검색, 공급망 한 행씩 이동·Tab 순환, 상세에서 석유·설계 의도와 표 검색·방향키·호버·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="검색란에 포커스하고 증기터빈 후보 표시, 취소 후 빈 시트 유지, 사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 및 영문 키로 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 연결 노드 이름과 위치별 행, 확정 없이 표·비교식·본문 이동과 취소 복원, 본문과 추가 문서 전체 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 두 창 Codex 내용 확인·접기와 메인 선택 2건 첨부·41px 경계·창 간 순서와 실패 후 대기 차단·우측 세션 버튼 높이와 여백·짧은 답변 한 줄과 긴 답변 줄바꿈·격리 환경의 자동 연결 차단 표시, 새 창에만 비교식 강조와 원래 결과 복귀" },
+  { key="PALETTE", test="F09B.PALETTE", input="Shift+A로 노드 추가 목록을 열고 Esc로 취소, Ctrl+B 왕복, 제목 표시줄 드래그·클릭·문자 선택, ㅈ부터 ㅈㄱㅌㅂ까지 조합과 wrxq 검색, 공급망 한 행씩 이동·Tab 순환, 상세에서 석유·설계 의도와 표 검색·방향키·호버·아이콘 전환·Ctrl+P 취소, 한 건 추가·실행 취소, 130kW 검색 후 새 창 열기와 복귀", expected="검색란에 포커스하고 증기터빈 후보 표시, 취소 후 빈 시트 유지, 사이드바를 접어도 폴더 버튼 유지, 드래그 중 팔레트 닫힘, 클릭 후 글자 선택, 조합 및 영문 키로 증기터빈 후보·입력값 동시 표시, 두 공급 관계 교체, 메인 3모드·상세 검색과 초안만 전환, 연결 노드 이름과 위치별 행, 확정 없이 표·비교식·본문 이동과 취소 복원, 본문과 추가 문서 전체 강조, 원래 상세 창 복귀, 석유 쌍만 선택·취소, 두 창 Codex 내용 확인·접기와 메인 선택 2건 첨부·41px 경계·창 간 순서와 실패 후 대기 차단·우측 세션 버튼 높이와 여백·짧은 답변 한 줄과 긴 답변 줄바꿈·클립보드 대역 복사와 격리 환경의 창 전환 차단 표시, 새 창에만 비교식 강조와 원래 결과 복귀" },
 ]
 
 [[behavior]]
