@@ -163,13 +163,13 @@ test("F13 key search synchronizes physical presses releases and focus without in
   expect(press("Control", { ctrlKey: true })).toBe(true);
   const ctrlCommands = [
     "app.zoomIn", "app.zoomOut", "app.zoomReset", "settings.open", "graph.undo", "graph.redo",
-    "favorites.toggle", "commandPalette.open", "rule.find", "library.toggle", "canvas.new", "canvas.close",
+    "favorites.toggle", "commandPalette.open", "codex.attach", "rule.find", "library.toggle", "canvas.new", "canvas.close",
     ...Array.from({length:8}, (_,i) => "canvas.tab"+(i+1)), "canvas.lastTab", "canvas.save",
   ];
   expect(ids()).toEqual(ctrlCommands);
   expect(key("s").dataset.state).toBe("bound");
   press("Shift", {ctrlKey:true,shiftKey:true});
-  expect(ids()).toEqual(expect.arrayContaining(["canvas.saveAs","canvas.toggleExplorer"]));
+  expect(ids()).toEqual(expect.arrayContaining(["codex.open","canvas.saveAs","canvas.toggleExplorer"]));
   press("Shift", {ctrlKey:true}, "keyup");
   expect(key("t").dataset.state).toBe("bound");
   expect(key("w").dataset.state).toBe("bound");

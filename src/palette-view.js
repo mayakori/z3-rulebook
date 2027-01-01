@@ -19,9 +19,11 @@ export function mountPalette(reader) {
       aria-describedby="palette-key-tip" aria-keyshortcuts="${reader ? "Tab Shift+Tab" : "Tab"}">
     <span id="palette-key-tip" class="rg-sr">${reader ? "Tab 또는 Shift+Tab으로 고급 검색과 Codex 입력을 전환합니다."
       : "Tab으로 명령, 고급 검색, Codex 입력을 순환합니다."} Esc로 닫습니다.</span>
+    <span id="codex-count" hidden></span>
     <kbd id="palette-key"></kbd>
     </div><div id="palette-popup" hidden><div id="palette-count"></div>
     <div id="palette-results" role="listbox" aria-label="후보"></div></div>
+    <div id="codex-tray" hidden></div>
     <span id="palette-feedback" role="status" class="rg-sr"></span>`;
   const input = $("#palette-query"), tool = $("#palette-tool"), list = $("#palette-results");
   const popup = $("#palette-popup"), count = $("#palette-count"), key = $("#palette-key");
@@ -37,8 +39,9 @@ export function mountPalette(reader) {
     if (reader) {
       const room = Math.min(rect.width/2-240, right-rect.left-rect.width/2-140);
       const expanded = host.hasAttribute("data-open");
-      host.classList.toggle("small-reader",room<84);
-      if (room<84) {
+      const small=room<(host.dataset.mode==="codex" ? 142 : 84);
+      host.classList.toggle("small-reader",small);
+      if (small) {
         if (!expanded) {
           host.classList.add("keys-only");
           return;

@@ -352,6 +352,41 @@ test("F09A reader ranks literal text before unique keyboard alternatives and kee
     expect(searchQuery("ㅊㄽㅎ").match("출력 상한",field)).toEqual([]);
 });
 
+test("F09C locates repeated reader excerpts and table cells in the original file",async()=>{
+  press("Escape");
+  function select(el,from,to){
+    const range=document.createRange();
+    range.setStart(el.firstChild,from);
+    range.setEnd(el.firstChild,to);
+    const sel=document.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  const span=[...document.querySelectorAll("[data-md-from]")].find(s=>s.textContent.includes("터빈 터빈"));
+  for(const offset of [0,0,3]){
+    select(span,offset,offset+2);
+    press("`",true);
+    press("Escape");
+  }
+  find("[role=tab][data-id=simulation]").click();
+  await vi.waitFor(()=>expect(find("td:last-child [data-md-from]")).toBeTruthy());
+  const cell=find("td:last-child [data-md-from]");
+  select(cell,0,2);
+  cell.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
+  find("[data-menu=codex]").click();
+  expect(document.querySelectorAll(".codex-item")).toHaveLength(3);
+  type("근거");
+  press("Enter",true);
+  const review=find("#codex-review").textContent;
+  expect(review).toContain("simulation");
+  expect(review).toContain("출력 상한");
+  expect(review).toContain("13");
+  expect(review).not.toContain("130 kW");
+  press("Escape");
+  press("Escape");
+  find("[role=tab][data-id=c]").click();
+});
+
 test("F09A reader switches the content index when opening a standalone note",async()=>{
   press("Escape");
   find(".markdown-host [data-doc-link=d]").click();

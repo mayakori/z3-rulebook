@@ -302,6 +302,8 @@ test("Q14 lists and claims have no star or menu add and a shortcut can remove a 
   expect(find("[data-graph-action=favorite]")).toBeNull();
   menu(find("[data-rule=c]"));
   expect(find("[data-graph-action=favorite]")).toBeNull();
+  expect(find("[data-graph-action=codex]")).toBeTruthy();
+  key(document.activeElement,"Escape",{});
   toggle();
   menu(button("a"));
   const remove = find("[data-graph-action=favorite]");

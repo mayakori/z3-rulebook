@@ -1,0 +1,773 @@
+<!doctype html>
+<!-- F09-C 구현 범위는 ../F09-C.md의 ‘구현 범위와 기존 디자인 보존’을 따른다.
+     Codex 입력·첨부·확인 흐름과 첨부 명령만 참조한다. 기존 메뉴와 주변 UI는 실제 앱을 유지한다.
+     이 파일의 전역 스타일, 키 처리, 고정 예시와 가상 창을 제품에 복사하지 않는다. -->
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>F09-C · Codex 입력 실험실</title>
+<style>
+/* Same variable font as src/styles.css. SIL OFL 1.1: ../../src/fonts/OFL.txt */
+@font-face{
+ font-family:"Noto Sans KR";
+ src:url("../../src/fonts/NotoSansKR.woff2") format("woff2");
+ font-style:normal;
+ font-weight:100 900;
+ font-display:swap;
+}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#20232c);--ink:light-dark(#1d263b,#eff2ff);--soft:light-dark(#687386,#aab4c8);--line:light-dark(#d6dbe6,#444d60);--sub:light-dark(#f6f7fb,#181b22);--blue:light-dark(#4858e8,#9ba8ff);--purple:light-dark(#7852da,#b797ff);--pale:light-dark(#f3eeff,#33294c);--red:light-dark(#c3353a,#ff8d88)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;letter-spacing:-.018em;word-break:keep-all;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button,input,select,textarea{color:inherit;background:transparent;border:0;font:inherit;letter-spacing:inherit;min-width:0}
+button{cursor:pointer;padding:5px 8px;border-radius:3px}
+button:hover,button[aria-pressed=true]{background:var(--pale);color:var(--purple)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--purple);outline-offset:-2px}
+h2,p{margin:0}h2{font-size:14px}small,#log,footer{color:var(--soft);font-size:12px}
+main{height:100dvh;display:flex;flex-direction:column}
+#app{--bar:41px;--accent:var(--blue);flex:1;min-height:0;display:grid;grid-template-columns:clamp(152px,16vw,180px) minmax(0,1fr) clamp(250px,28.8vw,320px);grid-template-rows:var(--bar) minmax(0,1fr)}
+#app[data-mode=find]{--accent:light-dark(#03816b,#63daba)}
+#app[data-mode=codex]{--accent:var(--purple)}
+#app[data-mode=closed]{--accent:var(--line)}
+.brand,.cap,.line,.flow,.entry,.tools,footer,.node,.lib,.group,#help{display:flex;align-items:center;gap:8px}
+.brand,.cap{padding:0 12px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden}
+.brand{font-weight:650}.brand svg{color:var(--blue)}
+.cap{justify-content:flex-end;gap:28px;color:var(--soft)}.cap small{margin-right:auto}
+#bar{position:relative;z-index:3;min-width:0;font-size:13px;font-weight:500;letter-spacing:-.018em}
+.line{height:var(--bar);border:1px solid var(--accent);gap:0;background:var(--bg)}
+#bar:has(#tray:not(:empty)) .line{border-bottom-color:transparent}
+#cycle{width:32px;padding:0;color:var(--accent);height:100%;display:grid;place-items:center}
+.icon{width:16px;height:16px;flex:none;vertical-align:middle}
+#cycle .icon{width:18px;height:18px}
+#q{flex:1;padding:0 8px 0 0;outline:none;font-size:13.5px}
+#mode{color:var(--purple);font-size:12px;font-weight:550;padding:0 9px;white-space:nowrap}
+#tray{position:absolute;top:100%;width:100%;background:var(--bg);border:1px solid var(--accent);border-top:none;max-height:48dvh;overflow:auto;padding:0 1px 1px}
+#tray:empty{display:none}
+#app[data-mode=codex] #tray{border:0;padding:0;box-shadow:inset 1px 0 var(--accent),inset -1px 0 var(--accent),inset 0 -1px var(--accent)}
+#tray>small,#tray>strong,#tray>p{display:block;padding:5px 10px}
+.group{padding:5px 10px;min-height:33px;justify-content:space-between;flex-wrap:wrap}
+.group{color:var(--soft);font-size:12px;border-bottom:1px solid var(--line)}
+.group button,.tools button{font-size:12px;color:var(--purple);padding:3px 6px}
+.entries{display:flex;flex:1;min-width:0;gap:0 5px;flex-wrap:wrap;align-items:center;min-height:var(--bar);max-height:calc(3 * var(--bar));overflow:auto}
+.entries>small{padding-inline:10px}
+.entry{--inset:6px;height:var(--bar);max-width:100%;gap:0}
+.tools button{border-radius:0}
+.entry.active,.entry:focus-within,.tools>.primary:is(:hover,:focus-visible):enabled{background:var(--pale);outline:1px solid var(--purple);outline-offset:-1px}
+.entry .view:focus-visible{outline:none}
+.entry .view{display:flex;align-items:center;gap:5px;padding:0 2px 0 var(--inset);height:100%;color:var(--ink);font-size:13.5px;font-weight:550;overflow:hidden;white-space:nowrap}
+.entry .view:hover,.entry .remove:hover{background:transparent}
+.entry .view span{overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.entry .view .art{width:22px;height:20px}
+/* Trim transparent space in the artwork without moving the hit area. */
+.entry .art:has([href="#rg-barrel"]){margin-inline:-2px}
+.entry .art:has([href="#rg-turbine"]){margin-inline:-1px}
+.entry .view .icon{color:var(--purple);width:14px;height:14px;margin-inline:1px}
+.entry .remove{display:grid;place-items:center;padding:0 var(--inset);color:var(--soft);height:100%;flex:none}
+.entry .remove .icon{width:14px;height:14px}
+.entry .remove:hover{color:var(--red)}
+#context{position:fixed;z-index:9;background:var(--bg);border:1px solid var(--line);box-shadow:0 4px 16px light-dark(#1727491a,#0004);padding:4px;width:min(242px,94vw);border-radius:7px;outline:none}
+#contextName,#contextAdd{display:flex;align-items:center;gap:8px}
+#contextName{color:var(--soft);font-size:12px;font-weight:550;padding:5px 8px 7px;border-bottom:1px solid var(--line);margin-bottom:3px}
+#contextName .art{width:22px;height:20px}
+#contextName span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#contextName small,#contextAdd kbd{margin-left:auto;white-space:nowrap}
+#contextAdd{width:100%;padding:6px 9px;min-height:34px;text-align:left}
+#contextAdd:enabled:is(:hover,:focus-visible){background:var(--pale);color:var(--purple);outline:none}
+#contextAdd:enabled .icon{color:var(--purple)}
+#contextAdd:disabled{background:none;color:var(--soft);opacity:1}
+#contextAdd kbd{border:0;padding:0;letter-spacing:0}
+[data-object].selected:not(.node){background:var(--pale);color:var(--purple);box-shadow:inset 2px 0 var(--purple)}
+[data-object].pinned:not(.node,.edge,.wire)::after{content:"✓";color:var(--purple);margin-left:auto}
+#inspect .relation{display:block;width:100%;text-align:left;color:var(--ink);padding:8px 5px;margin:6px 0}
+#inspect .relation small{display:block;margin-top:4px}
+#inspect .relation.pinned{position:relative}
+#inspect .relation.pinned::after{position:absolute;right:6px;top:8px}
+.wire{padding:0 0 2px}
+.art{height:26px;width:30px;flex:none}
+.snip{padding:7px 12px 9px;font-size:12.5px;overflow-wrap:anywhere}
+.snip p{margin-top:3px}
+.tools{align-items:flex-start;gap:4px}
+.tools>.primary{display:flex;align-items:center;gap:7px;flex:none;height:var(--bar);padding:0 8px;font-size:13.5px;font-weight:550;white-space:nowrap}
+.tools>.primary .icon{width:10px}
+.tools>.primary .rg-shortcut{color:var(--soft);font-size:11.5px;font-weight:500;white-space:nowrap;align-self:center}
+.tools.fold{justify-content:flex-end}
+kbd{font:550 11px/16px "JetBrains Mono","Cascadia Mono",Consolas,"Noto Sans KR",monospace;border:1px solid var(--line);padding:1px 4px;border-radius:3px}
+#preview{display:block;padding:4px 11px;width:100%;height:min(30dvh,240px);resize:none;line-height:1.7;scrollbar-width:thin}
+#preview:focus-visible{outline:none;box-shadow:inset 2px 0 var(--purple)}
+aside,article{min-width:0;overflow:auto}
+aside{padding:0 10px}
+aside h2,.tabs{height:39px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;font-size:12px}
+aside h2{color:var(--blue)}
+aside p{padding:9px 0}
+.lib{gap:2px;margin:3px -5px}
+.lib button:first-child{flex:1;text-align:left;padding:4px;display:flex;align-items:center;gap:4px}
+.lib button:last-child{font-size:15px;padding:3px 6px}
+.lib button.selected{background:var(--sub);color:var(--blue);font-weight:650}
+#filter{width:100%;margin:9px 0;border:1px solid var(--line);border-radius:3px;padding:5px 7px}
+article{border-inline:1px solid var(--line);background:var(--sub);position:relative}
+.tabs{background:var(--bg);color:var(--soft);padding:0 12px}
+.tabs b{color:var(--blue);line-height:37px;border-bottom:2px solid}
+#graph{margin:auto 0;padding:20px;min-height:100%;display:flex;flex-direction:column}
+#graph[hidden],[hidden]{display:none!important}
+#graph .tabs{margin:-20px -20px 0}
+.network{--node:154px;width:min(650px,100%);margin:auto;padding:clamp(172px,22vh,240px) 0 45px}
+.flow{justify-content:center;gap:0;margin:0 auto;max-width:650px}
+.node{border:1px solid var(--line);border-radius:3px;background:var(--bg);width:var(--node);height:58px;padding:4px 7px;text-align:left;gap:6px}
+.node.selected{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue);background:color-mix(in srgb,var(--blue) 6%,var(--bg))}
+.node .art{width:38%;height:44px}
+.node small{display:block}
+.wire{flex:1;text-align:center;font-size:11.5px;color:var(--soft);border-bottom:1px solid #8798b4;position:relative;top:-10px;max-width:none}
+.wire:after{content:"";position:absolute;right:0;bottom:-4px;border:4px solid transparent;border-right:0;border-left:6px solid #8798b4}
+.edge{display:block;position:relative;margin:0 0 0 auto;padding:0;width:var(--node);height:90px;color:var(--red);font-size:12px}
+.edge:before,.edge:after{content:"";display:block;height:36px;width:1px;background:var(--red);margin:auto}
+#inspect{padding:15px 5px}
+#inspect>.art{width:70px;height:52px}
+#inspect h2{font-size:16px;color:var(--ink);border:0}
+#inspect p{font-size:13px}
+#inspect hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+#inspect button{color:var(--purple);font-size:12px}
+#inspect .warn,.result strong{color:var(--red)}
+#paper{padding:20px;background:var(--bg);min-height:100%}
+.reader #board{padding-top:var(--popup,0px);background:var(--bg)}
+#paper section{padding:10px 0;border-bottom:1px solid var(--line)}
+#paper section[data-on=true]{background:var(--pale)}
+#paper section div{display:flex;align-items:center;justify-content:space-between}
+#paper button{padding:4px 9px;font-size:12px;color:var(--purple)}
+#paper p{cursor:text;margin:5px 0}
+#paper h2{margin-bottom:5px}
+#log{border-top:1px solid var(--line);padding:5px 12px}
+footer{padding:5px 10px;background:var(--sub);flex-wrap:wrap;border-top:1px solid var(--line)}
+footer button{padding:3px 6px}
+#reset{margin-left:auto}
+#scope{width:min(410px,92vw);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:16px}
+#scope::backdrop{background:#11172866}
+#scope p{margin:10px 0}
+#scope button{display:block;margin-left:auto;color:var(--purple)}
+#help{font-size:11px}
+@media(max-width:1050px){#help{display:none}.network{--node:125px}.node .art{width:32px}}
+@media(max-width:860px){#app{grid-template-columns:155px minmax(0,1fr)}.cap,#rightpane{display:none}}
+@media(max-width:610px){#app{grid-template-columns:minmax(0,1fr)}.brand,aside{display:none}.network{--node:110px}.node{font-size:12px}.node .art{width:25px}.wire{font-size:10px}#graph{padding-inline:8px}.tabs{margin-inline:-8px!important}footer{gap:3px}#mode{padding-right:4px}}
+</style>
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="rg-casing" x1=".4" y1=".05" x2=".82" y2=".92">
+  <stop stop-color="#93dfff"/><stop offset=".17" stop-color="#62aaff"/><stop offset=".44" stop-color="#336eeb"/><stop offset=".7" stop-color="#2853c0"/><stop offset="1" stop-color="#173078"/>
+</linearGradient>
+<linearGradient id="rg-steel" x1=".2" y1="0" x2=".72" y2="1">
+  <stop stop-color="#f1fbff"/><stop offset=".32" stop-color="#bedcf7"/><stop offset=".55" stop-color="#85a5d5"/><stop offset="1" stop-color="#45608d"/>
+</linearGradient>
+<linearGradient id="rg-iron" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#4c6896"/><stop offset=".2" stop-color="#758fba"/><stop offset=".64" stop-color="#374b74"/><stop offset="1" stop-color="#263650"/>
+</linearGradient>
+<linearGradient id="rg-gold" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#f5ad42"/><stop offset=".27" stop-color="#ffd277"/><stop offset=".68" stop-color="#f9a237"/><stop offset="1" stop-color="#d37018"/>
+</linearGradient>
+<linearGradient id="rg-cream" x1="0" y1="0" x2="1" y2="0">
+  <stop stop-color="#d5dcec"/><stop offset=".26" stop-color="#fcfeff"/><stop offset=".65" stop-color="#c9d3e6"/><stop offset="1" stop-color="#94a3c1"/>
+</linearGradient>
+<linearGradient id="rg-fan" x1=".1" y1="0" x2=".76" y2="1">
+  <stop stop-color="#dcf3fe"/><stop offset=".5" stop-color="#97c6fd"/><stop offset="1" stop-color="#4776be"/>
+</linearGradient>
+<linearGradient id="rg-cloud" x1="0" y1="0" x2=".27" y2="1">
+  <stop stop-color="#ebfbff"/><stop offset=".55" stop-color="#b4ebff"/><stop offset="1" stop-color="#77c6f7"/>
+</linearGradient>
+<linearGradient id="rg-pur" x1=".4" y1="0" x2=".58" y2="1">
+  <stop stop-color="#c4abff"/><stop offset="1" stop-color="#8661f4"/>
+</linearGradient>
+<path id="rg-vane" d="M-2-4Q-8-9-7-18L1-20Q-3-12 3-5Z" fill="url(#rg-fan)" stroke="#123066" stroke-width=".5"/>
+<symbol id="rg-turbine" viewBox="0 0 136 100">
+  <ellipse cx="68" cy="81" rx="54" ry="12" fill="#324c8a" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="m18 67 57-26 48 18v9L66 95 18 76Z" fill="#213660" stroke="#213660" stroke-width="2"/>
+    <path d="m18 67 57-26 48 18-57 26Z" fill="#789bca" stroke="#253e71" stroke-width="1.5"/>
+    <path d="m18 67 48 18v8L18 75Z" fill="#526f9f"/>
+    <path d="M19 69 66 86l56-26" fill="none" stroke="#a5c5ea" stroke-width="1.4"/>
+    <path d="m73 85 40-19v4L73 89" fill="#10244b"/>
+    <path d="m42 58 5 14 16 6 8-15M87 45l7 20 15-7-7-17" stroke="#173678" stroke-width="3" fill="#2358c4"/>
+    <path d="m77 27 25-11q14 0 16 21 1 10-9 15L92 60" fill="url(#rg-steel)" stroke="#304f84" stroke-width="1.8"/>
+    <path d="M82 22 99 15c15-1 21 28 9 35l-18 8" fill="url(#rg-iron)" stroke="#24406a" stroke-width="1.4"/>
+    <path d="M29 23 68 5C84-2 106 16 110 36c2 11-2 22-11 26L62 80Z" fill="url(#rg-casing)" stroke="#1d418c" stroke-width="2"/>
+    <path d="M61 9c17-9 40 12 41 33 1 11-3 18-9 22M49 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#193b8b" stroke-width="4.6" fill="none"/>
+    <path d="M60 9c17-9 40 13 41 33 1 11-3 18-9 22M48 15c18-9 41 14 42 34 .5 10-3 16-9 20" stroke="#94c3fc" stroke-width="2.3" fill="none"/>
+    <path d="m41 22 30-14M50 26 82 12" stroke="#d0f6ff" stroke-width="1.8" opacity=".75"/>
+    <path d="M107 44v22l9-4v-9q0-4 5-6h3" fill="none" stroke="#243e74" stroke-width="6.5"/>
+    <path d="M106 44v21l9-4v-9q0-4 5-6h3" fill="none" stroke="#95b7dc" stroke-width="3.4"/>
+    <path d="M93 66v-9q0-4 4-6l18-8" stroke="#633a19" stroke-width="5.4" fill="none"/>
+    <path d="M93 65V56q0-3 4-5l18-8" stroke="#ffb347" stroke-width="3.4" fill="none"/>
+    <path d="M36 23 44 19c16-5 35 12 38 34 2 14-3 21-14 25l-8 3" fill="url(#rg-steel)" stroke="#2c528e" stroke-width="1.6"/>
+    <g transform="matrix(.89 .22 0 1 46 51)">
+      <circle r="31" fill="#507ad2" stroke="#183677" stroke-width="2.5"/>
+      <circle r="29" fill="url(#rg-steel)" stroke="#d4efff" stroke-width="1.3"/>
+      <circle r="23" fill="#233e72" stroke="#42629c" stroke-width="2"/>
+      <circle r="20.8" fill="#132e5e" stroke="#061e48" stroke-width="1.5"/>
+      <use href="#rg-vane"/><use href="#rg-vane" transform="rotate(30)"/><use href="#rg-vane" transform="rotate(60)"/><use href="#rg-vane" transform="rotate(90)"/><use href="#rg-vane" transform="rotate(120)"/><use href="#rg-vane" transform="rotate(150)"/><use href="#rg-vane" transform="rotate(180)"/><use href="#rg-vane" transform="rotate(210)"/><use href="#rg-vane" transform="rotate(240)"/><use href="#rg-vane" transform="rotate(270)"/><use href="#rg-vane" transform="rotate(300)"/><use href="#rg-vane" transform="rotate(330)"/>
+      <circle r="26" fill="none" stroke="#435c91" stroke-width="2.7" stroke-linecap="round" stroke-dasharray=".1 13.51"/>
+      <circle r="7.7" fill="#38598c" stroke="#123062" stroke-width="1.5"/>
+      <circle cx="-2.2" cy="1.2" r="6.5" fill="url(#rg-steel)" stroke="#234371" stroke-width="1.3"/>
+      <circle cx="-3.2" cy="1.4" r="3.4" fill="#ffc66b" stroke="#bb7031" stroke-width="1.1"/>
+    </g>
+    <path d="m53 11 14-6 9 4v8l-14 6-9-4Z" fill="#386ad9" stroke="#254b9b" stroke-width="1.4"/>
+    <path d="m53 11 14-6 9 4-14 6Z" fill="#a1dbff"/>
+    <path d="m62 16 13-6v7l-13 6Z" fill="#224aa5"/>
+    <path d="m66 16 6-3" stroke="#ffc95a" stroke-width="2"/>
+  </g>
+</symbol>
+<symbol id="rg-refinery" viewBox="0 0 136 100">
+  <ellipse cx="69" cy="82" rx="55" ry="12" fill="#71573c" opacity=".11"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M11 65 69 43l56 21v7L67 95 11 73Z" fill="#364462" stroke="#283851" stroke-width="2"/>
+    <path d="M11 65 69 42l56 22-58 24Z" fill="#8b9bb8" stroke="#354568" stroke-width="1.7"/>
+    <path d="m12 66 55 22v6L12 72Z" fill="#677d9d"/>
+    <path d="m12 65 55 22 57-23" fill="none" stroke="#c7d5e9" stroke-width="1.5"/>
+    <g stroke-width="1.45" stroke="#4c5267">
+      <path d="M41 53 46 11h13l3 43q-7 7-21-1Z" fill="url(#rg-cream)"/>
+      <path d="m45 16-.8 7q8 4 15.6 0l-.6-7q-6.5 3-14.2 0m-1.5 14-.9 8q9 4 18.4 0l-.5-8q-8 4-17 0" fill="#ea7a40" stroke="none"/>
+      <ellipse cx="52.5" cy="11.5" rx="6.8" ry="2.6" fill="#273a53" stroke="#7b89a2" stroke-width="2"/>
+      <path d="m65 55 4-46h14l4 46q-11 6-22 0Z" fill="url(#rg-cream)"/>
+      <path d="m68.7 15-1 8q8 4 16.3 0l-.8-8q-7 3.5-14.5 0M67 31l-.8 8q9 4 19 0l-.6-8q-8.5 4-17.6 0" fill="#e77237" stroke="none"/>
+      <ellipse cx="76" cy="9.8" rx="7.1" ry="2.8" fill="#273950" stroke="#7887a2" stroke-width="2"/>
+      <path d="M86 36v25q13 10 28 0V36Z" fill="url(#rg-gold)" stroke="#a96222"/>
+      <ellipse cx="100" cy="36" rx="14" ry="5.5" fill="#ffdb92" stroke="#b8762d"/>
+      <path d="M86 43q13 11 28 0M86 54q13 11 28 0" stroke="#865322" stroke-width="2" fill="none"/>
+      <path d="M93 34v-6q0-4 5-4h5q5 0 5 4v5" fill="none" stroke="#445575" stroke-width="3"/>
+    </g>
+    <path d="m41 48 25-12 25 10v24L66 81 41 71Z" fill="#e48c27" stroke="#8a4d1d" stroke-width="1.7"/>
+    <path d="m42 49 23 9v22l-23-9Z" fill="#ffbb53"/>
+    <path d="m40 46 26-12 27 11v4L66 61 40 51Z" fill="#354769" stroke="#213759" stroke-width="1.8"/>
+    <path d="m40 46 26-12 27 11-27 12Z" fill="#88a0c4"/>
+    <path d="m48 46 18-8 19 7-19 8Z" fill="#526587"/>
+    <path d="m70 64 16-7v7l-16 7Z" fill="#273d5d"/>
+    <path d="m48 57 12 5v6l-12-5Z" fill="#31466b"/>
+    <path d="m74 63 0 5m5-7v5m5-7v5" fill="none" stroke="#ffd792" stroke-width="1.4"/>
+    <path d="M20 49v17q14 11 29 0V49Z" fill="url(#rg-cream)" stroke="#384b68" stroke-width="1.6"/>
+    <path d="M20 55q15 10 29 0v5q-15 9-29 0Z" fill="#f3a031"/>
+    <ellipse cx="34.5" cy="49" rx="14.5" ry="5.8" fill="#e9edf6" stroke="#4c5974" stroke-width="1.5"/>
+    <path d="M30 48v-7q0-4 5-4l5 2" stroke="#364b6d" stroke-width="4" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#674622" stroke-width="6" fill="none"/>
+    <path d="M78 78v-4q0-4 4-5l11 4q5 1 5-3v-8" stroke="#ffc55c" stroke-width="3.5" fill="none"/>
+    <path d="M107 43v20M112 41v20M107 47l5-2m-5 7 5-2m-5 7 5-2" stroke="#725132" stroke-width="1.35"/>
+  </g>
+</symbol>
+<symbol id="rg-vapor" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45" rx="19" ry="3.4" fill="#3997d9" opacity=".13"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M16 42C3 42 1 27 12 24c1-6 6-10 12-8 8-8 20-2 20 8 10 4 7 18-3 18Z" fill="url(#rg-cloud)" stroke="#429fd7" stroke-width="1.7"/>
+    <path d="M9 33c0-3 3-6 7-6q1-9 10-7M30 17q8-3 10 6" stroke="#fbffff" stroke-width="2.8" fill="none"/>
+    <path d="M14 36q6 5 12-1 5 6 13 1" stroke="#5aafe7" fill="none" stroke-width="2.1"/>
+    <path d="M17 13c-4-4 4-5 1-9m9 7c-4-4 4-5 0-9m10 10c-4-4 4-5 1-8" fill="none" stroke="#49a4e2" stroke-width="2.45"/>
+  </g>
+</symbol>
+<symbol id="rg-barrel" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="46" rx="19" ry="4" fill="#243655" opacity=".13"/>
+  <path d="M11 11h32v32c0 8-32 8-32 0Z" stroke="#243456" fill="url(#rg-iron)" stroke-width="1.6"/>
+  <path d="M12 19q13 7 30 0v16q-15 7-30 0Z" fill="url(#rg-gold)"/>
+  <path d="M10 18q17 7 34 0M10 35q17 7 34 0M11 42q16 7 32 0" stroke="#243655" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M11 17q14 6.8 32 0M11 34q14 6.8 32 0M11 41q14 6.8 32 0" stroke="#96a9ca" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <ellipse cx="27" cy="10" rx="16.6" ry="5.7" fill="url(#rg-steel)" stroke="#334562" stroke-width="1.65"/>
+  <ellipse cx="27" cy="10" rx="13.6" ry="3.8" fill="#516589"/>
+  <ellipse cx="34" cy="9" rx="3" ry="1.4" fill="#25385a" stroke="#c0ccdf" stroke-width="1"/>
+  <path d="M27 24q-8 8.2 0 10 8.5-1.4 0-10" fill="#2c3c5e"/>
+</symbol>
+<symbol id="rg-up" viewBox="0 0 54 54">
+  <ellipse cx="27" cy="45.8" rx="18" ry="3" fill="#8054ee" opacity=".16"/>
+  <g stroke="#6240c9" stroke-linejoin="round" stroke-width="1.65">
+    <path d="m8 34 19-11 19 11v6l-19 10L8 40Z" fill="#8563ed"/>
+    <path d="m27 43.5 19-10V40L27 50Z" stroke="none" fill="#5939c1"/>
+    <path d="m8 33.5 19-10.4 19 10.4L27 44Z" fill="url(#rg-pur)"/>
+    <path d="m8 20 19-11 19 11v6L27 36 8 26Z" fill="#8f70ff"/>
+    <path d="m27 30 19-10v6L27 36Z" stroke="none" fill="#6042cb"/>
+    <path d="M8 20 27 9l19 11-19 10Z" fill="url(#rg-pur)"/>
+    <path d="m21 21 6-4 6 4M27 23v-6" fill="none" stroke="#f9f6ff" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <path d="m42 1 1.8 5.1L49 8l-5.2 1.8L42 15l-1.7-5.2L35 8l5.3-1.9Z" fill="#aa85ff"/>
+</symbol>
+<symbol id="rg-box" viewBox="0 0 54 54">
+  <g stroke="#4759c5" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M6 16 27 5l21 11v22L27 49 6 38Z" fill="#8293f4"/>
+    <path d="M6 16 27 5l21 11-21 11Z" fill="#c9d6ff"/>
+    <path d="M27 27 48 16v22L27 49Z" fill="#5d6ee2"/>
+    <path d="M16 11 37 22v10" stroke="#4759c5" fill="none"/>
+  </g>
+</symbol>
+</defs>
+</svg>
+<main>
+<section id="app">
+<div class="brand"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 19V5h7l3 3h9v4M2 19l3-8h18l-3 8z"/></svg><span id="brand"></span></div>
+<div id="bar"><div class="line"><button id="cycle"></button><input id="q" maxlength="1024" autocomplete="off" spellcheck="false" aria-describedby="help" aria-controls="tray"><b id="mode"></b></div><div id="tray" aria-label="입력 드롭다운"></div></div>
+<div class="cap"><small>Z3 Rulebook</small> ─　 □　 ×</div>
+<aside><h2 id="list"></h2><input id="filter" type="search" placeholder="노드 검색" aria-label="노드 검색"><div id="items"></div></aside>
+<article id="board" tabindex="-1">
+<div id="graph"><div class="tabs">←　→ <b>시트 1</b> ＋</div>
+<div class="network"><div class="flow" id="oil"></div>
+<button class="edge" id="limit">출력 상한 · 위반</button><div class="flow" id="steam"></div></div>
+<small>−　 100%　 ＋</small></div>
+<div id="paper"></div>
+</article>
+<aside id="rightpane"><h2 id="right"></h2><div id="inspect"></div></aside>
+</section>
+<div role="status" id="log"></div>
+<footer><b>목업 · 전송 없음</b><button id="scopeOpen" aria-haspopup="dialog">구현 범위</button><button id="main">메인 창</button><button id="detail">상세 창 · 출력 상한</button>
+<button id="jump">Codex　<kbd>Ctrl+Shift+P</kbd></button><span id="help"></span>
+<button id="reset">초기화</button></footer>
+<div id="context" role="menu" tabindex="-1" aria-labelledby="contextName" hidden><div id="contextName"></div><button role="menuitem" id="contextAdd"></button></div>
+</main>
+<dialog id="scope" aria-labelledby="scopeTitle">
+<h2 id="scopeTitle">F09-C 구현 범위</h2>
+<p>Codex 입력과 첨부 목록, 미리보기, 내용 확인·접기, 첨부 단축키와 우클릭 명령만 구현 기준으로 사용합니다.</p>
+<p>실제 앱의 우클릭 메뉴에는 ‘Codex에 첨부’만 추가합니다. 기존 메뉴 항목과 디자인은 유지합니다.</p>
+<p>노드 뷰, 목록, 상세 문서, 검색, 창 전환과 하단 안내는 시연용입니다. 주변 화면은 실제 앱의 디자인과 동작을 따릅니다.</p>
+<form method="dialog"><button>닫기</button></form>
+</dialog>
+<script>
+const $=id=>document.getElementById(id), q=$('q'), tray=$('tray')
+$('scopeOpen').onclick=()=>$('scope').showModal()
+const docs=[
+ ['석유 공급 조건','d','석유 발전기를 가동하려면 석유가 초당 5 L 이상 공급되어야 한다.'],
+ ['증기 공급 조건','m','증기터빈을 가동하려면 증기가 초당 10 kg 이상 공급되어야 한다.'],
+ ['출력 상한','c','같은 수의 설비를 가동할 때 증기터빈의 총출력은 석유 발전기의 총출력보다 대당 최대 5 kW까지 높을 수 있다.'],
+ ['석유 공급망 설계','supply','기존 증기터빈을 강화해 얻는 이점은 대당 5 kW까지 허용한다. 이 차이가 더 커지면 새 공급망을 구축할 이유가 줄어든다. 예를 들어 두 설비를 각각 3대씩 가동할 때 허용하는 총출력 차이는 최대 15 kW다.']
+,['석유 발전기','o','석유를 태워 전력을 생산하는 설비다.']
+]
+const nodes={o:'석유 발전기 [o] · 요소/석유 발전기.md · 설비 120 kW',t:'증기터빈 [t] · 요소/증기터빈.md · 설비 130 kW',f:'석유 [f] · 요소/석유.md · 자원 8 L/s',s:'증기 [s] · 요소/증기.md · 자원 12 kg/s'}
+const parts=[
+ ['설계 의도 · 첫 문장','c','발전 부지가 부족할 때도 석유 공급망에 투자할 이유가 있어야 한다.','명제/출력 상한.md'],
+ ['설계 의도 · 둘째 문장','c','기존 터빈을 강화하는 것만으로 더 큰 출력을 얻으면 전환할 동기가 사라진다.','명제/출력 상한.md'],
+ ['경계 사례','c','석유 발전기가 대당 120 kW를 낼 때 증기터빈은 125 kW까지 허용한다. 125 kW는 상한과 같아 조건을 충족하고, 130 kW는 상한을 5 kW 초과한다.','명제/출력 상한.md'],
+ ['제약 검사 · 정합성','all/consistency','sat · 전체 제약을 함께 만족하는 경우가 존재함','.gamerules/verification.json'],
+ ['출력 상한 · 위반','all/counterexample/c','증기터빈이 출력 상한을 5 kW 초과합니다.','.gamerules/verification.json'],
+ ['반례 · 계산 근거','all/counterexample/c','각 1대, 기본 100 kW에 30% 강화. 증기터빈 130 kW > 허용 상한 125 kW (석유 발전기 120 kW + 5 kW × 1대).','.gamerules/verification.json'],
+ ['강화율별 시뮬레이션 · 30% 행','simulation','강화율 30% | 증기터빈 130 kW | 석유 발전기 120 kW','자료/강화율별 시뮬레이션.md'],
+ ['석유 공급망 설계 · 첫 문단','supply','석유를 확보하고 발전소까지 운송하는 비용을 감수할 만큼의 이점이 필요하다.','자료/석유 공급망 설계.md']
+]
+docs.push(...parts)
+docs.push(['증기터빈','t','팽창하는 증기로 회전축을 돌려 발전기를 구동하는 설비다.'],
+ ['석유','f','석유 발전기에 공급하는 액체 연료다.'],['증기','s','증기터빈을 움직이는 고온의 기체다.'])
+const graphics={4:'refinery',13:'turbine',14:'barrel',15:'vapor'}
+const values={4:'120 kW',13:'130 kW',14:'8 L/s',15:'12 kg/s'}
+let selected=4,expanded=null
+const icon=(path,box='0 0 24 24')=>'<svg class="icon" aria-hidden="true" viewBox="'+box+'" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="'+path+'"/></svg>'
+const chevron=open=>icon(open?'M6 15l6-6 6 6':'M6 9l6 6 6-6','4.5 0 15 24')
+const clip=icon('M21 10 11 20A6 6 0 0 1 3 11L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9')
+const art=i=>graphics[i]?'<svg class="art" aria-hidden="true"><use href="#rg-'+graphics[i]+'"/></svg>':clip
+function mark(){
+ document.querySelectorAll('[data-object]').forEach(el=>{
+  const id=Number(el.dataset.object)
+  el.classList.toggle('selected',w.selection.includes(id))
+  el.setAttribute('aria-pressed',w.selection.includes(id))
+  el.classList.toggle('pinned',w.ids.includes(id))
+ })
+}
+function selectObject(i,multi){
+ if(ime)return
+ window.getSelection().removeAllRanges()
+ if(!multi)w.selection=[i]
+ else if(w.selection.includes(i))w.selection=w.selection.filter(x=>x!==i)
+ else w.selection.push(i)
+ if(!detail&&graphics[i]&&selected!==i&&!multi){selected=i;drawWorkspace()}
+ mark()
+ say(w.selection.length?'선택 '+w.selection.length+'개　·　Ctrl+` 또는 우클릭으로 Codex에 첨부':'선택 해제')
+}
+function bind(el,i){
+ el.dataset.object=i
+ el.title=titleOf(i)+' · Ctrl+클릭으로 다중 선택 · 우클릭으로 첨부'
+ el.onclick=e=>selectObject(i,e.ctrlKey||e.metaKey)
+ el.oncontextmenu=e=>{
+  e.preventDefault()
+  if(ime)return
+  const rect=el.getBoundingClientRect()
+  const origin=el.closest('#items,#inspect,#board')
+  if(!w.selection.includes(i))selectObject(i,false)
+  menuOrigin=el.isConnected?el:origin?.querySelector('[data-object="'+i+'"]')
+  const menu=$('context'),caption=$('contextName'),action=$('contextAdd')
+  const n=w.selection.filter(x=>!w.ids.includes(x)).length
+  const total=w.selection.length,nodes=w.selection.filter(x=>graphics[x]).length
+  caption.replaceChildren()
+  if(total===1){
+   caption.innerHTML=graphics[i]?art(i):icon('M3 5h5v5H3zM16 14h5v5h-5zM8 8h4v9h4')
+   add('span',titleOf(i),caption)
+   add('small',values[i]||'명제',caption)
+  }else{
+   add('span',[nodes&&'노드 '+nodes+'개',total-nodes&&'명제 '+(total-nodes)+'개'].filter(Boolean).join(' · '),caption)
+   if(total>n)add('small','첨부됨 '+(total-n)+'개',caption)
+  }
+  action.disabled=!n
+  action.innerHTML=n?clip:icon('M4 12l5 5L20 6')
+  add('span',n?'Codex에 첨부'+(total>1?' ('+n+')':''):'이미 첨부됨',action)
+  if(n)add('kbd','Ctrl+`',action)
+  menu.hidden=false
+  const x=e.clientX||rect.left,y=e.clientY||rect.bottom
+  const top=$('bar').getBoundingClientRect().bottom
+  menu.style.left=Math.max(4,Math.min(x,innerWidth-menu.offsetWidth-4))+'px'
+  menu.style.top=Math.max(top,y+menu.offsetHeight+4>innerHeight?y-menu.offsetHeight:y)+'px'
+  ;(n?action:menu).focus({preventScroll:true})
+ }
+}
+let menuOrigin
+function closeMenu(restore=false){
+ if($('context').hidden)return
+ $('context').hidden=true
+ if(restore===true)menuOrigin?.focus({preventScroll:true})
+ menuOrigin=null
+}
+$('contextAdd').onclick=()=>{closeMenu();attachSelection()}
+document.addEventListener('pointerdown',e=>{if(!$('context').contains(e.target))closeMenu()})
+window.addEventListener('blur',closeMenu)
+window.addEventListener('resize',closeMenu)
+document.addEventListener('scroll',closeMenu,true)
+function attachSelection(){
+ closeMenu()
+ if(!w.selection.length)return say('먼저 노드나 명제를 선택하세요.')
+ const ids=w.selection.filter(i=>!w.ids.includes(i))
+ w.ids.push(...ids)
+ change('codex')
+ say(ids.length?ids.length+'개 첨부 · 질문은 유지됩니다.':'이미 첨부된 항목입니다.')
+}
+function drawWorkspace(){
+ const items=$('items'),side=$('inspect')
+ items.replaceChildren();side.replaceChildren()
+ $('filter').hidden=detail
+ if(detail){
+  for(const i of [2,8,9,10,5,7,12,11])button(items,titleOf(i),()=>document.querySelector('[data-source="'+i+'"]').scrollIntoView({block:'center'})).style.display='block'
+  for(const i of [13,4])nodeRow(side,i)
+  add('p','본문을 드래그한 뒤 Ctrl+`으로 선택한 부분만 첨부할 수 있습니다.',side)
+  mark();return
+ }
+ for(const [name,ids] of [['설비',[4,13]],['자원',[14,15]]]){
+  const filtered=ids.filter(i=>titleOf(i).includes($('filter').value.trim()))
+  if(filtered.length)add('small',name+'　'+filtered.length,items)
+  for(const i of filtered)nodeRow(items,i)
+ }
+ for(const [row,a,b,caption] of [['oil',14,4,'5 L/s 이상'],['steam',15,13,'10 kg/s 이상']]){
+  const f=$(row);f.replaceChildren()
+  for(const i of [a,b]){
+   if(i===b){const link=add('button',caption,f);link.className='wire';bind(link,row==='oil'?0:1)}
+   const n=add('button','',f);bind(n,i)
+   n.className='node'+(selected===i?' selected':'')
+   n.innerHTML=art(i)+'<span><b>'+titleOf(i)+'</b><small>'+values[i]+'</small></span>'
+  }
+ }
+ const i=selected
+ side.innerHTML=art(i)+'<h2>'+titleOf(i)+'</h2><small>'+(i<14?'설비':'자원')+'　·　'+values[i]+'</small>'
+ add('p',docs[i][2],side)
+
+ add('hr','',side)
+ add('strong','관련 명제',side)
+ for(const j of [i===4||i===14?0:1,...(i<14?[2]:[])]){
+  const rel=add('button',titleOf(j)+(j===2?'　위반':''),side)
+  rel.className='relation'+(j===2?' warn':'')
+  add('small',docs[j][2],rel)
+  bind(rel,j)
+  if(j===2)button(side,'상세 보기 ↗',()=>activate(true))
+ }
+ mark()
+}
+function nodeRow(parent,i){
+ const line=add('div','',parent);line.className='lib'
+ const b=add('button','',line)
+ b.innerHTML=art(i)+titleOf(i)
+ bind(b,i)
+}
+function detach(i){
+ w.ids=w.ids.filter(id=>id!==i)
+ change('codex')
+ say(titleOf(i)+' 첨부 해제 · 질문은 유지됩니다.')
+}
+$('filter').oninput=drawWorkspace
+if(window.ResizeObserver)new ResizeObserver(()=>{$('board').style.setProperty('--popup',tray.offsetHeight+'px')}).observe(tray)
+const fixed=docs.length
+const titleOf=i=>docs[i][0]+(i===3?' · 둘째 문단':'')
+const label={command:'명령',find:'고급 검색',codex:'Codex',closed:'열기'}
+const state=mode=>({mode,query:'공급망',draft:'',ids:[],selection:[],review:false})
+let windows,w,detail,ime=false,caller=false
+const say=s=>$('log').textContent=s
+const next=()=>w.mode==='closed'?(detail?'codex':'find'):w.mode==='find'?'codex':w.mode==='codex'&&!detail?'command':'find'
+function change(mode){
+ closeMenu()
+ if(ime)return
+ w.review=false
+ expanded=null
+ w.mode=mode
+ render()
+}
+function activate(isDetail){
+ closeMenu()
+ if(ime)return
+ detail=isDetail
+ w=windows[+detail]
+ expanded=null
+ render()
+}
+function drawReader(){
+ const root=$('paper')
+ root.replaceChildren()
+ if(!detail)return
+ add('h2','출력 상한',root)
+ add('small','문장이나 검사 항목을 개별 첨부하세요. 일부만 보내려면 문구를 드래그하고 Ctrl+`을 누르세요. 검사 값은 모의 자료입니다.',root)
+ for(const i of [2,8,9,10,5,6,7,12,3,11]){
+  const section=add('section','',root)
+  section.dataset.on=w.ids.includes(i)
+  if(i===9)section.className='result'
+  const head=add('div','',section)
+  if(i===2)bind(add('button',titleOf(i),head),i)
+  else add('strong',titleOf(i),head)
+  if(i!==2){
+  const b=button(head,w.ids.includes(i)?'✓ 해제':'＋ 첨부',()=>{
+    if(w.ids.includes(i)){w.ids=w.ids.filter(x=>x!==i);change('codex')}
+   else attach(i)
+  })
+  b.setAttribute('aria-label',titleOf(i)+' '+b.textContent)
+  }
+  const p=add('p',docs[i][2],section)
+  p.dataset.source=i
+  const excerpt=button(section,'선택 구절만 첨부',()=>{if(!ime)attachRange(i,excerpt.start,excerpt.end)})
+  excerpt.hidden=true
+  excerpt.onmousedown=e=>e.preventDefault()
+  p.onmouseup=()=>{
+   root.querySelectorAll('[data-clip]').forEach(el=>el.hidden=true)
+   excerpt.dataset.clip=i
+   const r=selection()
+   if(!r||r.i!==i)return
+   excerpt.hidden=false
+   excerpt.start=r.start;excerpt.end=r.end
+   excerpt.textContent='선택 구절 첨부 · '+r.text.slice(0,18)
+  }
+ }
+}
+function selection(){
+ const s=window.getSelection()
+ if(!s.rangeCount||s.isCollapsed)return
+ const r=s.getRangeAt(0),p=r.startContainer.parentElement
+ if(!p?.matches('#paper [data-source]')||r.startContainer!==r.endContainer||!r.toString().trim())return
+ return {i:Number(p.dataset.source),start:r.startOffset,end:r.endOffset,text:r.toString()}
+}
+function attachRange(i,start,end){
+ const [,id,body,path]=docs[i],key=i+'-'+start+'-'+end
+ let j=docs.findIndex(a=>a[4]===key)
+ if(j<0)j=docs.push([titleOf(i)+' · '+(start+1)+'–'+end+'자',id,body.slice(start,end),path||(i===2?'명제/출력 상한.md':'자료/석유 공급망 설계.md'),key])-1
+ attach(j)
+}
+function reset(){
+ if(ime)return
+ docs.length=fixed
+ selected=4;expanded=null;$('filter').value=''
+ windows=[state('codex'),state('find')]
+ windows[0].ids=[4,13,2]
+ windows[0].draft='두 설비의 출력 차이가 허용 범위에 있나요?'
+ caller=false
+ activate(false)
+}
+function render(){
+ const m=w.mode
+ $('app').classList.toggle('reader',detail)
+ drawReader()
+ $('app').dataset.mode=m
+ $('main').setAttribute('aria-pressed',!detail)
+ $('detail').setAttribute('aria-pressed',detail)
+ $('brand').textContent=detail?'출력 상한':'발전 설비 예시'
+ $('list').textContent=detail?'문서 목차':'요소　 즐겨찾기　 최근 방문'
+ drawWorkspace()
+ $('graph').hidden=detail
+ $('paper').hidden=!detail
+ $('right').textContent=detail?'연결 노드':'설명 패널'
+
+ $('mode').innerHTML=m==='codex'?clip+' '+w.ids.length:''
+ $('cycle').innerHTML=icon(m==='codex'?'M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2.5 5 4 4-4 4M13 16h4':m==='find'||detail?'M3 10a7 7 0 1 1 14 0 7 7 0 1 1-14 0M15 15l6 6':'M8 5l7 7-7 7')
+ $('cycle').title=label[next()]+' 전환'
+ $('cycle').setAttribute('aria-label',$('cycle').title)
+ q.value=m==='codex'?w.draft:m==='closed'?'':w.query
+ q.placeholder=m==='codex'?'Codex에 요청할 내용을 입력하세요':detail?'이 창에서 찾기':'명령 또는 노드 찾기'
+ q.setAttribute('aria-label',label[m])
+ $('help').textContent=(detail?'검색 → Codex → 검색':'명령 → 검색 → Codex → 명령')+'　·　입력란 Tab 또는 왼쪽 아이콘　·　Esc 닫기'
+ panel()
+ if(m==='closed')$('board').focus()
+ else {q.focus();if(m!=='codex')q.select()}
+ say(m==='closed'?'입력을 닫았습니다. 초안과 첨부는 이 창에 남습니다.':m==='codex'?'Ctrl+` 선택 항목 첨부　·　Ctrl+Enter 내용 확인 / 접기　·　Enter 전송 시연':'공급망 예시 전용 목록입니다. 입력란에서 Tab을 눌러 보세요.')
+}
+function add(tag,text,parent=tray){
+ const el=document.createElement(tag)
+ el.textContent=text
+ parent.append(el)
+ return el
+}
+function button(row,text,fn,primary=false){
+ const b=add('button',text,row)
+ b.onclick=()=>{if(!ime)fn()}
+ if(primary)b.className='primary'
+ return b
+}
+function mention(){
+ if(ime)return
+ const r=selection()
+ if(detail&&r)return attachRange(r.i,r.start,r.end)
+ if(detail&&window.getSelection().toString().trim()&&$('paper').contains(window.getSelection().anchorNode))return say('한 항목 안에서 구절을 선택하세요.')
+ attachSelection()
+}
+function attach(i){
+ if(!w.ids.includes(i))w.ids.push(i)
+
+ change('codex')
+ say('멘션 · '+titleOf(i))
+}
+
+function payload(){
+ const endpoints=new Set()
+ for(const i of w.ids)for(const id of (graphics[i]?docs[i][1]:['fo','st','to'][i]||''))endpoints.add(id)
+ return [w.draft,...w.ids.map(i=>{
+  const [title,id,body]=docs[i]
+  if(graphics[i])return title+' 정의 [def-'+id+'] · 명제/'+title+' 정의.md\n'+body
+  if(i>=5)return title+' ['+id+'] · '+docs[i][3]+(docs[i][3].endsWith('.json')?' · 모의 검사 2c0e6991-1d72-417f-80bf-0fb802f26c89':'')+'\n'+body
+
+  return titleOf(i)+' ['+id+'] · '+(i===3?'자료':'명제')+'/'+title+'.md\n'+body
+ }),...[...endpoints].map(id=>nodes[id]),...(w.ids.includes(2)?['모의 검사 · .gamerules/verification.json · 각 1대 · 130 kW > 120 kW + 5 kW · 위반']:[])].join('\n\n')
+}
+function toggleReview(){
+ if(!w.draft.trim())return say('요청 문장을 먼저 입력하세요.')
+ w.review=!w.review
+ panel()
+ q.focus()
+ say((w.review?'Ctrl+Enter 또는 Esc로 접기':'Ctrl+Enter로 내용 확인')+'　·　Enter 전송 시연')
+}
+function simulateSend(){
+ if(!w.draft.trim())return say('요청 문장을 먼저 입력하세요.')
+ w.sendCount=(w.sendCount||0)+1
+ say('질문 전송 시연 '+w.sendCount+'회　·　첨부 '+w.ids.length+'개　·　실제 전송 없음')
+}
+function category(i){
+ return graphics[i]?'노드':i<3?'명제':i>=fixed?'구절':i>=8&&i<=10?'검사':i===11?'표':'본문'
+}
+function showAttachment(i){
+ const snippet=$('attachment-preview')
+ if(!snippet||expanded===i)return
+ expanded=i
+ for(const line of tray.querySelectorAll('.entry')){
+  const active=Number(line.dataset.id)===i
+  line.classList.toggle('active',active)
+  line.querySelector('.view').setAttribute('aria-expanded',active)
+ }
+ snippet.replaceChildren()
+ snippet.hidden=i===null
+ if(i===null)return
+ const path=docs[i][3]||((graphics[i]?'요소':i===3?'자료':'명제')+'/'+docs[i][0]+'.md')
+ add('small',[category(i),path,docs[i][1],values[i]].filter(Boolean).join('　·　'),snippet)
+ add('p',docs[i][2],snippet)
+}
+tray.onpointerleave=()=>showAttachment(null)
+function panel(){
+ expanded=null
+ tray.replaceChildren()
+ if(w.mode==='closed')return
+ if(w.mode!=='codex'){
+  add('small',w.mode==='command'?'노드 후보 · 시연용':'일치 위치 · 시연용')
+  const rows=detail?['설계 의도 · 석유 공급망에 투자할 이유','석유 공급망 설계 · 제목','새 공급망을 구축할 이유']:w.mode==='command'?['석유 발전기','증기터빈']:['석유 공급 조건','증기 공급 조건','석유 정의']
+  for(const s of w.query==='공급망'?rows:['‘공급망’을 입력해 보세요.'])add('p',s).style.padding='7px 0'
+  return
+ }
+ if(w.review){
+  add('small','발전 설비 검토　·　첨부 '+w.ids.length+'개')
+  const box=add('textarea','')
+  box.id='preview';box.readOnly=true;box.value=payload();box.setAttribute('aria-label','질문과 근거')
+  const fold=add('div','');fold.className='tools fold'
+  const collapse=button(fold,'접기',toggleReview,true)
+  collapse.setAttribute('aria-keyshortcuts','Control+Enter')
+  add('span','Ctrl + Enter',collapse).className='rg-shortcut'
+  collapse.insertAdjacentHTML('beforeend',chevron(true))
+  return
+ }
+ const actions=add('div','');actions.className='tools'
+ const entries=add('div','',actions);entries.className='entries'
+ entries.onpointerover=e=>{if(e.target===entries)showAttachment(null)}
+ entries.setAttribute('aria-label','이미 첨부한 항목')
+ if(!w.ids.length)add('small','노드나 명제를 선택하고 Ctrl+` 또는 우클릭으로 첨부하세요.',entries)
+ for(const i of w.ids){
+  const line=add('div','',entries)
+  line.className='entry'
+  line.dataset.id=i
+  const view=button(line,'',()=>showAttachment(i))
+  line.onpointerenter=()=>showAttachment(i)
+  view.onfocus=()=>showAttachment(i)
+  view.onblur=()=>showAttachment(null)
+  view.onmousedown=e=>e.preventDefault()
+  view.className='view'
+  view.insertAdjacentHTML('beforeend',graphics[i]?art(i):i<3?icon('M3 5h5v5H3zM16 14h5v5h-5zM8 8h4v9h4'):clip)
+  add('span',titleOf(i),view)
+  view.setAttribute('aria-label',category(i)+' · '+titleOf(i)+' · '+(values[i]||docs[i][2]))
+  view.setAttribute('aria-controls','attachment-preview')
+  view.setAttribute('aria-expanded','false')
+  const act=button(line,'',()=>detach(i))
+  act.innerHTML=icon('M5 5l14 14M19 5 5 19')
+  act.className='remove'
+  act.setAttribute('aria-label',titleOf(i)+' 첨부 해제')
+ }
+ const confirm=button(actions,'내용 확인',toggleReview,true)
+ confirm.setAttribute('aria-keyshortcuts','Control+Enter')
+ add('span','Ctrl + Enter',confirm).className='rg-shortcut'
+ confirm.insertAdjacentHTML('beforeend',chevron(false))
+ confirm.disabled=!w.draft.trim()
+ confirm.onpointerenter=()=>showAttachment(null)
+ const snippet=add('div','')
+ snippet.id='attachment-preview';snippet.className='snip';snippet.hidden=true
+ snippet.setAttribute('aria-live','polite')
+}
+$('cycle').onmousedown=e=>e.preventDefault()
+$('cycle').onclick=()=>change(next())
+$('main').onclick=()=>activate(false)
+$('detail').onclick=()=>activate(true)
+$('jump').onclick=()=>change('codex')
+$('reset').onclick=reset
+q.onfocus=()=>{if(w.mode==='closed')change(detail?'find':'command')}
+q.addEventListener('compositionstart',()=>{ime=true})
+q.addEventListener('compositionend',()=>{ime=false;sync()})
+function sync(){
+ if(w.mode==='codex'){w.draft=q.value;w.review=false}
+ else w.query=q.value
+ panel()
+}
+q.oninput=sync
+document.addEventListener('keydown',e=>{
+ if($('scope').open)return
+ const k=e.key,plain=!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey
+ if(ime||e.isComposing||e.keyCode===229){
+  if(k==='Tab'&&plain)e.preventDefault()
+  return
+ }
+ if(!$('context').hidden&&['Escape','Tab'].includes(k)){e.preventDefault();closeMenu(true);return}
+ const mentionKey=!e.shiftKey&&(e.code==='Backquote'||k==='`')
+ if(e.ctrlKey&&!e.altKey&&!e.metaKey&&((e.shiftKey&&k.toLowerCase()==='p')||mentionKey)){
+  e.preventDefault()
+  if(!e.repeat)mentionKey?mention():w.mode==='codex'?q.focus():change('codex')
+  return
+ }
+ if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&['f','p'].includes(k.toLowerCase())){
+  e.preventDefault()
+  if(e.repeat)return
+  if(k.toLowerCase()==='f')change('find')
+  else {
+   if(detail){caller=true;w.mode='closed';w.query='';w.review=false;activate(false)}
+   change('command')
+  }
+ }else if(k==='Escape'&&w.mode!=='closed'){
+  e.preventDefault()
+  if(e.repeat)return
+  if(expanded!==null){showAttachment(null);q.focus();return}
+  if(w.review)return toggleReview()
+  w.query=''
+  change('closed')
+  if(caller&&!detail){caller=false;activate(true)}
+ }else if(e.target===q&&k==='Tab'&&e.shiftKey&&w.mode==='codex'){
+  e.preventDefault()
+  tray.querySelector('button:not(:disabled)')?.focus()
+ }else if(e.target===q&&k==='Tab'&&plain){
+  e.preventDefault();if(!e.repeat)change(next())
+ }else if(k==='Enter'&&w.mode==='codex'&&(e.target===q||e.ctrlKey&&$('bar').contains(e.target))){
+  e.preventDefault()
+  if(e.repeat||e.shiftKey||e.altKey||e.metaKey)return
+  if(e.ctrlKey)toggleReview()
+  else simulateSend()
+ }
+})
+bind($('limit'),2)
+reset()
+</script>
+</html>

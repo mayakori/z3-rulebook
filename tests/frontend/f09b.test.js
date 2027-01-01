@@ -587,3 +587,14 @@ test("F09B revalidates external deletions before committing",async()=>{
   input("공급");
   expect(resultIds()).toEqual(["steam"]);
 });
+
+test("F09C sends only concise references once through the injected boundary",async()=>{
+  const {createSender}=await import("../../src/codex.js");
+  const send=vi.fn(async()=>{});
+  const submit=createSender(send);
+  const ref={kind:"node",id:"t",name:"증기터빈"};
+  const items=[{ref,text:"원문"}];
+  await submit("  ",items);
+  await Promise.all([submit("질문",items),submit("질문",items)]);
+  expect(send.mock.calls).toEqual([[{question:"질문",references:[ref]}]]);
+});

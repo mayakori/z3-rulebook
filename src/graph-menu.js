@@ -69,16 +69,23 @@ export function graphMenu(focusBoard) {
     previewNode = gesture.previewNode;
     panel = document.createElement("div");
     panel.className = "rg-graph-menu";
+    panel.tabIndex = -1;
     panel.setAttribute("role", "menu");
     panel.setAttribute("aria-label", heading);
     const caption = document.createElement("strong");
     caption.textContent = heading;
     panel.append(caption);
-    for (const [id, title, run] of actions) {
+    for (const [id, title, run, disabled, key] of actions) {
       const button = document.createElement("button");
       button.setAttribute("role", "menuitem");
       button.dataset.graphAction = id;
       button.textContent = title;
+      button.disabled = !!disabled;
+      if (key) {
+        const hint=document.createElement("kbd");
+        hint.textContent=key;
+        button.append(hint);
+      }
       button.onclick = () => {
         if (!panel?.contains(button)) return;
         close();
@@ -92,7 +99,7 @@ export function graphMenu(focusBoard) {
     panel.style.left = Math.max(0, Math.min(gesture.x, innerWidth - r.width - 4)) + "px";
     const top = root.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0;
     panel.style.top = Math.max(top, Math.min(gesture.y, innerHeight - r.height - 4)) + "px";
-    panel.querySelector("button").focus({ preventScroll: true });
+    (panel.querySelector("button:enabled") || panel).focus({ preventScroll: true });
   }
   document.addEventListener("pointerdown", (ev) => {
     dismissClick = false;
@@ -122,7 +129,8 @@ export function graphMenu(focusBoard) {
       close(true);
     } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) {
       ev.preventDefault();
-      const buttons = [...panel.querySelectorAll("button")];
+      const buttons = [...panel.querySelectorAll("button:enabled")];
+      if (!buttons.length) return;
       const next = buttons.indexOf(document.activeElement) + (ev.key === "ArrowDown" ? 1 : -1);
       buttons[ev.key === "Home" ? 0 : ev.key === "End" ? buttons.length - 1 :
         (next + buttons.length) % buttons.length].focus();

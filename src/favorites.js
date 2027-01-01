@@ -36,6 +36,7 @@ function validPoint(p) {
 // Only the main window writes. Reader windows request operations on a
 // project-specific channel and receive their own document's marks.
 export function installFavorites({
+  codexAction,
   current,
   graph,
   list,
@@ -216,8 +217,9 @@ export function installFavorites({
     const picks = selected(),
       item = byId().get(id);
     if (!item) return;
-    const action = unpinAction(picks.some((p) => p.id === id && !p.point) ? picks : [shortcut(item)]);
-    if (action) menu.open({ x: ev.clientX, y: ev.clientY, previous: button }, item.name, [action]);
+    const targets = picks.some(p=>p.id===id && !p.point) ? picks : [shortcut(item)];
+    const actions = [unpinAction(targets),codexAction(targets.map(p=>p.id))].filter(Boolean);
+    menu.open({ x: ev.clientX, y: ev.clientY, previous: button }, item.name, actions);
   });
   // A preview card is not part of the sheet selection. Its focused menu
   // accepts the configured favorite shortcut without committing the card.
@@ -445,6 +447,7 @@ export function installFavorites({
     paint,
     report,
     unpinAction,
+    selectedIds:()=>selected().filter(p=>!p.point).map(p=>p.id),
     previewUnpin: doc => unpinAction([shortcut(doc)]),
     cancel: panel.cancel,
     dragging: panel.dragging,

@@ -30,10 +30,10 @@ function verdict(q) {
     : ["범위 내 반례 없음", "ok"];
 }
 
-function resultLine(q) {
+function resultLine([id,q]) {
   const [label, tone] = verdict(q);
   return (
-    '<div class="query-row"><span>' +
+    '<div class="query-row" data-query="' + e(id) + '"><span>' +
     kind[q.kind] +
     '</span><b class="' +
     tone +
@@ -324,9 +324,9 @@ export function solverReport(report, docs, focus, labels = {}) {
       html +=
         '<p class="query-reason">다른 명제의 모순으로 이 범위의 후속 검사를 보류했습니다.</p>';
     html += scopeTitle;
-    if (global[0][1].result !== "sat") html += resultLine(global[0][1]);
+    if (global[0][1].result !== "sat") html += resultLine(global[0]);
     if (all.result !== "blocked" || global[0][1].result === "sat")
-      html += resultLine(all);
+      html += resultLine(global[1]);
     if (binding.role === "unlinked")
       html +=
         '<div class="query-reason"><b>미연결</b><p>' +
@@ -346,8 +346,8 @@ export function solverReport(report, docs, focus, labels = {}) {
       if (binding.when !== "항상")
         html += '<p class="bounds">적용 조건 · ' + e(binding.when) + "</p>";
       if (all.result === "sat") {
-        html += resultLine(entries[0][1]);
-        html += resultLine(q);
+        html += resultLine(entries[0]);
+        html += resultLine(entries[1]);
       } else
         html += '<p class="query-reason">검사 보류 · ' + e(q.reason) + "</p>";
       html += "</div>";

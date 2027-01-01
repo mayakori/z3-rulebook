@@ -1297,3 +1297,32 @@ test("F16 reader styling hides only the reading caret and keeps keyboard links v
     scope.remove();
   }
 });
+
+test("F09C distinguishes verdict and calculation and flags a replaced run",async()=>{
+  const change=async runId=>{
+    data={...data,revision:data.revision+1,report:{...data.report,
+      issues:[{...data.report.issues[0],queryId:"all/counterexample/c"}],
+      z3:{runId,mock:true,queries:{"all/counterexample/c":{result:"sat"}}}}};
+    refresh();
+    await vi.waitFor(()=>expect(find(".verdict")?.dataset.run).toBe(runId));
+  };
+  await change("first");
+  for(const selector of [".verdict strong",".verdict .comparison"]){
+    context(find(selector));
+    find("[data-menu=codex]").click();
+    key("Escape",{ctrlKey:false});
+  }
+  key("P",{shiftKey:true});
+  query("근거");
+  key("Enter");
+  const review=find("#codex-review").textContent;
+  expect(review.match(/all\/counterexample\/c/g)).toHaveLength(2);
+  expect(review).toContain("모의");
+  expect(review).toContain("130 kW > 125 kW");
+  await change("second");
+  expect(find("#codex-status").textContent).toContain("변경");
+  key("Enter");
+  expect(find("#codex-review").textContent).toContain("first");
+  key("Escape",{ctrlKey:false});
+  key("Escape",{ctrlKey:false});
+});

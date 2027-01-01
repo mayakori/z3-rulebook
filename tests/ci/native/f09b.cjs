@@ -185,6 +185,10 @@ single("F09B.PALETTE",async(app,row)=>{
   await local.press("Tab");
   assert.equal(await localMode(),"codex");
   await local.fill("문서 초안");
+  await local.press("Control+Enter");
+  assert.ok(await other.locator("#codex-review").isVisible());
+  await local.press("Escape");
+  assert.equal(await localMode(),"codex");
   await local.press("Tab");
   assert.equal(await localMode(),"find");
   assert.equal(await local.inputValue(),"공급망");
@@ -307,6 +311,35 @@ single("F09B.PALETTE",async(app,row)=>{
   await page.locator("[data-el=o].rg-active").waitFor();
   row.committed=await selected();
   await capture(page,"confirmed");
+  await page.keyboard.press("Control+Shift+p");
+  await focus(page);
+  assert.equal(await page.locator(".codex-item").count(),0);
+  await q.fill("비교");
+  await q.press("Escape");
+  await page.keyboard.press("Control+Backquote");
+  await focus(page);
+  assert.equal(await q.inputValue(),"비교");
+  assert.equal(await page.locator(".codex-item").count(),2);
+  const aligned=await page.locator("#command-palette").evaluate(host=>{
+    const rect=s=>host.querySelector(s).getBoundingClientRect();
+    const line=rect(".palette-line"),item=rect(".codex-item"),toggle=rect(".codex-toggle");
+    const hint=getComputedStyle(host.querySelector(".codex-toggle span"));
+    return line.height===41 && item.height===41 && toggle.height===41 &&
+      item.top===line.bottom && item.left===line.left && toggle.top===item.top &&
+      toggle.right===host.getBoundingClientRect().right && hint.fontSize==="11.5px" &&
+      hint.fontFamily.includes("Noto Sans KR");
+  });
+  assert.ok(aligned,"Codex uses the caption height, palette edges and shortcut font");
+  await q.press("ArrowDown");
+  assert.ok(await page.locator("#codex-preview").isVisible());
+  await page.keyboard.press("Escape");
+  await focus(page);
+  await q.press("Control+Enter");
+  assert.ok(await page.locator("#codex-review").isVisible());
+  await q.press("Control+Enter");
+  await q.press("Enter");
+  assert.match(await page.locator("#codex-status").innerText(),/연결/);
+  await q.press("Escape");
   assert.deepEqual(row.committed,["f","o"]);
   await page.keyboard.press("Control+z");
   row.undone=await visible();

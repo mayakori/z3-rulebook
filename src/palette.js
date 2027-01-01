@@ -1,4 +1,5 @@
 import { $, root, shortcuts } from "./common.js";
+import { codexTray, documents } from "./codex.js";
 import { invoke } from "./project.js";
 import { findTargets, commandRows, emptySearch, recordSearch, singleInitial } from "./palette-model.js";
 import { mountPalette, clearMatches, highlightResult } from "./palette-view.js";
@@ -29,7 +30,7 @@ function exchangeLocation(project, label, location, receive) {
   return dispose;
 }
 
-export function installPalette({readerSearch, current, blocked, graph, apply, menu, favorite, notify, checkSource}) {
+export function installPalette({readerSearch, codexSelection, sourceChanged, current, blocked, graph, apply, menu, favorite, notify, checkSource}) {
   const reader=!!readerSearch;
   const ui = mountPalette(reader);
   const {host,input,tool,popup,list}=ui;
@@ -53,6 +54,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
   const say = text=>{ $("#palette-feedback").textContent=text; };
   const ready = ()=>!!current().data?.project && !blocked();
   const shortcut = id=>shortcuts.localKeys(id)[0] || "";
+  const codex=codexTray({input,ready,shortcut,open:()=>open("codex"),selection:codexSelection});
   const defaultMode=reader ? "find" : "command";
   const next = reader ? {find:"codex", codex:"find"} :
     {command:"find", add:"find", remove:"find", find:"codex", codex:"command"};
@@ -85,6 +87,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
       close();
       stopOpening?.();
       draft="";
+      codex.reset();
       callerFocus=null;
       channel?.close();
       channel=null;
@@ -119,6 +122,8 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
         }
       }
     }
+    if (!changed) codex.refresh(item=>sourceChanged ? sourceChanged(item) :
+      JSON.stringify(documents([item.ref.id],current().index.byId)[0])!==JSON.stringify(item));
     if (changed || replace) history=data?.personal?.search || emptySearch();
     if (replace && !reader) channel?.postMessage({type:"snapshot",history});
     host.hidden=!token;
@@ -158,6 +163,8 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
       op("fit","노드 뷰","화면에 맞추기","graph.fit"));
     items.push(op("normal","노드 뷰","배율 100%로 복원","graph.zoomReset"),
       op("find","검색","고급 검색","rule.find"),
+      op("codex.open","Codex","Codex 입력","codex.open"),
+      op("codex.attach","Codex","Codex에 첨부","codex.attach"),
       op("report","검증 결과","검증 결과 열기","verification.toggle"),
       op("settings","설정","설정 열기","settings.open"),
       op("help","도움말","조작과 단축키"));
@@ -183,6 +190,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
   function show() {
     const expanded=!!session && !session.collapsed && mode()!=="codex";
     ui.describe(mode(),shortcut(reader ? "rule.find" : "commandPalette.open"),expanded,toolMode());
+    codex.render(mode()==="codex");
     if (expanded) {
       ui.show(session.rows,mode(),session.text,session.expanded);
       ui.select(session.index,true);
@@ -226,6 +234,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     session.ticket=null;
     if (mode()==="codex") {
       draft=text;
+      codex.edit();
       return;
     }
     session.text=text;
@@ -337,6 +346,8 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
   }
   for (const [id,title,run] of [
     ["commandPalette.open","커맨드 팔레트",requestCommand],
+    ["codex.open","Codex 입력",()=>open("codex")],
+    ["codex.attach","Codex에 첨부",()=>codex.attach()],
     ["rule.find","고급 검색",()=>open("find")],
   ]) commands.register({id,title,run,enabled:ready,allowInInput:key=>key.includes("+")});
   if (!reader) commands.register({
@@ -383,6 +394,7 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
       else action();
       return;
     }
+    if (id==="codex.open" || id==="codex.attach") return commands.run(id);
     remember("",id);
     if (id==="find") { session.text="";return open("find"); }
     if (id==="normal" || id==="fit") {
@@ -559,6 +571,12 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     if (!session || pending) return;
     const modified=ev.metaKey || ev.altKey || ev.ctrlKey;
     const plain=!modified && !ev.shiftKey;
+    if (mode()==="codex" && (plain && ev.key==="ArrowDown" ||
+        !reader && !modified && ev.shiftKey && ev.key==="Tab") && codex.first()) {
+      if (!shortcuts.widgetBlocked(ev) && !composing && !ev.repeat) focus(codex.first());
+      ev.preventDefault();
+      return;
+    }
     if (ev.key==="Tab" && !modified && (reader || !ev.shiftKey)) {
       const ignore=shortcuts.widgetBlocked(ev) || ev.repeat || composing;
       ev.preventDefault();
@@ -568,7 +586,10 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     if (shortcuts.widgetBlocked(ev) || composing) return;
     if (ev.key==="Enter") {
       ev.preventDefault();
-      if (plain && !ev.repeat) confirm();
+      if (mode()==="codex") {
+        if (!ev.repeat && plain) void codex.send();
+        else if (!ev.repeat && ev.ctrlKey && !ev.shiftKey && !ev.altKey && !ev.metaKey) codex.toggleReview();
+      } else if (plain && !ev.repeat) confirm();
     } else if (mode()!=="codex" && plain && ["ArrowDown","ArrowUp"].includes(ev.key)) {
       ev.preventDefault();
       if (session.collapsed) {session.collapsed=false;show();}
@@ -580,8 +601,21 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     if (!session || ev.key!=="Escape" || composing || pending || menu?.visible() || shortcuts.widgetBlocked(ev)) return;
     ev.preventDefault();
     if (grabbing) return cancelDrag();
+    if (!ev.repeat && mode()==="codex" && codex.escape()) return;
     if (!ev.repeat) close({restore:true});
   });
+  $("#codex-tray").onkeydown=ev=>{
+    if (shortcuts.widgetBlocked(ev) || composing || ev.altKey || ev.metaKey) return;
+    if (ev.key==="Enter" && ev.ctrlKey && !ev.shiftKey) {
+      ev.preventDefault();
+      if (!ev.repeat) codex.toggleReview();
+    } else if (ev.key==="Tab" && !ev.ctrlKey) {
+      const controls=[...ev.currentTarget.querySelectorAll("button:enabled,[tabindex]")];
+      const i=controls.indexOf(ev.target);
+      ev.preventDefault();
+      focus(controls[i+(ev.shiftKey?-1:1)] || input);
+    }
+  };
   tool.onclick=()=>{
     if (!composing) open(toolMode());
   };
@@ -744,6 +778,6 @@ export function installPalette({readerSearch, current, blocked, graph, apply, me
     update(text);
     return true;
   }
-  return {bind,close,refresh,suspend,forReader,isOpen:()=>!!session,find,
+  return {codexAction:codex.action,bind,close,refresh,suspend,forReader,isOpen:()=>!!session,find,
     findQuery:()=>mode()==="find" ? session.text : ""};
 }

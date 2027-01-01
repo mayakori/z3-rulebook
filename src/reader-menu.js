@@ -1,7 +1,8 @@
-import { $, root } from "./common.js";
+import { $, root, e } from "./common.js";
 
-export function installReaderMenu({view,activate,notify}){
+export function installReaderMenu({view,activate,notify,codexAction}){
   const menu=$("#reader-menu");
+  menu.tabIndex=-1;
   let context;
   const option=(id,text,enabled=true,key="")=>
     `<button role="menuitem" tabindex="-1" data-menu="${id}" ${enabled?"":"disabled"}>${text}<kbd>${key}</kbd></button>`;
@@ -13,21 +14,33 @@ export function installReaderMenu({view,activate,notify}){
   }
   function show(ev,ctx,label,items){
     ev.preventDefault();
+    if (ev.target.closest("#document-title,#reader-verdict")) ev.stopPropagation();
     context=ctx;
     menu.setAttribute("aria-label",label);
+    const action=codexAction(ev.target);
+    if (action) {
+      const [id,title,run,disabled,key]=action;
+      ctx.attach=run;
+      items+=option(id,e(title),!disabled,e(key));
+    }
     menu.innerHTML=items;
     menu.hidden=false;
     const rect=ctx.link?.getBoundingClientRect();
     menu.style.left=Math.max(4,Math.min(ev.clientX || rect?.left || 4,innerWidth-menu.offsetWidth-4))+"px";
     menu.style.top=Math.max(4,Math.min(rect ? rect.bottom+2 : ev.clientY,innerHeight-menu.offsetHeight-4))+"px";
-    menu.querySelector("button:enabled")?.focus({preventScroll:true});
+    (menu.querySelector("button:enabled") || menu).focus({preventScroll:true});
   }
   root.addEventListener("contextmenu",ev=>{
     close();
     const link=ev.target.closest("[data-doc-link],[role=tab][data-id]");
     if(link)return show(ev,{link,focus:link},link.textContent,option("current","열기")+option("new","새 창에서 열기"));
     const host=ev.target.closest(".markdown-host");
-    if(!host)return;
+    if(!host){
+      const item=ev.target.closest("#document-title,#reader-verdict,#statement,.verdict,.query-row");
+      if (item && codexAction(ev.target))
+        show(ev,{focus:$(".reading")},"Codex에 첨부","");
+      return;
+    }
     const sel=document.getSelection();
     const cm=view();
     const ctx={focus:cm?.contentDOM || host,cm};
@@ -50,6 +63,7 @@ export function installReaderMenu({view,activate,notify}){
     close(true);
     if(!ctx?.focus.isConnected)return;
     const {link,cm,range}=ctx;
+    if(action==="codex")return ctx.attach();
     if(link)return activate(link,action==="new");
     try{
       if(action==="copy"){

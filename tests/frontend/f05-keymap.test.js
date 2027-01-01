@@ -76,9 +76,11 @@ test("F05 round trips defaults removed and reappended after a conflicting comman
   desired.delete("app.zoomIn");
   const reset = computeOverrides(desired, DEFAULT_KEYBINDINGS, saved, new Set([...desired.keys(), "app.zoomIn"]));
   expect(candidates(reset)).toEqual([["document.open", undefined]]);
-  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 27)).toEqual([
+  expect(resolveKeymap(DEFAULT_KEYBINDINGS, reset).slice(0, 29)).toEqual([
     { command: "node.add", key: "Shift+A", when: "rulesView && !inputFocused" },
     { command: "commandPalette.open", key: "Ctrl+P" },
+    { command: "codex.open", key: "Ctrl+Shift+P" },
+    { command: "codex.attach", key: "Ctrl+`" },
     { command: "rule.find", key: "Ctrl+F" },
     { command: "node.unplace", key: "Delete", aliases: ["Backspace"], when: "rulesView && boardFocused && hasSelection && !inputFocused" },
     { command: "library.toggle", key: "Ctrl+B", when: "rulesView && !inputFocused" },
@@ -145,7 +147,7 @@ const defaults = [
 
 test("F13 preserves personal and alternate keys when adding settings and fit defaults", () => {
   for (const [command, key] of [["settings.open", "Ctrl+,"], ["graph.fit", "F"],
-    ["commandPalette.open","Ctrl+P"], ["rule.find","Ctrl+F"], ["node.add","Shift+A"]]) {
+    ["codex.open","Ctrl+Shift+P"], ["codex.attach","Ctrl+`"], ["commandPalette.open","Ctrl+P"], ["rule.find","Ctrl+F"], ["node.add","Shift+A"]]) {
     const alias = { command:"app.zoomIn", key:"Ctrl+Plus", aliases:[key] };
     for (const explicit of [false, true]) {
       const prior = explicit ? [alias, {command, key}] : [alias];

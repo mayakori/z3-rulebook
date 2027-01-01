@@ -14,6 +14,7 @@ import {
 } from "./project.js";
 import { installLibrary, listOrder } from "./library.js";
 import { createBoard } from "./board.js";
+import { documents } from "./codex.js";
 import { installPalette } from "./palette.js";
 import {
   isClaim, modeOf, orderedClaims, relatedSelection, restoredSelection, selectedItems,
@@ -196,7 +197,9 @@ const history = graphHistory({ commands, graph, list, current: () => ({ state, i
   // Discard the projected camera and cards before applying a committed step.
   beforeApply: () => palette.close(),
   controls: true, extraDrag: () => favorites.dragging() || sheets.dragging() });
+const codexAction=ids=>palette.codexAction(documents(ids,index.byId));
 const favorites = installFavorites({
+  codexAction,
   current: () => ({ state,index,writer,problems,listProblems,catalog }),
   graph, list, history, menu, openNode: openListNode, settled: finishGestures,
   blocked: () => stale || $("#choose").disabled || sheets.dragging() || !!$("dialog[open]"),
@@ -274,6 +277,7 @@ const sheets = installSheets({
 });
 const palette = installPalette({
   graph,menu,notify:notice,
+  codexSelection:()=>documents(favorites.selectedIds(),index.byId),
   current:()=>({data:catalog,index,state,writer}),
   // A scan started before Enter can invalidate the currently highlighted row.
   checkSource() {
@@ -665,6 +669,7 @@ function openMenu(gesture) {
     () => commands.run("document.open", { id: node || claim, node: !!node })]);
   const unpin = favorites.unpinAction();
   if (unpin) actions.push(unpin);
+  actions.push(codexAction([...nodes,...claims]));
   menu.open(gesture, "노드 " + nodes.size + "개 · 명제 " + claims.size + "개", actions);
 }
 function warningContent() {

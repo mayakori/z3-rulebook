@@ -30,6 +30,8 @@ export const CANVAS_TAB_KEYS = Array.from({length:8}, (_,i) => ({
 export const DEFAULT_KEYBINDINGS = [
   { command: "node.add", key: "Shift+A", when: "rulesView && !inputFocused", fallback: true },
   { command: "commandPalette.open", key: "Ctrl+P", fallback: true },
+  { command: "codex.open", key: "Ctrl+Shift+P", fallback: true },
+  { command: "codex.attach", key: "Ctrl+`", fallback: true },
   { command: "rule.find", key: "Ctrl+F", fallback: true },
   // Later bindings win. Keep the new shortcuts behind existing personal keys in priority.
   {
@@ -93,6 +95,7 @@ export function keyEventToSpec(event) {
   // Shift produces '+' on Korean/US keyboards. Fold it only for the
   // conventional Ctrl+= shortcut, never for an extra keypad modifier.
   const ctrl = event.ctrlKey && !event.altKey && !event.metaKey;
+  if (ctrl && code === "Backquote" && !shiftKey) key = "`";
   if (ctrl && /^[ㄱ-ㅎㅏ-ㅣ]$/.test(key) && /^Key[A-Z]$/.test(code))
     key = code.slice(3);
   if (key === "+" || key === "=" || code === "Equal" || code === "NumpadAdd") {

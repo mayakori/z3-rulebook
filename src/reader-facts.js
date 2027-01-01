@@ -85,7 +85,7 @@ function facts({doc,related,nodes},report,ev) {
       ${issue.evidence?`<p class="comparison">${e(issue.evidence)}</p>`:""}`;
     const context=[scope,binding?.when!=="항상" && binding?.when].filter(Boolean);
     const links=sources.filter(d=>d!==comparison?.source);
-    return `<section class="line verdict${comparison?" excess":""}">${result}
+    return `<section data-run="${e(report.z3?.runId || report.runId || "")}" data-query="${e(issue.queryId || "")}" class="line verdict${comparison?" excess":""}">${result}
       ${context.map(text=>`<p class="context">${e(text)}</p>`).join("")}
       ${links.length?`<div class="basis">${links.map(link).join(" ")}</div>`:""}</section>`;
   }).join("");

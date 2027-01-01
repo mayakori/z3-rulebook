@@ -9,6 +9,7 @@ import { articleParts, installReaderHistory } from "./reader-history.js";
 import { installPalette } from "./palette.js";
 import { renderFacts } from "./reader-facts.js";
 import { installReaderWidths } from "./reader-width.js";
+import { readerAttachments } from "./reader-codex.js";
 import { installReaderMenu } from "./reader-menu.js";
 import { readerPosition } from "./reader-position.js";
 import { installReaderSearch } from "./reader-search.js";
@@ -104,7 +105,13 @@ const navigation=installReaderNavigation({
 const favorites=installFavoriteReader(editor.history,()=>editor.blocked() || editor.writing() || navigation.pending() || unavailable,{
   view:()=>view,dirty:editor.dirty,selectTab:id=>navigation.tab(id,{locate:true}),revealPoint:position.reveal,
 });
-const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify});
+const attachments=readerAttachments({current:()=>current,visible,view:()=>view,parts:()=>parts});
+const menu=installReaderMenu({view:()=>view,activate:navigation.activate,notify,
+  codexAction(target){
+    const batch=attachments.selection(target);
+    return batch.length ? palette.codexAction(batch) : null;
+  },
+});
 const search=installReaderSearch({
   current:()=>current,parts:()=>parts,selected,visible:editor.visible,navigation,position,
   focusBody(anchor){
@@ -120,6 +127,7 @@ const search=installReaderSearch({
   },
 });
 const palette=installPalette({
+  codexSelection:()=>attachments.selection(),sourceChanged:attachments.changed,
   readerSearch:search,current:()=>({data:current}),menu,notify,
   blocked:()=>!revision || blocked() || navigation.pending(),
 });
