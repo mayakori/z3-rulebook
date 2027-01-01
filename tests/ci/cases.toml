@@ -975,6 +975,20 @@ cases = [
 ]
 
 [[behavior]]
+id = "D12_WAIT"
+scope = "D03"
+decisions = ["Q28-003","Q28-019","Q28-020","Q28-055"]
+runner = "vitest"
+source = "tests/frontend/ci-wait.test.js"
+dependencies = ["tests/ci/wait.mjs"]
+given = "Codex 도구에서 즉시 끝나거나 여러 번 기다리는 모의 프로세스"
+keep = "실제 CI나 앱을 시작하지 않는다."
+cases = [
+  { key="WAIT", test="CI waits in one cell and keeps the final exit code", input="실행 중 두 번 대기 후 종료", expected="한 번 시작하여 같은 세션 종료까지 기다리고 결과와 종료 코드 0·1·2를 한 번만 반환" },
+  { key="DONE", test="CI returns immediately on completion and bounds long diagnostics", input="긴 출력과 함께 즉시 실패", expected="추가 대기 없이 제한된 진단과 종료 코드 반환" },
+]
+
+[[behavior]]
 id = "RELOAD"
 scope = "D02"
 decisions = ["B00-006","Q28-001","Q28-015"]
