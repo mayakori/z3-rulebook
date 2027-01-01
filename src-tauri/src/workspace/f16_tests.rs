@@ -125,6 +125,116 @@ impl Fixture {
 }
 
 #[test]
+fn reader_equal_notes_are_independent_and_new_tabs_append() {
+    let f = Fixture::new();
+    let owner = f.root.join("d.md");
+    let original = fs::read_to_string(&owner).unwrap();
+    for (id, link) in [
+        ("a", "기본대상: d"),
+        ("b", "기본대상: d\n탭순서: 3"),
+        ("z", "추가대상: d\n탭순서: 0"),
+    ] {
+        fs::write(
+            f.root.join(format!("{id}.md")),
+            format!("---\nID: {id}\n종류: 세부문서\n이름: 같은 이름\n{link}\n---\n본문 {id}"),
+        )
+        .unwrap();
+    }
+    // The explicit list and an inverse link refer to the same physical note.
+    fs::write(f.root.join("설명/s.md"), format!("{}{TEXT}",
+        HEADER.replace("# 보존", "추가대상: d\r\n탭순서: 2"))).unwrap();
+    let w = f.open(&f.main, "d", "");
+    let other = f.open(&f.main, "d", "");
+    let first = f.detail(&w);
+    let older = f.detail(&other);
+    assert!(first.get("primaryNote").is_none());
+    assert!(first["doc"].get("primaryNoteId").is_none());
+    assert!(first["doc"].get("legacyNoteId").is_none());
+    assert_eq!(first["body"], "[강화](설명/s.md#표)");
+    assert_eq!(first["doc"]["notes"], json!(["a", "z", "s", "b"]));
+    assert_eq!(first["extras"].as_array().unwrap().len(), 4);
+    assert_eq!(first["extras"][0]["file"], "a.md");
+    assert_eq!(first["extras"][0]["title"], "같은 이름");
+    assert_eq!(first["extras"][0]["runs"][0]["text"], "본문 a");
+    assert_eq!(first["extras"][3]["body"], "본문 b");
+    assert_eq!(fs::read_to_string(&owner).unwrap(), original);
+    // Selection is requested by the visible file ID, including attached tabs.
+    // The native binding must reject unrelated files before consulting JS.
+    struct Selection<'a>(&'a str);
+    impl control::Ui for Selection<'_> {
+        fn call(&self, cmd: &str, args: &Value, _: Option<&str>) -> Result<Value, String> {
+            match cmd {
+                "state" => Ok(json!({"windows":[self.0]})),
+                "sync" => Ok(json!({})),
+                "selection" => Ok(json!({"documentId":args["documentId"],"content":"본문"})),
+                _ => Err("UNSUPPORTED_COMMAND".into()),
+            }
+        }
+    }
+    let service = control::Service::new(Uuid::new_v4(), f.data.clone(), json!({}));
+    let selection = |id: &str| {
+        service.handle(
+            &f.app.state::<Workspace>(),
+            &Selection(w.label()),
+            json!({"v":2,"sessionId":service.id.to_string(),"project":f.project,"windowId":w.label(),
+                "requestId":Uuid::new_v4().to_string(),"command":"document.read",
+                "args":{"range":"selection","documentId":id}}),
+        )
+    };
+    assert_eq!(selection("a")["result"]["documents"][0]["documentId"], "a");
+    assert_eq!(selection("t")["error"]["code"], "TARGET_CHANGED");
+    let save = |window, part: &Value| invoke(
+        window, "save_article_body",
+        json!({"project":f.project,"id":part["id"],"version":part["contentVersion"],"body":"변경 a"}),
+    );
+    let applied = save(&w, &first["extras"][0]).unwrap();
+    assert_eq!(applied["id"], "a");
+    assert!(applied.get("migratedId").is_none());
+    assert!(save(&other, &older["extras"][0]).is_err());
+    let renamed = f.edit_note(&w, "d", "b", &first["extras"][3]["contentVersion"], "이름 b", false).unwrap();
+    assert_eq!(renamed["detail"]["extras"][3]["title"], "이름 b");
+    assert_eq!(renamed["detail"]["extras"][0]["body"], "변경 a");
+    let travel = invoke(&w, "travel_article_body",
+        json!({"project":f.project,"ticket":applied["ticket"],"redo":false})).unwrap();
+    assert_eq!(travel["id"], "a");
+    assert_eq!(travel["detail"]["extras"][0], first["extras"][0]);
+    let added = f.edit_note(&w, "d", "d", &first["rootVersion"], "새 문서", true).unwrap();
+    let note = &added["detail"]["extras"][4];
+    assert_eq!(note["id"], added["id"]);
+    let bytes = fs::read_to_string(f.root.join(note["file"].as_str().unwrap())).unwrap();
+    assert!(bytes.contains("추가대상: \"d\"\n탭순서: 4"));
+    assert!(!bytes.contains("기본대상"));
+    assert_eq!(fs::read_to_string(&owner).unwrap(), original);
+    assert!(Catalog::read(&f.root.canonicalize().unwrap()).unwrap().warnings.is_empty());
+}
+
+#[test]
+fn reader_empty_owner_never_accepts_body_or_rename() {
+    let f = Fixture::new();
+    let owner = f.root.join("d.md");
+    let original = fs::read_to_string(&owner).unwrap();
+    let header = original.split_once("[강화]").unwrap().0.replace("추가문서: [s]\n", "");
+    fs::write(&owner, format!("{header} \n")).unwrap();
+    let w = f.open(&f.main, "d", "");
+    let first = f.detail(&w);
+    assert_eq!(first["extras"], json!([]));
+    let reject_owner = |detail: &Value| {
+        assert!(f.edit_note(&w, "d", "d", &detail["rootVersion"], "덮어쓰기", false).is_err());
+        assert!(invoke(&w, "save_article_body", json!({
+            "project":f.project,"id":"d","version":detail["rootVersion"],"body":"덮어쓰기"
+        })).is_err());
+    };
+    reject_owner(&first);
+    let added = f.edit_note(&w, "d", "d", &first["rootVersion"], "새 문서", true).unwrap();
+    let detail = &added["detail"];
+    assert_eq!(detail["doc"]["notes"], json!([added["id"]]));
+    assert!(detail["doc"].get("legacyNoteId").is_none());
+    reject_owner(detail);
+    assert_eq!(fs::read_to_string(&owner).unwrap(), format!("{header} \n"));
+    assert_eq!(f.detail(&w)["extras"][0]["body"], "");
+}
+
+#[test]
 fn reader_note_add_and_rename() {
     let f = Fixture::new();
     let w = f.open(&f.main, "d", "");
@@ -283,18 +393,23 @@ fn reader_note_detaches_first_tab_without_renaming_its_owner() {
     let renamed = f
         .edit_note(&w, "d", "d", &first["contentVersion"], "문서 이름", false)
         .unwrap();
-    assert_eq!(renamed["id"], "d");
     let detail = &renamed["detail"];
     assert_eq!(detail["doc"]["name"], "출력 상한");
     assert_eq!(detail["doc"]["text"], first["doc"]["text"]);
-    assert_eq!(detail["body"], first["body"]);
-    assert_eq!(detail["extras"], first["extras"]);
-    assert_eq!(detail["primaryNote"]["name"], "문서 이름");
-    let id = detail["primaryNote"]["id"].as_str().unwrap();
+    assert_eq!(detail["body"], "");
+    assert_eq!(detail["extras"][1], first["extras"][0]);
+    let migrated = &detail["extras"][0];
+    assert_eq!(migrated["body"], first["body"]);
+    assert_eq!(migrated["title"], "문서 이름");
+    assert_eq!(migrated["id"], renamed["id"]);
+    assert_eq!(detail["doc"]["legacyNoteId"], renamed["id"]);
+    let id = renamed["id"].as_str().unwrap();
     assert_ne!(id, "d");
-    let path = f.root.join(detail["primaryNote"]["file"].as_str().unwrap());
+    let path = f.root.join(migrated["file"].as_str().unwrap());
     let note = fs::read_to_string(&path).unwrap();
-    assert!(note.contains("기본대상: \"d\""));
+    assert!(note.contains("추가대상: \"d\"\r\n탭순서: 0"));
+    assert!(note.contains("이전본문: true"));
+    assert!(!note.contains("기본대상"));
     assert!(note.ends_with("[강화](설명/s.md#표)\r\n혼합\n# 끝"));
     let remaining = fs::read_to_string(&host).unwrap();
     assert_eq!(remaining, format!("\u{feff}{header}"));
@@ -302,10 +417,10 @@ fn reader_note_detaches_first_tab_without_renaming_its_owner() {
         .edit_note(&w, "d", "d", &first["contentVersion"], "낡은 수정", false)
         .is_err());
     let again = f
-        .edit_note(&w, "d", "d", &detail["contentVersion"], "다음 설명", false)
+        .edit_note(&w, "d", id, &migrated["contentVersion"], "다음 설명", false)
         .unwrap();
-    assert_eq!(again["detail"]["primaryNote"]["id"], id);
-    assert_eq!(again["detail"]["primaryNote"]["name"], "다음 설명");
+    assert_eq!(again["detail"]["extras"][0]["id"], id);
+    assert_eq!(again["detail"]["extras"][0]["title"], "다음 설명");
     assert_eq!(fs::read_to_string(&host).unwrap(), remaining);
     assert_eq!(f.detail(&f.open(&w, id, ""))["doc"]["name"], "다음 설명");
     let node = f.open(&f.main, "t", "");
@@ -313,7 +428,7 @@ fn reader_note_detaches_first_tab_without_renaming_its_owner() {
     let named = f
         .edit_note(&node, "t", "t", &t["contentVersion"], "노드 설명", false)
         .unwrap();
-    assert_eq!(named["detail"]["primaryNote"]["name"], "노드 설명");
+    assert_eq!(named["detail"]["extras"][0]["title"], "노드 설명");
     assert_eq!(named["detail"]["doc"]["name"], "터빈");
 }
 
@@ -325,12 +440,21 @@ fn reader_note_local_rename_preserves_body_undo_and_redo() {
     fs::write(f.root.join("설명/s.md"), HEADER.trim_end()).unwrap();
     for id in ["d", "s"] {
         let before = f.detail(&w);
+        if id == "d" {
+            // Names and file stems are wiki link targets. Account for files
+            // added after the reader loaded, even outside the owner's folder.
+            fs::write(
+                f.root.join("설명/출력 상한 설명 2.MD"),
+                "---\nID: references\n종류: 세부문서\n이름: 출력 상한 설명\n---\n[[출력 상한]]",
+            )
+            .unwrap();
+        }
         let part = if id == "d" {
             &before
         } else {
-            &before["extras"][0]
+            &before["extras"][1]
         };
-        let save = |version: &Value, body: &str| {
+        let save = |id: &str, version: &Value, body: &str| {
             invoke(
                 &w,
                 "save_article_body",
@@ -338,8 +462,21 @@ fn reader_note_local_rename_preserves_body_undo_and_redo() {
             )
             .unwrap()
         };
-        let first = save(&part["contentVersion"], "첫 편집 🌿\n");
-        let second = save(&first["contentVersion"], "둘째 편집 🌿\n");
+        let first = save(id, &part["contentVersion"], "첫 편집 🌿\n");
+        assert_eq!(first["id"], id);
+        let index = usize::from(id == "s");
+        let physical = if id == "d" {
+            assert_eq!(first["detail"]["extras"][0]["title"], "출력 상한 설명 3");
+            let documents = first["detail"]["documents"].as_array().unwrap();
+            assert_eq!(documents.iter().filter(|doc| doc["name"] == "출력 상한").count(), 1);
+            first["migratedId"].as_str().unwrap()
+        } else {
+            assert!(first.get("migratedId").is_none());
+            id
+        };
+        assert_eq!(first["detail"]["extras"][index]["id"], physical);
+        assert_eq!(first["detail"]["extras"][index]["contentVersion"], first["contentVersion"]);
+        let second = save(physical, &first["contentVersion"], "둘째 편집 🌿\n");
         let travel = |edit: &Value, redo: bool| {
             invoke(
                 &w,
@@ -351,7 +488,7 @@ fn reader_note_local_rename_preserves_body_undo_and_redo() {
         f.edit_note(
             &w,
             "d",
-            id,
+            physical,
             &second["contentVersion"],
             "창에서 바꾼 긴 이름",
             false,
@@ -359,18 +496,14 @@ fn reader_note_local_rename_preserves_body_undo_and_redo() {
         .unwrap();
         let previous = travel(&second, false);
         // While the latest edit is undone, a second F2 must rebind both sides.
-        f.edit_note(&w, "d", id, &previous["contentVersion"], "짧게", false)
+        f.edit_note(&w, "d", physical, &previous["contentVersion"], "짧게", false)
             .unwrap();
         let check = |result: Value, body: &Value| {
             let detail = &result["detail"];
-            if id == "d" {
-                assert_eq!(detail["primaryNote"]["name"], "짧게");
-                assert_eq!(detail["doc"]["name"], "출력 상한");
-                assert_eq!(&detail["body"], body);
-            } else {
-                assert_eq!(detail["extras"][0]["title"], "짧게");
-                assert_eq!(&detail["extras"][0]["body"], body);
-            }
+            assert_eq!(result["id"], physical);
+            assert_eq!(detail["doc"]["name"], "출력 상한");
+            assert_eq!(detail["extras"][index]["title"], "짧게");
+            assert_eq!(&detail["extras"][index]["body"], body);
         };
         check(travel(&first, false), &part["body"]);
         if id == "s" {
@@ -382,6 +515,22 @@ fn reader_note_local_rename_preserves_body_undo_and_redo() {
         check(travel(&first, true), &json!("첫 편집 🌿\n"));
         check(travel(&second, true), &json!("둘째 편집 🌿\n"));
     }
+    // A full path stem can also collide after shortening a long owner name.
+    let name = format!("설명/{}", "증".repeat(117));
+    fs::write(f.root.join("t.md"), format!("---\nID: t\n종류: 노드\n이름: {name}\n---\n글")).unwrap();
+    fs::write(
+        f.root.join(format!("설명/{} 설명.md", "증".repeat(114))),
+        "---\nID: path-name\n종류: 세부문서\n이름: 다른 제목\n---\n참조",
+    )
+    .unwrap();
+    let node = f.open(&f.main, "t", "");
+    let first = f.detail(&node);
+    let saved = invoke(&node, "save_article_body", json!({
+        "project":f.project,"id":"t","version":first["contentVersion"],"body":"수정"
+    })).unwrap();
+    let title = saved["detail"]["extras"][0]["title"].as_str().unwrap();
+    assert_eq!(title, format!("설명/{} 설명 2", "증".repeat(112)));
+    assert_eq!(title.chars().count(), 120);
 }
 
 #[test]
@@ -449,7 +598,7 @@ fn reader_note_failed_detach_restores_both_files() {
     assert_eq!(scan.docs.len(), 3);
     assert!(scan.warnings.is_empty());
     assert_eq!(
-        rename().unwrap()["detail"]["primaryNote"]["name"],
+        rename().unwrap()["detail"]["extras"][0]["title"],
         "새 설명"
     );
 }

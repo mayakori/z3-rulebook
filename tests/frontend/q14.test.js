@@ -637,6 +637,22 @@ test("Q14 a lost point cannot be erased by a normal toggle and can be repaired i
   }
 });
 
+test("Q14 only an identified migration moves a pin to a peer document",async()=>{
+  const {pointAt,reconcilePins}=await import("../../src/favorite-model.js");
+  const runs=[{line:6,column:1,text:"반복"},{line:9,column:1,text:"반복"}];
+  const moved=runs.map(row=>({...row,line:row.line+3}));
+  moved[0].legacyLineDelta=3;
+  const owner={id:"c",kind:"relation",name:"출력 상한",notes:["x","y"],file:"c.md"};
+  const docs=new Map([["c",owner],...["x","y"].map(id=>[id,{id,name:"동명 문서",kind:"note",file:id+".md"}])]);
+  const original={items:[{kind:"position",id:"c",origin:"c",point:pointAt(runs[1],1,runs)},owner]};
+  const uncertain=reconcilePins(original,docs,{c:[]});
+  expect(uncertain.items[0]).toMatchObject({id:"c",lost:true});
+  docs.set("c",{...owner,legacyNoteId:"y"});
+  const updated=reconcilePins(original,docs,{c:moved});
+  expect(updated.items[0]).toMatchObject({id:"y",origin:"c",file:"y.md",point:{line:12,column:2}});
+  expect(updated.items[1]).toMatchObject({kind:"relation",id:"c"});
+});
+
 test("Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", async () => {
   const { pointAt, relocate } = await import("../../src/favorite-model.js");
   const runs = [

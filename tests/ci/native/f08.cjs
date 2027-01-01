@@ -46,13 +46,16 @@ single("F08.UNDO", async (app,row)=>{
   const editing = await input.elementHandle();
   await b.page.locator(".markdown-host strong").filter({hasText:"F08 확인"}).waitFor();
   const detail = await b.page.evaluate(()=>window.__TAURI__.core.invoke("read_article",{revision:0}));
-  const noteFile=path.join(folder,detail.primaryNote.file);
+  const child=detail.extras.find(note=>note.id===detail.doc.legacyNoteId);
+  assert.ok(child && child.id!=="c");
+  const noteFile=path.join(folder,child.file);
   const rawNote=()=>fs.readFileSync(noteFile,"utf8");
   const prefix=rawNote().match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/)[0];
   const reconstructed=()=>fs.readFileSync(doc,"utf8")+rawNote().slice(prefix.length);
   assert.ok(rawNote().includes("**F08 확인**"));
   assert.ok(!fs.readFileSync(doc,"utf8").includes("**F08 확인**"));
-  assert.ok(rawNote().includes('기본대상: "c"'));
+  assert.ok(rawNote().includes('추가대상: "c"'));
+  assert.ok(!rawNote().includes("기본대상:"));
   assert.ok(await editing.evaluate(el => el.isConnected && el === document.activeElement));
   await a.page.keyboard.press("Control+e");
   await input.waitFor({state:"detached"});

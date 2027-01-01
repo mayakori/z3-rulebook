@@ -14,7 +14,7 @@ function expectSourceInFooterOnly(id, file) {
   expect(find(".facts").textContent).not.toContain(file);
   expect(find(".facts").textContent).not.toContain("ID · " + id);
   expect(find("#article-state").textContent).toBe(file);
-  expect(find("#reader-tab-0").dataset.id).toBe(id);
+  expect(find("#document-tabs [aria-selected=true]").dataset.id).toBe(id);
 }
 
 test("detail presents protected Markdown, AI evidence and related references separately", async () => {
@@ -49,9 +49,10 @@ test("detail presents protected Markdown, AI evidence and related references sep
   expect(find(".verdict b")).toBeNull();
   expect(find(".verdict").textContent).not.toContain("계산 근거");
   expect(find(".markdown-host h2").textContent).toBe("사용자 의도");
+  expectSourceInFooterOnly(doc.id, doc.file);
   find("[role=tab][data-id=sim]").click();
   expect(find(".markdown-host").textContent).toContain("30%");
-  expectSourceInFooterOnly(doc.id, doc.file);
+  expectSourceInFooterOnly("sim","sim.md");
   find("[data-doc-link=t]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
   expect(ipc).toHaveBeenCalledWith("open_article", {
     project: "first",
@@ -109,9 +110,10 @@ test("node details keep the original description, explanations and linked claims
   expect(find(".reading").textContent).toContain("<img onerror=bad> 설명");
   expect(find(".reading img, .facts img")).toBeNull();
   expect(find(".markdown-host h2").textContent).toBe("사용 조건");
+  expectSourceInFooterOnly("t","터빈.md");
   find("[role=tab][data-id=supply]").click();
   expect(find(".markdown-host").textContent).toContain("10 kg/s");
-  expectSourceInFooterOnly("t", "터빈.md");
+  expectSourceInFooterOnly("supply", "supply.md");
   expect(find("[data-doc-link=d]").closest(".related").textContent).toContain("정의 원문");
   expect(find("[data-doc-link=c]").closest(".related").textContent).toContain("제약 위반");
   find("[data-doc-link=c]").dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));

@@ -25,14 +25,19 @@ test("F14 reads only the selected text from the named reader",async()=>{
   expect(find(".cli-location").textContent).toBe("다른 문단");
   await expect(readerControl({...locate,args:{...locate.args,line:42}})).rejects.toThrow("APPLY_UNCONFIRMED");
   ipc.mockResolvedValue({
-    project:"one",revision:6,doc:{id:"owner",name:"출력 상한",kind:"relation",file:"c.md",nodes:[]},
-    primaryNote:{id:"guide",name:"설계 의도",file:"guide.md"},
-    nodes:[],extras:[],related:[],report:{state:"none",checks:{},issues:[]},
-    body:"운송 비용\n\n다른 문단",bodyStart:7,
+    project:"one",revision:6,doc:{id:"owner",name:"출력 상한",kind:"relation",file:"c.md",nodes:[],legacyNoteId:"guide"},
+    nodes:[],related:[],report:{state:"none",checks:{},issues:[]},body:"",bodyStart:12,
+    extras:[
+      {id:"other",title:"첫 문서",file:"first.md",body:"다른 자료",bodyStart:7,contentVersion:"other1"},
+      {id:"guide",title:"설계 의도",file:"guide.md",body:"운송 비용\n\n다른 문단",bodyStart:7,contentVersion:"guide1"},
+    ],
   });
   window.dispatchEvent(new Event("focus"));
   await vi.waitFor(()=>expect(find("#document-title").textContent).toBe("출력 상한"));
-  const detached={...locate,args:{documentId:"owner",revision:6,line:14,bodyLine:3}};
+  const detached={...locate,args:{documentId:"owner",tabId:"guide",revision:6,line:14,bodyLine:3}};
+  await expect(readerControl({...locate,args:{documentId:"owner",revision:6}})).resolves.toMatchObject({documentId:"owner"});
+  await expect(readerControl({...detached,args:{...detached.args,tabId:"other"}})).rejects.toThrow("TARGET_CHANGED");
   await expect(readerControl(detached)).resolves.toEqual({documentId:"owner",line:14,highlighted:true});
+  expect(find("#document-tabs [aria-selected=true]").dataset.id).toBe("guide");
   expect(find(".cli-location").textContent).toBe("다른 문단");
 });

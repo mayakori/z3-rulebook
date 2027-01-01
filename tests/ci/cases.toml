@@ -92,14 +92,16 @@ scope = "F16"
 runner = "rust"
 source = "src-tauri/src/workspace/f16_tests.rs"
 dependencies = ["src-tauri/src/workspace.rs","src-tauri/src/workspace/reader.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/main.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs","src-tauri/src/personal.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/storage.rs","src-tauri/src/caption.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace/notes.rs","src-tauri/src/workspace/control/data.rs"]
-decisions = ["F16-002","F16-005","F16-006","F16-019","F16-023","F16-025","F16-037","F16-040","F16-041","Q04-027","F08-002","F16-065","F16-066","F16-067"]
+decisions = ["F16-002","F16-005","F16-006","F16-019","F16-023","F16-025","F16-037","F16-040","F16-041","Q04-027","F08-002","F16-065","F16-066","F16-067","F16-075"]
 given = "발전 설비를 연 상세 창과 명제·첨부·추가 문서가 들어 있는 폴더"
 keep = "다른 파일과 창의 읽기 권한·편집 결과·기존 설정을 건드리지 않는다."
 cases = [
   { key="NEW", test="workspace::f16_tests::reader_note_add_and_rename", input="기존 공유 문서 뒤에 새 탭을 만들고 F2로 수정", expected="새 ID와 순서, 자동 저장, 기존 정의 파일과 검증 결과 유지" },
   { key="OWNER", test="workspace::f16_tests::reader_note_standalone_and_guards", input="단독 세부 문서에서 추가, 다른 창·다른 대상·잘못된 이름", expected="해당 문서 아래만 연결하고 권한 밖의 변경은 거절" },
-  { key="PRIMARY", test="workspace::f16_tests::reader_note_detaches_first_tab_without_renaming_its_owner", input="노드와 명제의 첫 탭 이름 변경", expected="같은 디렉터리의 독립 파일에 본문, 원래 헤더와 줄바꿈 보존" },
-  { key="RENAME_HISTORY", test="workspace::f16_tests::reader_note_local_rename_preserves_body_undo_and_redo", input="본문 수정 뒤 같은 창에서 제목 변경 및 실행 취소·다시 실행", expected="새 이름을 유지하고 이전 본문 편집 이력만 적용" },
+  { key="PRIMARY", test="workspace::f16_tests::reader_note_detaches_first_tab_without_renaming_its_owner", input="노드와 명제에 남은 구형 본문의 이름 변경", expected="같은 디렉터리의 보통 세부 문서에 본문을 분리하고 원래 헤더와 줄바꿈 보존" },
+  { key="EQUAL", test="workspace::f16_tests::reader_equal_notes_are_independent_and_new_tabs_append", input="여러 구형 연결과 공유 문서, 각각의 저장·이름 변경 뒤 새 문서 추가", expected="물리 ID별로 한 번씩 열리고 순서와 무관하게 독립적으로 수정된다. 새 세부 문서는 끝에 추가된다." },
+  { key="EMPTY", test="workspace::f16_tests::reader_empty_owner_never_accepts_body_or_rename", input="본문과 세부 문서가 없는 노드·명제에 직접 쓰기와 이름 변경", expected="빈 원본에 가상의 설명을 만들지 않고 독립 문서 추가만 허용한다." },
+  { key="RENAME_HISTORY", test="workspace::f16_tests::reader_note_local_rename_preserves_body_undo_and_redo", input="기존 제목·파일명과의 충돌, 분리 이후 같은 창에서 제목 변경과 실행 취소·다시 실행", expected="자동 이름은 충돌을 피하고 지정한 새 이름을 유지하며 이전 본문 편집 이력만 적용" },
   { key="EXTERNAL_NAME", test="workspace::f16_tests::reader_note_external_rename_keeps_history_guard", input="다른 창이 이름 변경 후 이전 이력 재실행", expected="외부 변경을 이전 창 이력으로 덮지 않음" },
   { key="ROLLBACK", test="workspace::f16_tests::reader_note_failed_detach_restores_both_files", input="읽기 전용 파일의 분리 실패와 재시도", expected="실패 시 기존 본문 복원, 정상 재시도 한 번만 반영" },
   { key="YAML", test="workspace::f16_tests::reader_note_preserves_yaml_and_rejects_stale_changes", input="주석·BOM·인용문이 있는 이름 변경과 낡은 요청", expected="YAML과 본문 보존, 모호한 입력과 다른 버전 거절" },
@@ -115,7 +117,7 @@ scope = "F16"
 runner = "rust"
 source = "src-tauri/src/workspace/control/data.rs"
 dependencies = ["src-tauri/src/workspace/notes.rs","src-tauri/src/catalog.rs","src-tauri/src/storage.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace.rs"]
-decisions = ["F16-061","F16-067","F14-001"]
+decisions = ["F16-061","F16-067","F14-001","F16-075"]
 given = "한 파일에 든 원문과 본문을 처음 분리한다."
 keep = "작업 중 실패하더라도 복구 가능한 본문을 보존한다."
 cases = [
@@ -128,7 +130,7 @@ scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-tabkeys.test.js"
 dependencies = ["src/article.js","src/reader-navigation.js","src/keymap.js","src/shortcuts.js","src/reader-history.js","src/reader-position.js","src/markdown/editor.js","src/reader-notes.js"]
-decisions = ["F16-002","F16-009","F16-050","F16-061","F16-065","F16-066","F16-067","F16-072"]
+decisions = ["F16-002","F16-009","F16-050","F16-061","F16-065","F16-066","F16-067","F16-072","F16-075"]
 given = "서로 다른 상세 문서 탭과 본문 입력 상태"
 keep = "현재 창의 문서 순서와 초안, 기존 단축키 설정 및 앱 배율을 유지한다."
 cases = [
@@ -160,18 +162,23 @@ scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-notes.test.js"
 dependencies = ["src/article.html","src/article.js","src/keymap.js","src/shortcuts.js","src/reader-notes.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-search.js","src/palette.js","src/palette-model.js","src/palette-view.js","src/markdown/editor.js","src-tauri/src/workspace/notes.rs","src/common.js","src/appearance.js","src-tauri/src/workspace/reader.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/control/data.rs"]
-decisions = ["F16-019","F16-061","F16-063","F16-065","F16-066","F16-067","F16-069","F16-070","F16-071"]
+decisions = ["F16-019","F16-061","F16-063","F16-065","F16-066","F16-067","F16-069","F16-070","F16-071","F16-075"]
 given = "명제나 노드 또는 별도로 연 세부 문서에서 현재 탭을 열람하거나 편집한다."
 keep = "메인 창 단축키, 원래 문서의 ID·정의와 다른 탭의 초안을 유지한다."
 cases = [
   { key="SCOPED", test="F16 reader shortcuts stay separate from canvas commands with the same keys", input="메인 캔버스·상세 창에 Ctrl+T와 Ctrl+S, 한글 ㅅ 입력", expected="각 창에 등록한 명령만 한 번 실행한다. 일반 입력과 즐겨찾기 키 유지" },
+  { key="NO_TABS", test="F16 an empty owner shows no invented tab and Ctrl T creates its first real document", input="공백 본문과 연결 없는 명제, 원문 검색·Ctrl+T·F2", expected="탭 없이 원문을 검색하고 첫 문서를 만들어 해당 ID로 이름을 변경한다." },
+  { key="PEERS", test="F16 the first linked document has the same identity and commands as every other tab", input="연결 두 건의 첫 문서를 새 창에서 열고 이름 변경·탭 순환·검색", expected="원문·원본 이름을 유지하고 실제로 연결한 두 문서만 각 ID로 동작한다." },
+  { key="DELAY", test="F16 delayed writes never claim a different document with the same title", input="동명 문서의 첫 저장을 보류하고 다른 탭에서 입력한 뒤 지연 응답 전달", expected="두 탭의 본문을 각자 한 번 저장하고 현재 문서와 커서를 보존한다.", covers={task="F16",lesson="F08_MAIN.UNPIN"} },
+  { key="LOSS", test="F16 followup typing survives a lost snapshot on the first linked tab", input="첫 문서 저장 응답에서 문서 정보 누락, 후속 입력과 두 번 재시도", expected="원래 물리 문서에 두 입력을 순서대로 한 번씩만 저장한다.", covers={task="F16",lesson="F03_VIEW.LOST_ACK"} },
+  { key="REVERT", test="F16 reverting a pending linked body persists after a missing acknowledgement", input="첫 탭 저장 직후 확인이 끊긴 상태에서 원문으로 되돌림", expected="최신 저장을 다시 확인할 때까지 초안을 유지하고 원문 복원도 같은 ID로 수행한다.", covers={task="F16",lesson="F03_VIEW.ACK_REVERT"} },
   { key="ADD", test="F16 Ctrl T creates a uniquely named tab and focuses its editor", input="이미 새 문서·새 문서 2가 있는 창에서 Ctrl+T와 한글 Ctrl+ㅅ", expected="팝업 없이 새 문서 3·4를 즉시 만들고 각각 본문을 편집한다. 이전 탭으로 돌아간다." },
   { key="ADD_PENDING", test="F16 pending creation protects the previous editor until the new tab takes focus", input="기존 본문 편집 중 Ctrl+T 후 생성 응답 지연", expected="이전 본문 편집을 바로 멈추고 원래 문서는 수정하지 않는다. 성공 후 새 탭의 빈 본문에 포커스를 둔다." },
   { key="ADD_RECEIPT", test="F16 immediate creation never retries a missing receipt or selects a namesake", input="처리 중 중복 단축키와 생성 응답 유실, 다른 창의 동명 문서 한 개 또는 두 개", expected="요청을 중복 전송하지 않고 확인되지 않은 동명 문서를 선택하지 않는다." },
-  { key="RENAME", test="F16 F2 renames the visible primary or extra without renaming its owner", input="첫 탭과 추가 탭에서 F2로 이름을 전체 선택하고 기존 이름·빈 이름·정상 이름 입력 후 검색", expected="같은 이름은 저장하지 않고 문서 ID와 명제 제목을 유지하며 새 탭 이름과 원문을 모두 검색한다." },
+  { key="RENAME", test="F16 F2 renames legacy prose and linked notes without renaming their owner", input="기존 본문을 F2로 분리하고 실제 문서를 다시 개명한 뒤 응답 유실과 재시도, 구절 검색", expected="같은 이름은 저장하지 않고 이행한 문서의 새 ID로 이름과 본문을 한 번만 바꾸며 명제 원문도 찾는다.", covers={task="F16",lesson="F14_CONTROL.REFRESH"} },
   { key="CLICK_RENAME", test="F16 a second label click edits the selected tab in place and blur commits once", input="추가 탭 라벨 클릭, 다시 클릭, 방향키·포커스 이동·Esc·Ctrl+클릭", expected="첫 클릭은 전환, 두 번째 클릭은 이름 한 줄 전체 선택, 포커스 이동은 한 번 저장하고 Esc는 취소하며 Ctrl+클릭은 새 창을 연다." },
   { key="STANDALONE", test="F16 standalone notes support F2 and Ctrl T and Escape only cancels the label edit", input="단독 문서 추가·이름 변경·취소", expected="Esc는 탭 이름 편집만 취소하며 활성 창과 기존 본문을 유지한다." },
-  { key="RENAME_REFRESH", test="F16 an autosave refresh preserves the unfinished tab name and selection", input="F2로 이름 일부를 선택한 상태에서 기본 설명 본문이 분리 저장됨", expected="이름과 선택 범위, 포커스를 유지하고 최신 파일 버전으로 한 번만 확정한다." },
+  { key="RENAME_REFRESH", test="F16 an autosave refresh preserves the unfinished tab name and selection", input="F2로 이름 일부를 선택한 상태에서 구형 본문이 분리 저장됨", expected="이름과 선택 범위, 포커스를 유지하고 최신 파일 버전으로 한 번만 확정한다." },
   { key="RENAME_TYPING", test="F16 text entered during a blur rename saves against its confirmed version", input="탭 이름을 고친 뒤 본문 클릭, 응답을 기다리는 동안 글 입력", expected="이름 변경 전 버전으로 쓰지 않는다. 동일 문서와 본문을 확인한 뒤 새 버전에서 자동 저장한다." },
   { key="RENAME_CONFLICT", test="F16 an external body change during rename never replaces a local draft", input="이름을 고친 뒤 글 입력 중에 다른 창의 본문 수정도 도착", expected="자동 저장을 중단하고 편집 중인 초안과 다른 창의 본문을 나란히 비교한다." },
   { key="RENAME_REREAD", test="F16 rename recovers the confirmed body when the save lacks a detail snapshot", input="본문 저장 직후 최신 버전만 도착하고 상세 문서 정보가 누락된 채 F2 이름 확정", expected="최신 자료를 다시 읽어 저장된 문서와 버전을 확인한 후 입력한 이름을 한 번만 저장한다." },
@@ -199,7 +206,7 @@ scope = "F16"
 runner = "vitest"
 source = "tests/frontend/f16-reader.test.js"
 dependencies = ["src/article.html","src/article.js","src/keymap.js","src/common.js","src/reader-history.js","src/reader-navigation.js","src/favorite-reader.js","src/palette.js","src/palette-view.js","src/styles.css","src/workspace.css","src/titlebar.css","src/reader.css","src/reader-facts.js","src/reader-menu.js","src/reader-position.js","src/reader-width.js","src/reader-search.js","src/reader-theme.js","src/reader-markdown.js","src/number-slider.css","src/number-slider.js","src/palette-model.js","src/reader-markdown.css","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src/palette.css","src/reader-verdict.js","src/verification.js","src/work-history.js","src/work-history.css","src-tauri/src/workspace/body.rs","src/reader-notes.js","src-tauri/src/workspace/notes.rs"]
-decisions = ["F16-001","F16-002","F16-003","F16-004","F16-005","F16-006","F16-007","F16-008","F16-009","F16-010","F16-011","F16-012","F16-013","F16-014","F16-015","F16-016","F16-018","F16-019","F16-020","F16-021","F16-022","F16-030","F16-031","F16-032","F16-033","F16-034","F16-035","F16-036","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","Q14-017","Q15-013","F08-002","F16-044","F16-045","F16-046","F16-049","F16-052","F16-055","F16-056","F16-059","F16-060","F16-061","F16-062","F16-063","F16-065","F16-066","F16-067","F16-064","F16-073","F16-074"]
+decisions = ["F16-001","F16-002","F16-003","F16-004","F16-005","F16-006","F16-007","F16-008","F16-009","F16-010","F16-011","F16-012","F16-013","F16-014","F16-015","F16-016","F16-018","F16-019","F16-020","F16-021","F16-022","F16-030","F16-031","F16-032","F16-033","F16-034","F16-035","F16-036","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","Q14-017","Q15-013","F08-002","F16-044","F16-045","F16-046","F16-049","F16-052","F16-055","F16-056","F16-059","F16-060","F16-061","F16-062","F16-063","F16-065","F16-066","F16-067","F16-064","F16-073","F16-074","F16-075"]
 given = "한 명제의 상세 창에서 원문과 여러 설명 탭을 오가며 읽고 쓴다."
 keep = "초안과 방문 위치는 문서별로 유지한다. 원문·개인 설정·다른 창은 별개로 취급한다."
 cases = [
@@ -210,14 +217,19 @@ cases = [
   { key="FIND_FRAME", test="F16 confirming a reader search restores the idle frame and keeps the matched text highlighted", input="검색란에서 공급망 검색, Enter로 확정, Ctrl+F로 다시 열어 클릭", expected="입력 중에만 검색창 외곽선을 강조하고 두 방식 모두 확정 후 기본 경계와 본문 일치 두 곳, 검색어를 유지한다." },
   { key="FIND_EDIT", test="F16 confirmed search places the caret after the exact occurrence and typing stays in the editor", input="다른 탭의 두 번째 일치를 Enter로 확정하고 편집한 뒤 첫 탭의 굵은 글씨를 클릭해 이어 쓰기", expected="확정된 구절 뒤에 빈 커서가 있고 입력과 저장은 그 문서에만 적용된다. 자동 저장이 목록을 다시 열거나 커서를 옮기지 않는다." },
   { key="FIND_READ", test="F16 a reading search remembers the clicked match for Ctrl E without starting an edit", input="열람 중 다른 탭의 초성 검색 결과 클릭 후 Ctrl+E", expected="확정한 탭의 열람 모드는 그대로 유지되고 편집 전환 시 해당 구절 뒤에 커서가 놓인다." },
-  { key="LOST_ORIGIN", test="F16 losing the search origin during a preview falls back to the root without a phantom visit", input="추가 문서 검색 미리보기 도중 출발 탭 삭제 후 확정 또는 취소", expected="기본 설명을 복귀 위치로 쓰고 삭제한 탭이나 엉뚱한 미리보기의 방문을 만들지 않음" },
+  { key="LOST_ORIGIN", test="F16 losing the search origin during a preview falls back to the root without a phantom visit", input="추가 문서 검색 미리보기 도중 출발 탭 삭제 후 확정 또는 취소", expected="남은 문서의 위치로 복귀하고 삭제한 탭이나 엉뚱한 미리보기의 방문을 만들지 않음" },
   { key="PREVIEW_ACTION", test="F16 closing a preview never retargets a draft action to another tab", input="자동 저장에 실패한 두 문서 사이에서 검색 미리보기 중 다시 시도", expected="출발 탭으로 되돌아갈 때 다른 문서에 작업이 적용되지 않음" },
   { key="PREVIEW", test="F16 search previews inactive drafts without a visit and restores editor selection on Escape", input="다른 탭의 미저장 초안을 미리 보고 Esc", expected="방문·초안을 바꾸지 않고 원래 편집 탭과 선택 범위를 복원" },
   { key="CONFIRM", test="F16 search commits one visit across previews and keeps Ctrl Tab on the real history", input="여러 탭의 구절을 미리 보고 확정하거나 Ctrl+Tab으로 전환", expected="확정한 이동만 기록하며 실제 출발 탭으로 돌아감" },
   { key="FIND", test="F16 tab search preserves context and restores history after image layout", input="다른 탭의 구절을 찾아 이동 후 뒤로", expected="문서와 그림의 크기가 정해지면 출발 구절을 복원한다." },
   { key="DRAFT", test="F16 editing retains drafts during navigation and guards clipboard races", input="편집하며 탭 전환·복사·붙여넣기", expected="현재 문서 선택 영역에만 붙여넣고 초안은 남긴다." },
   { key="IDENTITY", test="F16 pending publication never retargets another note with identical text", input="반영 확인 전에 같은 본문을 가진 다른 기본 문서로 연결 변경", expected="전체 파일의 예상 버전이 다르면 후속 입력을 새 대상으로 보내지 않고 원문 비교를 제공한다." },
-  { key="DETACH", test="F16 first autosave detaches the primary note without replacing the live editor", input="편집기에서 첫 저장 중 메타데이터, 상대 경로, 한글 조합과 자동완성", expected="파일만 분리하고 활성 편집기와 호출 대상·실행 취소·커서·입력 유지" },
+  { key="DETACH", test="F16 first autosave detaches legacy prose without replacing the live editor", input="편집기에서 첫 저장 중 메타데이터, 상대 경로, 한글 조합과 자동완성", expected="파일만 분리하고 새 문서 ID로 활성 편집기와 호출 대상·실행 취소·커서·입력 유지" },
+  { key="MIGRATE_RETURN", test="F16 navigating immediately after legacy typing keeps the saved note and return position", input="이전 본문 편집 직후 다른 원본으로 이동하고 저장 후 뒤로 가기", expected="한 번 저장하고 분리된 문서의 원래 선택 위치로 돌아오며 자동 분리는 추가 방문이 되지 않는다." },
+  { key="REMOVED_FOCUS", test="F16 removal of the active note cannot pass typing to a same named neighbor", input="첫 문서의 저장이 끝나고 연결 삭제, 동명 문서만 남음", expected="표시 대상이 바뀌면 편집을 종료하고 다른 파일에 입력을 넘기지 않는다." },
+  { key="REMOVED_INLINE", test="F16 clearing old prose cannot transfer editing to an existing linked file", input="노드·명제의 기존 본문이 사라지고 이전에 연결한 문서에 구형 주소 표시가 생김", expected="분리해 만든 문서로 오인하지 않고 편집을 멈춘다." },
+  { key="REMOVED_BACK", test="F16 returning to a removed source via history never arms a fallback note", input="편집 중 다른 원본에 갔다가 기존 본문이 사라진 문서로 복귀", expected="자동 선택된 보통 문서에는 편집 포커스를 넘기지 않는다." },
+  { key="LEGACY_FRAGMENT", test="F16 old owner anchors resolve only in the identified migrated document", input="같은 제목이 있는 두 탭에서 이전 문단 링크 선택", expected="분리한 탭의 ID가 명확할 때만 문단으로 이동한다. 불확실하면 안내한다." },
   { key="AUTOSAVE", test="F16 autosave preserves the live editor and serializes edits across tabs", input="여러 탭에서 연속 입력하고 첫 저장 중에 더 입력", expected="편집기·입력 위치를 유지하고 문서마다 최신 본문을 순서대로 자동 저장한다." },
   { key="SAVE_SEARCH", test="F16 autosave keeps search previews and waits for navigation and IME", input="검색 미리보기 중 저장 완료, 다른 문서로 이동하며 닫기, 한글 조합", expected="저장된 동일 본문의 미리보기를 유지하고 조합이나 이동이 끝나면 최신 입력을 반영한다." },
   { key="PARTIAL", test="F16 autosave keeps confirmed versions through partial responses and external changes", input="새 버전만 돌아온 저장, 외부 교체 뒤 원복, 병합과 링크 목록 갱신", expected="저장한 버전을 기준으로 다음 입력을 처리하고 외부 변경을 덮지 않으며 새 링크 대상을 반영한다." },
@@ -261,11 +273,11 @@ scope = "F16"
 runner = "windows"
 source = "tests/ci/native/f16.cjs"
 dependencies = ["tests/ci/native/windows.cjs","tests/ci/windows_cases.py","tests/ci/win_dev.py","src/article.html","src/article.js","src/reader.css","src/reader-history.js","src/reader-navigation.js","src/reader-facts.js","src/reader-markdown.js","src/reader-markdown.css","src/number-slider.js","src/number-slider.css","src/palette.js","src-tauri/src/workspace.rs","src-tauri/src/workspace/body.rs","src-tauri/src/workspace/reader.rs","src/reader-menu.js","src/reader-position.js","src/reader-width.js","src/reader-search.js","src/reader-theme.js","src/favorite-reader.js","src/palette-view.js","src/palette-model.js","src/common.js","src/keymap.js","src/workspace.css","src/markdown/syntax.js","src/markdown/links.js","src/markdown/editor.js","src/markdown/render.js","src/markdown/completion.js","src/markdown/layout.css","src/markdown/obsidian.css","src/markdown/rulegraph.css","src/markdown/theme-controls.js","src-tauri/src/main.rs","src-tauri/src/caption.rs","src-tauri/src/catalog.rs","src-tauri/src/workspace/navigation.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/personal.rs","src-tauri/src/personal/navigation.rs","src-tauri/src/markdown.rs","src-tauri/src/storage.rs","src/shortcuts.js","src/palette.css","src/reader-verdict.js","docs/examples/발전 설비 예시/.gamerules/verification.json","src/verification.js","src/project.js","src/work-history.css","tests/ci/native/native.cjs","src-tauri/src/workspace/notes.rs","src/reader-notes.js","src-tauri/src/workspace/control/data.rs"]
-decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054","F16-055","F16-056","F16-057","F16-058","F16-059","F16-060","F16-061","F16-062","F16-063","F16-065","F16-066","F16-067","F16-064","F16-069","F16-070","F16-071","F16-072","F16-073","F16-074"]
+decisions = ["F16-001","F16-002","F16-004","F16-005","F16-006","F16-009","F16-015","F16-016","F16-019","F16-021","F16-023","F16-032","F16-036","F16-037","F16-038","F16-039","F16-040","F16-041","F16-042","F16-043","F16-044","F16-045","F16-046","F16-047","F16-048","F16-049","F16-050","F16-052","F16-053","F16-054","F16-055","F16-056","F16-057","F16-058","F16-059","F16-060","F16-061","F16-062","F16-063","F16-065","F16-066","F16-067","F16-064","F16-069","F16-070","F16-071","F16-072","F16-073","F16-074","F16-075"]
 given = "격리한 Windows 데스크톱에서 발전 설비 사본의 ‘출력 상한’을 연다."
 keep = "다른 문서와 검증 보고서를 보존한다. 사용 중인 데스크톱, 테스트에서 열지 않은 창을 건드리지 않는다."
 cases = [
-  { key="READING", test="F16.READING", input="편집 중 재로드 후 ×, Ctrl+T 즉시 생성·활성 탭 이름 클릭·F2와 재개방, 열람 중 키 입력, 석유 검색 결과의 원문 호버·방향키 이동, 모든 탭의 본문 초성 검색, 다른 탭 검색 결과 클릭·Enter 직후 본문 입력, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 추가 문서 입력 직후 Esc 또는 창 닫기, 두 노드 비교, 번호·순환 키와 Ctrl+Tab·Ctrl+Shift+Tab의 누름 유지, 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="키 반복마다 탭이 한 칸씩 양방향으로 순환, 원문 행 고정, 전체 목록 불투명, 팝업 없는 생성과 탭 안의 이름 전체 선택, 첫 탭·신규 탭 분리 저장과 이름 변경, 원문과 검증 파일 보존, 다른 탭의 초성 일치 구절로 이동, 결과 확정 시 검색창 외곽선 강조 해제와 일치 구절 강조 유지, 확정한 검색 결과 바로 뒤에 이어 쓰기와 저장, 읽기 커서·외곽선·중복 경로 없음, 제목과 같은 원형 경고, 참조 명제에서 체크로 전환 및 복귀, 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 수정한 문서만 자동 저장, 팝업 없이 마지막 입력까지 저장하고 지정한 윈도우만 종료, 폭 25px 조절과 복원, 종료 잔존 없음" },
+  { key="READING", test="F16.READING", input="빈 노드에서 첫 문서 저장과 재개방, 편집 중 재로드 후 ×, Ctrl+T 즉시 생성·활성 탭 이름 클릭·F2와 재개방, 열람 중 키 입력, 석유 검색 결과의 원문 호버·방향키 이동, 모든 탭의 본문 초성 검색, 다른 탭 검색 결과 클릭·Enter 직후 본문 입력, 좁은 검증 패널·넓은 패널과 강조 수치, 강화 효과 열기와 복귀, 검증 상세의 비교식 검색과 확정 후 링크 클릭, 추가 문서 입력 직후 Esc 또는 창 닫기, 두 노드 비교, 번호·순환 키와 Ctrl+Tab·Ctrl+Shift+Tab의 누름 유지, 열람·편집 중 탭 미리보기에서 한글 조합·추가 입력·삭제, 공백과 초성·ㅊㄽㅎ·영문 자판 cftg로 링크 완성, 제목과 문서 폭 확인", expected="키 반복마다 탭이 한 칸씩 양방향으로 순환, 원문 행 고정, 전체 목록 불투명, 팝업 없는 생성과 탭 안의 이름 전체 선택, 구형 본문을 독립 ID로 분리 저장하고 이름 변경, 내용 없는 노드는 탭 0개에서 1개로 전환, 원문과 검증 파일 보존, 다른 탭의 초성 일치 구절로 이동, 결과 확정 시 검색창 외곽선 강조 해제와 일치 구절 강조 유지, 확정한 검색 결과 바로 뒤에 이어 쓰기와 저장, 읽기 커서·외곽선·중복 경로 없음, 제목과 같은 원형 경고, 참조 명제에서 체크로 전환 및 복귀, 본문 크기의 두 수치 정렬, 원래 비교식 보존, 값을 찾으면 요약을 강조하고 기호는 상세에서 확정하고 원문 링크를 따라갈 수 있음, 검색 입력 위치 및 조합과 탭 복귀·편집 유지, Tab·Enter 링크 완성, 1단계 제목만 강조, 수정한 문서만 자동 저장, 팝업 없이 마지막 입력까지 저장하고 지정한 윈도우만 종료, 폭 25px 조절과 복원, 종료 잔존 없음" },
 ]
 
 [[behavior]]
@@ -323,11 +335,11 @@ scope = "F08"
 runner = "rust"
 source = "src-tauri/src/personal_tests.rs"
 dependencies = ["src-tauri/src/main.rs","src-tauri/src/workspace.rs","src-tauri/src/workspace/body.rs","src-tauri/src/storage.rs","src-tauri/src/catalog.rs","src-tauri/src/workspace/notes.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/markdown.rs"]
-decisions = ["F08-001","F08-002","F16-067"]
+decisions = ["F08-001","F08-002","F16-067","F16-075"]
 given = "본문을 연 두 창과 BOM·CRLF가 있는 원본"
 keep = "바인딩·원본 비교·메타데이터 보존"
 cases = [
-  {key="PRIMARY",test="workspace::personal_tests::f16_primary_alias_preserves_summary_and_rejects_ambiguous_bodies",input="분리된 노드 설명, 중복 기본 문서와 원문 복구",expected="실제 문서의 행과 요약 및 버전 유지, 모호한 본문에는 위치·저장을 잘못 적용하지 않는다."},
+  {key="PRIMARY",test="workspace::personal_tests::f16_note_versions_and_legacy_locations_are_unambiguous",input="단일·복수 구형 문서와 불완전한 스캔, 분리 전 본문의 위치·버전",expected="문서별 지문을 유지하고 과거 위치가 명확할 때만 이어서 연다. 모호한 경우 임의 문서를 고르지 않는다.",decisions=["F16-067","F16-075","Q14-002"]},
   {key="WRITE",test="workspace::personal_tests::f08_body_save_is_bound_to_the_reader_and_exact_source_version",input="저장 후 취소, 타 창 및 외부 수정, 중복 ID",expected="정확한 버전만 교체하고 나머지 원문 유지, 편집한 창에서만 기록 해제"},
   {key="BYTES",test="workspace::personal_tests::f08_replay_after_navigation_restores_the_exact_bytes_and_original_window",input="빈 본문과 혼합 개행, 문서 이동 뒤 취소와 편집 중 전환",expected="원본 바이트 복원, 방문과 편집 중인 문서 보호"},
 ]
@@ -338,7 +350,7 @@ scope = "F08"
 runner = "windows"
 source = "tests/ci/native/f08.cjs"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/work-history.js","src/fading-notice.js","src/reader-history.js","src/work-history.css","src/workspace.js","src/article.js","src/favorites.js","src/favorite-reader.js","src/pin-history.js","src/graph-history.js","src-tauri/src/workspace/body.rs","src/markdown/editor.js","src/article.html","src/reader-markdown.js","src/reader-navigation.js","src-tauri/src/workspace/notes.rs","src/reader-notes.js","src-tauri/src/workspace/control/data.rs","src-tauri/src/catalog.rs"]
-decisions = ["F08-001","F08-002","F08-003","F08-004","F08-005","F08-006","Q14-017","F16-019","F16-020","F16-061","F16-067"]
+decisions = ["F08-001","F08-002","F08-003","F08-004","F08-005","F08-006","Q14-017","F16-019","F16-020","F16-061","F16-067","F16-075"]
 given = "비활성 데스크톱에서 연 발전 설비 사본과 출력 상한 창 두 개"
 keep = "한 창에서만 취소하고 원문 및 작업 이력을 분리"
 cases = [
@@ -387,7 +399,7 @@ scope = "F09A"
 runner = "vitest"
 source = "tests/frontend/f09a-content.test.js"
 dependencies = ["src/palette.js","src/palette-model.js","src/palette-view.js","src/reader-search.js","src/palette.css","src/article.js","src/reader-navigation.js","src/favorite-reader.js","src/reader-position.js","src/reader-history.js","src/article.html","src/reader-facts.js","src/reader-markdown.js","src/markdown/render.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/reader-verdict.js","src/reader-notes.js"]
-decisions = ["Q02-009","Q06-003","Q06-006","Q15-013","F16-002","F16-006","F16-030","F16-032","F16-051","F16-055","F16-056","F16-059","F16-060","F16-061","F16-065","F16-066","F16-067","F16-064"]
+decisions = ["Q02-009","Q06-003","Q06-006","Q15-013","F16-002","F16-006","F16-030","F16-032","F16-051","F16-055","F16-056","F16-059","F16-060","F16-061","F16-065","F16-066","F16-067","F16-064","F16-075"]
 given = "출력 상한 상세 창의 설계 의도, 추가 문서와 세부 문서 링크"
 keep = "메인 입력 순서와 검색 범위, 본문 링크와 고정 위치, 검색어와 초안 분리"
 cases = [
@@ -399,7 +411,7 @@ cases = [
   {key="MODES",test="F09A reader Tab and icon cycle only between find and the independent Codex draft",input="상세 창 검색과 Codex를 Tab 및 아이콘으로 왕복",expected="두 입력만 순환, 검색과 초안 보존, 메인 호출 없음"},
   {key="NOTE",test="F09A reader switches the content index when opening a standalone note",input="본문 링크로 세부 문서로 이동",expected="새 문서의 본문만 검색"},
   {key="ALL",test="F09A lists and highlights all reader occurrences across documents including overlaps",input="문단과 추가 문서의 반복 구절, 가가가에서 가가, 반복된 수치",expected="위치별 행과 동시 강조, 선택과 재검색 정확성"},
-  {key="BODY_INITIALS",test="F09A reader matches initials across formatted bodies and all open tabs",input="기본 설명과 추가 문서의 서식·표가 포함된 본문에 초성 검색",expected="현재 창의 모든 열린 탭에서 실제 구절 단위로 찾고 글자 위치와 강조 유지"},
+  {key="BODY_INITIALS",test="F09A reader matches initials across formatted bodies and all open tabs",input="기존 본문과 연결 문서의 서식·표가 포함된 본문에 초성 검색",expected="현재 창의 모든 열린 탭에서 실제 구절 단위로 찾고 글자 위치와 강조 유지"},
   {key="DRAFT_INITIALS",test="F09A reader finds initials in an inactive draft without saving it",input="비활성 탭에 저장하지 않은 본문을 초성으로 검색",expected="최근 초안에 일치하며 파일과 초안은 그대로 유지"},
   {key="INITIAL_SCOPE",test="F09A reader ranks literal text before unique keyboard alternatives and keeps other fields scoped",input="두벌식 초성 후보와 영문 그대로 포함된 본문·원문·검증식",expected="중복 없는 일치와 영문 원문 우선, 메인 창과 링크 후보 범위 유지"},
   {key="NAMES",test="F09A reader context names the linked nodes without indexing their records",input="출력 상한의 t·o 참조와 영문 자판 초성",expected="연결 순서대로 증기터빈·석유 발전기, 검색 범위는 본문 유지"},
@@ -564,7 +576,7 @@ scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14.test.js"
 dependencies = ["src/favorite-model.js","src/favorites.js","src/favorite-list.js","src/workspace.js","src/workspace.html","src/workspace.css","src/favorites.css","src/library.js","src/graph-history.js","src/selection.js","src/board.js","src/keymap.js","src/personal.js","docs/node-view.md","src/project.js","src/styles.css","src/panes.js","src/library-tabs.js","src/visits.css","src/shortcuts.js"]
-decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q10-033","Q15-019","Q14-014","Q14-015","Q14-016","Q14-017","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022","Q14-023","Q14-024","Q15-018","F16-067"]
+decisions = ["Q14-001","Q14-002","Q14-003","Q14-004","Q14-005","Q14-006","Q14-007","Q14-008","Q14-009","Q14-010","Q14-011","Q14-012","Q14-013","Q10-033","Q15-019","Q14-014","Q14-015","Q14-016","Q14-017","Q14-018","Q14-019","Q14-020","Q14-021","Q14-022","Q14-023","Q14-024","Q15-018","F16-067","F16-075"]
 given = "개인 설정 대역과 노드·명제·본문 위치, 혼합 선택과 폴더"
 keep = "ID로 대상 구분, 원본과 기존 고정 보존"
 cases = [
@@ -584,6 +596,7 @@ cases = [
   { key="MENU", test="Q14 canvas context wins over an unfinished library selection", input="목록 임시 선택 후 다른 노드 우클릭, Esc 후 단축키", expected="메뉴에 추가 없음, 단축키로 캔버스 대상만 고정" },
   { key="RELINK", test="Q14 a lost point cannot be erased by a normal toggle and can be repaired in place", input="유실한 좌표와 같은 지점의 일반 고정, 재지정", expected="일반 요청에서는 위치 유실 보존, 재지정하면 같은 폴더 복구" },
   { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
+  { key="MOVED_BODY", test="Q14 only an identified migration moves a pin to a peer document", input="같은 문단이 두 번 있는 본문을 두 번째 연결 문서로 분리, 명시한 출처가 없는 경우도 비교", expected="분리된 문서 ID·원래 출발점과 줄 차를 확인한 위치만 옮긴다. 명제 전체 고정은 유지한다.", decisions=["Q14-002","F16-075"] },
   { key="READONLY", test="Q14 partial recovery never queues a stale snapshot during folder switching", input="고정 파일 손상과 원본 이름 변경", expected="남은 항목 읽기 허용, 저장 요청 0건, 폴더 전환 가능" },
   { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
   { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목과 검색·선택 버튼, 하위 폴더 접기·펼치기와 탭 왕복", expected="탭·분류·폴더 제목에 개수 없음, 행과 필터 유지, 상단 폴더 추가 버튼이나 빈 자리 없음" },
@@ -599,7 +612,7 @@ scope = "Q14"
 runner = "vitest"
 source = "tests/frontend/q14-reader.test.js"
 dependencies = ["src/article.js","src/article.html","src/favorite-reader.js","src/favorite-model.js","src/favorites.css","src/keymap.js","src/reader-navigation.js","src/shortcuts.js","src/appearance.js","src/reader-position.js","src/reader.css","src/markdown/render.js","src/reader-notes.js"]
-decisions = ["Q14-002","Q14-017","Q04-015","Q04-016","Q04-017","Q15-013","F16-001","F16-038","F16-052","F16-063","F16-067"]
+decisions = ["Q14-002","Q14-017","Q04-015","Q04-016","Q04-017","Q15-013","F16-001","F16-038","F16-052","F16-063","F16-067","F16-075"]
 given = "한글 강조가 있는 상세 창"
 keep = "본문 위치와 명제 구분"
 cases = [
@@ -612,7 +625,7 @@ scope = "Q14"
 runner = "rust"
 source = "src-tauri/src/personal_tests.rs"
 dependencies = ["src-tauri/src/personal.rs","src-tauri/src/personal/pins.rs","src-tauri/src/personal/transaction.rs","src-tauri/src/workspace.rs","src-tauri/src/markdown.rs","src-tauri/src/catalog.rs"]
-decisions = ["Q14-002","Q14-012","Q04-015","Q19-004","F16-067"]
+decisions = ["Q14-002","Q14-012","Q04-015","Q19-004","F16-067","F16-075"]
 given = "등록된 독립 프로필과 임시 원본"
 keep = "사용자 문서와 손상 설정 보호"
 cases = [
@@ -920,14 +933,14 @@ cases = [
 [[behavior]]
 id = "FOLDER"
 scope = "F01"
-decisions = ["Q04-018","Q04-019","Q04-023","Q04-024","Q04-027","B00-002","F16-067"]
+decisions = ["Q04-018","Q04-019","Q04-023","Q04-024","Q04-027","B00-002","F16-067","F16-075"]
 runner = "rust"
 source = "src-tauri/src/folder_tests.rs"
 dependencies = ["src-tauri/src/catalog.rs","src-tauri/src/storage.rs","src-tauri/src/markdown.rs","tests/fixtures/power-cap/original.md","docs/ai-data-guide.md","src-tauri/src/api.rs"]
 given = "임시 데이터 폴더 또는 예제 보고서"
 keep = "명시한 등록 외에는 원본을 덮어쓰지 않는다."
 cases = [
-  { key = "AI_DATA", test = "folder_tests::ai_guide_examples_form_one_complete_unverified_folder", input = "AI 안내서의 여섯 코드 블록을 독립 폴더로 읽기", expected = "서로 다른 UUID 6개, 정의와 관계, 독립된 기본 설명과 공유 세부 문서 연결, 경고 0건과 결과 없음" },
+  { key = "AI_DATA", test = "folder_tests::ai_guide_examples_form_one_complete_unverified_folder", input = "AI 안내서의 여섯 코드 블록을 독립 폴더로 읽기", expected = "서로 다른 UUID 6개, 정의와 관계, 두 독립 세부 문서 연결, 경고 0건과 결과 없음" },
   { key = "REGISTER", test = "folder_tests::preserves_body_bom_endings_comments_and_id_on_reload", input = "ID 없음·빈 문자열·주석만 있는 문서를 다시 읽기", expected = "UUID 한 개를 유지하고 BOM·CRLF·주석·본문 보존" },
   { key = "INVALID", test = "folder_tests::ignores_memos_blocks_invalid_claims_and_never_overwrites_concurrent_edit", input = "메모와 잘못된 명제 읽기, 동시 수정 뒤 저장", expected = "인식 0건, 경고 3건, 외부 수정 보존" },
   { key = "DUPLICATE", test = "folder_tests::conflict_breaks_binding_without_guessing_and_clears_after_repair", input = "같은 ID 복제 후 한 사본과 마지막 사본을 차례로 제거", expected = "둘 다 충돌 → 정상 → 참조 오류, 임의 연결 0건" },
@@ -1091,7 +1104,7 @@ scope = "F09B"
 runner = "windows"
 source = "tests/ci/native/f09b.cjs"
 dependencies = ["tests/ci/windows_cases.py","tests/ci/win_dev.py","src/palette.js","src/palette-view.js","src/palette-model.js","src/palette.css","src/workspace.html","src/article.html","src/keymap.js","src/board.js","src/workspace.js","src/article.js","src/personal.js","src/titlebar.js","src-tauri/src/main.rs","src-tauri/src/workspace/navigation.rs","src/reader-search.js","src/markdown/render.js","src/reader-facts.js","src/reader-position.js","src/reader-navigation.js","src/reader-history.js","src/reader-markdown.js","src/reader.css","src/markdown/editor.js","src/markdown/links.js","src/markdown/completion.js","src/favorite-reader.js","tests/ci/native/windows.cjs","src/reader-verdict.js","src/reader-notes.js"]
-decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029","F16-030","F16-031","F16-032","F16-051","F16-055","F16-056","F16-057","F16-059","F16-060","F16-065","F16-066","F16-067","F16-064","F16-068"]
+decisions = ["B00-007","Q02-005","Q02-026","Q07-022","Q07-029","F16-030","F16-031","F16-032","F16-051","F16-055","F16-056","F16-057","F16-059","F16-060","F16-065","F16-066","F16-067","F16-064","F16-068","F16-075"]
 given = "실제 발전 설비 폴더와 탭 A에서 연 출력 상한 창, 비어 있는 탭 B"
 keep = "입력 데스크톱 변경 없음, 원본과 다른 시트 보존"
 cases = [
@@ -1275,7 +1288,7 @@ cases = [
 [[behavior]]
 id = "DOC"
 scope = "F01"
-decisions = ["B00-002","Q04-009","Q04-027","F16-048","F16-057"]
+decisions = ["B00-002","Q04-009","Q04-027","F16-048","F16-057","F16-075"]
 runner = "vitest"
 source = "tests/frontend/article.test.js"
 dependencies = ["src/article.js","src/reader-facts.js","src/reader-verdict.js","src/verification.js","src/reader-notes.js"]
@@ -1534,7 +1547,7 @@ cases = [
 [[behavior]]
 id = "WORKSPACE"
 scope = "F01"
-decisions = ["F08-007", "Q01-021","Q10-035","Q10-036","Q10-037","B01-003","B00-002","Q14-013","F16-067"]
+decisions = ["F08-007", "Q01-021","Q10-035","Q10-036","Q10-037","B01-003","B00-002","Q14-013","F16-067","F16-075"]
 runner = "vitest"
 source = "tests/frontend/workspace.test.js"
 dependencies = ["src/workspace.js","src/workspace.html","src/workspace.css","src/library.js","src/board.js","src/project.js","src/shortcut-map.js","src/shortcut-settings.js","src/personal.js","src-tauri/src/catalog.rs"]
@@ -1995,12 +2008,12 @@ scope = "F14"
 runner = "rust"
 source = "src-tauri/src/control_tests.rs"
 dependencies = ["src-tauri/src/api.rs","src-tauri/src/pipe.rs","src-tauri/src/bin/gamerules.rs","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/data.rs","src-tauri/src/workspace/control/desktop.rs","src-tauri/src/workspace.rs","src-tauri/src/catalog.rs","src-tauri/src/storage.rs","src-tauri/src/report.rs","src-tauri/src/sessions.rs","src-tauri/src/main.rs","AGENTS.md","README.md","docs/ai-data-guide.md","src-tauri/src/workspace/notes.rs"]
-decisions = ["B00-010","B00-012","B00-013","F14-001","F16-067"]
+decisions = ["B00-010","B00-012","B00-013","F14-001","F16-067","F16-075"]
 given = "F14 CLI · 독립 발전 설비 데이터와 실행 ID"
 keep = "사용자 입력 없이 지정한 대상에서만 처리하고 다른 창과 실제 데이터는 보존한다."
 cases = [
-  { key="PRIMARY_FILES",test="control_tests::detached_notes_keep_cli_edits_on_physical_sources",input="기존 소유자 행 주소와 분리 문서의 실제 행, CLI에서 양쪽 파일 읽기와 수정",expected="기본 탭 열람 유지, 실제 Note 버전으로만 본문 수정 가능" },
-  { key="NOTE_REFS",test="control_tests::reverse_note_links_are_checked_for_stage_and_restore",input="연결 대상 변경, 중복 기본 문서와 참조 원복",expected="역참조도 기존 참조처럼 검사하고 잘못된 저장 보류" },
+  { key="PRIMARY_FILES",test="control_tests::detached_notes_keep_cli_edits_on_physical_sources",input="기존 소유자 행 주소와 분리 문서의 실제 행, CLI에서 양쪽 파일 읽기와 수정",expected="확인된 구형 본문 위치만 이전, 실제 Note 버전으로만 본문 수정 가능" },
+  { key="NOTE_REFS",test="control_tests::reverse_note_links_are_checked_for_stage_and_restore",input="연결 대상 변경, 구형 문서 여러 건과 참조 원복",expected="연결 수를 제한하지 않고 누락된 참조가 있는 변경은 거절" },
   { key="DATA_GUIDE",test="control_tests::data_authoring_starts_with_the_same_guide_for_agents_and_cli",input="새 AI 세션의 첫 지침과 오프라인 CLI 도움말",expected="첫 문단의 작성 안내 경로와 실행 ID가 필요 없는 데이터 도움말 명령" },
   { key="IMAGE",test="control_tests::linked_images_move_in_the_same_reversible_batch",input="새 문서와 이미지 등록, 단독 이동 뒤 링크와 함께 이동, 복구",expected="깨진 링크 차단, 연결된 이미지 복구" },
   { key="FAILURE",test="control_tests::a_failed_follow_up_remains_visible_on_the_original_plan",input="AI 후속 조작 중 없는 대상 지정",expected="최초 요청 조회에서 종료와 원래 오류 코드 6" },
@@ -2045,11 +2058,11 @@ scope = "F14"
 runner = "vitest"
 source = "tests/frontend/f14-reader.test.js"
 dependencies = ["src/article.js","src/control.js","src-tauri/src/workspace/control.rs","src-tauri/src/workspace/control/data.rs","src/reader-history.js","src/reader-notes.js"]
-decisions = ["B00-012","F14-001","F16-067"]
+decisions = ["B00-012","F14-001","F16-067","F16-075"]
 given = "추가 세부 문서 상세 창과 본문 두 문단"
 keep = "빈 선택은 본문 전체로 대체하지 않는다."
 cases = [
-  { key="TEXT",test="F14 reads only the selected text from the named reader",input="선택 없음·첫 문단 선택·폴더 변경·버전 변경",expected="정확히 일치한 문서의 실제 선택만 반환" },
+  { key="TEXT",test="F14 reads only the selected text from the named reader",input="선택 없음·첫 문단 선택·폴더 변경·버전 변경·식별된 이전 본문 위치 요청",expected="일치한 문서만 선택하며, 소유자와 이행된 탭을 따로 확인하고 다른 탭의 주소는 거절" },
 ]
 
 [[behavior]]

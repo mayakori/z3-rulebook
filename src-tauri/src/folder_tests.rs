@@ -44,7 +44,7 @@ fn ai_guide_examples_form_one_complete_unverified_folder() {
     let guide = include_str!("../../docs/ai-data-guide.md").replace("\r\n", "\n");
     let files = [
         "요소/증기터빈.md", "요소/석유 발전기.md", "명제/증기터빈 정의.md",
-        "명제/출력 상한.md", "명제/출력 상한 기본 설명.md", "자료/석유 공급망 설계.md",
+        "명제/출력 상한.md", "명제/출력 한도 설계.md", "자료/석유 공급망 설계.md",
     ];
     let mut ids = BTreeSet::new();
     for path in files {
@@ -67,12 +67,13 @@ fn ai_guide_examples_form_one_complete_unverified_folder() {
     let cap = get("출력 상한", Kind::Relation);
     assert_eq!(get("증기터빈 정의", Kind::Definition).nodes, [turbine.id.as_str()]);
     assert_eq!(cap.nodes, [turbine.id.as_str(), oil.id.as_str()]);
-    let primary = get("출력 상한 기본 설명", Kind::Note);
-    assert_eq!(cap.notes, [primary.id.as_str(), note.id.as_str()]);
-    assert_eq!(cap.primary_note.as_deref(), Some(primary.id.as_str()));
-    assert_eq!(primary.primary_owner.as_deref(), Some(cap.id.as_str()));
+    let limit = get("출력 한도 설계", Kind::Note);
+    assert_eq!(cap.notes, [limit.id.as_str(), note.id.as_str()]);
+    assert_eq!(limit.tab_owner.as_deref(), Some(cap.id.as_str()));
+    assert_eq!(limit.tab_order, 0);
+    assert!(serde_json::to_value(cap).unwrap().get("legacyNoteId").is_none());
     assert!(folder.docs.iter().all(|d| d.kind == Kind::Note || d.body.trim().is_empty()));
-    assert!(primary.body.contains("125 kW"));
+    assert!(limit.body.contains("125 kW"));
     assert!(!note.body.trim().is_empty());
 }
 

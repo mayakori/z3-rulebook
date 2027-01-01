@@ -29,6 +29,11 @@ const editor=()=>CM.EditorView.findFromDOM(find(".cm-content"));
 const accept=name=>{input().value=name;key("Enter");};
 let data,save,edit,serial=0;
 
+function detach(title,body,contentVersion){
+  const note={id:"detached",kind:"note",file:"notes/first.md",title,body,bodyStart:8,contentVersion};
+  return {doc:{...data.doc,legacyNoteId:note.id},rootVersion:"owner-2",contentVersion:"owner-2",
+    body:"",extras:[note,...data.extras]};
+}
 function publish({create,id,name}){
   const revision=data.revision+1,contentVersion="body-"+revision;
   const next=data.extras.some(p=>p.id==="new")?"new-"+revision:"new";
@@ -36,11 +41,11 @@ function publish({create,id,name}){
   const patch=create ? {extras:[...data.extras,fresh]} :
     id!==data.doc.id ? {extras:data.extras.map(x=>x.id===id?{...x,title:name,contentVersion}:x)} :
     data.doc.kind==="note" ? {doc:{...data.doc,name},contentVersion} :
-    {primaryNote:{id:"detached",file:"notes/first.md",name},contentVersion};
+    detach(name,data.body,contentVersion);
   data={...data,...patch,revision};
-  return {detail:data,id:create?fresh.id:id};
+  return {detail:data,id:create?fresh.id:patch.rootVersion?"detached":id};
 }
-async function load(standalone=false){
+async function load(standalone=false,patch={}){
   const project="notes-"+ ++serial;
   data={
     project,revision:1,appZoom:100,
@@ -51,6 +56,7 @@ async function load(standalone=false){
     documents:[{id:"existing",kind:"note",name:"새 문서 2",file:"existing.md"}],
     extras:standalone?[]:[{id:"sim",kind:"note",title:"새 문서",file:"sim.md",
       body:"연료 공급",bodyStart:7,contentVersion:"sim-1"}],
+    ...patch,
   };
   let first=true;
   edit=publish;
@@ -110,6 +116,62 @@ test("F16 reader shortcuts stay separate from canvas commands with the same keys
   }
 });
 
+test("F16 an empty owner shows no invented tab and Ctrl T creates its first real document",async()=>{
+  await load(false,{body:"  \n",extras:[]});
+  expect(find("#document-tabs [role=tab]")).toBeNull();
+  expect(find("#reader-note-add").hidden).toBe(false);
+  expect(find("#body-edit").disabled).toBe(true);
+  key("F2");
+  key("e",{ctrlKey:true});
+  expect(find("#reader-note-name,.cm-content")).toBeNull();
+  expect(edits()).toHaveLength(0);
+  expect(find("#statement .original").textContent).toBe(data.doc.text);
+  key("f",{ctrlKey:true});
+  const query=find("#palette-query");
+  query.value="발전 설비";
+  query.dispatchEvent(new Event("input"));
+  expect(find("[data-result=cap]")).toBeTruthy();
+  key("Escape");
+  key("t",{ctrlKey:true});
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  expect(edits()).toEqual([{project:data.project,rootId:"cap",id:"cap",version:"owner-1",name:"새 문서",create:true}]);
+  expect(document.querySelectorAll("#document-tabs [role=tab]")).toHaveLength(1);
+  expect(selected().dataset.id).toBe("new");
+  expect(titleOfTab()).toBe("새 문서");
+  key("F2");
+  expectRename("새 문서");
+  accept("전환 조건");
+  await vi.waitFor(()=>expect(titleOfTab()).toBe("전환 조건"));
+  expect(edits()[1]).toMatchObject({id:"new",version:"body-2",create:false});
+});
+
+test("F16 the first linked document has the same identity and commands as every other tab",async()=>{
+  const doc=(id,title)=>({id,title,file:id+".md",kind:"note",contentVersion:id+"1",body:"설명 "+id,bodyStart:7});
+  await load(false,{body:"",extras:[doc("oil","연료"),doc("steam","증기")]});
+  const tabs=()=>[...document.querySelectorAll("#document-tabs .doc-tab")].map(el=>el.dataset.id);
+  expect(tabs()).toEqual(["oil","steam"]);
+  expect(titleOfTab()).toBe("연료");
+  expect(find("#article-state").title).toBe("oil.md");
+  selected().dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}));
+  expect(calls("open_article").at(-1)).toMatchObject({id:"oil"});
+  key("F2");
+  accept("전환 비용");
+  await vi.waitFor(()=>expect(titleOfTab()).toBe("전환 비용"));
+  expect(edits()[0]).toMatchObject({rootId:"cap",id:"oil",version:"oil1",create:false});
+  key("Tab",{ctrlKey:true});
+  expect(selected().dataset.id).toBe("steam");
+  key("f",{ctrlKey:true});
+  const field=find("#palette-query");
+  field.value="전환 비용";
+  field.dispatchEvent(new Event("input"));
+  expect(find("[data-result=oil]")).toBeTruthy();
+  key("Enter");
+  key("Escape");
+  expect(selected().dataset.id).toBe("oil");
+  expect(find("#document-title").textContent).toBe(data.doc.name);
+  expect(tabs()).toEqual(["oil","steam"]);
+});
+
 test("F16 Ctrl T creates a uniquely named tab and focuses its editor",async()=>{
   await load();
   key("2",{ctrlKey:true});
@@ -120,7 +182,7 @@ test("F16 Ctrl T creates a uniquely named tab and focuses its editor",async()=>{
   expect(edits()).toEqual([{project:data.project,rootId:"cap",id:"cap",version:"owner-1",name:"새 문서 3",create:true}]);
   expect(titleOfTab()).toBe("새 문서 3");
   expect(selected().title).toContain("new.md");
-  expect(find("#article-state").title).toBe("cap.md");
+  expect(find("#article-state").title).toBe("new.md");
   expect(editor().state.doc.toString()).toBe("");
   expect(find("#statement .original").textContent).toBe(data.doc.text);
   key("ㅅ",{ctrlKey:true,code:"KeyT"});
@@ -191,16 +253,16 @@ test("F16 immediate creation never retries a missing receipt or selects a namesa
   expect(selected().dataset.id).toBe("sim");
 });
 
-test("F16 F2 renames the visible primary or extra without renaming its owner",async()=>{
+test("F16 F2 renames legacy prose and linked notes without renaming their owner",async()=>{
   await load();
   const title=data.doc.name;
   key("F2");
-  expectRename("기본 설명");
+  expectRename(title);
   key("Enter");
   await vi.waitFor(()=>expect(input()).toBeNull());
   expect(edits()).toHaveLength(0);
   key("F2");
-  expectRename("기본 설명");
+  expectRename(title);
   accept("   ");
   expect(noteError()).toContain("120");
   expect(edits()).toHaveLength(0);
@@ -208,7 +270,7 @@ test("F16 F2 renames the visible primary or extra without renaming its owner",as
   await vi.waitFor(()=>expect(titleOfTab()).toBe("출력 검토"));
   expect(edits()[0]).toEqual({project:data.project,rootId:"cap",id:"cap",version:"body-1",name:"출력 검토",create:false});
   expect(find("#document-title").textContent).toBe(title);
-  expect(selected().dataset.id).toBe("cap");
+  expect(selected().dataset.id).toBe("detached");
   expect(selected().title).toContain("notes/first.md");
   expect(find("#article-state").title).toBe("notes/first.md");
   expect(find("#article-back").disabled).toBe(true);
@@ -218,8 +280,12 @@ test("F16 F2 renames the visible primary or extra without renaming its owner",as
   const beforeRead=calls("read_article").length;
   accept("설계 의도");
   await vi.waitFor(()=>expect(titleOfTab()).toBe("설계 의도"));
-  expect(edits()[1]).toMatchObject({version:"body-2",id:"cap"});
+  expect(edits()[1]).toMatchObject({version:"body-2",id:"detached"});
   expect(calls("read_article").slice(beforeRead)).toContainEqual({revision:0});
+  key("F2");
+  accept("설계 의도");
+  await vi.waitFor(()=>expect(input()).toBeNull());
+  expect(edits()).toHaveLength(2);
   edit=publish;
   key("2",{ctrlKey:true});
   key("F2");
@@ -228,14 +294,14 @@ test("F16 F2 renames the visible primary or extra without renaming its owner",as
   await vi.waitFor(()=>expect(titleOfTab()).toBe("연료 <비교>"));
   expect(edits()[2]).toMatchObject({version:"sim-1",id:"sim",rootId:"cap",create:false});
   expect(selected().title).toContain("sim.md");
-  expect(find("#article-state").title).toBe("notes/first.md");
+  expect(find("#article-state").title).toBe("sim.md");
   expect(find("#document-title").textContent).toBe(title);
   key("f",{ctrlKey:true});
   const query=find("#palette-query");
   query.value="설계 의도";
   query.dispatchEvent(new Event("input"));
-  expect(find("#palette-results [data-result=cap]")?.textContent || "").toContain("설계 의도");
-  expect(selected().dataset.id).toBe("cap");
+  expect(find("#palette-results [data-result=detached]")?.textContent || "").toContain("설계 의도");
+  expect(selected().dataset.id).toBe("detached");
   key("Enter");
   key("Escape");
   expect(titleOfTab()).toBe("설계 의도");
@@ -312,19 +378,18 @@ test("F16 an autosave refresh preserves the unfinished tab name and selection",a
   editor().dispatch({changes:{from:0,insert:"수정 "}});
   await vi.waitFor(()=>expect(calls("save_article_body")).toHaveLength(1));
   key("F2");
-  expectRename("기본 설명");
+  expectRename(data.doc.name);
   const field=input();
   field.value="수정 중 이름";
   field.setSelectionRange(1,3);
-  data={...data,revision:2,contentVersion:"detached-version",body:"수정 출력 근거",
-    primaryNote:{id:"detached",file:"notes/first.md",name:"기본 설명"}};
-  pending.resolve({id:"cap",ticket:"saved",detail:data,contentVersion:data.contentVersion});
+  data={...data,revision:2,...detach(data.doc.name+" 설명","수정 출력 근거","detached-version")};
+  pending.resolve({id:"cap",migratedId:"detached",ticket:"saved",detail:data,contentVersion:"detached-version"});
   await vi.waitFor(()=>expect(find("#article-state").title).toBe("notes/first.md"));
   expect(input()).toBe(document.activeElement);
   expect([input().value,input().selectionStart,input().selectionEnd]).toEqual(["수정 중 이름",1,3]);
   key("Enter");
   await vi.waitFor(()=>expect(titleOfTab()).toBe("수정 중 이름"));
-  expect(edits()).toEqual([expect.objectContaining({version:"detached-version",create:false,id:"cap"})]);
+  expect(edits()).toEqual([expect.objectContaining({version:"detached-version",create:false,id:"detached"})]);
   expect(editor().state.doc.toString()).toBe("수정 출력 근거");
 });
 
@@ -416,8 +481,70 @@ test("F16 closing waits for a pending tab rename without submitting it twice",as
   pending.resolve();
   await vi.waitFor(()=>expect(calls("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
   expect(edits()).toHaveLength(1);
-  expect(data.primaryNote.name).toBe("마지막 변경");
+  expect(data.extras[0]).toMatchObject({id:"detached",title:"마지막 변경"});
   expect(calls("set_article_editing").at(-1)).toMatchObject({editing:false});
+});
+
+test("F16 delayed writes never claim a different document with the same title",async()=>{
+  const tab=id=>({id,title:"같은 이름",kind:"note",file:id+".md",body:"원문",bodyStart:5,contentVersion:id+"1"});
+  await load(false,{body:"",extras:[tab("first"),tab("second")]});
+  key("e",{ctrlKey:true});
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  const pending=Promise.withResolvers();
+  save=()=>pending.promise;
+  editor().dispatch({changes:{from:0,insert:"이전 "}});
+  key("s",{ctrlKey:true});
+  await vi.waitFor(()=>expect(calls("save_article_body")).toHaveLength(1));
+  key("2",{ctrlKey:true});
+  expect(selected().dataset.id).toBe("second");
+  editor().dispatch({changes:{from:0,insert:"이후 "}});
+  const write=({id,body})=>{
+    const revision=data.revision+1,contentVersion=id+revision;
+    data={...data,revision,extras:data.extras.map(x=>x.id===id?{...x,body,contentVersion}:x)};
+    return {id,ticket:contentVersion,detail:data,contentVersion};
+  };
+  save=write;
+  pending.resolve(write(calls("save_article_body")[0]));
+  await vi.waitFor(()=>expect(data.extras.map(x=>x.body)).toEqual(["이전 원문","이후 원문"]));
+  expect(calls("save_article_body").map(x=>[x.id,x.version])).toEqual([["first","first1"],["second","second1"]]);
+  expect(selected().dataset.id).toBe("second");
+  expect(editor().state.doc.toString()).toBe("이후 원문");
+});
+
+async function loseSnapshot(next){
+  await load(false,{body:""});
+  key("e",{ctrlKey:true});
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  const pending=Promise.withResolvers();
+  const replace=insert=>editor().dispatch({changes:{from:0,to:editor().state.doc.length,insert}});
+  save=()=>pending.promise;
+  replace("중간 저장");
+  key("s",{ctrlKey:true});
+  await vi.waitFor(()=>expect(calls("save_article_body")).toHaveLength(1));
+  replace(next);
+  const write=({id,body})=>{
+    const revision=data.revision+1,contentVersion=id+revision;
+    data={...data,revision,extras:data.extras.map(x=>x.id===id?{...x,body,contentVersion}:x)};
+    return {id,ticket:contentVersion,detail:data,contentVersion};
+  };
+  const saved=write(calls("save_article_body")[0]);
+  save=write;
+  pending.resolve({...saved,detail:null,contentVersion:null,expectedVersion:saved.contentVersion});
+  await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
+  expect(find(".draft-dot")).toBeTruthy();
+  key("s",{ctrlKey:true});
+  await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
+  key("s",{ctrlKey:true});
+  expect(calls("save_article_body").map(x=>[x.id,x.version,x.body]))
+    .toEqual([["sim","sim-1","중간 저장"],["sim","sim2",next]]);
+  expect(data.extras[0].body).toBe(next);
+  expect(data.body).toBe("");
+}
+test("F16 followup typing survives a lost snapshot on the first linked tab",async()=>{
+  await loseSnapshot("마지막 입력");
+});
+test("F16 reverting a pending linked body persists after a missing acknowledgement",async()=>{
+  await loseSnapshot("연료 공급");
 });
 
 test("F16 note edits wait for autosave and reject stale targets and IME",async()=>{
@@ -436,7 +563,7 @@ test("F16 note edits wait for autosave and reject stale targets and IME",async()
   save=()=>pending.promise;
   editor().dispatch({changes:{from:0,insert:"최신 "},selection:{anchor:3}});
   key("F2");
-  expectRename("기본 설명");
+  expectRename(data.doc.name);
   input().value="이름 변경";
   input().dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));
   key("Enter",{isComposing:true});
@@ -447,27 +574,30 @@ test("F16 note edits wait for autosave and reject stale targets and IME",async()
   key("Enter");
   await vi.waitFor(()=>expect(calls("save_article_body")).toHaveLength(1));
   expect(edits()).toHaveLength(0);
-  data={...data,revision:2,contentVersion:"saved",body:"최신 출력 근거"};
-  pending.resolve({id:"cap",ticket:"saved",detail:data,contentVersion:"saved"});
+  data={...data,revision:2,...detach(data.doc.name+" 설명","최신 출력 근거","saved")};
+  pending.resolve({id:"cap",migratedId:"detached",ticket:"saved",detail:data,contentVersion:"saved"});
   await vi.waitFor(()=>expect(edits()).toHaveLength(1));
-  expect(edits()[0]).toMatchObject({id:"cap",version:"saved",name:"이름 변경"});
+  expect(edits()[0]).toMatchObject({id:"detached",version:"saved",name:"이름 변경"});
   await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
   expect(editor().state.doc.toString()).toBe("최신 출력 근거");
   expect(editor().state.selection.main.head).toBe(3);
   // The selected tab was removed by another window during a pending save.
   save=({body})=>{
-    data={...data,revision:4,contentVersion:"saved-2",body,extras:[]};
-    return {id:"cap",ticket:"saved-2",detail:data,contentVersion:"saved-2"};
+    data={...data,revision:4,extras:[{...data.extras[0],body,contentVersion:"saved-2"}]};
+    return {id:"detached",ticket:"saved-2",detail:data,contentVersion:"saved-2"};
   };
   editor().dispatch({changes:{from:0,insert:"두 번째 "}});
   key("2",{ctrlKey:true});
   key("F2");
   accept("잘못된 대상");
   await vi.waitFor(()=>expect(noteError()).toContain("변경"));
-  expect(selected().dataset.id).toBe("cap");
+  expect(selected().dataset.id).toBe("detached");
   expect(edits()).toHaveLength(1);
   expect(find("#document-title").textContent).toBe(data.doc.name);
   if(input())key("Escape");
+  expect(find(".cm-content")).toBeNull();
+  key("e",{ctrlKey:true});
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
   save=()=>{throw Error("권한 없음");};
   editor().dispatch({changes:{from:0,insert:"보존 "}});
   key("t",{ctrlKey:true});

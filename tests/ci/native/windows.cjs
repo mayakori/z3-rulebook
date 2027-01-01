@@ -43,7 +43,7 @@ const pages = (s) =>
     .filter((p) => p.url() === s.url + "/article.html");
 
 async function openReader(s, selector = "#rg-inspect-body [data-open=c]", {
-  name = "출력 상한", id = "c", modifiers = [],
+  name = "출력 상한", id = "c", modifiers = [], firstTabId = id,
 } = {}) {
   const previous = new Set(readers(s).map((w) => fmt(w.h)));
   const prior = new Set(pages(s));
@@ -68,17 +68,23 @@ async function openReader(s, selector = "#rg-inspect-body [data-open=c]", {
   const hwnd = fmt(win.h);
   global.checkDesktop("reader", win.h, s.pid, { tag: s.tag, hwnd });
   const left = () => Math.max(1, 10000 - (Date.now() - time));
-  await page.locator('#reader-tab-0[data-id="' + id + '"]').waitFor({ state: "attached", timeout: left() });
-  await page.locator(".reading .markdown-host").first().waitFor({ state: "visible", timeout: left() });
-  const data = await page.evaluate(({name, id}) => ({
-    id: document.querySelector(".reading .markdown-host").dataset.documentId,
+  if (firstTabId===null) {
+    await page.locator("#reader-note-add").waitFor({ state:"visible",timeout:left() });
+    assert.equal(await page.locator("#document-tabs [role=tab]").count(),0);
+  } else {
+    await page.locator('#reader-tab-0[data-id="' + firstTabId + '"]').waitFor({ state: "attached", timeout: left() });
+    await page.locator(".reading .markdown-host").first().waitFor({ state: "visible", timeout: left() });
+  }
+  const data = await page.evaluate(async ({name, id, firstTabId}) => ({
+    id: (await window.__TAURI__.core.invoke("read_article",{revision:0})).doc.id,
     label: window.__TAURI__.window.getCurrentWindow().label,
     ready:
       document.querySelector("#document-title").textContent.includes(name) &&
-      document.querySelector('#document-tabs [aria-selected=true]')?.dataset.id === id &&
+      (document.querySelector(".reading .markdown-host").dataset.documentId ?? null) === firstTabId &&
+      (document.querySelector('#document-tabs [aria-selected=true]')?.dataset.id ?? null) === firstTabId &&
       !!document.querySelector(id === "c" ? '.original [data-doc-link=t]:enabled' :
         '.facts .claim-link [data-doc-link=c]:enabled'),
-  }), {name, id});
+  }), {name, id, firstTabId});
   await wait(
     "ready reader HWND and title",
     () => {

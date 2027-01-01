@@ -18,7 +18,8 @@ impl Ui for Surface {
             "document.open" => {
                 self.0.set(self.0.get() + 1);
                 Ok(
-                    json!({"applied":true,"windowId":"reader-1","documentId":args["documentId"],"line":args["line"],"focused":true}),
+                    json!({"applied":true,"windowId":"reader-1","documentId":args["documentId"],"line":args["line"],"focused":true,
+                        "tabId":args["tabId"],"bodyLine":args["bodyLine"]}),
                 )
             }
             "sync" | "flush" => Ok(json!({})),
@@ -185,7 +186,9 @@ fn detached_notes_keep_cli_edits_on_physical_sources() {
         {"op":"create","id":id,"path":"명제/기본.md","fields":{"종류":"세부문서","이름":"설계","기본대상":"c"},"body":"설명"}
     ]}));
     let host = f.run("data.get", json!({"id":"c"}));
-    assert_eq!(host["document"]["primaryNoteId"], id);
+    assert!(host["document"].get("primaryNoteId").is_none());
+    assert_eq!(host["document"]["notes"], json!([id,"simulation","supply"]));
+    assert_eq!(f.run("document.links",json!({"documentId":id}))["incoming"],json!(["c"]));
     let docs = f.run(
         "document.read",
         json!({"documentId":"c","includeLinked":true}),
@@ -198,6 +201,10 @@ fn detached_notes_keep_cli_edits_on_physical_sources() {
     for (target, line) in [("c", 12), (id.as_str(), 7)] {
         let opened=f.run("document.open", json!({"documentId":target,"line":line}));
         assert_eq!(opened["line"],line);
+        assert_eq!(opened["bodyLine"], 1);
+        if target == "c" {
+            assert_eq!(opened["tabId"], id);
+        }
         let past=f.send(f.raw("document.open", json!({"documentId":target,"line":line+1})));
         assert_eq!(past["error"]["code"], "TARGET_CHANGED");
     }
@@ -235,29 +242,38 @@ fn reverse_note_links_are_checked_for_stage_and_restore() {
         assert_eq!(response["error"]["code"], "BROKEN_REFERENCE", "{response}");
     };
     rejected(note("missing", "추가대상"));
-    rejected(note("supply", "기본대상"));
-    rejected(note("c", "기본대상")); // still has a legacy body
+    rejected(note("missing", "기본대상"));
+    // A note can own tabs too. Neither spelling of the inverse link
+    // suppresses inline content or limits the number of attached files.
+    f.run("change.stage", json!({"operations":[note("supply", "기본대상")]}));
+    f.run("change.stage", json!({"operations":[note("c", "기본대상")]}));
     let clear = f.run(
         "change.apply",
         json!({"operations":[{"op":"update","id":"c",
         "documentVersion":f.version("c"),"body":""}]}),
     );
-    let primary = note("c", "기본대상");
-    let id = primary["id"].as_str().unwrap();
-    let added = f.run("change.apply", json!({"operations":[primary]}));
-    rejected(note("c", "기본대상")); // second primary
+    let one = note("c", "기본대상");
+    let two = note("c", "기본대상");
+    let id = one["id"].as_str().unwrap();
+    let added = f.run("change.apply", json!({"operations":[one,two]}));
+    let host = f.run("data.get", json!({"id":"c"}));
+    assert!(host["document"].get("legacyNoteId").is_none());
+    assert_eq!(host["document"]["notes"].as_array().unwrap().len(), 4);
+    let line=f.send(f.raw("document.open",json!({"documentId":"c","line":12})));
+    assert_eq!(line["error"]["code"],"TARGET_CHANGED");
     rejected(json!({"op":"delete","id":"c","documentVersion":f.version("c")}));
-    rejected(json!({"op":"delete","id":id,"documentVersion":f.version(id)}));
+    rejected(json!({"op":"delete","id":"supply","documentVersion":f.version("supply")}));
+    // Removing an unshared reverse link leaves no dangling physical edge.
+    f.run("change.stage",json!({"operations":[{"op":"delete","id":id,"documentVersion":f.version(id)}]}));
     let undo = json!({"changeId":clear["changeId"]});
-    let response = f.send(f.raw("change.restore", undo.clone()));
-    assert_eq!(response["error"]["code"], "BROKEN_REFERENCE", "{response}");
+    f.run("change.restore", undo);
     assert_eq!(
         f.run("document.read", json!({"documentId":id}))["documents"][0]["content"],
         "별도 본문"
     );
     // Restoring the creation explicitly removes the inverse edge as well.
     f.run("change.restore", json!({"changeId":added["changeId"]}));
-    f.run("change.restore", undo);
+    assert_eq!(f.run("document.links",json!({"documentId":"c"}))["notes"],json!(["simulation","supply"]));
     assert!(
         f.run("document.read", json!({"documentId":"c"}))["documents"][0]["content"]
             .as_str()

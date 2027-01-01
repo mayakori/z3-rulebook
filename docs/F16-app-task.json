@@ -3,13 +3,27 @@
   "objective": "데이터 폴더에서 실제 세부 문서를 열고, 명제와 검증 결과를 곁에 둔 채 설명을 읽고 수정한다. 승인된 F16 설계와 main의 창·작업 이력을 기준으로 독립 구현한다.",
   "scope": {
     "allowed_paths": [
-      "src/", "src-tauri/src/", "tests/ci/", "tests/frontend/",
-      "docs/ai-data-guide.md", "docs/data-folder.md", "docs/node-view.md", "docs/F14-guide.md", "docs/barebone.md",
-      "docs/F16-app-task.json", "docs/F16.md", "docs/F09-A.md", "docs/DECISIONS.md",
-      "docs/mockups/index.html", "docs/mockups/f16/", "docs/mockups/F16 · 세부 문서 윈도우 구체화.html"
+      "src/",
+      "src-tauri/src/",
+      "tests/ci/",
+      "tests/frontend/",
+      "docs/ai-data-guide.md",
+      "docs/data-folder.md",
+      "docs/node-view.md",
+      "docs/F14-guide.md",
+      "docs/barebone.md",
+      "docs/F16-app-task.json",
+      "docs/F16.md",
+      "docs/F09-A.md",
+      "docs/DECISIONS.md",
+      "docs/mockups/index.html",
+      "docs/mockups/f16/",
+      "docs/mockups/F16 · 세부 문서 윈도우 구체화.html"
     ]
   },
   "acceptance_criteria": [
+    "세부 문서를 0개 이상 독립적으로 연결한다. 빈 노드·명제에서 기본 설명을 만들지 않고 첫 문서를 Ctrl+T로 만든다. 모든 위치의 탭은 각 문서의 ID로 저장하고 검색·이름 변경·새 창·고정·실행 취소를 동일하게 지원한다.",
+    "이전 기본대상 연결과 공유 문서는 문서 ID별로 한 번씩 표시한다. 실제 구형 본문은 첫 저장이나 이름 변경 때만 일반 문서로 분리하고 기존 위치와 확인된 문서만 이어서 편집한다.",
     "출력 상한의 원문과 검증을 유지한 채 모든 설명 탭을 순환·검색하고 동일 창과 새 창의 방문 순서와 위치를 구분한다.",
     "위반은 기존 원형 경고 아이콘을 쓴다. 열람 중 글자 키를 눌러도 본문을 감싸는 검은 선은 나타나지 않고 키보드 탐색 표시와 커서는 유지된다.",
     "표시된 Markdown을 직접 고치고 문서별로 저장한다. 원본 변경이나 저장 실패가 있어도 다른 내용으로 조용히 덮지 않으며 미저장 초안을 보호한다.",
@@ -21,9 +35,18 @@
     "Ctrl+D 고정, Ctrl+E 전환, Ctrl+Tab과 역방향 순환, Ctrl+클릭과 링크 메뉴를 지원한다. 휠 슬라이더와 검증 패널을 독립적으로 조절하고 다시 열어 두 폭을 확인한다.",
     "문서 기본색과 대안 조합, Blue Topaz와 로컬 테마 CSS를 외형 설정에서 선택한다. 문서 밖의 서식과 입력을 보호한다.",
     "F09-A의 공용 검색 모듈이 메인, 상세 문서의 열린 탭과 링크 자동완성의 일치 위치와 순위를 계산한다. ㅊㄽㅎ, ㅊㄹㅅㅎ, cftg 모두 출력 상한을 찾고 원래 입력을 보존한다.",
-    "실앱 검사는 프로젝트의 비활성 데스크톱에서 수행한다. 피드백은 예시 데이터의 전용 사본으로 진행한다."
+    "실앱 검사는 프로젝트의 비활성 데스크톱에서 수행한다. 피드백은 예시 데이터의 전용 사본으로 진행한다.",
+    "[D11/delay/F08_MAIN.UNPIN] A를 보류하고 같은 대상을 B로 바꾼 뒤 A를 전달한다. B를 보존하고 A의 이력을 추가하지 않는다. (근거 F08_MAIN.UNPIN@d39f0f6 · 작업 검사 F16_NOTES.DELAY)",
+    "[D11/loss/F14_CONTROL.REFRESH] 저장 직후 확인 응답을 유실시킨다. 첫 변경의 적용 여부를 확인하고 같은 요청을 다시 보내도 한 번만 기록한다. (근거 F14_CONTROL.REFRESH@7c4e9a0 · 작업 검사 F16_NOTES.RENAME)",
+    "[D11/loss/F03_VIEW.LOST_ACK] A를 기록하고 B를 대기시킨 뒤 A의 응답을 잃는다. 재시도 두 번 후에도 B가 최종값이며 A와 B는 각각 한 번만 적용된다. (근거 F18_MAIN.ACK@49d0e55 · 작업 검사 F16_NOTES.LOSS)",
+    "[D11/loss/F03_VIEW.ACK_REVERT] A에서 B로 저장한 뒤 응답 유실 전후에 A로 돌아간다. 같은 대상의 저장 상태를 확인하고, 확인할 수 없으면 마지막 A를 재시도할 때까지 미저장으로 둔다. (근거 F03_VIEW.ACK_REVERT@391c549 · 작업 검사 F16_NOTES.REVERT)"
   ],
-  "required_checks": ["tests", "lint", "rust", "frontend"],
+  "required_checks": [
+    "tests",
+    "lint",
+    "rust",
+    "frontend"
+  ],
   "max_retries": 0,
   "review_required": true
 }

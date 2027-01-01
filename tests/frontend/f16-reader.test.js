@@ -875,7 +875,7 @@ test("F16 autosave preserves the live editor and serializes edits across tabs",a
   expect(data.extras[0].body).toBe("공급망과 공급망");
 });
 
-test("F16 first autosave detaches the primary note without replacing the live editor",async()=>{
+test("F16 first autosave detaches legacy prose without replacing the live editor",async()=>{
   const {articleParts}=await import("../../src/reader-history.js");
   const original=data.body;
   const writing=Promise.withResolvers();
@@ -895,10 +895,11 @@ test("F16 first autosave detaches the primary note without replacing the live ed
   expect(highlight()).toBe("증기터빈");
   find(".reading").scrollTop=83;
   view.contentDOM.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));
-  const primaryNote={id:"primary",name:"증기 가정",file:"c-primary.md"};
-  data={...data,primaryNote,rootVersion:"root2",bodyStart:5,runs:[],
-    documents:[{...primaryNote,kind:"note"},...data.documents]};
-  writing.resolve(publish(request));
+  const note={id:"primary",name:"증기 가정",file:"c-primary.md",kind:"note"};
+  data={...data,doc:{...data.doc,legacyNoteId:note.id},revision:2,rootVersion:"root2",contentVersion:"root2",body:"",runs:[],
+    extras:[{...note,title:note.name,body:request.body,bodyStart:5,runs:[],contentVersion:"c2"},...data.extras],
+    documents:[note,...data.documents]};
+  writing.resolve({id:"c",migratedId:note.id,ticket:"edit-2",contentVersion:"c2",expectedVersion:"c2",detail:data});
   await vi.waitFor(()=>expect(find(".draft-dot")).toBeNull());
   expect(editor()===view).toBe(true);
   expect(view.compositionStarted).toBe(true);
@@ -906,15 +907,17 @@ test("F16 first autosave detaches the primary note without replacing the live ed
   // Deliver the IME's trailing key before the next user shortcut.
   key("Process",{ctrlKey:false,keyCode:229});
   refresh();
-  await vi.waitFor(()=>expect(find(".cm-content [data-doc-link=primary]")?.textContent).toBe(primaryNote.name));
-  expect(articleParts(data)[0]).toMatchObject({id:"c",name:data.doc.name,file:primaryNote.file,primaryNote});
+  await vi.waitFor(()=>expect(find(".cm-content [data-doc-link=primary]")?.textContent).toBe(note.name));
+  expect(articleParts(data)[0]).toMatchObject(note);
+  expect(tab()).toBe(note.id);
+  expect(events.filter(e=>e.type==="visit")).toEqual([]);
   expect(editor()===view).toBe(true);
   expect(view.contentDOM.querySelector(".cm-line").dataset.k).toBe("row-5");
   expect(document.activeElement).toBe(view.contentDOM);
   expect(view.state.selection.main).toMatchObject({anchor:4,head:4});
   expect(find(".reading").scrollTop).toBe(83);
   expect(find(".document-completion")).toBe(menu);
-  await vi.waitFor(()=>expect(menu.textContent).toContain(primaryNote.name));
+  await vi.waitFor(()=>expect(menu.textContent).toContain(note.name));
   expect(menu.hidden).toBe(false);
   expect(highlight()).toBe("증기터빈");
   expect(command("save_article_body")).toHaveLength(1);
@@ -924,7 +927,116 @@ test("F16 first autosave detaches the primary note without replacing the live ed
   expect(view.state.doc.toString()).toBe(original);
   close();
   await vi.waitFor(()=>expect(command("finish_article_edit")).toEqual([{action:"reader",proceed:true}]));
-  expect(command("save_article_body")[1]).toMatchObject({id:"c",version:"c2",body:original});
+  expect(command("save_article_body")[1]).toMatchObject({id:note.id,version:"c2",body:original});
+});
+
+test("F16 removal of the active note cannot pass typing to a same named neighbor",async()=>{
+  const note=id=>({id,kind:"note",title:"운전 조건",file:id+".md",body:id,bodyStart:7,contentVersion:id+"1"});
+  data={...data,revision:2,body:"",extras:[note("a"),note("b")]};
+  refresh();
+  await vi.waitFor(()=>expect(tab()).toBe("a"));
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  write=publish;
+  editor().dispatch({changes:{from:0,insert:"저장 "}});
+  await vi.waitFor(()=>expect(data.extras[0].body).toBe("저장 a"));
+  data={...data,revision:4,extras:[note("b")]};
+  refresh();
+  await vi.waitFor(()=>expect(tab()).toBe("b"));
+  expect(find(".cm-content")).toBeNull();
+  expect(find("#body-edit").getAttribute("aria-pressed")).toBe("false");
+  expect(find(".markdown-host").textContent).toBe("b");
+  expect(command("save_article_body").map(x=>x.id)).toEqual(["a"]);
+});
+
+test("F16 clearing old prose cannot transfer editing to an existing linked file",async()=>{
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  const tabBody=data.extras[0].body;
+  data={...data,revision:2,doc:{...data.doc,legacyNoteId:"sim"},body:"",contentVersion:"c2"};
+  refresh();
+  await vi.waitFor(()=>expect(tab()).toBe("sim"));
+  expect(find(".cm-content")).toBeNull();
+  expect(find("#body-edit").getAttribute("aria-pressed")).toBe("false");
+  expect(find(".markdown-host").textContent).toBe(tabBody);
+  expect(command("save_article_body")).toHaveLength(0);
+});
+
+test("F16 returning to a removed source via history never arms a fallback note",async()=>{
+  const owner=data;
+  const other={...data,doc:data.nodes[1],body:"노드 설명",bodyStart:5,contentVersion:"t1",extras:[]};
+  navigate=({id})=>data=id==="t"?other:{...owner,revision:2,body:"",contentVersion:"c2"};
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  find(".original [data-doc-link=t]").click();
+  await vi.waitFor(()=>expect(title()).toBe("증기터빈"));
+  expect(find(".cm-content")).toBe(document.activeElement);
+  find("#article-back").click();
+  await vi.waitFor(()=>expect(tab()).toBe("sim"));
+  expect(find(".cm-content")).toBeNull();
+  expect(find("#body-edit").getAttribute("aria-pressed")).toBe("false");
+  expect(command("save_article_body")).toHaveLength(0);
+});
+
+test("F16 old owner anchors resolve only in the identified migrated document",async()=>{
+  const note=(id,body)=>({id,kind:"note",title:id,file:id+".md",body,bodyStart:7,contentVersion:id+"1"});
+  data={...data,revision:2,doc:{...data.doc,legacyNoteId:"migrated"},body:"",
+    extras:[note("a","## 조건\n\n[[id:c#조건]]"),note("migrated","## 조건\n\n원문")]};
+  refresh();
+  await vi.waitFor(()=>expect(select("a")).toBeTruthy());
+  select("a").click();
+  expect(tab()).toBe("a");
+  find(".markdown-host [data-doc-link=c]").click();
+  await vi.waitFor(()=>expect(tab()).toBe("migrated"));
+  expect(find(".markdown-host").textContent).toContain("원문");
+  select("a").click();
+  data={...data,revision:3,doc:{...data.doc,legacyNoteId:undefined,name:"이전 주소 없음"}};
+  refresh();
+  await vi.waitFor(()=>expect(title()).toBe("이전 주소 없음"));
+  find(".markdown-host [data-doc-link=c]").click();
+  expect(tab()).toBe("a");
+  expect(find("#article-state").textContent).toContain("구절");
+});
+
+test("F16 navigating immediately after legacy typing keeps the saved note and return position",async()=>{
+  let owner=data,away=false,child;
+  const {project}=data;
+  const other={...data,doc:data.nodes[1],body:"노드 설명",bodyStart:5,contentVersion:"t1",extras:[]};
+  const original=data.body;
+  const respond=ipc.getMockImplementation();
+  ipc.mockImplementation(async(cmd,args)=>{
+    if(cmd==="article_embed" && args.id===child?.id)return {id:child.id,kind:"note",name:child.title,
+      file:child.file,body:child.body,bodyStart:child.bodyStart,contentVersion:child.contentVersion,conflict:false};
+    return respond(cmd,args);
+  });
+  navigate=({id})=>{
+    away=id==="t";
+    data=away?other:owner;
+    return data;
+  };
+  write=({id,body})=>{
+    child={id:"moved",kind:"note",title:owner.doc.name,file:"moved.md",contentVersion:"m1",bodyStart:6,body};
+    owner={...owner,doc:{...owner.doc,legacyNoteId:child.id},body:"",revision:2,
+      contentVersion:"owner-2",rootVersion:"owner-2",extras:[child,...owner.extras]};
+    data=away?{...other,revision:2}:owner;
+    return {ticket:"migration",id,migratedId:child.id,contentVersion:"m1",expectedVersion:"m1",detail:data};
+  };
+  key("e");
+  await vi.waitFor(()=>expect(find(".cm-content")).toBe(document.activeElement));
+  editor().dispatch({changes:{from:0,insert:"이동 "},selection:{anchor:3}});
+  find(".original [data-doc-link=t]").click();
+  await vi.waitFor(()=>expect(title()).toBe("증기터빈"));
+  await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
+  expect(find("#body-retry").hidden).toBe(true);
+  expect(editor().state.doc.toString()).toBe("노드 설명");
+  find("#article-back").click();
+  await vi.waitFor(()=>expect(tab()).toBe("moved"));
+  expect(editor().state.doc.toString()).toBe("이동 "+original);
+  expect(editor().state.selection.main.head).toBe(3);
+  expect(command("navigate_article").at(-1)).toMatchObject({project,id:"c",tabId:"moved"});
+  expect(events.filter(x=>x.type==="visit").map(x=>x.id)).toEqual(["t"]);
+  expect(find(".draft-dot")).toBeNull();
+  key("e");
 });
 
 test("F16 pending publication never retargets another note with identical text",async()=>{
@@ -937,14 +1049,14 @@ test("F16 pending publication never retargets another note with identical text",
   await vi.waitFor(()=>expect(command("save_article_body")).toHaveLength(1));
   const first=command("save_article_body")[0];
   await paste("아직 안 보낸 입력");
-  writing.resolve({ticket:"pending",id:"c",detail:null,contentVersion:null,expectedVersion:"note-p"});
+  writing.resolve({ticket:"pending",id:"c",migratedId:"p",detail:null,contentVersion:null,expectedVersion:"note-p"});
   await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("갱신 대기"));
-  data={...data,revision:2,primaryNote:{id:"q",file:"q.md",name:"같은 내용"},
-    body:first.body,contentVersion:"note-q"};
+  data={...data,revision:2,doc:{...data.doc,legacyNoteId:"q"},body:"",contentVersion:"owner-2",
+    extras:[{id:"q",file:"q.md",title:"같은 내용",body:first.body,bodyStart:7,contentVersion:"note-q"},...data.extras]};
   read=available;
   write=()=>{throw Error("wrong destination");};
   key("s");
-  await vi.waitFor(()=>expect(find("#body-message").textContent).toContain("원본 변경"));
+  await vi.waitFor(()=>expect(find("#body-message").textContent).toMatch(/원본 변경|원본 확인 불가/));
   expect(command("save_article_body")).toHaveLength(1);
   expect(find(".cm-content").textContent).toContain("아직 안 보낸 입력");
   discardDraft();

@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { wait, fmt } = require("./native.cjs");
+const { wait, fmt, fixture, selectFolder } = require("./native.cjs");
 const { single, example, openReader, closeReader, readers } = require("./windows.cjs");
 
 const activeTab = "#document-tabs [role=tab][aria-selected=true]";
@@ -99,21 +99,26 @@ async function expectIndependentNotes(app, dir) {
     await tab.locator("span").filter({hasText:title}).waitFor();
   };
   await page.keyboard.press("F2");
-  await labelEdit("기본 설명");
+  await labelEdit(initial.doc.name);
   await page.keyboard.press("Escape");
   await name.waitFor({state:"hidden"});
   assert.equal(fs.readFileSync(owner,"utf8"),original);
   await page.keyboard.press("F2");
-  await labelEdit("기본 설명");
+  await labelEdit(initial.doc.name);
   await submit("전환 조건");
   const detached = await read();
   assert.equal(detached.doc.id,initial.doc.id);
   assert.equal(detached.doc.name,"출력 상한");
-  assert.equal(detached.primaryNote.name,"전환 조건");
-  assert.equal(detached.body,initial.body);
+  const migrated=detached.extras[0];
+  assert.equal(migrated.title,"전환 조건");
+  assert.equal(migrated.id,await current(page));
+  assert.deepEqual(detached.extras.map(x=>x.id),[migrated.id,"simulation","supply"]);
+  assert.equal(migrated.body,initial.body);
+  assert.equal(detached.body,"");
+  assert.ok(!detached.primaryNote && !detached.doc.primaryNoteId);
   assert.equal(detached.report.state,initial.report.state);
   const header = fs.readFileSync(owner,"utf8");
-  const physical = path.join(dir, detached.primaryNote.file);
+  const physical = path.join(dir, migrated.file);
   assert.equal(header + fs.readFileSync(physical,"utf8").split(/\r?\n---\r?\n/).slice(1).join("\n---\n"),original);
   await page.locator('.markdown-host img.note-image[src^="data:image/"]').first().waitFor();
   await page.keyboard.press("Control+t");
@@ -121,14 +126,14 @@ async function expectIndependentNotes(app, dir) {
   assert.equal(await page.locator("#reader-note-dialog,dialog[open],#reader-note-name").count(),0);
   assert.equal(await tab.locator("span").innerText(),"새 문서");
   const id=await current(page);
-  assert.ok(id && !["c","simulation","supply",detached.primaryNote.id].includes(id));
+  assert.ok(id && !["c","simulation","supply",migrated.id].includes(id));
   assert.equal((await read()).extras.find(note=>note.id===id)?.title,"새 문서");
   await screenshot(page,"create-note");
   await tab.locator("span").click();
   await labelEdit("새 문서");
   await page.keyboard.insertText("비상 운전");
-  await page.locator(noteSelector("c")+" span").click();
-  await selected(page,"c");
+  await page.locator(noteSelector(migrated.id)+" span").click();
+  await selected(page,migrated.id);
   await page.locator(noteSelector(id)+" span").click();
   await selected(page,id);
   assert.equal(await name.count(),0);
@@ -143,15 +148,16 @@ async function expectIndependentNotes(app, dir) {
   const extra=updated.extras.find(note=>note.id===id);
   assert.equal(extra.title,"비상 운전 기록");
   assert.equal(extra.body,"## 시험 조건");
-  assert.equal(updated.primaryNote.id,detached.primaryNote.id);
-  assert.equal(updated.body,initial.body);
+  assert.equal(updated.extras[0].id,migrated.id);
+  assert.equal(updated.extras[0].body,initial.body);
+  assert.equal(updated.body,"");
   // No focus() between committing the result and typing. The selected
   // Markdown occurrence must receive the text, even on the other tab.
   const search=page.locator("#palette-query");
   const contents=async()=> (await read()).extras.find(note=>note.id===id)?.body;
   for(const [term,insert,click] of [["시험 조건"," 충족",true],["시험 조건 충족"," 여부",false]]){
     await page.keyboard.press("Control+1");
-    await selected(page,"c");
+    await selected(page,migrated.id);
     await page.keyboard.press("Control+f");
     await search.fill(term);
     const result=page.locator('#palette-results [data-result="'+id+'"] .palette-snippet');
@@ -173,13 +179,50 @@ async function expectIndependentNotes(app, dir) {
   assert.deepEqual(fs.readFileSync(report),evidence);
   assert.equal(await page.locator("#document-title").innerText(),"출력 상한");
   await closeReader(app, reader,true);
-  const reopened = await openReader(app);
+  const reopened = await openReader(app, undefined, {firstTabId:migrated.id});
   await reopened.page.locator(noteSelector(id)).click();
   assert.equal(await reopened.page.locator(activeTab+" span").innerText(),"비상 운전 기록");
   await reopened.page.locator(".markdown-host h2").filter({hasText:"시험 조건 충족 여부"}).waitFor();
-  assert.equal(await reopened.page.locator(noteSelector("c")+" span").innerText(),"전환 조건");
+  assert.equal(await reopened.page.locator(noteSelector(migrated.id)+" span").innerText(),"전환 조건");
+  assert.equal(await reopened.page.locator(noteSelector("c")).count(),0);
   await screenshot(reopened.page,"independent-notes");
   await escapeWindow(app,reopened);
+}
+
+async function expectEmptyOwner(app) {
+  // Only the disposable fixture is changed, before opening it in the app.
+  const dir=fixture("F16-empty-"+app.pid);
+  const file=path.join(dir,"요소","증기터빈.md");
+  const header=fs.readFileSync(file,"utf8").match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/)[0];
+  fs.writeFileSync(file,header);
+  await selectFolder(app,dir);
+  await app.page.locator("[data-list=t]").click();
+  const open=firstTabId=>openReader(app,"#rg-inspect-body [data-node-open=t]",{
+    id:"t",name:"증기터빈",firstTabId,
+  });
+  const reader=await open(null), {page}=reader;
+  assert.ok(await page.locator("#body-edit").isDisabled());
+  await page.keyboard.press("F2");
+  assert.equal(await page.locator("#reader-note-name").count(),0);
+  await screenshot(page,"no-linked-notes");
+  await page.keyboard.press("Control+t");
+  await page.locator(".cm-content:focus").waitFor({timeout:8000});
+  const id=await current(page);
+  assert.ok(id && id!=="t");
+  assert.equal(await page.locator("#document-tabs [role=tab]").count(),1);
+  await page.keyboard.insertText("첫 문서의 내용");
+  await page.keyboard.press("F2");
+  await page.locator("#reader-note-name").fill("운전 조건");
+  await page.keyboard.press("Enter");
+  await page.locator(activeTab+" span").filter({hasText:"운전 조건"}).waitFor();
+  await closeReader(app,reader,true);
+  const next=await open(id);
+  await next.page.locator(".markdown-host").filter({hasText:"첫 문서의 내용"}).waitFor();
+  assert.equal(await next.page.locator("#document-tabs [role=tab]").count(),1);
+  assert.equal(await next.page.locator(activeTab+" span").innerText(),"운전 조건");
+  assert.equal(fs.readFileSync(file,"utf8"),header);
+  await screenshot(next.page,"one-linked-note");
+  await escapeWindow(app,next);
 }
 
 async function expectCaptionAfterReload(app) {
@@ -833,5 +876,6 @@ single("F16.READING", async (app, row) => {
   await third.page.locator(".markdown-host").filter({hasText:"Esc 직전 입력"}).waitFor();
   await closeAfterTyping(app, third, dir, false);
   await expectIndependentNotes(app,dir);
+  await expectEmptyOwner(app);
   assert.deepEqual(errors, []);
 });

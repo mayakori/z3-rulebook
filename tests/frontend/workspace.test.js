@@ -327,7 +327,7 @@ test("the node's own prose and linked definition have separate document targets"
   const folder = { ...data(), project: "node" };
   folder.docs[0] = {
     ...nodes[0],
-    notes:["primary"],primaryNoteId:"primary",
+    notes:["guide"],
     intro: {
       definition: "기본 정의",
       description: "설명",
