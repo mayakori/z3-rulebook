@@ -11,7 +11,7 @@
   width: 16px;
   height: 16px;
 }
-#rg-workbench .show-recent > :is(.filter, #list-place, #rg-lib) {
+#rg-workbench .show-recent > :is(#list-place, #rg-lib) {
   display: none;
 }
 #rg-workbench #recent-panel {

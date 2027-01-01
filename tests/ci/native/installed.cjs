@@ -6,7 +6,7 @@ const { spawn } = require("node:child_process");
 const { setTimeout: delay } = require("node:timers/promises");
 const { randomUUID } = require("node:crypto");
 const { scenario, check, startPair, end, replaceFile, selectNode } = require("./checks.cjs");
-const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, selectFolder, state, wait, waitForView } = require("./native.cjs");
+const { base, alive, children, checkedDialog, fixture, fmt, note, post, ps, selectFolder, state, checkWorkspaceSearch, wait, waitForView } = require("./native.cjs");
 const { chromium } = require(path.resolve("A/tests/frontend/node_modules/playwright-core"));
 const ffi = require(path.resolve("A/tests/frontend/node_modules/koffi"));
 const user = ffi.load("user32.dll"), kernel = ffi.load("kernel32.dll");
@@ -207,7 +207,7 @@ async function run(row, tracked) {
   await b.page.mouse.down();
   await b.page.mouse.move(x+39,y+21,{steps:5});
   await b.page.mouse.up();
-  await b.page.locator("#find").fill("증기");
+  await checkWorkspaceSearch(b.page);
   await b.page.locator("[data-camera=in]").click();
   const bBefore = await state(b);
   assert.notDeepEqual(aBefore.nodes, bBefore.nodes);
@@ -290,10 +290,8 @@ async function run(row, tracked) {
   }));
   assert.deepEqual(row.restored,row.folders);
   // Skipping startup focus must not make the additional window non-interactive.
-  const search = tabs[1].locator("#find");
-  await search.click({timeout:3000});
-  await tabs[1].keyboard.press("x");
-  assert.equal(await search.inputValue({timeout:3000}), "x");
+  tabs[1].setDefaultTimeout(3000);
+  await checkWorkspaceSearch(tabs[1]);
   row.restoredChildInput = true;
   await gone(sibling);
   await gone(restored);

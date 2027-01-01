@@ -37,11 +37,13 @@ single("F05.KEYS", async (app, row) => {
   const page = app.page;
   const active = page.locator("[data-el=t].rg-active");
   const board = page.locator("#rg-board");
-  const filter = page.locator("#find");
+  await page.keyboard.press("Control+f");
+  const filter = page.locator('#command-palette[data-mode="find"] #palette-query');
   await filter.fill("증기");
   await filter.press("Backspace");
   row.filter = await filter.inputValue();
   assert.equal(row.filter, "증");
+  await filter.press("Escape");
   assert.equal(await active.count(), 1);
   await board.focus();
   row.composing = await board.evaluate((el) =>

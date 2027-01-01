@@ -27,6 +27,7 @@ const getClass = lib.func("int __stdcall GetClassNameW(void*, void*, int)");
 const getText = lib.func("int __stdcall GetWindowTextW(void*, void*, int)");
 const ctrlId = lib.func("int __stdcall GetDlgCtrlID(void*)");
 const isVisible = lib.func("int __stdcall IsWindowVisible(void*)");
+const getAncestor = lib.func("void* __stdcall GetAncestor(void*, uint32)");
 const isEnabled = lib.func("int __stdcall IsWindowEnabled(void*)");
 const post = lib.func("int __stdcall PostMessageW(void*,uint32,uintptr_t,intptr_t)");
 const setText = lib.func(
@@ -61,6 +62,24 @@ function children(owner, parent = null, deep = false) {
 }
 function fmt(h) {
   return String(kof.address(h));
+}
+// During a sibling rebuild a window encountered while enumerating the desktop
+// can disappear before FindWindowExW advances from it. Inspect the exact
+// top-level window bound at launch, without reopening or switching desktops.
+function assertPeerWindow(s) {
+  assert.ok(s.handle, "recorded peer handle missing");
+  const hwnd = fmt(s.handle);
+  global.checkDesktop("peer window", s.handle, s.pid, {tag:s.tag, hwnd});
+  const root=getAncestor(s.handle,2); // GA_ROOT
+  assert.ok(root,"peer top-level window missing");
+  assert.equal(fmt(root),hwnd,"peer window is no longer top-level");
+  assert.ok(isVisible(s.handle),"peer window is hidden");
+  const buf=Buffer.alloc(1024);
+  const length = getText(s.handle, buf, 512);
+  assert.ok(length > 0 && length < 511, "peer title is absent or truncated");
+  const title = buf.toString("utf16le", 0, length * 2);
+  assert.ok(title.includes(s.tag),"peer task label changed");
+  assert.equal(title,s.title,"peer native title changed");
 }
 const hash = (f) => createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 const stamp = () => new Date().toISOString();
@@ -466,6 +485,19 @@ async function cleanup() {
     }
   }
 }
+async function checkWorkspaceSearch(page) {
+  const nodes = page.locator("#rg-lib [data-list]");
+  const before = await nodes.count();
+  assert.equal(await page.locator("#find, #library input[type=search]").count(), 0);
+  await page.keyboard.press("Control+f");
+  const field = page.locator('#command-palette[data-mode="find"] #palette-query');
+  await field.fill("증기");
+  assert.equal(await field.inputValue(), "증기");
+  assert.equal(await nodes.count(), before);
+  await field.press("Escape");
+  await page.locator("#command-palette:not([data-open])").waitFor({state:"attached"});
+  assert.equal(await page.locator("#palette-query").inputValue(), "");
+}
 async function state(s) {
   return s.page.evaluate(() => ({
     folder: document.querySelector("#folder").textContent,
@@ -481,7 +513,8 @@ async function state(s) {
       n.style.top,
     ]),
     camera: document.querySelector("#rg-world").style.transform,
-    filter: document.querySelector("#find").value,
+    query: document.querySelector("#palette-query").value,
+    folded: [...document.querySelectorAll('#rg-lib [data-group][aria-expanded="false"]')].map(el=>el.dataset.group),
   }));
 }
 function fixture(n, example = "발전 설비 예시") {
@@ -492,6 +525,7 @@ function fixture(n, example = "발전 설비 예시") {
 }
 module.exports = {
   base,
+  assertPeerWindow,
   boot,
   attach,
   checkedDialog,
@@ -509,6 +543,7 @@ module.exports = {
   ps,
   selectFolder,
   state,
+  checkWorkspaceSearch,
   snapshot,
   note,
   fmt,

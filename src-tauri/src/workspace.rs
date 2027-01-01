@@ -35,6 +35,9 @@ struct Folder {
     watcher: Option<notify::RecommendedWatcher>,
     unavailable: bool,
     personal: Option<personal::Store>,
+    // F04 has no registered profile. Only the per-folder canvas collection
+    // may use its machine-local store, never the window's live tab state.
+    local_canvases: Option<personal::Store>,
 }
 
 fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
@@ -216,6 +219,15 @@ impl LastFolder {
 
 impl Folder {
     fn personal(&self) -> Value {
+        if let Some(store) = &self.local_canvases {
+            let view = store.view();
+            return json!({
+                "available":false, "canvasesLocal":true,
+                "canvases":view["canvases"], "canvasesReadOnly":view["canvasesReadOnly"],
+                "canvasRevision":view["canvasRevision"],
+                "notice":format!("캔버스는 이 PC에 저장 · 다른 개인 설정은 임시로 유지합니다. {}",view["notice"].as_str().unwrap_or("")).trim()
+            });
+        }
         self.personal
             .as_ref()
             .map(personal::Store::view)
@@ -295,6 +307,7 @@ impl Folder {
             revision: 1,
             unavailable: false,
             personal: None,
+            local_canvases: None,
         })
     }
 
@@ -743,9 +756,10 @@ impl Workspace {
         }
         target.validate()?;
         let selected = Self::scoped_root(target.path.clone(), scope)?;
-        let folder = Folder::open(selected, Some(target.clone()))?;
+        let mut folder = Folder::open(selected, Some(target.clone()))?;
         if let Some(session) = session {
             session.selected(&target)?;
+            folder.local_canvases = Some(personal::Store::development(&folder.root, session.local_root()));
         }
         let view = folder.view();
         *state = Some(folder);
@@ -811,9 +825,24 @@ impl Workspace {
         let store = state
             .as_mut()
             .filter(|f| f.id == project && !f.unavailable)
-            .and_then(|f| f.personal.as_mut())
+            .and_then(|f| {
+                if matches!(&change, personal::Change::Canvases(_)) {
+                    f.personal.as_mut().or(f.local_canvases.as_mut())
+                } else {
+                    f.personal.as_mut()
+                }
+            })
             .ok_or("현재 폴더의 프로필을 확인해 주세요.")?;
         store.save(change)
+    }
+    fn canvas_directory(&self, project: &str, entry: Option<&str>) -> Result<PathBuf, String> {
+        let state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let folder = state.as_ref().filter(|f| f.id == project && !f.unavailable)
+            .ok_or("현재 데이터 폴더를 확인해 주세요.")?;
+        validate_binding(folder)?;
+        let store = folder.personal.as_ref().or(folder.local_canvases.as_ref())
+            .ok_or("캔버스 저장소를 사용할 수 없습니다.")?;
+        store.canvas_directory(entry)
     }
     pub fn forget(&self, label: &str) {
         if let Ok(mut readers) = self.readers.lock() {
@@ -1025,6 +1054,58 @@ pub async fn save_personal(
     tauri::async_runtime::spawn_blocking(move || window.state::<Workspace>().save(&project, change))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn open_canvas_folder(
+    window: WebviewWindow,
+    project: String,
+    entry: Option<String>,
+) -> Result<(), String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = window.state::<Workspace>().canvas_directory(&project, entry.as_deref())?;
+        #[cfg(all(windows, feature = "desktop", not(test)))]
+        if std::env::var_os("RULEGRAPH_CI_DATA_ROOT").is_none() {
+            return open_in_explorer(dir);
+        }
+        let _ = dir;
+        Err("현재 환경에서는 파일 탐색기를 열 수 없습니다.".into())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(all(windows, feature = "desktop", not(test)))]
+fn open_in_explorer(dir: PathBuf) -> Result<(), String> {
+    use windows::{
+        core::{w, HSTRING, PCWSTR},
+        Win32::{
+            System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE},
+            UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        },
+    };
+    const ERROR: &str = "Windows 파일 탐색기를 열지 못했습니다.";
+    // Shell extensions require STA. Do not pass a command line, a path
+    // from the webview, or a canvas document to the system shell.
+    std::thread::Builder::new().spawn(move || {
+        if !dir.is_dir() || dir.canonicalize().map_err(|_|ERROR)? != dir {
+            return Err(ERROR.to_string());
+        }
+        let path = match dir.to_str().and_then(|p|p.strip_prefix(r"\\?\")) {
+            Some(p) if p.starts_with(r"UNC\") => HSTRING::from(format!(r"\\{}", &p[4..])),
+            Some(p) if p.as_bytes().get(1) == Some(&b':') => HSTRING::from(p),
+            _ => HSTRING::from(dir.as_os_str()),
+        };
+        // SAFETY: path stays alive for the synchronous call. The COM
+        // apartment is initialized and released on the same private thread.
+        let result = unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+                .ok().map_err(|_|ERROR)?;
+            let result = ShellExecuteW(None, w!("open"), &path, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+            CoUninitialize();
+            result.0 as isize
+        };
+        if result > 32 { Ok(()) } else { Err(ERROR.into()) }
+    }).map_err(|_|ERROR)?.join().map_err(|_|ERROR)?
 }
 
 #[tauri::command]

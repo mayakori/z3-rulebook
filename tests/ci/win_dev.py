@@ -26,6 +26,7 @@ SUITES = {
     "F08.UNDO": "f08",
     "Q14.PINS": "q14",
     "Q15.NAV": "q15",
+    "F18.CANVASES": "f18",
     "F13.SETTINGS": "f13",
     "F15.CAPTION": "f15",
     "F09B.PALETTE": "f09b",

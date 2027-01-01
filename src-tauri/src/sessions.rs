@@ -204,6 +204,10 @@ impl Session {
         !self.restored_child || label != "main"
     }
 
+    pub(crate) fn local_root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn start(base: &Path, ticket: Option<&str>) -> Result<Startup> {
         Self::start_mode(base, ticket, true)
     }

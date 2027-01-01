@@ -60,7 +60,22 @@ function sameValue(a, b) {
 export function personalWriter({ project, personal }, update) {
   const queued = new Map(), failures = new Map();
   const saved = new Map(Object.entries(personal));
+  let canvasRevision = personal.canvasRevision ?? null;
+  let unconfirmedCanvas = null;
+  let retryingDiscard = false, discardNotice = "";
   let notice = personal.notice || "", running = null;
+  function matchesCanvasList(list) {
+    const previous = saved.get("canvases") ?? {version:1,folders:[],items:[]};
+    return sameValue(list, previous);
+  }
+  // Persist the referenced records before publishing their workspace links.
+  // Keep unrelated settings and favorites writable on a canvas failure.
+  function nextItem() {
+    if (queued.has("canvases") && !failures.has("canvases"))
+      return ["canvases",queued.get("canvases")];
+    return [...queued].find(([key])=>!failures.has(key) &&
+      !(key==="workspace" && failures.has("canvases")));
+  }
   function matchesSaved(key, value) {
     return saved.has(key) && sameValue(saved.get(key), value);
   }
@@ -81,26 +96,55 @@ export function personalWriter({ project, personal }, update) {
   }
   function status() {
     const error = failures.values().next().value;
-    update(error ? "저장 안 됨 · 종료 시 변경분이 사라집니다. " + error : notice, !!error);
+    update(error ? "저장 안 됨 · 종료 시 변경분이 사라집니다. " + error :
+      [notice,discardNotice].filter(Boolean).join(" "), !!error);
   }
   async function drain() {
     while (true) {
-      const item = [...queued].find(([key]) => !failures.has(key));
+      const item = nextItem();
       if (!item) break;
       const [key, value] = item;
       queued.delete(key);
+      const discarding = key === "canvases" && retryingDiscard;
+      if (discarding) retryingDiscard = false;
       try {
-        const result = await invoke("save_personal", { project, change: { [key]: value } });
+        if (key === "canvases" && unconfirmedCanvas && unconfirmedCanvas !== value) {
+          const checkpoint = await invoke("save_personal", {
+            project,
+            change: {canvases: {...unconfirmedCanvas, ifMatch: canvasRevision, checkOnly: true}},
+          });
+          canvasRevision = checkpoint?.canvasRevision ?? canvasRevision;
+        }
+        // Coalesced edits must build on the last completed write, not on the
+        // revision that was current when the user started typing.
+        const payload = key === "canvases" ? { ...value, ifMatch: canvasRevision } : value;
+        if (key === "canvases") unconfirmedCanvas = value;
+        const result = await invoke("save_personal", { project, change: { [key]: payload } });
+        if (key === "canvases") {
+          unconfirmedCanvas = null;
+          discardNotice = "";
+          canvasRevision = result?.canvasRevision ?? canvasRevision;
+        }
         saved.set(key, value);
         if (result?.notice != null) notice = result.notice;
       } catch (err) {
-        // The write may have committed before the reply was lost. Only a fresh
-        // snapshot for this project can confirm an edit or a return to the old value.
-        await confirmSaved(key);
-        if (!queued.has(key)) queued.set(key, value);
-        failures.set(key, String(err));
+        // A later edit or acknowledgement may have changed either side of
+        // the comparison while this request waited for an IPC response.
+        if (discarding && matchesCanvasList(value) &&
+            (!queued.has(key) || matchesCanvasList(queued.get(key)))) {
+          // No local library edit is left. A stale revision must not block the
+          // surviving tabs or be replaced with the other window's revision.
+          queued.delete(key);
+          unconfirmedCanvas = null;
+          discardNotice = "저장 취소를 확인하지 못했습니다. 폴더를 다시 열어 캔버스 목록을 확인하세요.";
+        } else {
+          if (key !== "canvases") await confirmSaved(key);
+          if (!queued.has(key)) queued.set(key, value);
+          failures.set(key, String(err));
+        }
       }
-      if (queued.has(key) && matchesSaved(key, queued.get(key))) {
+      if (!(key === "canvases" && unconfirmedCanvas) && queued.has(key) &&
+          matchesSaved(key, queued.get(key))) {
         queued.delete(key);
         failures.delete(key);
       }
@@ -109,15 +153,18 @@ export function personalWriter({ project, personal }, update) {
     status();
   }
   function start() {
-    if (!running && queued.size > failures.size) running = drain();
+    if (!running && nextItem()) running = drain();
     else if (!running) status();
     return running;
   }
   status();
   return {
+    failed: key => failures.has(key),
+    hasCanvas: id => !!saved.get("canvases")?.items?.some(item=>item.id===id),
     edit(key, value) {
       queued.set(key, value);
-      if (failures.has(key) && matchesSaved(key, value)) {
+      if (!(key === "canvases" && unconfirmedCanvas) && failures.has(key) &&
+          matchesSaved(key, value)) {
         failures.delete(key);
         queued.delete(key);
       }
@@ -125,6 +172,13 @@ export function personalWriter({ project, personal }, update) {
     },
     retry() {
       failures.clear();
+      return start();
+    },
+    retryAfterDiscard() {
+      // Retrying a workspace failure must never discard a separate rename.
+      if (failures.has("canvases")) retryingDiscard = true;
+      failures.delete("canvases");
+      failures.delete("workspace");
       return start();
     },
     async flush() {

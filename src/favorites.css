@@ -1,9 +1,16 @@
 /* Q14 uses the existing left pane and the reader's text coordinate system. */
+#rg-workbench .library-toolbar {
+  container: library-toolbar / inline-size;
+  display: flex;
+  flex: none;
+  background: var(--surface);
+  border-bottom: var(--hair);
+}
 #rg-workbench #library-nav {
   display: flex;
   align-items: center;
-  border-bottom: var(--hair);
-  flex: none;
+  flex: 1;
+  min-width: 0;
 }
 #rg-workbench #library-tabs {
   flex: 1;
@@ -31,21 +38,13 @@
   background: var(--wash);
   box-shadow: inset 0 -2px var(--main);
 }
-#rg-workbench.workspace .filter {
-  display: flex;
-  align-items: center;
-  padding: 4px;
-  gap: 4px;
+@container library-toolbar (width < 116px) {
+  #rg-workbench.workspace #list-select { flex-basis: 20px }
+  #rg-workbench #library-tabs button { padding-inline: 0; letter-spacing: -0.055em }
+  #rg-workbench #library-tabs.compact-recent #recent-tab .rg-i { width: 14px }
 }
-#rg-workbench.workspace .filter #find {
-  flex: 1;
-  min-width: 0;
-}
-#rg-workbench.workspace .filter #list-select {
-  flex: none;
-  padding-inline: 4px;
-}
-#rg-workbench .show-favorites > :is(h2, .filter, #list-place, #rg-lib) {
+#rg-workbench :is(.show-favorites,.show-recent) #list-select,
+#rg-workbench .show-favorites > :is(h2, #list-place, #rg-lib) {
   display: none;
 }
 #rg-workbench #favorite-panel {

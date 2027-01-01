@@ -5,7 +5,7 @@ const ipc = mount("workspace.html", "main");
 await import("../../src/workspace.js");
 const common = await import("../../src/common.js");
 const board = find("#rg-board");
-const filter = find("#find");
+const input = find("#palette-query");
 const open = { project: "power", id: "c" };
 const press = (el, key, opts = {}) => {
   const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...opts });
@@ -38,7 +38,7 @@ async function load(project, keybindings) {
 afterEach(() => {
   vi.restoreAllMocks();
   find("#help-sheet").removeAttribute("open");
-  filter.value = "";
+  if (document.activeElement===input) press(input,"Escape");
 });
 
 test("F05 plain F fits the sheet without intercepting typing and respects remapping", async () => {
@@ -60,8 +60,9 @@ test("F05 plain F fits the sheet without intercepting typing and respects remapp
   find("[data-camera=in]").click();
   const enlarged = transform();
   expect(enlarged).not.toBe(fitted);
-  filter.focus();
-  expect(press(filter, "f")).toBe(false);
+  input.focus();
+  expect(press(input, "f")).toBe(false);
+  press(input,"Escape");
   board.focus();
   // F09-B consumes Ctrl+F for read-only search. It must never fit the graph.
   expect(press(board, "f", { ctrlKey: true })).toBe(true);
@@ -118,10 +119,16 @@ test("Q14 Ctrl+B and the footer toggle fully hide the library while preserving t
   expect(button.hidden).toBe(false);
   expect(button.getAttribute("aria-controls")).toBe("library");
   expect(button.closest("#library")).toBeNull();
-  filter.value = "터빈";
-  filter.dispatchEvent(new Event("input"));
-  filter.focus();
-  expect(toggle(filter)).toBe(false);
+  find("#rg-lib [data-group]").click();
+  expect(find("#rg-lib [data-group]").ariaExpanded).toBe("false");
+  expect(press(board, "f", { ctrlKey:true })).toBe(true);
+  input.value = "터빈";
+  input.dispatchEvent(new Event("input"));
+  expect(toggle(input)).toBe(false);
+  expect(input.value).toBe("터빈");
+  expect(find("#palette-results [data-result=t]")).toBeTruthy();
+  expect(find("#palette-results [data-result=o]")).toBeNull();
+  press(input,"Escape");
   find("#favorites-tab").click();
   expect(toggle(find("#favorites-tab"), { isComposing: true })).toBe(false);
   expect(library.hidden).toBe(false);
@@ -136,9 +143,9 @@ test("Q14 Ctrl+B and the footer toggle fully hide the library while preserving t
   expect(button.getAttribute("aria-expanded")).toBe("true");
   expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
   find("#elements-tab").click();
-  expect(filter.value).toBe("터빈");
+  expect(find("#rg-lib [data-group]").ariaExpanded).toBe("false");
   expect(find("[data-list=t]")).toBeTruthy();
-  expect(find("[data-list=o]")).toBeNull();
+  expect(find("[data-list=o]").closest(".rg-entries").hidden).toBe(true);
   expect(find("[data-el=t].rg-active")).toBeTruthy();
   expect(toggle()).toBe(true);
   expect(toggle()).toBe(true);
@@ -172,8 +179,9 @@ test("F05 board Delete respects IME modifiers consumption repeat and selection",
   board.addEventListener("keydown", (e) => e.preventDefault(), { once: true, capture: true });
   press(board, "Delete");
   expect(find("[data-el=t].rg-active")).toBeTruthy();
-  filter.focus();
-  expect(press(filter, "Backspace")).toBe(false);
+  input.focus();
+  expect(press(input, "Backspace")).toBe(false);
+  press(input,"Escape");
   expect(find("[data-el=t].rg-active")).toBeTruthy();
   board.focus();
   expect(press(board, "Backspace")).toBe(true);
@@ -249,8 +257,9 @@ test("F05 switches folder bindings without leaking aliases or reinstalling zoom"
   find("[data-camera=reset]").click();
   expect(press(board, "F8")).toBe(true);
   expect(find(".rg-ratio").textContent).toBe("115%");
-  filter.focus();
-  expect(press(filter, "j")).toBe(false);
+  input.focus();
+  expect(press(input, "j")).toBe(false);
+  press(input,"Escape");
   expect(find("[data-el=t]")).toBeTruthy();
   board.focus();
   expect(press(board, "j")).toBe(true);
@@ -272,10 +281,11 @@ test("F05 typing wins over custom zoom letters without losing standard zoom chor
     { command: "app.zoomIn", key: "J" },
     { command: "app.zoomReset", key: "Backspace" },
   ]);
-  filter.focus();
-  expect(press(filter, "j")).toBe(false);
-  expect(press(filter, "Backspace")).toBe(false);
-  expect(press(filter, "-", { ctrlKey: true })).toBe(true);
+  input.focus();
+  expect(press(input, "j")).toBe(false);
+  expect(press(input, "Backspace")).toBe(false);
+  expect(press(input, "-", { ctrlKey: true })).toBe(true);
+  press(input,"Escape");
   await vi.waitFor(() => expect(zoom()).toEqual([["set_app_zoom", { percent: 90 }]]));
   board.focus();
   expect(press(board, "j")).toBe(true);
