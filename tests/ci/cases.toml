@@ -1949,3 +1949,20 @@ cases = [
   { key="SNAP", test="F13 snap application errors survive file saves and retry without rewriting", input="스냅 기본값 로드 후 22px 적용 실패, 파일 저장 성공", expected="적용 오류를 표시하고 스냅만 재시도" },
   { key="DEV_ZOOM", test="F13 development zoom keeps applied values and blocks exit and folder changes until saved", input="190% 적용 뒤 개발판 저장 실패, 폴더 변경과 종료 후 재시도", expected="배율은 유지하고 저장 전 이탈 차단, 재적용 없이 메인에서 저장" },
 ]
+
+[[behavior]]
+id = "D13"
+scope = "F01"
+runner = "pytest"
+source = "tests/cd/test_local.py"
+dependencies = ["tests/cd/local.py","tests/cd/hooks.nsh","tests/ci/native/cd.cjs"]
+decisions = ["Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+given = "로컬 후보 모의 파일과 격리 측정값"
+keep = "실제 배포 승인과 구분한다."
+cases = [
+  { key="IDENTITY", test="test_package_inventory", input="교체·삭제·추가", expected="전체 파일 대조 실패" },
+  { key="ZIP", test="test_portable_archive", input="경로 이탈·중복·추가", expected="압축 해제 전 차단" },
+  { key="GATE", test="test_local_gate", input="시간 경계·잔존·누락", expected="실패와 미검증 구분" },
+  { key="MARKER", test="test_nsis_marker", input="Tauri 패키지 표시 0·1·2개", expected="단일 표시의 정해진 변경만 인정" },
+  { key="HOOKS", test="test_installer_commands", input="설치·제거 명령 없음", expected="메뉴 명령 누락 거부" },
+]

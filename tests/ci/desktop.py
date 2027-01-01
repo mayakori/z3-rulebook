@@ -164,6 +164,7 @@ def start_driver(node, command, root, si, child):
 
 def run(root, dest, case, executable=None):
     if case not in {
+        "cd",
         "shared",
         "rebuild",
         "kill",

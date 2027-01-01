@@ -61,6 +61,10 @@ uv run --locked python -I -B -X utf8 docs/examples/verify_z3.py "docs/examples/Z
 
 단일 Markdown 파일은 4 MiB, 검증 결과는 16 MiB, 로컬 이미지(PNG·JPEG·GIF·WebP)는 개별 12 MiB, 상세 창 합계 24 MiB까지 읽습니다. 링크된 외부 디렉터리, 원격 이미지, 원본의 HTML 실행은 허용하지 않습니다. 일반 메모와 `.git`, `.gamerules`, `.lake`, `.obsidian`, `node_modules` 내부 파일은 노드 목록에서 제외합니다.
 
+### Windows x64 설치판과 포터블판
+
+깨끗한 작업 브랜치의 루트에서 `uv run --locked python -m tests.cd.local`을 실행하면 Z3 Rulebook 설치 EXE와 포터블 ZIP을 만들고 격리 실행을 검사합니다. [D13 실행 조건과 결과 판정](docs/D13.md#로컬-후보-만들기)을 확인하세요. 로컬 검증용 무서명 후보이며 설치·게시하지 않습니다.
+
 ### 배포용 독립 실행 파일
 
 배포용 `.harness\Rulegraph-Barebone.exe`는 아래 명령으로 만듭니다. 빌드 당시의 화면 코드를 포함하며 개발 서버에 연결하지 않습니다.

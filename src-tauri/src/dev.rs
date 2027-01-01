@@ -140,6 +140,11 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
         .initialization_script("window.__RULEGRAPH_CONTROL__ = 2;");
     #[cfg(all(windows, feature = "desktop", not(test)))]
     if let Some(script) = app.try_state::<crate::sessions::StartupScript>() {
+        let builder = if let Some(data) = crate::sessions::portable_data() {
+            builder.data_directory(data.join("WebView2"))
+        } else {
+            builder
+        };
         return builder.title(title).initialization_script(&script.0);
     }
     let Some(profile) = app.try_state::<Profile>() else {
