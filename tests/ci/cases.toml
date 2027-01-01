@@ -1,4 +1,6 @@
 # Q28 · stable behavior and boundary IDs. Each selector is the exact runner name.
+# Jenkins compares test names as well as IDs. For the former list filter, keep
+# the original selectors and describe the current Ctrl+F behavior in each case.
 # 저장·IPC 작업은 docs/D11.md의 plan으로 기준을 받고 해당 사례에 covers를 붙인다.
 schema = 1
 [targets]
@@ -481,7 +483,7 @@ cases = [
   { key="AMBIGUITY", test="Q14 identical text keeps the chosen line while a deleted suffix cannot hijack a pin", input="같은 문장 두 번과 삭제된 문장 끝", expected="무수정 시 원래 열, 단서 부족 시 위치 유실" },
   { key="READONLY", test="Q14 partial recovery never queues a stale snapshot during folder switching", input="고정 파일 손상과 원본 이름 변경", expected="남은 항목 읽기 허용, 저장 요청 0건, 폴더 전환 가능" },
   { key="CASCADE", test="Q14 cascading relocation collisions keep every original key unique", input="두 지점의 유실 좌표에 다른 위치가 겹침", expected="세 고정의 고유 위치 보존, 단독 해제 가능" },
-  { key="COMPACT", test="Q14 compact tabs retain a single heading and selection without a local search row", input="요소와 즐겨찾기의 제목과 다중 선택 버튼, 하위 폴더 접기·펼치기와 탭 왕복", expected="탭·분류·폴더 제목에 개수 없음, 검색 행 없이 상단에 다중 선택 유지, 상단 폴더 추가 버튼이나 빈 자리 없음" },
+  { key="COMPACT", test="Q14 compact tabs retain a single element heading and keep both source controls accessible", input="요소와 즐겨찾기의 제목과 다중 선택 버튼, Ctrl+F, 하위 폴더 접기·펼치기와 탭 왕복", expected="탭·분류·폴더 제목에 개수 없음, 별도 검색 행 없이 상단 검색과 다중 선택에 접근, 상단 폴더 추가 버튼이나 빈 자리 없음" },
   { key="TRAIL", test="Q14 a slow favorites redraw cannot turn a library drag into a click", input="목록 재정렬 뒤 700ms 지연된 후속 클릭 및 다음 누르기", expected="원래 제스처의 클릭은 무시하고 새 입력만 한 번 처리" },
   { key="THREE_TABS", test="Q14 three tabs use actual text fit and keep both list names when space is tight", input="같은 창에서 탭 본문 폭 부족과 복구", expected="요소·즐겨찾기 이름 유지, 필요할 때만 최근 방문 시계 표시" },
   { key="ROOT_MENU", test="Q14 the favorites tab menu can create the first folder without a toolbar button", input="빈 즐겨찾기 탭에서 우클릭, Shift+F10, 읽기 전용 재열기", expected="상단 추가 버튼 없이 최상위 폴더 생성, 읽기 전용에서는 변경 금지" },
@@ -720,7 +722,7 @@ cases = [
   { key = "SCROLL", test = "F07 an unchanged scan preserves the scroll target before pointer down", input = "분류 접기와 드래그 사이에 같은 문서와 보고서를 재수신하고, 상위 폴더명·경고를 변경한 뒤 드롭 후 보고서 변경", expected = "상위 폴더명·경고는 갱신하고 스크롤 대상과 분류 포커스 보존, 드롭 좌표와 새 문제 표시 반영" },
   { key = "CANCEL", test = "F07 cancel blur lost capture outside drops and project changes leave no edits", input = "Esc·취소·캡처 해제·창 이탈·외부·폴더 변경 후 늦은 포인터 해제", expected = "표시와 캡처 해제, 클릭·저장 없음" },
   { key = "POINTER", test = "F07 only the primary pointer can commit a move and a same slot is inert", input = "우클릭, 보조 포인터, 다른 포인터 해제와 제자리 이동", expected = "기본 포인터만 유효, 이동 없으면 저장 없음" },
-  { key = "FILTER", test = "F07 sorting after advanced search preserves unrelated rows and arbitrary IDs and rejects a cancelled drop", input = "고급 검색 후 특수 문자가 있는 분류·ID 이동, 드래그 취소", expected = "전체 목록 유지, 안전한 텍스트와 포커스, 뒤늦은 드롭 무효" },
+  { key = "FILTER", test = "F07 filtered sorting preserves hidden rows and arbitrary IDs and cannot leak into a new scan", input = "고급 검색 후 특수 문자가 있는 분류·ID 이동, 드래그 취소와 원본 재조회", expected = "검색 결과 밖의 행과 폴더 유지, 안전한 텍스트와 포커스, 취소 또는 원본 제거 뒤 늦은 드롭 무효" },
   { key = "SHIFT", test = "F07 Shift toggles centres and keeps shared neighbours and independent cards", input = "Alt·일반 클릭 후 공유 이웃 두 중심을 Shift로 추가·해제, 재열기", expected = "일반·Alt 계약 유지, 다른 중심의 이웃과 독립 노드 유지" },
   { key = "CTRL", test = "F07 Ctrl previews a list drop collision and cancels or commits it without changing the camera", input = "목록에서 겹치는 곳으로 끌고 Ctrl 전환, 취소·드롭", expected = "목록 드롭 충돌만 미리 밀고 취소 시 원위치, 시점 유지" },
   { key = "RESTORE", test = "F07 personal order survives search rename missing IDs conflicts and switching folders", input = "재정렬 후 검색, 다른 폴더, 중복·삭제·이름 변경 후 재열기", expected = "ID별 순서와 접기 복원, 새 노드 추가, 충돌 ID 비활성" },
@@ -1325,7 +1327,7 @@ cases = [
   { key="ORDER", test="F07 batch reorder preserves list order, cross-category membership and original source", input="비연속 행 두 개를 역순 선택 후 타 분류로 끌기", expected="원래 순서대로 같은 묶음으로 이동 후 저장·복원" },
   { key="ALT", test="F07 multi-row Alt movement keeps focus and undo restores one order change", input="Alt+방향키와 Ctrl+Z·Y로 목록 안과 경계 이동", expected="포커스와 선택 유지, 한 단계 되돌리기" },
   { key="DROP", test="F07 a batch drop anchors the grabbed row and cancels without partial placement", input="두 행을 캔버스에 끌어 취소한 뒤 다시 놓기", expected="첫 시도 쓰기 0건, 두 번째 놓은 좌표에 잡은 행 배치, 카드 간격 유지" },
-  { key="VISIBLE", test="F07 list multi mode skips folded or conflicting rows and preserves picks across advanced search", input="접힘·충돌·검색이 있는 목록에서 전체 선택과 Enter", expected="보이는 정상 행으로 선택하고 고급 검색 뒤에도 두 항목 함께 배치" },
+  { key="VISIBLE", test="F07 list multi mode skips folded or conflicting rows and keeps valid picks across a filter", input="접힘·충돌·검색이 있는 목록에서 전체 선택과 Enter", expected="보이는 정상 행으로 선택하고 고급 검색 뒤에도 두 항목 함께 배치" },
   { key="CANCEL", test="F07 list selection does not leak across projects or survive a deleted drag target", input="선택한 대상 삭제 및 프로젝트 전환", expected="드래그 전체 취소, 유효 선택만 유지하고 새 폴더에는 전파 없음" },
 ]
 
@@ -1746,7 +1748,7 @@ cases = [
   { key = "FIT", test = "F05 plain F fits the sheet without intercepting typing and respects remapping", input = "확대 후 F, 검색창과 조합 입력·보조키, J 재지정과 해제", expected = "기본 F만 화면에 맞추고 Ctrl+F는 고급 검색만 실행, 선택과 앱 배율 유지, 문자 입력·개인 설정 우선, 도움말에 현재 키 반영" },
   { key = "F07_ACTIVE_KEYS", test = "F07 help shows only the active fit and history shortcuts after collisions", input = "앱 배율에 Ctrl+Z, Ctrl+Y, F를 지정하고 Ctrl+Z 입력과 도움말 확인", expected = "앱 확대 실행, 화면 맞춤과 취소는 미지정, 다시 실행에는 Ctrl+Shift+Z만 표시" },
   { key = "TOGGLE", test = "F05 toolbar command shares one toggle with the keyboard and skips repeats", input = "검증 결과 버튼 클릭 뒤 F8과 반복, Esc", expected = "토글 3회, 메뉴에서 닫은 뒤 버튼으로 복귀, 문서 열기 0회" },
-  { key = "SIDEBAR", test = "Q14 Ctrl+B and the footer toggle preserve the active tab and folded groups", input = "검색·조합 중 Ctrl+B, 즐겨찾기에서 Ctrl+B와 반복, 하단 버튼과 단축키", expected = "사이드바·경계 함께 숨김, 초점 이동과 분류 접힘·탭·노드 선택 유지" },
+  { key = "SIDEBAR", test = "Q14 Ctrl+B and the footer toggle fully hide the library while preserving the active tab and filter", input = "검색·조합 중 Ctrl+B, 즐겨찾기에서 Ctrl+B와 반복, 하단 버튼과 단축키", expected = "사이드바·경계 함께 숨김, 초점 이동과 분류 접힘·탭·노드 선택 유지" },
   { key = "SIDEBAR_BINDING", test = "Q14 library toggle respects modal and menu ownership and the configured binding", input = "기본 키를 F8로 변경하고 검증 메뉴·도움말 전후 키와 버튼 사용", expected = "메뉴·대화상자·이전 키는 무시, 재지정한 키와 버튼으로 전환" },
 ]
 
@@ -1958,7 +1960,7 @@ keep = "사용자 입력 없이 지정한 대상에서만 처리하고 다른 �
 cases = [
   { key="GUIDE",test="F14 AI guide is available without a folder and copies only its Markdown",input="폴더 없이 도움말에서 작성 안내 열기, 복사 성공과 거절",expected="고정된 원문만 복사하고 거절 시 수동 복사를 위해 전체 선택" },
   { key="POLL",test="F14 refresh after commit waits for background poll without replaying the edit",input="자동 폴링 응답 전에 저장 후 갱신 도착",expected="화면 갱신을 순서대로 처리하고 새 상태 표시" },
-  { key="GRAPH",test="F14 advanced search and graph position use public state without changing the selected ID",input="상단 고급 검색, 분류, 노드 위치와 배율 조절",expected="기존 선택 유지와 변경된 좌표 확인" },
+  { key="GRAPH",test="F14 list filtering and graph position use public state without changing the selected ID",input="상단 고급 검색, 분류, 노드 위치와 배율 조절",expected="기존 선택 유지와 변경된 좌표 확인" },
   { key="DIALOG",test="F14 settings use the normal command and modal exclusion",input="설정 열기, 노드 조작 시도, 닫기",expected="설정 화면에서 노드 명령 차단 후 닫힘 확인" },
   { key = "STATE", test = "F14 explicit UI actions preserve unrelated nodes and report the final state", input = "특정 노드만 숨기기", expected = "나머지 선택 유지" },
   { key = "STALE", test = "F14 stale projects and unknown nodes never affect the open sheet", input = "다른 폴더 및 없는 노드", expected = "기존 배치 유지" },
@@ -2059,7 +2061,7 @@ cases = [
   { key="OPEN", test="F13 settings open uses live zoom and accepts only current reader requests", input="지난 폴더와 현재 폴더의 상세 창이 설정 열기를 요청", expected="현재 폴더에서만 메인이 적용 중인 배율로 열기" },
   { key="LIVE_ZOOM", test="F13 host forwards applied main and reader zoom to open settings", input="설정이 열린 상태에서 메인·문서 배율 변경", expected="현재 프로젝트의 적용된 배율을 설정으로 전달" },
   { key="CLOSE_CANVAS", test="F18 pending window close blocks new canvas edits and restores shortcuts after a failed close", input="저장 완료 후 창 종료 대기 중 캔버스 키와 종료 거절", expected="대기 중 새 편집 없음, 거절 후 키 복구" },
-  { key="KEEP_SHEET", test="F13 settings sync preserves F07 folded groups and undo until the sheet is replaced", input="분류 접기와 배치 후 외형·즐겨찾기·최근 방문을 따로 적용하고 마지막에 시트 교체", expected="기존 시트의 분류 접힘·배치·실행 취소를 유지하고 시트 교체 시 초기화" },
+  { key="KEEP_SHEET", test="F13 settings sync preserves F07 search and undo until the sheet is replaced", input="분류 접기와 배치 후 고급 검색 중 외형·즐겨찾기·최근 방문을 따로 적용하고 마지막에 시트 교체", expected="기존 시트의 검색어·분류 접힘·배치·실행 취소를 유지하고 시트 교체 시 초기화" },
   { key="SYNC", test="F13 personal sync replaces both writers even with unchanged keybindings", input="같은 폴더에서 단축키는 그대로 두고 외형만 교체한 뒤 저장 실패와 재시도", expected="새 외형과 두 저장 결과 모두 현재 메인에 반영" },
   { key="SNAP", test="F13 snap application errors survive file saves and retry without rewriting", input="스냅 기본값 로드 후 22px 적용 실패, 파일 저장 성공", expected="적용 오류를 표시하고 스냅만 재시도" },
   { key="DEV_ZOOM", test="F13 development zoom keeps applied values and blocks exit and folder changes until saved", input="190% 적용 뒤 개발판 저장 실패, 폴더 변경과 종료 후 재시도", expected="배율은 유지하고 저장 전 이탈 차단, 재적용 없이 메인에서 저장" },

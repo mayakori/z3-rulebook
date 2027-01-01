@@ -76,7 +76,7 @@ test("F14 opening a document requires a concrete reader receipt",async()=>{
   expect((await call("state")).placed).toEqual([]);
 });
 
-test("F14 advanced search and graph position use public state without changing the selected ID",async()=>{
+test("F14 list filtering and graph position use public state without changing the selected ID",async()=>{
   const call=await start();
   await call("node.show",{ids:["t","o"]});
   await call("selection.set",{id:"t"});
@@ -87,6 +87,9 @@ test("F14 advanced search and graph position use public state without changing t
   expect(find("#palette-query").value).toBe("석유");
   expect(find("#command-palette").dataset.mode).toBe("find");
   expect(find("#find")).toBeNull();
+  expect(find("#palette-results [data-result=o]")).toBeTruthy();
+  expect(find("#palette-results [data-result=t]")).toBeNull();
+  expect((await call("state")).selected).toEqual(["t"]);
   expect(find("[data-list=t]")).toBeTruthy();
   await call("category.set",{category:"설비",folded:true});
   const data=await call("state");

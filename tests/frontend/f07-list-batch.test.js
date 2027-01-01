@@ -22,6 +22,8 @@ const query = (text) => {
   field.dispatchEvent(new Event("input"));
   expect(field.value).toBe(text);
   expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(all("#palette-results [data-result]").map(el=>el.dataset.result)).toEqual(["e"]);
+  expect(chosen()).toEqual(["d","e"]);
   key(field,"Escape",{});
 };
 const nodes = [..."abcde"].map((id,i) => ({
@@ -201,7 +203,7 @@ test("F07 a batch drop anchors the grabbed row and cancels without partial place
   expect(cards()).toEqual([]);
 });
 
-test("F07 list multi mode skips folded or conflicting rows and preserves picks across advanced search", async () => {
+test("F07 list multi mode skips folded or conflicting rows and keeps valid picks across a filter", async () => {
   const conflict = {...nodes[1],conflict:true};
   await choose(data(null,[nodes[0],conflict,{...conflict,file:"duplicate.md"},...docs.slice(2)]));
   find("#list-select").click();

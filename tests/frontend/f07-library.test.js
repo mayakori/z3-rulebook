@@ -470,12 +470,19 @@ test("F07 only the primary pointer can commit a move and a same slot is inert", 
   expect(saves()).toHaveLength(0);
 });
 
-test("F07 sorting after advanced search preserves unrelated rows and arbitrary IDs and rejects a cancelled drop", async () => {
+test("F07 filtered sorting preserves hidden rows and arbitrary IDs and cannot leak into a new scan", async () => {
   const id = '특수"] <b>', category = '개인" <script>';
   const nodes = [node(id, "<b>증기</b>", category), node("u", "출력 강화", category),
     node("a", "증기터빈", category), node("b", "석유", "자원")];
-  await choose(data(null, nodes));
+  const initial = data(null, nodes);
+  await choose(initial);
   search("증기");
+  group("자원").click();
+  expect(group("자원").ariaExpanded).toBe("false");
+  await flushPersonal();
+  expect(saves()).toHaveLength(1);
+  expect(saves()[0].change.workspace.folded).toContain("자원");
+  const beforeSort = saves().length;
   const [first, second] = rows(category);
   expect(first).toBe(id);
   press(item(id), "ArrowDown", { altKey: true });
@@ -490,8 +497,20 @@ test("F07 sorting after advanced search preserves unrelated rows and arbitrary I
   expect(cards()).toEqual([]);
   expect(rows(category)).toEqual(["a", id, "u"]);
   expect(rows("자원")).toEqual(["b"]);
+  expect(group("자원").ariaExpanded).toBe("false");
   await flushPersonal();
-  expect(saves()).toHaveLength(1);
+  expect(saves()).toHaveLength(beforeSort+1);
+  start(item(id));
+  move(600,255);
+  expect(find(".rg-ghost:not([hidden])")).toBeTruthy();
+  ipc.mockImplementation(async cmd => cmd==="refresh_folder"
+    ? {...initial,revision:2,docs:nodes.filter(n=>n.id!==id)} : null);
+  await control({command:"sync",project:initial.project,args:{}});
+  end(600,255);
+  expect(item(id)).toBeUndefined();
+  expect(find(".rg-ghost:not([hidden])")).toBeNull();
+  expect(cards()).toEqual([]);
+  expect(rows(category)).toEqual(["a","u"]);
 });
 
 test("F07 Shift toggles centres and keeps shared neighbours and independent cards", async () => {

@@ -150,7 +150,7 @@ test("Q14 a slow favorites redraw cannot turn a library drag into a click", () =
     clock.mockRestore();
   }
 });
-test("Q14 compact tabs retain a single heading and selection without a local search row", async () => {
+test("Q14 compact tabs retain a single element heading and keep both source controls accessible", async () => {
   await open(pinData([basic("a", "node", "f")], [
     { id: "p", parent: "", name: "설비", collapsed: false },
     { id: "f", parent: "p", name: "발전", collapsed: false },
@@ -162,6 +162,10 @@ test("Q14 compact tabs retain a single heading and selection without a local sea
   expect(find("#library .rg-qty, #count, #favorite-count")).toBeNull();
   expect(find("#library .library-toolbar #list-select")).toBeTruthy();
   expect(find("#library .filter, #find, #library input[type=search]")).toBeNull();
+  key(find("#list-select"),"f");
+  expect(find("#command-palette").dataset.mode).toBe("find");
+  expect(document.activeElement).toBe(find("#palette-query"));
+  key(find("#palette-query"),"Escape",{});
   find("#favorites-tab").click();
   expect(find("#favorites-tab").getAttribute("aria-selected")).toBe("true");
   expect(find("#favorite-panel > h2")).toBeNull();

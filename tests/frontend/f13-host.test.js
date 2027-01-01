@@ -98,7 +98,7 @@ test("F13 host forwards applied main and reader zoom to open settings", async()=
   expect(currentZoom()).toBe(200);
 });
 
-test("F13 settings sync preserves F07 folded groups and undo until the sheet is replaced", async () => {
+test("F13 settings sync preserves F07 search and undo until the sheet is replaced", async () => {
   const project = "sheet-sync";
   const data = { ...catalog(project), docs:[{id:"t",kind:"node",name:"증기",nodes:[]}] };
   ipc.mockImplementation(cmd => ["choose_folder","refresh_folder"].includes(cmd) ? data : null);
@@ -108,8 +108,11 @@ test("F13 settings sync preserves F07 folded groups and undo until the sheet is 
   const folded = () => find("#rg-lib [data-group]").ariaExpanded==="false";
   find("#rg-lib [data-group]").click();
   expect(folded()).toBe(true);
+  const query = () => control({command:"state",project,args:{}}).then(state=>state.query);
+  await control({command:"search.set",project,args:{query:"증"}});
   data.personal.appearance = {theme:"dark"};
   await control({command:"sync", project, args:{personal:true,replaceSheet:false}});
+  expect(await query()).toBe("증");
   expect(folded()).toBe(true);
   expect(find("[data-el=t]")).toBeTruthy();
   data.personal.pins = {version:1, folders:[], items:[{kind:"node",id:"t",name:"증기",folder:""}]};
@@ -129,7 +132,10 @@ test("F13 settings sync preserves F07 folded groups and undo until the sheet is 
   }));
   expect(undo()).toBe(true);
   expect(find("[data-el=t]")).toBeNull();
+  await control({command:"search.set",project,args:{query:"증"}});
+  expect(await query()).toBe("증");
   await control({command:"sync", project, args:{personal:true,replaceSheet:true}});
+  expect(await query()).toBe("");
   expect(folded()).toBe(false);
   expect(undo()).toBe(false);
 });

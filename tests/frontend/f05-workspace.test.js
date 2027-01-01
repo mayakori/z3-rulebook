@@ -112,7 +112,7 @@ test("F07 help shows only the active fit and history shortcuts after collisions"
   }
 });
 
-test("Q14 Ctrl+B and the footer toggle preserve the active tab and folded groups", async () => {
+test("Q14 Ctrl+B and the footer toggle fully hide the library while preserving the active tab and filter", async () => {
   const library = find("#library"), divider = find("#library-divider"), button = find("#library-toggle");
   const toggle = (target = board, opts = {}) => press(target, "b", { ctrlKey: true, ...opts });
   await load("sidebar");
@@ -121,8 +121,13 @@ test("Q14 Ctrl+B and the footer toggle preserve the active tab and folded groups
   expect(button.closest("#library")).toBeNull();
   find("#rg-lib [data-group]").click();
   expect(find("#rg-lib [data-group]").ariaExpanded).toBe("false");
-  input.focus();
+  expect(press(board, "f", { ctrlKey:true })).toBe(true);
+  input.value = "터빈";
+  input.dispatchEvent(new Event("input"));
   expect(toggle(input)).toBe(false);
+  expect(input.value).toBe("터빈");
+  expect(find("#palette-results [data-result=t]")).toBeTruthy();
+  expect(find("#palette-results [data-result=o]")).toBeNull();
   press(input,"Escape");
   find("#favorites-tab").click();
   expect(toggle(find("#favorites-tab"), { isComposing: true })).toBe(false);
