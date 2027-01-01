@@ -71,6 +71,21 @@ struct Bounds {
     height: u32,
 }
 
+// Size the three-pane workspace once, before it becomes visible. The
+// builder and work area are both in logical units, independent of Windows DPI.
+fn main_size(percent: u16, work: Option<(f64, f64)>) -> (f64, f64) {
+    let zoom = f64::from(percent) / 100.;
+    let width = (1440. * zoom).max(1216.);
+    let height = (900. * zoom).max(746.);
+    match work {
+        Some((w, h)) => (
+            width.min((w * 0.92).floor().max(680.)).min(w),
+            height.min((h * 0.92).floor().max(510.)).min(h),
+        ),
+        None => (width, height),
+    }
+}
+
 fn split(area: Bounds) -> [Bounds; 2] {
     let gap = 8;
     let width = area.width.saturating_sub(3 * gap) / 2;
@@ -400,6 +415,15 @@ fn main() {
                     .ok_or("Rulegraph 개발 실행기를 사용하세요.")?;
                 app.manage(dev::Profile::load(&config.identifier, port)?);
             }
+            let zoom = app.try_state::<dev::Profile>().and_then(|dev| dev.zoom())
+                .or_else(|| app.state::<Workspace>().startup_zoom())
+                .unwrap_or(100);
+            // Tauri centers a window without an explicit position on the primary monitor.
+            let work = app.primary_monitor().ok().flatten().map(|screen| {
+                let area = screen.work_area().size.to_logical::<f64>(screen.scale_factor());
+                (area.width, area.height)
+            });
+            let (width, height) = main_size(zoom, work);
             let dashboard = dev::window(
                 app,
                 "main",
@@ -418,8 +442,8 @@ fn main() {
                 },
             )
             .zoom_hotkeys_enabled(false)
-            .inner_size(1216., 746.)
-            .min_inner_size(680., 510.)
+            .inner_size(width, height)
+            .min_inner_size(width.min(680.), height.min(510.))
             .center()
             .prevent_overflow()
             .build()?;
@@ -461,6 +485,35 @@ mod tests {
         for invalid in ["", "main", "../detail.html", "https://example.com"] {
             assert!(document_title(invalid).is_none());
         }
+    }
+
+    #[test]
+    fn main_window_scales_once_inside_the_logical_work_area() {
+        assert_eq!(main_size(100,None),(1440.,900.));
+        assert_eq!(main_size(50,None),(1216.,746.));
+        assert_eq!(main_size(150,Some((3200.,1800.))),(2160.,1350.));
+        assert_eq!(main_size(200,Some((2560.,1392.))),(2355.,1280.));
+        let dpi=1.5;
+        assert_eq!(main_size(200,Some((2560./dpi,1392./dpi))),(1570.,853.));
+        assert_eq!(main_size(200,Some((1080.,1872.))),(993.,1722.));
+        assert_eq!(main_size(100,Some((700.,530.))),(680.,510.));
+        assert_eq!(main_size(200,Some((640.,480.))),(640.,480.));
+    }
+
+    #[test]
+    fn main_window_uses_restored_folder_zoom_before_the_webview_loads() {
+        let tmp=tempfile::tempdir().unwrap();
+        let base=tmp.path().join("profile");
+        let root=tmp.path().join("data");
+        std::fs::create_dir(&root).unwrap();
+        let session=sessions::Session::start(&base,None).unwrap().session;
+        let target=sessions::FolderRef::capture(&root).unwrap();
+        let mut settings=personal::Store::local_settings(&target.path,session.local_root()).unwrap();
+        settings.save(personal::Change::AppZoom(160)).unwrap();
+        let ws=Workspace::default();
+        assert_eq!(ws.startup_zoom(),None);
+        ws.select_installed(target,None,Some(&session)).unwrap();
+        assert_eq!(ws.startup_zoom(),Some(160));
     }
 
     #[test]

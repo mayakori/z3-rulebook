@@ -304,6 +304,36 @@ test("F15 closing settings preserves a new workspace focus", async () => {
   }
 });
 
+test("F15 caption presses release palette focus and retain the Codex draft",async()=>{
+  const board=find("#rg-board"),field=find("#palette-query"),host=find("#command-palette");
+  ipc.mockImplementation(async cmd=>cmd==="choose_folder"?{
+    project:"focus",folder:"발전 설비",revision:1,watching:true,warnings:[],docs:[],
+    report:{state:"none",issues:[],checks:{}},personal:{appZoom:100,keybindings:[]},
+  }:null);
+  find("#choose").click();
+  await vi.waitFor(()=>expect(find("#choose").disabled).toBe(false));
+  board.focus();
+  await shortcuts.commands.run("commandPalette.open");
+  expect(document.activeElement).toBe(field);
+  const title=find(".rg-worktop");
+  title.dispatchEvent(new PointerEvent("pointerdown",{button:0,bubbles:true,cancelable:true}));
+  title.dispatchEvent(new MouseEvent("mousedown",{button:0,bubbles:true,cancelable:true,detail:1}));
+  expect(ipc).toHaveBeenCalledWith("caption_action",{action:"drag"});
+  expect(host.hasAttribute("data-open")).toBe(false);
+  expect(document.activeElement.id).toBe("rg-board");
+  await shortcuts.commands.run("codex.open");
+  field.value="보존할 초안";
+  field.dispatchEvent(new Event("input"));
+  field.dispatchEvent(new PointerEvent("pointerdown",{button:0,bubbles:true}));
+  expect(document.activeElement).toBe(field);
+  window.dispatchEvent(new Event("rulegraph-caption-press"));
+  expect(host.hasAttribute("data-open")).toBe(false);
+  expect(document.activeElement.id).toBe("rg-board");
+  await shortcuts.commands.run("codex.open");
+  expect(field.value).toBe("보존할 초안");
+  field.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+});
+
 test("F15 a failed close keeps edits and offers explicit discard", async () => {
   const project = "close-failure";
   ipc.mockImplementation(async command => {

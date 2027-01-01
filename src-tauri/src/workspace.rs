@@ -105,6 +105,12 @@ pub(crate) enum CloseStep {
 }
 
 impl Workspace {
+    pub(crate) fn startup_zoom(&self) -> Option<u16> {
+        let current = self.current.lock().ok()?;
+        let store = current.as_ref()?.personal.as_ref()?;
+        store.view()["appZoom"].as_u64().map(|n| n as u16)
+    }
+
     pub(crate) fn close_step(&self, target: &str, tray: bool) -> CloseStep {
         // A normal main close hides the whole session, including live editors.
         // Explicit Quit arrives after the main page has flushed and disarmed.

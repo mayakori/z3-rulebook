@@ -688,11 +688,24 @@ export function installPalette({readerSearch, codexSelection, sourceChanged, cur
       if (previewing) close({restore:true});
     },true);
   }
+  function dismissCaption() {
+    if (!session || pending) return;
+    // A caption gesture belongs to this window, even for a palette called
+    // from another reader. The native drag suppresses the usual input blur.
+    session.caller=null;
+    close({restore:true});
+    if (host.contains(document.activeElement)) focus(board || $(".cm-content") || $(".reading"));
+  }
+  window.addEventListener("rulegraph-caption-press",dismissCaption);
   function pointerDown(ev) {
     dismissedAction=null;
     // The graph menu consumes an outside press before this capture listener.
     if (ev.defaultPrevented || !session || pending || host.contains(ev.target) || dialog.contains(ev.target) ||
         ev.target.closest(".rg-graph-menu")) return;
+    if (ev.target.closest(".titlebar") && !ev.target.closest("button, input, a, select, textarea, [role=tablist]")) {
+      dismissCaption();
+      return;
+    }
     if (readerSearch?.previewing() && ev.button===0) {
       // Navigation owns the explicit destination. Restoring on pointerdown
       // would replace the clicked tab or link before it receives its click.

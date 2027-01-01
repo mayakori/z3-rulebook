@@ -43,7 +43,7 @@ pub fn caption_layout(window: WebviewWindow, layout: Layout) -> Result<(), Strin
         return Err("잘못된 상단바 영역입니다.".into());
     }
     #[cfg(all(windows, feature = "desktop", not(test)))]
-    native::set_layout(window.hwnd().map_err(|e| e.to_string())?, layout);
+    native::set_layout(window.hwnd().map_err(|e| e.to_string())?, layout, window);
     #[cfg(test)]
     let _ = window;
     Ok(())
@@ -85,11 +85,16 @@ mod native {
         },
     };
 
-    static LAYOUTS: Mutex<BTreeMap<isize, super::Layout>> = Mutex::new(BTreeMap::new());
+    struct Caption {
+        layout: super::Layout,
+        view: super::WebviewWindow,
+    }
 
-    pub fn set_layout(hwnd: HWND, layout: super::Layout) {
+    static LAYOUTS: Mutex<BTreeMap<isize, Caption>> = Mutex::new(BTreeMap::new());
+
+    pub fn set_layout(hwnd: HWND, layout: super::Layout, view: super::WebviewWindow) {
         if let Ok(mut layouts) = LAYOUTS.lock() {
-            layouts.insert(hwnd.0 as isize, layout);
+            layouts.insert(hwnd.0 as isize, Caption {layout, view});
         }
     }
 
@@ -103,7 +108,7 @@ mod native {
         if !IsZoomed(hwnd).as_bool() && point.y <= GetSystemMetricsForDpi(SM_CYFRAME, dpi) {
             return None;
         }
-        LAYOUTS.lock().ok()?.get(&(hwnd.0 as isize))?.hit_test(rect.right, point.x, point.y)
+        LAYOUTS.lock().ok()?.get(&(hwnd.0 as isize))?.layout.hit_test(rect.right, point.x, point.y)
     }
 
     unsafe extern "system" fn subclass(
@@ -126,6 +131,16 @@ mod native {
             };
             if let Some(code) = region(hwnd, point) {
                 return LRESULT(code as isize);
+            }
+        } else if matches!(msg, WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCRBUTTONDOWN)
+            && w.0 == HTCAPTION as usize
+        {
+            // Windows can start a non-client drag without a WebView pointerdown.
+            // Release the layout lock before dispatching back into the WebView.
+            let view = LAYOUTS.lock().ok().and_then(|layouts|
+                layouts.get(&(hwnd.0 as isize)).map(|caption| caption.view.clone()));
+            if let Some(view) = view {
+                let _ = view.eval("window.dispatchEvent(new Event('rulegraph-caption-press'))");
             }
         } else if msg == WM_NCDESTROY {
             if let Ok(mut layouts) = LAYOUTS.lock() {

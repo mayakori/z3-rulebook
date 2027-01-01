@@ -287,9 +287,18 @@ async function controls(app,{page, h, name}) {
     "rgb(196, 43, 28)");
   await max.press("Enter");
   await state(true);
+  if (name==="main") {
+    await page.locator("#rg-board").focus();
+    await page.keyboard.press("Control+p");
+    await page.locator("#command-palette[data-open]").waitFor();
+  }
   // Deliver a double-click directly to this HWND, without touching global input.
   assert.ok(post(h, 0xa3, 2, 0)); // WM_NCLBUTTONDBLCLK, HTCAPTION
   await state(false);
+  if (name==="main") {
+    await page.waitForFunction(()=>!document.querySelector("#command-palette").hasAttribute("data-open")
+      && document.activeElement.id==="rg-board",null,{timeout:3000});
+  }
   await bar.locator("#folder, #document-title, #settings-title").dblclick();
   await state(true);
   await max.click();
@@ -309,10 +318,27 @@ async function controls(app,{page, h, name}) {
 
 single("F15.CAPTION",async (app,row) => {
   const main = app.page;
+  const monitor=user.func("void* __stdcall MonitorFromWindow(void*,uint32)");
+  const info=user.func("int __stdcall GetMonitorInfoW(void*,void*)");
+  const m=Buffer.alloc(40),r=Buffer.alloc(16);
+  m.writeUInt32LE(40);
+  assert.ok(info(monitor(app.handle,2),m) && client(app.handle,r));
+  const scale=dpi(app.handle)/96;
+  const work=[m.readInt32LE(28)-m.readInt32LE(20),m.readInt32LE(32)-m.readInt32LE(24)];
+  const initial=[r.readInt32LE(8),r.readInt32LE(12)];
+  const expected=work.map((n,i)=>Math.round(Math.min([2880,1800][i],Math.floor(n/scale*.92))*scale));
+  row.initialSize={work,initial,expected,scale};
+  assert.ok(initial.every((v,i)=>Math.abs(v-expected[i])<=1),JSON.stringify(row.initialSize));
   // WIN.OPEN has its own copy of this example in the same disposable root.
   await selectFolder(app,fixture("발전 설비 예시"));
   await main.locator("[data-list=t]").click();
   await main.locator("[data-el=t].rg-active").waitFor();
+  await main.locator("#rg-board").focus();
+  await main.keyboard.press("Control+p");
+  await main.locator("#command-palette[data-open]").waitFor();
+  await main.locator("#folder").click();
+  await main.waitForFunction(()=>!document.querySelector("#command-palette").hasAttribute("data-open")
+    && document.activeElement.id==="rg-board",null,{timeout:3000});
   const reader = await openReader(app);
   // Q14 only exposes a removal button for an already-pinned document.
   // Verify both states, then exercise all four tools at every zoom and width.
@@ -383,6 +409,8 @@ single("F15.CAPTION",async (app,row) => {
         }
       }
     }
+    assert.ok(client(app.handle,r));
+    assert.deepEqual([r.readInt32LE(8),r.readInt32LE(12)],initial,"Zoom must not resize an open window");
     if (percent===200) await narrowReader(app,views[1]);
     await main.locator("[data-camera=in]").evaluate(el=>el.click());
   }
