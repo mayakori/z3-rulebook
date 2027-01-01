@@ -2,15 +2,15 @@
 
 **AI로 게임 데이터를 만들거나 수정할 때는 [AI용 데이터 작성 안내](docs/ai-data-guide.md)를 먼저 읽으세요.** 기획서와 함께 이 파일 하나를 전달하면 됩니다. 저장소가 없는 환경에서는 앱의 **? → AI용 데이터 작성 안내 → 안내서 복사** 또는 `gamerules help data --json`의 `markdown`에서 같은 내용을 얻습니다.
 
-Rulegraph는 Markdown의 게임 규칙과 외부 AI가 전달한 검증 결과를 보여 주는 Windows 앱입니다. **기본 검증기는 Z3입니다.** 외부 AI가 규칙을 수식으로 옮겨 검증하고, 앱은 명제 ID로 위반·모순과 근거를 연결합니다. 앱을 사용하는 PC에 Z3나 Lean을 설치할 필요가 없습니다.
+Z3 Rulebook는 Markdown의 게임 규칙과 외부 AI가 전달한 검증 결과를 보여 주는 Windows 앱입니다. **기본 검증기는 Z3입니다.** 외부 AI가 규칙을 수식으로 옮겨 검증하고, 앱은 명제 ID로 위반·모순과 근거를 연결합니다. 앱을 사용하는 PC에 Z3나 Lean을 설치할 필요가 없습니다.
 
 외부 데이터 폴더에서 작업하는 AI가 `AGENTS.md`를 지원하면 그 폴더의 기존 지침에 작성 안내 경로와 먼저 읽을 조건을 추가할 수 있습니다. 앱은 사용자의 폴더에 지침 파일을 자동으로 쓰지 않습니다.
 
-## Rulegraph 베어본 실행
+## Z3 Rulebook 베어본 실행
 
 초기 베어본은 **노드 리스트 → 노드 뷰 → 상세보기**에서 규칙과 검증 결과를 읽는 흐름을 제공합니다. 두 노드는 [한 줄 곡선](docs/node-view.md#연결선-모양)으로 잇고, 셋 이상이 참여하는 명제는 라벨 하나에 연결선을 모읍니다. [초기 구현 범위와 후속 작업](docs/barebone.md)을 확인할 수 있습니다.
 
-**개발 중에는 승인 여부와 관계없이 항상 [개발 실행기](src-tauri/dev.cmd)로 Rulegraph를 실행하고 자동 갱신을 유지합니다.** Windows에서 Node.js와 npm, Rust, Tauri 2 CLI 및 빌드 환경이 필요합니다. 프로젝트 루트에서 실행합니다.
+**개발 중에는 승인 여부와 관계없이 항상 [개발 실행기](src-tauri/dev.cmd)로 Z3 Rulebook를 실행하고 자동 갱신을 유지합니다.** Windows에서 Node.js와 npm, Rust, Tauri 2 CLI 및 빌드 환경이 필요합니다. 프로젝트 루트에서 실행합니다.
 
 ```powershell
 .\src-tauri\dev.cmd
@@ -77,7 +77,7 @@ uv run --locked python -I -B -X utf8 docs/examples/verify_z3.py "docs/examples/Z
 
 개발 실행기 검사는 전체 하네스에 포함됩니다. 따로 실행할 때는 `node --test tests/desktop-dev.test.mjs tests/desktop-isolation.test.mjs`를 사용합니다. 실제 Vite 서버와 창 없는 대체 프로세스로 포트·프로필·코드 갱신·강제 종료를 확인합니다.
 
-Windows의 PowerShell 7에서 `.\tests\background.ps1`을 실행하면 바로 프롬프트로 돌아옵니다. 하네스는 별도 프로세스에서 검사하며 Rulegraph, WebView2, 브라우저를 열지 않습니다. 이미 실행 중인 프리뷰를 닫을 필요도 없습니다.
+Windows의 PowerShell 7에서 `.\tests\background.ps1`을 실행하면 바로 프롬프트로 돌아옵니다. 하네스는 별도 프로세스에서 검사하며 Z3 Rulebook, WebView2, 브라우저를 열지 않습니다. 이미 실행 중인 프리뷰를 닫을 필요도 없습니다.
 
 ```powershell
 $run = .\tests\background.ps1
@@ -152,7 +152,7 @@ Rust만 실행할 때는 `cargo test --locked --no-default-features --manifest-p
 
 ## 데스크톱 앱 설계
 
-[Rulegraph 베어본](docs/barebone.md)은 노드 리스트와 노드 뷰에서 문제 명제를 찾아 상세보기에서 설계 의도와 근거를 함께 확인하는 흐름을 다룹니다. 외부 AI는 데이터 폴더 전체를 대상으로 [Z3 검증](docs/z3-verification.md)을 수행하고 문제 명제와 근거를 식별합니다. [화면 목업](<docs/mockups/Rulegraph 베어본 · 규칙 탐색과 오류 확인.html>)은 이 과정을 시연합니다.
+[Z3 Rulebook 베어본](docs/barebone.md)은 노드 리스트와 노드 뷰에서 문제 명제를 찾아 상세보기에서 설계 의도와 근거를 함께 확인하는 흐름을 다룹니다. 외부 AI는 데이터 폴더 전체를 대상으로 [Z3 검증](docs/z3-verification.md)을 수행하고 문제 명제와 근거를 식별합니다. [화면 목업](<docs/mockups/Rulegraph 베어본 · 규칙 탐색과 오류 확인.html>)은 이 과정을 시연합니다.
 
 [검증 결과와 문서 ID](docs/verification-results.md)에는 데이터 폴더의 `.gamerules/verification.json` 갱신 기준, [기존 v1](docs/verification-result.schema.json)과 [Z3 v2](docs/verification-result-v2.schema.json)의 호환 방식이 있습니다.
 

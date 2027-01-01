@@ -332,7 +332,8 @@ function display(data,page,locked=false){
   const editingId=editor.editing() && (refresh ? search.origin()?.id ?? part?.id :
     page?.root===data.doc.id ? page.id : undefined);
   const fragment=page?.fragment || (!page && !same && data.fragment);
-  const restoreFocus=refresh && !!document.activeElement?.closest(".reading");
+  // A background WebView retains its last active element across window switches.
+  const restoreFocus=refresh && document.hasFocus() && !!document.activeElement?.closest(".reading");
   const previous=part;
   const editingText=view?.state.doc.toString();
   if(refresh)page={...position.capture(),id:part?.id};
@@ -354,7 +355,7 @@ function display(data,page,locked=false){
   revision=data.revision;
   const {doc}=data;
   $("#document-title").textContent=$("#document-title").title=doc.name;
-  document.title=doc.name+" — Rulegraph"+(window.__RULEGRAPH_DEV_SUFFIX__ || "");
+  document.title=doc.name+" — Z3 Rulebook"+(window.__RULEGRAPH_DEV_SUFFIX__ || "");
   renderFacts(data);
   parts=editor.bind(data,editingId);
   const target=fragment ? fragmentTab(data) : page?.id;

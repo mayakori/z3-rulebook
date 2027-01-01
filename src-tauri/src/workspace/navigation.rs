@@ -92,7 +92,7 @@ pub async fn navigate_article(
             .state::<Workspace>()
             .navigate(window.label(), &project, &from, &id, tab_id.as_deref())?;
         let title = format!(
-            "{} — Rulegraph",
+            "{} — Z3 Rulebook",
             detail.doc.name.chars().take(120).collect::<String>()
         );
         let _ = window.set_title(&crate::dev::reader_title(window.app_handle(), &title));

@@ -179,7 +179,7 @@ test("switching folders keeps the current view until another folder opens", asyn
   });
   expect(change.textContent.trim()).toBe("폴더 변경");
   expect(find("#folder").textContent).toBe("제작 실험");
-  expect(document.title).toBe("제작 실험 — Rulegraph");
+  expect(document.title).toBe("제작 실험 — Z3 Rulebook");
   expect(find("#rg-lib").textContent).toContain("광석");
   expect(find("[data-group=설비]").ariaExpanded).toBe("true");
   expect(count(".rg-vertex, .rg-mark, .rg-active")).toBe(0);

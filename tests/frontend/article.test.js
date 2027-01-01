@@ -66,6 +66,38 @@ test("detail presents protected Markdown, AI evidence and related references sep
   });
 });
 
+test("reader refresh respects native window focus", async () => {
+  let revision=10;
+  ipc.mockImplementation(async cmd=>cmd==="read_article" ? {
+    project:"first",revision,doc,contentVersion:String(revision),runs:[],body:String(revision),bodyStart:1,
+    nodes:[],extras:[],related:[],report:{state:"none",issues:[],checks:{}},
+  } : null);
+  await import("../../src/article.js");
+  const refresh=async()=>{
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(()=>expect(find(".markdown-host")?.textContent).toContain(String(revision)));
+  };
+  await refresh();
+  const pane=find(".reading");
+  pane.focus();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const request=vi.spyOn(pane,"focus");
+  const active=vi.spyOn(document,"hasFocus").mockReturnValue(false);
+  try {
+    expect(document.activeElement).toBe(pane);
+    revision++;
+    await refresh();
+    expect(request).not.toHaveBeenCalled();
+    active.mockReturnValue(true);
+    revision++;
+    await refresh();
+    expect(request).toHaveBeenCalled();
+  } finally {
+    active.mockRestore();
+    request.mockRestore();
+  }
+});
+
 test("node details keep the original description, explanations and linked claims separate", async () => {
   ipc.mockResolvedValue({
     project: "first",

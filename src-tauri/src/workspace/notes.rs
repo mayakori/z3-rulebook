@@ -371,7 +371,7 @@ pub async fn edit_article_note(
         // No folder, reader or scan lock may be held while calling the UI.
         if let Some(detail) = &updated.detail {
             if detail.doc.kind == Kind::Note && detail.doc.id == updated.id {
-                let title = format!("{} — Rulegraph", detail.doc.name);
+                let title = format!("{} — Z3 Rulebook", detail.doc.name);
                 let _ = window.set_title(&crate::dev::reader_title(window.app_handle(), &title));
             }
         }

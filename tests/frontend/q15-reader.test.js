@@ -147,7 +147,7 @@ test("Q15 readers follow document links in place and preserve position and the f
   expect(find("#article-star").disabled).toBe(false);
   expect(find(".reading").scrollTop).toBe(0);
   expect(find(".titlebar #document-title").textContent).toBe("sim");
-  expect(document.title).toBe("sim — Rulegraph [Q15]");
+  expect(document.title).toBe("sim — Z3 Rulebook [Q15]");
   expect(find("#rg-workbench").scrollTop).toBe(0);
   find("[data-doc-link=other]").click();
   await shown("other");
@@ -156,7 +156,7 @@ test("Q15 readers follow document links in place and preserve position and the f
   back();
   await shown("c");
   expect(find(".titlebar #document-title").textContent).toBe("c");
-  expect(document.title).toBe("c — Rulegraph [Q15]");
+  expect(document.title).toBe("c — Z3 Rulebook [Q15]");
   expect(find("#rg-workbench").scrollTop).toBe(44);
   expect(find(".reading").scrollTop).toBe(76);
   expect(find(".facts").scrollTop).toBe(12);

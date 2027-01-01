@@ -5,7 +5,7 @@ import { art, invoke } from "./project.js";
 // clipboard, never preview text, session IDs or internal source versions.
 function clipboardMessage(question,items) {
   const refs=Array.from(items,item=>item.ref);
-  return refs.length ? question+"\n\nRulegraph 참조\n"+JSON.stringify(refs) : question;
+  return refs.length ? question+"\n\nZ3 Rulebook 참조\n"+JSON.stringify(refs) : question;
 }
 
 // Web Locks serialize turns across the main and reader WebViews. On a

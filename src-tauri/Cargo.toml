@@ -2,7 +2,7 @@
 name = "rulegraph-preview"
 default-run = "rulegraph-preview"
 version = "0.1.0"
-description = "Rulegraph desktop rule and verification results viewer"
+description = "Z3 Rulebook desktop rule and verification results viewer"
 edition = "2021"
 publish = false
 

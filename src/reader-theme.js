@@ -96,7 +96,7 @@ export async function importDocumentTheme(current,file) {
   const css=await file.text();
   const title=css.match(/\/\*\s*@settings\s+name:[ \t]*([^\r\n*]{1,80})/i)?.[1].trim();
   const base=(/^theme\.css$/i.test(file.name) ? title || "theme.css" : file.name.slice(0,-4)).slice(0,80);
-  const names=new Set(["Blue Topaz","Rulegraph",...current.files.map(f=>f.name)]);
+  const names=new Set(["Blue Topaz","Z3 Rulebook",...current.files.map(f=>f.name)]);
   let name=base, i=1;
   while (names.has(name)) name=base+" ("+(++i)+")";
   const files=[...current.files,{name,css}];

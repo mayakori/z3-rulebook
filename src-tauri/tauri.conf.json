@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Rulegraph",
+  "productName": "Z3 Rulebook",
   "version": "0.1.0",
   "identifier": "local.gamerules.rulegraph.preview",
   "build": { "frontendDist": "../src" },

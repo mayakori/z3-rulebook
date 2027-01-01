@@ -345,7 +345,7 @@ async function boot(side, tag) {
 }
 function checkedDialog(s) {
   return children(s.pid).find(
-    (w) => w.visible && w.cls === "#32770" && w.title === "Rulegraph 데이터 폴더 열기",
+    (w) => w.visible && w.cls === "#32770" && w.title === "Z3 Rulebook 데이터 폴더 열기",
   );
 }
 // Releasing the native picker and displaying the folder are separate clocks.

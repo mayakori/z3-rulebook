@@ -661,7 +661,7 @@ test("F09C copies only concise references without a session",async()=>{
   press("`",{ctrlKey:true});
   input("설명");press("Enter");press("Enter");
   await vi.waitFor(()=>expect(calls("codex_focus")).toHaveLength(1));
-  const [question,json]=writeText.mock.calls[0][0].split("\n\nRulegraph 참조\n");
+  const [question,json]=writeText.mock.calls[0][0].split("\n\nZ3 Rulebook 참조\n");
   expect(question).toBe("설명");
   expect(JSON.parse(json)).toEqual([{kind:"node",id:"t",name:"증기터빈",file:"t.md"}]);
   expect(find(".codex-item")).toBeTruthy();

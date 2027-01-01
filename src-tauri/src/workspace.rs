@@ -1043,7 +1043,7 @@ fn pick_folder(
     scope: Option<std::ffi::OsString>,
     current: Option<PathBuf>,
 ) -> Result<Option<PathBuf>, String> {
-    let mut dialog = rfd::FileDialog::new().set_title("Rulegraph 데이터 폴더 열기");
+    let mut dialog = rfd::FileDialog::new().set_title("Z3 Rulebook 데이터 폴더 열기");
     if let Some(dir) = current.or_else(|| scope.map(PathBuf::from)) {
         dialog = dialog.set_directory(dir);
     }
@@ -1087,7 +1087,7 @@ fn pick_folder(
                 let dialog: IFileOpenDialog =
                     CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
                 dialog.SetOptions(dialog.GetOptions()? | folder_flags(scope.is_some()))?;
-                dialog.SetTitle(w!("Rulegraph 데이터 폴더 열기"))?;
+                dialog.SetTitle(w!("Z3 Rulebook 데이터 폴더 열기"))?;
                 let set_folder = |dir: &std::ffi::OsStr| -> windows::core::Result<()> {
                     // canonicalize returns extended paths; use the Shell's
                     // ordinary drive or UNC spelling for its initial view.
@@ -1409,7 +1409,7 @@ pub async fn settings_window(
             let state = app.state::<Workspace>();
             let title = state.current.lock().map_err(|_| LOCK_ERROR)?.as_ref()
                 .map(|folder| format!("설정 — {}", folder.catalog.folder))
-                .unwrap_or_else(|| "설정 — Rulegraph".into());
+                .unwrap_or_else(|| "설정 — Z3 Rulebook".into());
             crate::dev::window(app, "settings", WebviewUrl::App("workspace.html".into()), &title)
                 .initialization_script("window.__RULEGRAPH_SETTINGS__ = true;")
                 .on_document_title_changed(|win, name| {
@@ -1489,7 +1489,7 @@ pub async fn open_article(
         app,
         &key,
         WebviewUrl::App("article.html".into()),
-        &format!("{} — Rulegraph", name.chars().take(120).collect::<String>()),
+        &format!("{} — Z3 Rulebook", name.chars().take(120).collect::<String>()),
     )
     .zoom_hotkeys_enabled(false)
     .inner_size(width, height)

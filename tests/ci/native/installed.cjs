@@ -70,8 +70,8 @@ async function gone(s, force = false) {
 }
 
 async function observe(pid, tracked) {
-  const main = await waitForView("Rulegraph HWND", () =>
-    children(pid).find((w) => w.visible && w.title.includes("Rulegraph")), 30000);
+  const main = await waitForView("Z3 Rulebook HWND", () =>
+    children(pid).find((w) => w.visible && w.title.includes("Z3 Rulebook")), 30000);
   const s = { pid, handle: main.h };
   verify(s);
   s.processHandle = open(0x00100000, 0, pid);

@@ -158,7 +158,7 @@ fn detail_window(
         app,
         label,
         WebviewUrl::App("detail.html".into()),
-        &format!("{title} — Rulegraph"),
+        &format!("{title} — Z3 Rulebook"),
     )
     .zoom_hotkeys_enabled(false)
     .inner_size(858., 665.)
@@ -421,7 +421,7 @@ fn main() {
                     .dev_url
                     .as_ref()
                     .and_then(|url| url.port())
-                    .ok_or("Rulegraph 개발 실행기를 사용하세요.")?;
+                    .ok_or("Z3 Rulebook 개발 실행기를 사용하세요.")?;
                 app.manage(dev::Profile::load(&config.identifier, port)?);
             }
             let zoom = app.try_state::<dev::Profile>().and_then(|dev| dev.zoom())
@@ -445,9 +445,9 @@ fn main() {
                     .into(),
                 ),
                 if preview {
-                    "Rulegraph — 발전 설비"
+                    "Z3 Rulebook — 발전 설비"
                 } else {
-                    "Rulegraph"
+                    "Z3 Rulebook"
                 },
             )
             .zoom_hotkeys_enabled(false)

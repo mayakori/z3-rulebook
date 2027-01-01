@@ -48,7 +48,7 @@ fn thread_name(root: &Path) -> String {
         .filter(|c| !c.is_control())
         .take(80)
         .collect();
-    format!("Rulegraph · {name}")
+    format!("Z3 Rulebook · {name}")
 }
 
 #[tauri::command]
@@ -275,7 +275,7 @@ pub async fn codex_send(
         let text = if references.is_empty() {
             question
         } else {
-            format!("{}\n\nRulegraph 참조\n{}", question, json!(references))
+            format!("{}\n\nZ3 Rulebook 참조\n{}", question, json!(references))
         };
         if text.len() > 128 * 1024 {
             return Err("첨부 범위를 줄여 주세요.".into());
@@ -333,7 +333,7 @@ mod tests {
     fn names_the_folder_session() {
         assert_eq!(
             thread_name(Path::new("docs/examples/발전 설비 예시")),
-            "Rulegraph · 발전 설비 예시"
+            "Z3 Rulebook · 발전 설비 예시"
         );
     }
 

@@ -331,7 +331,7 @@ export function settingsClient(installEditor) {
       project = data.project;
       sequence = data.sequence;
       $("#settings-title").textContent = data.folder ? "설정 — " + data.folder : "설정";
-      document.title = "설정 — " + (data.folder || "Rulegraph") + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
+      document.title = "설정 — " + (data.folder || "Z3 Rulebook") + (window.__RULEGRAPH_DEV_SUFFIX__ || "");
       entries.clear();
       for (const command of data.commands) entries.set(command.id, command);
       shortcuts.applyKeybindings(data.keybindings);

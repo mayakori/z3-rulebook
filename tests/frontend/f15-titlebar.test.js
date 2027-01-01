@@ -17,6 +17,16 @@ const { control, shortcutSettings } = await import("../../src/workspace.js");
 const { changeZoom } = await import("../../src/app-zoom.js");
 const { shortcuts } = await import("../../src/common.js");
 
+test("F15 product titles preserve the profile identifier", () => {
+  const read = file => readFileSync(resolve("../..", file), "utf8");
+  expect(JSON.parse(read("src-tauri/tauri.conf.json"))).toMatchObject({
+    productName:"Z3 Rulebook", identifier:"local.gamerules.rulegraph.preview",
+  });
+  for (const page of ["index","detail","workspace","article"])
+    expect(read("src/"+page+".html")).toContain("<title>Z3 Rulebook</title>");
+  expect(read("src/markdown/theme-controls.js")).toContain('new Option("Z3 Rulebook","rulegraph")');
+});
+
 test("F15 the outer frame uses the quiet divider in both activation states", () => {
   const style = document.createElement("style");
   style.textContent = readFileSync(resolve(import.meta.dirname, "../../src/titlebar.css"), "utf8");

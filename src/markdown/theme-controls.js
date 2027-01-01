@@ -21,7 +21,7 @@ export function installThemeControls(send, resetApp) {
     el("palette-settings").hidden=!local;
     for (const button of colors.children)
       button.setAttribute("aria-pressed",String(local && button.dataset.palette===settings.palette));
-    theme.replaceChildren(new Option("Rulegraph","rulegraph"),new Option("Blue Topaz","blue-topaz"),
+    theme.replaceChildren(new Option("Z3 Rulebook","rulegraph"),new Option("Blue Topaz","blue-topaz"),
       ...settings.files.map((f,i)=>new Option(f.name,"file-"+(i+1))));
     theme.value=settings.theme;
     highlight.value=settings.highlight;

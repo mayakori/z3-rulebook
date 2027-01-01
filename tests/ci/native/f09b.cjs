@@ -394,7 +394,7 @@ single("F09B.PALETTE",async(app,row)=>{
   await page.evaluate(()=>{
     Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
       async writeText(text){
-        const [question,refs]=text.split("\n\nRulegraph 참조\n");
+        const [question,refs]=text.split("\n\nZ3 Rulebook 참조\n");
         window.copyVerified=question==="비교" && JSON.parse(refs).length===2;
       }
     }});

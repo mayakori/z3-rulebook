@@ -68,7 +68,7 @@ async function main([output, ...args]) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   main(process.argv.slice(2)).catch((err) => {
-    console.error("[Rulegraph] dev image:", err.message);
+    console.error("[Z3 Rulebook] dev image:", err.message);
     process.exitCode = 1;
   });
 }

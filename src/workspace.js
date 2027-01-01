@@ -803,7 +803,7 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
   $("#choose span").classList.add("rg-sr");
   $("#choose").setAttribute("aria-label", "폴더 변경");
   $("#choose").title = "폴더 변경 · 현재 폴더 " + folderPath;
-  if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Rulegraph";
+  if (!window.__RULEGRAPH_DEV_TITLE__) document.title = data.folder + " — Z3 Rulebook";
   const summary = (data.report.z3 ? "Z3 · " : "") + data.report.message;
   $("#summary").textContent = summary;
   $("#issues").title = summary;
