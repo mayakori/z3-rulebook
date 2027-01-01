@@ -23,8 +23,10 @@ test("restored pages belong to their native processes regardless of arrival orde
     assert.equal(await lookup([child], [41]), undefined);
     assert.equal(await lookup([child, host], [41, 42]), undefined);
     await persist(host, 41);
-    assert.deepEqual(await lookup([child, host], [41]), [host]);
-    assert.deepEqual(await lookup([child, host], [41, 42]), [host, child]);
+    assert.deepEqual(await lookup([child, host], [41]), [{ page:host, id:host }]);
+    assert.deepEqual(await lookup([child, host], [41, 42]), [
+      { page:host, id:host }, { page:child, id:child },
+    ]);
     assert.equal(await lookup([child, child], [41, 42]), undefined);
     assert.equal(await lookup(["../bad"], [41]), undefined);
     await persist(child, 41);
@@ -32,6 +34,29 @@ test("restored pages belong to their native processes regardless of arrival orde
   } finally {
     await rm(dir, { recursive: true });
   }
+});
+
+test("WebView startup rejects stalled or late results and keeps monitoring creation errors", async () => {
+  const { waitForView } = await import("./ci/native/webview.cjs");
+  let calls = 0;
+  const stalled = () => { calls++; return new Promise(() => {}); };
+  await assert.rejects(waitForView("hung", stalled, 60, 5, () => {}), /hung after/);
+  assert.equal(calls, 1);
+  await assert.rejects(waitForView("late", async () => {
+    await sleep(80);
+    return true;
+  }, 35, 5, () => {}), /late after/);
+  let checks = 0;
+  await assert.rejects(waitForView("marker", stalled, 1000, 5, () => {
+    if (++checks === 2) throw Error("WebView creation failed");
+  }), /WebView creation failed/);
+  assert.equal(calls, 2);
+  let ready = false;
+  assert.equal(await waitForView("ready", () => {
+    if (ready) return 42;
+    ready = true;
+    return false;
+  }, 1000, 5, () => {}), 42);
 });
 
 test("WebView creation diagnostics identify the failing host without raw messages", async () => {

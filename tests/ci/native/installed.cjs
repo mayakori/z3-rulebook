@@ -162,12 +162,13 @@ async function run(row, tracked) {
       return Number.isInteger(p) && p > 0 && p <= 65535 && p;
     }, 6000);
     s.browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {timeout:5000});
-    [s.page] = await waitForView("bundled workspace", () =>
+    const [owner] = await waitForView("bundled workspace", () =>
       ownedPages(pages(s.browser), [s.pid], registry, sessionId), 8000);
     verify(s);
+    s.page = owner.page;
+    s.id = owner.id;
     s.page.setDefaultTimeout(3000);
     await s.page.waitForFunction(() => !!document.querySelector("#choose")?.onclick);
-    s.id = await sessionId(s.page);
     assert.match(s.id, uuid);
     assert.equal(await s.page.locator("#file-menu, #new-session").count(), 0);
     assert.ok(Date.now() - started <= 30000);
@@ -268,11 +269,12 @@ async function run(row, tracked) {
   }, 10000);
   const sibling = await observe(child, tracked);
   const restoredHosts = [restored, sibling];
-  const tabs = await waitForView("two restored windows", () => {
+  const owned = await waitForView("two restored windows", () => {
     const views = pages(restored.browser);
     return views.length === 2 && ownedPages(views, [restored.pid, sibling.pid], registry, sessionId);
   },10000);
-  const ids = await Promise.all(tabs.map(sessionId));
+  const tabs = owned.map(owner => owner.page);
+  const ids = owned.map(owner => owner.id);
   assert.equal(ids[0], restored.id);
   row.restoredOwners = restoredHosts.map((host, i) => {
     verify(host);

@@ -1,7 +1,7 @@
 "use strict";
 const testEnvironment = require("./environment.cjs");
 const ownedProcesses = require("./ownership.cjs");
-const { checkWebview } = require("./webview.cjs");
+const { waitForView } = require("./webview.cjs");
 const { currentImage, left } = require("./lifetime.cjs");
 const fs = require("node:fs"),
   path = require("node:path"),
@@ -64,11 +64,10 @@ function fmt(h) {
 }
 const hash = (f) => createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 const stamp = () => new Date().toISOString();
-async function wait(label, fn, ms = 3000, step = 60, guard) {
+async function wait(label, fn, ms = 3000, step = 60) {
   const start = Date.now();
   let last;
   while (Date.now() - start <= ms) {
-    guard?.();
     try {
       const val = await fn();
       if (val) return val;
@@ -78,10 +77,6 @@ async function wait(label, fn, ms = 3000, step = 60, guard) {
     await delay(step);
   }
   throw Error(label + " after " + (Date.now() - start) + "ms " + (last?.message || ""));
-}
-// Fail fast only on startup. A previous failure must never short-circuit cleanup.
-function waitForView(label, fn, ms, step) {
-  return wait(label, fn, ms, step, () => checkWebview(global.runFolder));
 }
 function ps(code, fields = {}) {
   const raw = execFileSync(

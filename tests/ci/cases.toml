@@ -1032,6 +1032,7 @@ cases = [
   { key = "RESTORE_CLEANUP", test = "a lost restored HWND cannot hide the first failure or strand the CDP driver", input = "생성 프로세스 참조와 복원 중 오류, 첫 창의 데스크톱 확인 실패", expected = "실행기 잔여 참조 0개, 두 오류 기록, 모든 연결·핸들 정리, 정리만 실패해도 실패" },
   { key = "RESTORE_OWNER", test = "restored pages belong to their native processes regardless of arrival order", input = "복원 자식이 먼저 준비되거나 등록 정보 누락·중복", expected = "PID와 세션이 맞는 두 창만 부모·자식 순으로 식별" },
   { key = "WEBVIEW_ERROR", test = "WebView creation diagnostics identify the failing host without raw messages", input = "창 생성 오류 진단 유무와 잘못된 코드", expected = "PID와 검증된 HRESULT만 출력하고 오류가 있으면 즉시 실패" },
+  { key = "WEBVIEW_TIMEOUT", test = "WebView startup rejects stalled or late results and keeps monitoring creation errors", input = "미응답·지연·오류 기록·정상 응답", expected = "진행 중인 조회를 중복하지 않고 제한을 넘긴 응답은 실패, 대기 중 오류 즉시 확인" },
 ]
 
 [[behavior]]
