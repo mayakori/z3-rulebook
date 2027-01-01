@@ -1966,3 +1966,19 @@ cases = [
   { key="MARKER", test="test_nsis_marker", input="Tauri 패키지 표시 0·1·2개", expected="단일 표시의 정해진 변경만 인정" },
   { key="HOOKS", test="test_installer_commands", input="설치·제거 명령 없음", expected="메뉴 명령 누락 거부" },
 ]
+
+[[behavior]]
+id = "D13_SANDBOX"
+scope = "F01"
+runner = "pytest"
+source = "tests/cd/test_sandbox.py"
+dependencies = ["tests/cd/sandbox.py","tests/cd/guest.py","tests/ci/desktop.py"]
+decisions = ["Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+given = "Windows Sandbox 호스트와 게스트의 모의 결과"
+keep = "사용자 PC에 설치하거나 전역 입력을 보내지 않는다."
+cases = [
+  { key="CONFIG", test="test_sandbox_boundaries", input="격리 폴더와 입력 경로", expected="입력 읽기 전용, 결과 폴더만 쓰기 가능" },
+  { key="STOP", test="test_sandbox_ownership", input="시작 제한 시간 초과", expected="실행 전용 ID만 종료" },
+  { key="EVIDENCE", test="test_sandbox_verdict", input="다른 후보·결과 누락·프로세스 잔존", expected="잘못된 통과 차단" },
+  { key="HOST", test="test_sandbox_guest_refuses_host", input="일반 계정 또는 경로", expected="게스트 검사 실행 거부" },
+]

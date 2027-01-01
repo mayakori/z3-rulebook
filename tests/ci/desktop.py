@@ -164,6 +164,7 @@ def start_driver(node, command, root, si, child):
 
 def run(root, dest, case, executable=None):
     if case not in {
+        "sandbox-install",
         "cd",
         "shared",
         "rebuild",
@@ -225,7 +226,15 @@ def run(root, dest, case, executable=None):
     try:
         if name(h) != tag or inputname() == tag:
             raise OSError("Cannot isolate desktop")
-        if case == "preview":
+        if case == "sandbox-install":
+            import sys
+
+            # Only the staged D13 guest runtime can launch the installer driver.
+            node = sys.executable
+            if pathlib.Path(node) != pathlib.Path(r"C:\D13\python.exe"):
+                raise OSError("D13 guest interpreter required")
+            args = [node, "-I", "-S", "-B", r"C:\D13\guest.py", tag, str(dest)]
+        elif case == "preview":
             node = check(shutil.which("pwsh.exe"))
             args = [
                 node,
