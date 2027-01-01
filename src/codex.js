@@ -41,10 +41,10 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   const tray=$("#codex-tray"), count=$("#codex-count");
   const items=new Map();
   let reviewing=false;
-  const fresh=()=>({threadId:null,busy:false,notice:"",answer:"",epoch:0});
+  const fresh=()=>({threadId:null,busy:false,auto:false,notice:"",answer:"",epoch:0});
   let session=fresh();
   const project=()=>current().data?.project;
-  const destination=()=>session.threadId ? "현재 폴더 · Codex "+session.threadId : "대상 대화 · 미연결";
+  const destination=()=>session.threadId ? "현재 폴더 · Codex "+session.threadId : "현재 폴더 · 첫 전송 시 자동 연결";
   const stale=()=>[...items.values()].some(i=>i.stale);
 
   function status(){
@@ -59,8 +59,24 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       connect.title="현재 폴더 전용 대화 만들기 · ChatGPT 한도 확인 후 전송 · 한도 도달 시 계정 크레딧이 사용될 수 있습니다";
       connect.onclick=()=>void connectSession();
       box.append(connect);
+    } else if (id && !session.busy) {
+      const link=document.createElement("button");
+      link.id="codex-open";
+      link.textContent="Codex에서 열기";
+      link.title="현재 폴더의 대화 열기 · "+id;
+      link.onclick=async()=>{
+        const state=session,epoch=state.epoch;
+        try {
+          await invoke("codex_open",{project:project(),threadId:id});
+        } catch (err) {
+          if (session!==state || state.epoch!==epoch) return;
+          state.notice=typeof err==="string"?err:"Codex 앱을 열지 못했습니다.";
+          status();
+        }
+      };
+      box.append(link);
     }
-    const label=id ? "Codex · "+id.slice(0,8) : "";
+    const label=id ? id.slice(0,8) : !session.busy && !session.notice ? "첫 전송 시 자동 연결" : "";
     const warning=stale()?"원본이 변경됐습니다. 해당 첨부를 해제하고 다시 선택하세요.":"";
     box.append(document.createTextNode([label,session.notice,warning].filter(Boolean).join(" · ")));
     if (session.answer) {
@@ -71,7 +87,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       box.append(answer);
     }
     const target=$("#codex-target");
-    if (target) target.textContent=destination()+(id?" · ChatGPT 한도 도달 시 크레딧 사용 가능":"");
+    if (target) target.textContent=destination()+" · ChatGPT 한도 도달 시 크레딧 사용 가능";
   }
   // A sibling reader may already have established the connection. A status
   // query never starts a process, creates a conversation or sends a turn.
@@ -92,24 +108,39 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     } catch { /* A failed read cannot authorize a send. The backend rechecks the ID. */ }
   }
   window.addEventListener("focus",sync);
-  async function connectSession(){
+  input.addEventListener("compositionstart",()=>{ session.auto=false; });
+  async function connectSession(auto=false){
     if (!ready() || session.busy) return;
     const state=session;
+    const {project:token,revision}=current().data;
+    const draft=input.value;
     state.epoch++;
     state.busy=true;
-    state.notice="ChatGPT 로그인과 포함 사용량 확인 중…";
+    state.auto=auto;
+    state.notice="Codex 연결 중 · ChatGPT 로그인과 포함 사용량 확인 중…";
     status();
-    focus();
+    if (!auto) focus();
     try {
-      const result=await invoke("codex_connect",{project:project()});
+      const result=await invoke("codex_connect",{project:token});
+      if (session!==state || project()!==token) return;
       if (!result?.threadId) throw Error();
       state.threadId=result.threadId;
       state.notice="연결됨 · Enter로 전송";
+      // Recheck the original intent after the asynchronous login. Closing
+      // or editing the draft invalidates it, even if later restored.
+      if (auto && (!state.auto || input.value!==draft || !ready() || current().data.revision!==revision || stale())) {
+        state.auto=false;
+        state.notice="연결됨 · 질문을 전송하지 않았습니다. 확인 후 Enter를 누르세요.";
+      }
     } catch (err) {
       state.notice=typeof err==="string"?err:"Codex에 연결하지 못했습니다.";
     } finally {
       state.busy=false;
       if (state===session) status();
+    }
+    if (state===session && state.threadId && state.auto) {
+      state.auto=false;
+      return send();
     }
   }
 
@@ -152,7 +183,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     const entering=active && tray.hidden;
     tray.hidden=count.hidden=!active;
     tray.replaceChildren();
-    if (!active) { reviewing=false; count.replaceChildren(); return; }
+    if (!active) { session.auto=false; reviewing=false; count.replaceChildren(); return; }
     count.innerHTML=ic("clip")+items.size;
     const toggle='<button class="codex-toggle" aria-keyshortcuts="Control+Enter">'+
       (reviewing?"접기":"내용 확인")+'<span>Ctrl + Enter</span>'+ic(reviewing?"up":"down")+'</button>';
@@ -185,6 +216,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
         row.addEventListener("focusin",preview);
         row.addEventListener("focusout",hidePreview);
         row.lastChild.onclick=()=>{
+          session.auto=false;
           items.delete(id);
           render();
           focus();
@@ -209,6 +241,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
     focus();
   }
   function edit(){
+    session.auto=false;
     if (reviewing) { reviewing=false; render(); }
     else {
       tray.querySelector(".codex-toggle").disabled=!input.value.trim();
@@ -220,7 +253,10 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   }
   function attach(batch=selection()){
     if (!ready()) return;
-    for (const item of batch) if (!items.has(key(item))) items.set(key(item),item);
+    for (const item of batch) if (!items.has(key(item))) {
+      session.auto=false;
+      items.set(key(item),item);
+    }
     reviewing=false;
     open();
     if (!batch.length && items.size && !session.busy) {
@@ -235,11 +271,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
   async function send(){
     if (!ready() || session.busy || !input.value.trim() || stale()) return;
     const state=session;
-    if (!state.threadId) {
-      state.notice="현재 폴더의 Codex 대화를 연결한 후 Enter를 누르세요.";
-      status();
-      return;
-    }
+    if (!state.threadId) return connectSession(true);
     state.epoch++;
     state.busy=true;
     state.answer="";

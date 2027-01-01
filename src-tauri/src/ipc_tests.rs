@@ -18,6 +18,7 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
             set_app_zoom,
             save_dev_zoom,
             dev_zoom,
+            workspace::codex::codex_open,
             workspace::codex::codex_status,
             workspace::codex::codex_connect,
             workspace::codex::codex_send,
@@ -319,7 +320,7 @@ fn folder_ipc_binds_new_windows_to_known_claims_and_one_project() {
 #[test]
 fn codex_ipc_rejects_wrong_project_before_launch() {
     let (_app, main) = fixture();
-    for command in ["codex_status", "codex_connect", "codex_send"] {
+    for command in ["codex_status", "codex_connect", "codex_send", "codex_open"] {
         let args = json!({"project":"closed","threadId":"other","question":"test",
             "references":[], "revision":0, "versions":{}, "receipt":"__CHANNEL__:1"});
         let error = invoke(&main, command, args).unwrap_err();

@@ -45,6 +45,7 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
     }
     expect(input.value).toBe(draft);
     press("Enter");press("Enter",{ctrlKey:true});
+    await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("연결하지 못했습니다"));
     cycle();
     expect(host.dataset.mode).toBe("find");
     expect(document.activeElement).toBe(input);
@@ -74,9 +75,9 @@ test("F09B reader sends Ctrl P to main and finds text in every open description"
   expect(document.activeElement).toBe(find(".reading"));
   expect(ipc.mock.calls.filter(([cmd])=>cmd!=="read_article")).toEqual([
     ["set_article_editing",{editing:false,reset:true}],
-    // Each of four entries may only read the shared connection. No draft,
-    // attachment, thread creation or turn may leave an unconnected reader.
-    ...Array.from({length:4},()=>["codex_status",{project:"abc"}]),
+    // Only Enter requests a connection. A failed connection never sends the draft.
+    ...Array.from({length:3},()=>[["codex_status",{project:"abc"}],["codex_connect",{project:"abc"}]]).flat(),
+    ["codex_status",{project:"abc"}],
   ]);
   press("p",{ctrlKey:true});
   expect(ipc).toHaveBeenCalledWith("palette_window",{project:"abc"});

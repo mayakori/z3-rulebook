@@ -338,7 +338,7 @@ single("F09B.PALETTE",async(app,row)=>{
   assert.ok(await page.locator("#codex-review").isVisible());
   await q.press("Control+Enter");
   await q.press("Enter");
-  assert.match(await page.locator("#codex-status").innerText(),/연결/);
+  await page.locator("#codex-status").filter({hasText:"격리 검사에서는 Codex 연결을 시작하지 않습니다."}).waitFor({timeout:5000});
   await q.press("Escape");
   assert.deepEqual(row.committed,["f","o"]);
   await page.keyboard.press("Control+z");

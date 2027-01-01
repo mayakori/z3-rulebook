@@ -33,6 +33,83 @@ fn connection(ws: &Workspace, label: &str, project: &str) -> Result<Connection, 
     with_folder(ws, label, project, |f| Ok(f.codex.clone()))
 }
 
+fn thread_url(active: &str, requested: &str) -> Result<String, String> {
+    let id = Uuid::parse_str(active).map_err(|_| LOST)?;
+    if active != requested || id.to_string() != active {
+        return Err(LOST.into());
+    }
+    Ok(format!("codex://threads/{id}"))
+}
+
+fn thread_name(root: &Path) -> String {
+    let folder = root.file_name().unwrap_or_default().to_string_lossy();
+    let name: String = folder
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
+    format!("Rulegraph · {name}")
+}
+
+#[tauri::command]
+pub async fn codex_open(
+    window: WebviewWindow,
+    project: String,
+    thread_id: String,
+) -> Result<(), String> {
+    let url = {
+        let conn = connection(&window.state::<Workspace>(), window.label(), &project)?;
+        let session = conn.try_lock().map_err(|_| BUSY)?;
+        thread_url(&session.as_ref().ok_or(LOST)?.id, &thread_id)?
+    };
+    #[cfg(all(windows, feature = "desktop", not(test)))]
+    if std::env::var_os("RULEGRAPH_CI_DATA_ROOT").is_none() {
+        return tauri::async_runtime::spawn_blocking(move || {
+            use windows::{
+                core::{w, HSTRING, PCWSTR},
+                Win32::{
+                    System::Com::{
+                        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+                        COINIT_DISABLE_OLE1DDE,
+                    },
+                    UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+                },
+            };
+            const ERROR: &str = "Codex 앱에서 대화를 열 수 없습니다.";
+            // Use a private STA and only the internally constructed URI.
+            std::thread::spawn(move || {
+                let target = HSTRING::from(url);
+                let result = unsafe {
+                    CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+                        .ok()
+                        .map_err(|_| ERROR)?;
+                    let handle = ShellExecuteW(
+                        None,
+                        w!("open"),
+                        &target,
+                        PCWSTR::null(),
+                        PCWSTR::null(),
+                        SW_SHOWNORMAL,
+                    );
+                    CoUninitialize();
+                    handle.0 as isize
+                };
+                if result > 32 {
+                    Ok(())
+                } else {
+                    Err(ERROR.to_owned())
+                }
+            })
+            .join()
+            .map_err(|_| ERROR)?
+        })
+        .await
+        .map_err(|_| LOST)?;
+    }
+    let _ = url;
+    Err("현재 환경에서는 Codex 앱을 열 수 없습니다.".into())
+}
+
 #[tauri::command]
 pub async fn codex_status(window: WebviewWindow, project: String) -> Result<Value, String> {
     let conn = connection(&window.state::<Workspace>(), window.label(), &project)?;
@@ -54,7 +131,11 @@ pub async fn codex_connect(window: WebviewWindow, project: String) -> Result<Val
         })?;
         let mut lock = conn.try_lock().map_err(|_| BUSY)?;
         if lock.is_none() {
-            let session = Session::connect(&root, false)?;
+            if cfg!(test) || std::env::var_os("RULEGRAPH_CI_DATA_ROOT").is_some() {
+                return Err("격리 검사에서는 Codex 연결을 시작하지 않습니다.".to_owned());
+            }
+            let mut session = Session::connect(&root, false)?;
+            session.name(&thread_name(&root));
             connection(&ws, label, &project)?;
             *lock = Some(session);
         }
@@ -216,6 +297,21 @@ pub async fn codex_send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opens_only_the_bound_codex_conversation() {
+        let id = Uuid::new_v4().to_string();
+        assert_eq!(
+            thread_url(&id, &id).unwrap(),
+            format!("codex://threads/{id}")
+        );
+        assert!(thread_url(&id, &Uuid::new_v4().to_string()).is_err());
+        assert!(thread_url("../../bad", "../../bad").is_err());
+        assert_eq!(
+            thread_name(Path::new("docs/examples/발전 설비 예시")),
+            "Rulegraph · 발전 설비 예시"
+        );
+    }
 
     #[test]
     fn only_included_chatgpt_usage() {

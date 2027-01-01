@@ -617,7 +617,6 @@ test("F09C connects explicitly and submits one question to the bound folder",asy
   const enter=()=>press("Enter");
   press("P",{ctrlKey:true,shiftKey:true});
   input("질문");
-  enter();
   expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send")).toBe(false);
   find("#codex-connect").click();
   await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain(threadId.slice(0,8)));
@@ -633,6 +632,8 @@ test("F09C connects explicitly and submits one question to the bound folder",asy
   answer.resolve({threadId,answer:"<b>완료</b>"});
   await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("<b>완료</b>"));
   expect(find("#codex-status b")).toBeNull();
+  find("#codex-open").click();
+  expect(ipc).toHaveBeenCalledWith("codex_open",{project:data.project,threadId});
   expect(field().value).toBe("질문");
 });
 
@@ -666,4 +667,91 @@ test("F09C isolates in-flight questions and preserves disconnect warnings",async
   await new Promise(resolve=>setTimeout(resolve,0));
   expect(find("#codex-status").textContent).toContain("불확실");
   expect(find("#codex-status").textContent).not.toContain("late");
+});
+
+test("F09C first Enter connects and sends the selected references once",async()=>{
+  await open();
+  await control({command:"selection.set",project:data.project,args:{id:"t"}});
+  const connect=Promise.withResolvers();
+  const threadId=crypto.randomUUID();
+  const calls=name=>ipc.mock.calls.filter(([cmd])=>cmd===name);
+  ipc.mockImplementation(async cmd=>{
+    if(cmd==="codex_connect")return connect.promise;
+    if(cmd==="codex_send")return {threadId,answer:"완료"};
+    return null;
+  });
+  press("`",{ctrlKey:true});
+  input(" ");
+  press("Enter");
+  input("첫 질문");
+  press("Enter",{isComposing:true});
+  press("Enter",{ctrlKey:true});
+  press("Enter",{ctrlKey:true});
+  expect(calls("codex_connect")).toHaveLength(0);
+  press("Enter");press("Enter");
+  expect(calls("codex_connect")).toEqual([["codex_connect",{project:data.project}]]);
+  expect(calls("codex_send")).toHaveLength(0);
+  connect.resolve({threadId});
+  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("답변 완료"));
+  expect(calls("codex_send")).toHaveLength(1);
+  expect(calls("codex_send")[0][1]).toMatchObject({project:data.project,threadId,
+    question:"첫 질문",references:[{id:"t",kind:"node"}]});
+  input("후속 질문");
+  press("Enter");
+  expect(calls("codex_connect")).toHaveLength(1);
+  expect(calls("codex_send")[1][1]).toMatchObject({threadId,question:"후속 질문"});
+});
+
+test("F09C cancels pending automatic sends on edits or connection failure",async()=>{
+  await open();
+  const show=()=>press("P",{ctrlKey:true,shiftKey:true});
+  show();
+  input("초안");
+  const wait=Promise.withResolvers();
+  let attempts=0;
+  ipc.mockImplementation(async cmd=>{
+    if(cmd==="codex_connect"){
+      if (++attempts===1) throw "연결 실패";
+      return wait.promise;
+    }
+    return null;
+  });
+  press("Enter");
+  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("연결 실패"));
+  expect(attempts).toBe(1);
+  expect(field().value).toBe("초안");
+  press("Enter");
+  expect(attempts).toBe(2);
+  input("수정");
+  wait.resolve({threadId:"new"});
+  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  expect(field().value).toBe("수정");
+  expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send")).toBe(false);
+});
+
+async function cancelConnection(cancel){
+  await open();
+  const wait=Promise.withResolvers();
+  ipc.mockImplementation(async cmd=>cmd==="codex_connect"?wait.promise:null);
+  const show=()=>press("P",{ctrlKey:true,shiftKey:true});
+  show();
+  input("초안");
+  press("Enter");
+  expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_connect")).toBe(true);
+  cancel(show);
+  wait.resolve({threadId:"new"});
+  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send")).toBe(false);
+}
+
+test("F09C cancels automatic send when composition starts during connection",async()=>{
+  try {
+    await cancelConnection(()=>field().dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true})));
+  } finally {
+    field().dispatchEvent(new CompositionEvent("compositionend",{bubbles:true}));
+  }
+});
+
+test("F09C reopening a closed draft never revives a pending send",async()=>{
+  await cancelConnection(show=>{press("Escape");show();});
 });

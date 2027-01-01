@@ -310,6 +310,12 @@ impl Session {
             .to_owned();
         Ok(Self { server, owner, id })
     }
+    // A title is best effort. Failure must never cause a second turn.
+    pub(super) fn name(&mut self, name: &str) -> bool {
+        self.server
+            .call("thread/name/set", json!({"threadId":self.id,"name":name}))
+            .is_ok()
+    }
     pub(super) fn verify(&mut self) -> Result<()> {
         if self.server.account()? != self.owner {
             return Err("Codex 계정이 변경되어 전송하지 않았습니다.");

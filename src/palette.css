@@ -176,10 +176,10 @@
   #rg-workbench #codex-tray .codex-items { flex:auto; width:100%; }
 }
 
-#rg-workbench #codex-tray #codex-connect {
+#rg-workbench #codex-tray :is(#codex-connect,#codex-open) {
   display:inline-flex; height:28px; padding-inline:7px; margin-right:7px; color:var(--accent);
 }
-#rg-workbench #codex-tray #codex-connect:is(:hover,:focus-visible) {
+#rg-workbench #codex-tray :is(#codex-connect,#codex-open):is(:hover,:focus-visible) {
   box-shadow:inset 0 0 0 1px var(--accent);
 }
 #rg-workbench #codex-target { color:var(--soft); margin-bottom:8px; }
