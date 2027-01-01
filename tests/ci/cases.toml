@@ -2106,3 +2106,34 @@ cases = [
   { key="HOST", test="test_sandbox_guest_refuses_host", input="일반 계정 또는 경로", expected="게스트 검사 실행 거부" },
   { key="WEBVIEW", test="test_sandbox_webview", input="Sandbox WebView2 등록과 실제 버전 불일치", expected="등록 버전 우선, 단일 유효 설치본 외의 모호한 경로 거부" },
 ]
+
+[[behavior]]
+id = "D13_PUBLIC"
+scope = "F01"
+runner = "pytest"
+source = "tests/cd/test_publish.py"
+dependencies = ["tests/cd/publish.py","tests/cd/sign/src/main.rs","tests/cd/sign/Cargo.lock","tests/cd/sign/Cargo.toml","src-tauri/updater.pub"]
+decisions = ["Q28-004","Q28-042","Q28-050","Q28-053","Q28-054","Q28-056"]
+given = "공개 릴리스 모의 후보"
+keep = "외부 게시 없이 검사"
+cases = [
+  { key="JSON", test="test_public_manifest", input="버전과 설치 파일", expected="정확한 URL과 서명만 허용" },
+  { key="GATE", test="test_public_gate", input="다른 파일과 보류, 미승인", expected="게시 거부" },
+  { key="ROUNDTRIP", test="test_public_roundtrip", input="베타 초안·공개·재다운로드 대역", expected="해시 대조 후 공개, 정식판 유지" },
+  { key="DRAFT", test="test_public_draft", input="원격 파일 해시 불일치", expected="초안에서 중단" },
+]
+
+[[behavior]]
+id = "D13_UPDATE"
+scope = "F01"
+runner = "vitest"
+source = "tests/frontend/update.test.js"
+dependencies = ["src/updates.js","src-tauri/src/updates.rs","src/workspace.html"]
+decisions = ["Q28-004","Q28-042","Q28-050"]
+given = "설치판 업데이트"
+keep = "승인 전 설치 금지"
+cases = [
+  { key="ASK", test="D13 install requires confirmation and renders remote text safely", input="외부 설명과 서명 오류", expected="텍스트만 표시하고 설치 실패 안내" },
+  { key="CANCEL", test="D13 queued install can be cancelled before exit", input="종료 전 취소", expected="예약된 설치 취소" },
+  { key="AUTO", test="D13 automatic checks respect preference and cooldown", input="꺼짐과 중복 확인", expected="설정과 일일 주기 적용" },
+]

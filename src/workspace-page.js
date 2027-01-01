@@ -13,6 +13,10 @@ if (window.__RULEGRAPH_SETTINGS__) {
 } else {
   try {
     await import("./workspace.js");
+    if (!window.__RULEGRAPH_DEV_TITLE__) {
+      import("./updates.js").then(({ initUpdates }) => initUpdates())
+        .catch(() => { /* A missing updater must not prevent opening a workspace. */ });
+    }
   } catch (error) {
     const choose = document.getElementById("choose");
     const url = new URL("./workspace.js", window.location.href);

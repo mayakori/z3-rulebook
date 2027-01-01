@@ -197,6 +197,12 @@ pub struct Startup {
 }
 
 impl Session {
+    #[cfg(all(windows, feature = "desktop", not(test)))]
+    pub(crate) fn alone(&self) -> Result<bool> {
+        let _guard = storage::scan_guard(&self.root).map_err(error)?;
+        Ok(active_runs(&self.root)?.iter().all(|id| *id == self.id.to_string()))
+    }
+
     pub(crate) fn local_root(&self) -> &Path {
         &self.root
     }
