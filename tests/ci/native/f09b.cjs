@@ -340,6 +340,30 @@ single("F09B.PALETTE",async(app,row)=>{
       getComputedStyle(button).padding===getComputedStyle(toggle).padding;
   });
   assert.ok(controlsAligned,"Codex session controls follow the right edge and review button geometry");
+  // Exercise the response layout without making an external request.
+  const answerAligned=await page.locator("#codex-status").evaluate(box=>{
+    const line=box.querySelector(".codex-session");
+    const prior=[...line.childNodes];
+    const link=document.createElement("button"), answer=document.createElement("div");
+    link.id="codex-open";
+    link.textContent="Codex에서 열기";
+    answer.className="codex-answer";
+    answer.textContent="ㅎㅇ 👋 뭐 도와드릴까요?";
+    line.replaceChildren(link);
+    box.prepend(answer);
+    try {
+      const rect=el=>el.getBoundingClientRect();
+      const aligned=()=>rect(answer).left===rect(box).left && rect(answer).right<=rect(link).left &&
+        rect(link).right===rect(box).right && rect(answer).top===rect(link).top;
+      if (!aligned() || rect(box).height!==41) return false;
+      answer.textContent="긴 답변".repeat(300);
+      return aligned() && answer.scrollHeight>answer.clientHeight && box.scrollWidth===box.clientWidth;
+    } finally {
+      answer.remove();
+      line.replaceChildren(...prior);
+    }
+  });
+  assert.ok(answerAligned,"Short answers share the 41px row with the right button; long answers wrap on the left");
   await q.press("ArrowDown");
   assert.ok(await page.locator("#codex-preview").isVisible());
   await page.keyboard.press("Escape");

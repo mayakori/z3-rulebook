@@ -65,7 +65,6 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       const link=document.createElement("button");
       link.id="codex-open";
       link.textContent="Codex에서 열기";
-      link.title="현재 폴더의 대화 열기 · "+id;
       link.onclick=async()=>{
         const state=session,epoch=state.epoch;
         try {
@@ -78,24 +77,21 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
       };
       line.append(link);
     }
-    if (id) {
-      const code=document.createElement("span");
-      code.className="codex-id";
-      code.textContent=id.slice(0,8);
-      code.title=id;
-      line.append(code);
-    }
-    const notice=document.createElement("span");
-    notice.className="codex-notice";
     const warning=stale()?"원본이 변경됐습니다. 해당 첨부를 해제하고 다시 선택하세요.":"";
-    notice.textContent=[session.notice || (id?"앱 제어":"앱 제어 · 첫 전송 시 자동 연결"),warning].filter(Boolean).join(" · ");
-    line.append(notice);
+    const hint=session.answer ? "" : id ? "앱 제어" : "앱 제어 · 첫 전송 시 자동 연결";
+    const message=[session.notice || hint,warning].filter(Boolean).join(" · ");
+    if (message) {
+      const notice=document.createElement("span");
+      notice.className="codex-notice";
+      notice.textContent=message;
+      line.append(notice);
+    }
     if (session.answer) {
       const answer=document.createElement("div");
       answer.className="codex-answer";
       answer.tabIndex=0;
       answer.textContent=session.answer;
-      box.append(answer);
+      box.prepend(answer);
     }
     const target=$("#codex-target");
     if (target) target.textContent=destination()+" · 앱 제어 및 데이터 편집 가능 · ChatGPT 한도 도달 시 크레딧 사용 가능";
@@ -175,7 +171,7 @@ export function codexTray({input,current,open,ready,selection,shortcut}) {
           project:data.project,revision:data.revision,receipt});
         if (result?.threadId!==threadId || !result.answer) throw Error();
         state.answer=[result.answer,result.changes].filter(Boolean).join("\n\n");
-        return "답변 완료";
+        return "";
       } catch (err) {
         return typeof err==="string"?err:"전송 결과를 확인하지 못했습니다. 대화 내역을 확인하세요.";
       }

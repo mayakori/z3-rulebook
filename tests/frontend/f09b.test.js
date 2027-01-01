@@ -619,7 +619,8 @@ test("F09C connects explicitly and submits one question to the bound folder",asy
   input("질문");
   expect(ipc.mock.calls.some(([cmd])=>cmd==="codex_send")).toBe(false);
   find("#codex-connect").click();
-  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain(threadId.slice(0,8)));
+  await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
+  expect(find("#codex-status").textContent).not.toContain(threadId.slice(0,8));
   press("Enter",{ctrlKey:true});
   expect(find("#codex-review").textContent).toContain(threadId);
   press("Enter",{ctrlKey:true});
@@ -634,8 +635,9 @@ test("F09C connects explicitly and submits one question to the bound folder",asy
   expect(find("#codex-status b")).toBeNull();
   const line=find("#codex-status .codex-session");
   expect(line.querySelector("#codex-open")).toBeTruthy();
-  expect(line.querySelector(".codex-id").textContent).toBe(threadId.slice(0,8));
-  expect(line.querySelector(".codex-notice").textContent).toContain("답변 완료");
+  expect(line.textContent).toBe("Codex에서 열기");
+  expect(line.querySelector("[title],.codex-id,.codex-notice")).toBeNull();
+  expect(line.previousElementSibling).toBe(find(".codex-answer"));
   expect(line.contains(find(".codex-answer"))).toBe(false);
   find("#codex-open").click();
   expect(ipc).toHaveBeenCalledWith("codex_open",{project:data.project,threadId});
@@ -658,7 +660,7 @@ test("F09C isolates in-flight questions and preserves disconnect warnings",async
       return null;
     });
     press("P",{ctrlKey:true,shiftKey:true});
-    await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain(threadId));
+    await vi.waitFor(()=>expect(find("#codex-open")).toBeTruthy());
     input("질문");
     press("Enter");
   }
@@ -697,7 +699,7 @@ test("F09C first Enter connects and sends the selected references once",async()=
   expect(calls("codex_connect")).toEqual([["codex_connect",{project:data.project}]]);
   expect(calls("codex_send")).toHaveLength(0);
   connect.resolve({threadId});
-  await vi.waitFor(()=>expect(find("#codex-status").textContent).toContain("답변 완료"));
+  await vi.waitFor(()=>expect(find(".codex-answer")?.textContent).toBe("완료"));
   expect(calls("codex_send")).toHaveLength(1);
   expect(calls("codex_send")[0][1]).toMatchObject({project:data.project,threadId,
     question:"첫 질문",references:[{id:"t",kind:"node"}]});
