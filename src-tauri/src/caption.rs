@@ -54,6 +54,8 @@ pub fn caption_action(window: WebviewWindow, action: &str) -> Result<bool, Strin
     let maximized = window.is_maximized().map_err(|e| e.to_string())?;
     match action {
         "state" => return Ok(maximized),
+        #[cfg(all(windows, feature = "desktop", not(test)))]
+        "activate" => native::activate(&window),
         "drag" => window.start_dragging(),
         "minimize" => window.minimize(),
         "toggle" if maximized => window.unmaximize(),
@@ -96,6 +98,32 @@ mod native {
         if let Ok(mut layouts) = LAYOUTS.lock() {
             layouts.insert(hwnd.0 as isize, Caption {layout, view});
         }
+    }
+
+    pub fn activate(view: &super::WebviewWindow) -> tauri::Result<()> {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            GetActiveWindow, IsWindowEnabled, SetActiveWindow,
+        };
+        let target = view.clone();
+        view.run_on_main_thread(move || {
+            let Ok(hwnd) = target.hwnd() else { return };
+            // Only switch between live app windows on this GUI thread. Leave
+            // other applications, modal dialogs and the input desktop alone.
+            // Release the layout lock before synchronous activation messages.
+            unsafe {
+                let active = GetActiveWindow();
+                if active == hwnd || active.0.is_null() || IsIconic(hwnd).as_bool()
+                    || !IsWindowVisible(hwnd).as_bool() || !IsWindowEnabled(hwnd).as_bool()
+                {
+                    return;
+                }
+                let sibling = LAYOUTS.lock().is_ok_and(|layouts|
+                    layouts.contains_key(&(active.0 as isize)));
+                if sibling {
+                    let _ = SetActiveWindow(hwnd);
+                }
+            }
+        })
     }
 
     unsafe fn region(hwnd: HWND, mut point: POINT) -> Option<i32> {

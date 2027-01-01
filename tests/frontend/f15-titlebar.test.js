@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { mount, find } from "./fixture.js";
 
+import { trackActivation } from "../../src/titlebar.js";
 const ipc = mount("workspace.html", "main");
 const title = "F15-P01 <제목 표시줄> · 개발";
 vi.stubGlobal("__RULEGRAPH_CAPTION__", title);
@@ -16,6 +17,19 @@ vi.stubGlobal("BroadcastChannel", class {
 const { control, shortcutSettings } = await import("../../src/workspace.js");
 const { changeZoom } = await import("../../src/app-zoom.js");
 const { shortcuts } = await import("../../src/common.js");
+
+test("F15 activates only the pressed WebView on trusted input", () => {
+  const target={addEventListener:vi.fn(),removeEventListener:vi.fn()};
+  const invoke=vi.fn();
+  const stop=trackActivation(target,invoke);
+  const handler=target.addEventListener.mock.calls[0][1];
+  handler({isTrusted:false});
+  expect(invoke).not.toHaveBeenCalled();
+  handler({isTrusted:true});
+  expect(invoke.mock.calls).toEqual([["activate"]]);
+  stop();
+  expect(target.removeEventListener).toHaveBeenCalledWith("pointerdown",handler,true);
+});
 
 test("F15 product titles preserve the profile identifier", () => {
   const read = file => readFileSync(resolve("../..", file), "utf8");

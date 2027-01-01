@@ -1402,6 +1402,7 @@ decisions = ["B00-009","Q20-002","Q28-002"]
 given = "개발판 작업명, 메인 창, 별도 설정 채널과 저장기 대역"
 keep = "다른 창이나 이전 프로젝트가 현재 폴더에 쓰지 않는다."
 cases = [
+  { key="ACTIVATE", test="F15 activates only the pressed WebView on trusted input", input="실제 포인터 누름과 합성 이벤트", expected="실제 입력만 현재 창 활성화 요청" },
   { key="PRODUCT", test="F15 product titles preserve the profile identifier", input="제품 정보와 네 페이지 제목, 기본 테마", expected="Z3 Rulebook 표시 및 기존 식별자 유지" },
   { key="PALETTE_FOCUS",test="F15 caption presses release palette focus and retain the Codex draft",input="명령 입력 중 타이틀바 누르기와 네이티브 제목 영역 누르기",expected="작업 화면에 포커스 복귀, 창 드래그·입력란 클릭과 Codex 초안 유지"},
   { key="ACTIONS", test="F15 keeps the task in the OS title and routes only local controls", input="작업명과 세 버튼, 제목 영역 더블클릭", expected="창 내부의 앱 로고·작업명은 숨기고 OS 창 제목을 유지하며 대상 창 지정 없이 동작별 한 번 요청" },

@@ -332,17 +332,19 @@ async function activeWindows(app, reader) {
     global.checkDesktop("caption",h,app.pid);
     assert.equal(thread(h,null),tid);
     assert.equal(getWindow(h,4),null,"unexpected GW_OWNER");
-    assert.ok(post(h,0x112,0xf020,0)); // SC_MINIMIZE
-    await wait("minimize target",()=>iconic(h));
-    assert.ok(post(h,0x112,0xf120,0)); // SC_RESTORE
-    await wait("restore target",()=>!iconic(h));
+    const page = [app.page,reader.page,other.page][handles.indexOf(h)];
+    const target = page.locator(h===app.handle ? "#rg-board" : ".reading");
+    await target.click({position:{x:8,y:8}});
     const info = Buffer.alloc(72); // GUITHREADINFO, Win64
     info.writeUInt32LE(info.length);
     const active = await wait("active root and focused WebView",()=>{
       assert.ok(gui(tid,info));
       const root = ffi.decode(info,8,"void*");
       const focus = ffi.decode(info,16,"void*");
-      if (root && focus && fmt(root)===fmt(h) && fmt(ancestor(focus,2))===fmt(root)) return root;
+      assert.ok(root && focus);
+      assert.equal(fmt(root),fmt(h), "clicked HWND must be active");
+      assert.equal(fmt(ancestor(focus,2)),fmt(root));
+      return root;
     });
     const focus = ffi.decode(info,16,"void*");
     assert.ok(post(active,0x112,0xf030,0)); // SC_MAXIMIZE
