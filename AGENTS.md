@@ -5,6 +5,9 @@
 ## Project development
 
 - Read `harness.toml` and the task contract, if supplied. Confirm the scope and acceptance criteria. Preserve unrelated changes.
+- Before implementing features or fixes, write or extend unit tests, register them in `tests/ci/cases.toml`, and confirm the expected failure.
+- Run full CI only after the user approves the implementation.
+- For CI and other long checks in Codex, use [one blocking `functions.exec` cell](tests/ci/wait.mjs) including its first line. Wait inside the cell, then read the final result. If the cell yields, resume it with one long wait. Do not poll status or logs.
 - Run project harness commands through `uv run --locked harness` from the project root. Run `uv run --locked harness verify` after edits. Report failed checks and any unverified criteria. Never weaken a check to finish a task.
 - The Z3 demos intentionally include failures. Preserve exit codes 0 for pass, 1 for a counterexample or conflict, and 2 for an unknown solver result. Check the evidence as well as the exit code.
 - Keep routine verification windowless. The harness runs Python/Z3, Ruff, Rust with Tauri MockRuntime, and Vitest with jsdom and mockIPC. Set up frontend test dependencies with `npm.cmd --prefix tests/frontend ci --ignore-scripts` when needed. Keep build outputs under `.harness/`.
