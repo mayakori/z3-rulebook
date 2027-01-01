@@ -35,6 +35,7 @@ struct Folder {
     watcher: Option<notify::RecommendedWatcher>,
     unavailable: bool,
     personal: Option<personal::Store>,
+    previous: Option<(String, personal::Store)>,
 }
 
 fn watch(root: &Path, dirty: &Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
@@ -215,6 +216,14 @@ impl LastFolder {
 }
 
 impl Folder {
+    fn remember_previous(&mut self, previous: Option<&mut Folder>) {
+        if let Some(old) = previous.filter(|old| !old.unavailable && old.root != self.root) {
+            if let Some(source) = old.personal.take() {
+                let name = old.root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                self.previous = Some((name, source));
+            }
+        }
+    }
     fn personal(&self) -> Value {
         self.personal
             .as_ref()
@@ -225,6 +234,11 @@ impl Folder {
     }
     fn view(&self) -> View {
         let mut personal = self.personal();
+        if let Some((name, source)) = &self.previous {
+            if self.personal.as_ref().is_some_and(|store| store.can_import(source)) {
+                personal["previousFolder"] = json!(name);
+            }
+        }
         let mut pin_sources = std::collections::BTreeMap::new();
         if let Some(store)=&self.personal {
             personal["visits"] = store.visits();
@@ -295,6 +309,7 @@ impl Folder {
             revision: 1,
             unavailable: false,
             personal: None,
+            previous: None,
         })
     }
 
@@ -743,9 +758,11 @@ impl Workspace {
         }
         target.validate()?;
         let selected = Self::scoped_root(target.path.clone(), scope)?;
-        let folder = Folder::open(selected, Some(target.clone()))?;
+        let mut folder = Folder::open(selected, Some(target.clone()))?;
         if let Some(session) = session {
+            folder.personal = Some(personal::Store::local_settings(&folder.root, session.settings_base())?);
             session.selected(&target)?;
+            folder.remember_previous(state.as_mut());
         }
         let view = folder.view();
         *state = Some(folder);
@@ -797,6 +814,7 @@ impl Workspace {
         }
         let mut folder = Folder::new(root)?;
         folder.personal = bind(&folder.root);
+        folder.remember_previous(state.as_mut());
         if let Some(config) = config {
             if LastFolder::save(config, &folder.root).is_err() {
                 eprintln!("다음 실행의 폴더 선택 위치를 저장하지 못했습니다.");
@@ -805,6 +823,14 @@ impl Workspace {
         let view = folder.view();
         *state = Some(folder);
         Ok(view)
+    }
+    fn import_settings(&self, project: &str) -> Result<View, String> {
+        let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
+        let target = state.as_mut().filter(|f| f.id == project && !f.unavailable)
+            .ok_or("현재 폴더를 확인해 주세요.")?;
+        let (_, source) = target.previous.as_ref().ok_or("직전 폴더가 없습니다.")?;
+        target.personal.as_mut().ok_or("저장 위치를 확인해 주세요.")?.import_from(source)?;
+        Ok(target.view())
     }
     fn save(&self, project: &str, change: personal::Change) -> Result<Value, String> {
         let mut state = self.current.lock().map_err(|_| LOCK_ERROR)?;
@@ -1013,6 +1039,13 @@ pub async fn choose_folder(window: WebviewWindow) -> Result<Option<View>, String
     {
         Ok(None)
     }
+}
+
+#[tauri::command]
+pub async fn import_settings(window: WebviewWindow, project: String) -> Result<View, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || window.state::<Workspace>().import_settings(&project))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

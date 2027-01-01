@@ -20,6 +20,7 @@ fn fixture() -> (tauri::App<MockRuntime>, WebviewWindow) {
             dev_zoom,
             workspace::choose_folder,
             workspace::save_personal,
+            workspace::import_settings,
             workspace::refresh_folder,
             workspace::open_article,
             workspace::body::save_article_body,
@@ -159,6 +160,7 @@ fn f15_settings_have_one_main_owned_window_and_no_folder_authority() {
     invoke(&main, "workspace_close", json!({"proceed":false})).unwrap();
     assert!(app.state::<Workspace>().flush_before_close.load(std::sync::atomic::Ordering::Acquire));
     assert!(invoke(&settings, "choose_folder", json!({})).is_err());
+    assert!(invoke(&settings, "import_settings", json!({"project":"p"})).is_err());
     assert!(invoke(&settings, "save_personal", json!({"project":"p","change":{"appZoom":200}})).is_err());
     assert!(invoke(&main, "caption_action", json!({"action":"destroy"})).is_err());
     request(&main, "c", false).unwrap();

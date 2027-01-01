@@ -44,7 +44,36 @@ export const shortcutSettings = installShortcutSettings(dropdown.close, message 
   updateSaveStatus();
 }, () => {
   if ($("#help-sheet").open) updateHelpKeys();
-});
+}, importSettings);
+
+async function importSettings(project) {
+  if (polling) await polling;
+  if (busy || stale || !settingsWriter || catalog?.project !== project || $("#choose").disabled)
+    throw Error("현재 폴더를 확인해 주세요.");
+  busy = true;
+  const inert = root.inert;
+  root.inert = true;
+  $("#choose").disabled = true;
+  try {
+    if (!await flushPersonal()) throw Error("현재 설정을 먼저 저장해 주세요.");
+    let data, confirmed = true;
+    try {
+      data = await invoke("import_settings", {project});
+    } catch {
+      // A lost reply can follow a successful commit. Rebind without replaying the write.
+      confirmed = false;
+      data = await invoke("refresh_folder", {project, revision:0, force:false});
+    }
+    if (data.project !== project) throw Error("폴더가 변경되었습니다.");
+    apply(data, false, {personal:true});
+    await waitForZoom();
+    return confirmed;
+  } finally {
+    root.inert = inert;
+    $("#choose").disabled = false;
+    finishLoad();
+  }
+}
 let catalog,
   index,
   problems,
@@ -67,7 +96,7 @@ const initial = () => ({
 });
 let state = initial();
 let inspectedId = null;
-let writer, sheet, pendingScan, storageNotice = "", settingsError = "", storageFailed = false;
+let writer, settingsWriter, sheet, pendingScan, storageNotice = "", settingsError = "", storageFailed = false;
 function updateSaveStatus() {
   $("#retry-save").hidden = !(storageFailed || settingsError);
   if (!storageFailed && !zoomSaveFailed) $("#discard-exit").hidden = true;
@@ -625,16 +654,17 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
     storageFailed = false;
     updateSaveStatus();
     let nextWriter;
-    if (data.personal && data.personal.available !== false) {
+    if (data.personal && (data.personal.available !== false || data.personal.settingsOnly)) {
       nextWriter = personalWriter(data, (message, failed) => {
-        if (writer !== nextWriter || catalog?.project !== data.project) return;
+        if (settingsWriter !== nextWriter || catalog?.project !== data.project) return;
         storageNotice = message;
         storageFailed = failed;
         updateSaveStatus();
       });
     }
-    writer = nextWriter;
-    bindFolderZoom(data.project, data.personal?.appZoom, (n) => writer?.edit("appZoom", n));
+    settingsWriter = nextWriter;
+    writer = data.personal?.settingsOnly ? undefined : nextWriter;
+    bindFolderZoom(data.project, data.personal?.appZoom, (n) => settingsWriter?.edit("appZoom", n));
   }
   if (reset) {
     history.clear();
@@ -682,7 +712,7 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
         related.includes(base) ? base : null, state.mark));
     } else Object.assign(state, nextSelection);
   }
-  shortcutSettings.bindProject(data, writer);
+  shortcutSettings.bindProject(data, settingsWriter);
   index = next;
   history.refresh();
   catalog = data;
@@ -736,7 +766,7 @@ function apply(data, background = false, { personal, replaceSheet, replacePins, 
 export async function flushPersonal() {
   await shortcutSettings.flush();
   await waitForZoom();
-  const ok = !writer || await writer.flush();
+  const ok = !settingsWriter || await settingsWriter.flush();
   return ok && !zoomSaveFailed;
 }
 // Pause both sources of edits during a normal close, even if Windows or

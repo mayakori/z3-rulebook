@@ -13,6 +13,8 @@ mod report;
 mod sessions;
 mod storage;
 mod window_snap;
+#[cfg(all(windows, feature = "desktop", not(test)))]
+mod tray;
 mod workspace;
 #[cfg(all(windows, not(test), feature = "desktop"))]
 use workspace::control::desktop;
@@ -257,6 +259,8 @@ fn main() {
     });
     builder
         .manage(workspace)
+        .manage(tray::Hidden::default())
+        .on_menu_event(tray::menu)
         .manage(desktop::Bridge::default())
         .invoke_handler(tauri::generate_handler![
             desktop::control_ready,
@@ -265,6 +269,7 @@ fn main() {
             open_detail,
             caption::caption_action,
             window_snap::set_snap_distance,
+            window_snap::set_window_behavior,
             caption::caption_layout,
             workspace::settings_window,
             workspace::workspace_close,
@@ -274,6 +279,7 @@ fn main() {
             ai_data_guide,
             workspace::choose_folder,
             workspace::save_personal,
+            workspace::import_settings,
             workspace::refresh_folder,
             workspace::open_article,
             workspace::navigation::navigate_article,
@@ -304,6 +310,11 @@ fn main() {
                 tauri::WindowEvent::CloseRequested { api, .. } if w.label() == "main" => {
                     let workspace = w.state::<Workspace>();
                     if workspace.flush_before_close.load(Ordering::Acquire) {
+                        if w.app_handle().tray_by_id(tray::ID).is_some() {
+                            api.prevent_close();
+                            tray::hide(w.app_handle());
+                            return;
+                        }
                         if let Some(main) = w.get_webview_window("main") {
                             if main.eval("window.dispatchEvent(new Event('workspace-close'))").is_ok() {
                                 api.prevent_close();

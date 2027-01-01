@@ -1730,7 +1730,7 @@ given = "F05 명령 등록부, 설정 대화상자와 단축키 탭. 저장 연�
 keep = "기본 키맵·미등록 항목·직접 입력한 when 유지, Rust 저장과 전역 감지 구현을 중복하지 않는다."
 cases = [
   { key = "TAB", test = "F13 opens a single settings tab before folder selection and filters live commands", input = "시작 화면에서 단축키 탭으로 전환, 한국어 이름·ID·없는 명령 검색 후 닫기", expected = "선택 탭과 단축키 탭 각각 한 개, 등록 명령만 표시하고 설정 버튼으로 초점 복귀" },
-  { key = "TWO_TABS", test = "F13 opens appearance and shortcut tabs before folder selection and filters live commands", input = "시작 화면의 도움말 옆 설정 아이콘으로 열기, 두 탭을 왕복하며 설정 열기 검색", expected = "설정 버튼 한 개, 외형·단축키 탭 두 개, 처음 외형에 포커스, 단축키 탭에서 설정 명령 검색" },
+  { key = "TWO_TABS", test = "F13 opens appearance and shortcut tabs before folder selection and filters live commands", input = "시작 화면의 도움말 옆 설정 아이콘으로 열기, 두 탭을 왕복하며 설정 열기 검색", expected = "설정 버튼 한 개, 일반·외형·단축키 탭 세 개, 처음 일반에 포커스, 단축키 탭에서 설정 명령 검색" },
   { key = "MAP", test = "F13 map retains the selected main key and filters exact modifier sets", input = "키보드 맵에서 J·Alt·Ctrl과 Backspace·Delete 선택", expected = "수정키 변경 시 주 키 유지, 재클릭 시 수정키만 남고 별칭도 검색" },
   { key = "OPEN", test = "F13 Ctrl comma opens settings and respects capture, replacement and removal", input = "Ctrl+쉼표로 열기, 검색, F4 재지정과 해제", expected = "조합 중에는 열지 않고 지정된 키만 실행하며 검색 중에는 캡처" },
   { key = "SEARCH", test = "F13 key search synchronizes physical presses releases and focus without invoking commands", input = "실제 수정키 누름·해제, Shift+=, Ctrl+0, 포커스 이탈·Esc", expected = "Ctrl에 앱 배율 3건과 설정 열기·실행 취소·다시 실행·즐겨찾기·팔레트·고급 검색·노드 리스트 전환 표시, B·Z·Y 바인딩 확인, 명령 실행 없음" },
@@ -1768,7 +1768,7 @@ decisions = ["B00-007","B00-009","Q20-002","Q28-002","Q28-024","Q28-046","F13-00
 given = "비활성 Win32 데스크톱과 별도 WebView2 및 발전 설비 사본"
 keep = "설정 편집 중 일반 명령 없음, 원본 변경 없음, 테스트 창만 사용"
 cases = [
-  { key = "SETTINGS", test = "F13.SETTINGS", input = "폴더 열기 전후, 메인·상세에서 Ctrl+쉼표로 열기, 200%에서 두 탭 열기·세 창 외형 변경·스냅 거리 복원·여러 조합의 저장, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 넓은 창 100·200%와 480px 창(두 배율), 닫고 다시 로드해 실행, G 추가 후 Tab·Shift+Tab, 전체 초기화와 F9 지정 직후 종료", expected = "좌하단 도움말 옆 설정, 첫 창 크기와 기존 창 유지, 키보드 맵 최대 1080 논리 픽셀, 기본 12px와 18px 재열기, 메인·상세·설정 창 테마 및 단축키 배율 190→180→190→200 일치, 단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, G 가운데 정렬과 조합·제거 버튼의 포커스 구분, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
+  { key = "SETTINGS", test = "F13.SETTINGS", input = "폴더 열기 전후, 메인·상세에서 Ctrl+쉼표로 열기, 200%에서 일반·외형·단축키 열기와 직전 폴더 설정 가져오기·세 창 외형 변경·스냅 거리 복원·여러 조합의 저장, Ctrl+0 검색, Esc 취소, F8 충돌·복원, 넓은 창 100·200%와 480px 창(두 배율), 닫고 다시 로드해 실행, G 추가 후 Tab·Shift+Tab, 전체 초기화와 F9 지정 직후 종료", expected = "좌하단 도움말 옆 설정, 첫 창 크기와 기존 창 유지, 키보드 맵 최대 1080 논리 픽셀, 기본 12px와 18px 재열기, 메인·상세·설정 창 테마 및 단축키 배율 190→180→190→200 일치, 단축키 탭, 가로 넘침 1px 이하, 충돌 2행, 설정으로 초점 복귀, F03 파일에 1건 저장 후 다시 로드해 한 번 확대해 115%, G 가운데 정렬과 조합·제거 버튼의 포커스 구분, 초기화 뒤 빈 배열과 배율 유지, 300ms 전 종료 요청에도 F9 저장, 잔존 0" },
 ]
 
 [[behavior]]
@@ -1920,6 +1920,8 @@ decisions = ["F13-001", "F13-028", "F13-029", "Q19-004"]
 given = "개발·설치 임시 프로필의 개인 설정"
 keep = "다른 키와 데이터 폴더의 원본은 보존한다."
 cases = [
+  { key="LOCAL_SETTINGS", test="workspace::personal_tests::f13_installed_settings_never_share_workspace", input="설치판에서 A와 B를 순서대로 열기", expected="로컬 설정만 가져오고 원본과 창별 작업 배치는 쓰지 않는다" },
+  { key="IMPORT", test="workspace::personal_tests::f13_import_is_scoped_and_preserves_workspace", input="A 설정을 B에서 가져오기", expected="이전 토큰 거절, B 설정과 키 반영, 작업 공간 보존" },
   { key="STORE", test="workspace::personal_tests::f13_appearance_roundtrip_and_validation_preserve_other_settings", input="테마·글꼴·크기·스냅과 앱 배율을 교대로 저장하고 범위 밖 값 전송", expected="기본 12px, 잘못된 값 거부, 개발판 폴더 격리와 설치판 배율 보존" },
 ]
 
@@ -1936,7 +1938,8 @@ cases = [
   { key="SAME_SIZE", test="F13 restores the applied preview when a drag snaps to the same size", input="14px에서 15px까지 끌고 놓기", expected="미리보기와 슬라이더를 14px로 복원하고 변경 전송 없음" },
   { key="REFOCUS", test="F13 returning to the window does not restart key search capture", input="키 조합 검색 중 창 비활성화 뒤 재활성화", expected="검색어를 유지하고 명시적 클릭에만 캡처 재개" },
   { key="LOCK", test="F13 locks both settings panels without disabling window controls", input="독립 설정 창에서 폴더 선택 전후 편집 잠금", expected="두 탭 편집 잠금과 해제, 창 제어 유지, 잠금 중 배율 단축키 입력 무시" },
-  { key="TABS", test="F13 switches two tabs and cancels capture without erasing search", input="F13 switches two tabs and cancels capture without erasing search", expected="두 탭, 검색 보존, 입력 취소" },
+  { key="GENERAL", test="F13 general changes behavior and requests one whole import", input="일반 탭 토글과 가져오기", expected="스냅 비활성, 트레이 활성, 한 번만 요청" },
+  { key="TABS", test="F13 switches two tabs and cancels capture without erasing search", input="F13 switches two tabs and cancels capture without erasing search", expected="세 탭, 검색 보존, 입력 취소" },
   { key="SNAP", test="F13 snap defaults to 12 and edits valid physical distances only", input="F13 snap defaults to 12 and edits valid physical distances only", expected="12px 기본 및 복원, 잘못된 거리 거부" },
   { key="THEME", test="F13 theme and type preview update together only after release", input="F13 theme and type preview update together only after release", expected="테마와 글꼴 변경, 21px 미리보기 후 20px 적용" },
   { key="ZOOM", test="F13 zoom commits once on leaving the group and never by timeout", input="F13 zoom commits once on leaving the group and never by timeout", expected="대기해도 배율 불변, 이탈 시 160% 한 번, Esc 취소" },
@@ -1951,11 +1954,12 @@ id = "F13_HOST"
 scope = "F13"
 runner = "vitest"
 source = "tests/frontend/f13-host.test.js"
-dependencies = ["src/keymap.js","src/workspace.js","src/settings-window.js","src/appearance.js","src/settings-ui.js","src/shortcut-settings.js","src/personal.js","src/app-zoom.js","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/window_snap.rs","src/graph-history.js","src/recent.js","src/favorites.js","src-tauri/src/workspace/control.rs"]
+dependencies = ["src/keymap.js","src/workspace.js","src/settings-window.js","src/appearance.js","src/settings-ui.js","src/shortcut-settings.js","src/personal.js","src/app-zoom.js","src-tauri/src/main.rs","src-tauri/src/dev.rs","src-tauri/src/window_snap.rs","src-tauri/src/tray.rs","src/graph-history.js","src/recent.js","src/favorites.js","src-tauri/src/workspace/control.rs"]
 decisions = ["F13-001", "F13-028", "F13-029", "F13-032", "F13-033"]
 given = "개발판 메인 창, 개인 저장·설정 창 통신 대역, 앱 배율 200%"
 keep = "문서 갱신은 설정 편집을 중단하지 않고 이전 폴더의 변경은 무시한다."
 cases = [
+  { key="IMPORT", test="F13 imports only after flushing and rebinds the current folder", input="저장 대기 중 이전 토큰과 현재 토큰으로 가져오기", expected="현재 폴더만 한 번 저장 후 가져오고 창 동작 갱신" },
   { key="OPEN", test="F13 settings open uses live zoom and accepts only current reader requests", input="지난 폴더와 현재 폴더의 상세 창이 설정 열기를 요청", expected="현재 폴더에서만 메인이 적용 중인 배율로 열기" },
   { key="LIVE_ZOOM", test="F13 host forwards applied main and reader zoom to open settings", input="설정이 열린 상태에서 메인·문서 배율 변경", expected="현재 프로젝트의 적용된 배율을 설정으로 전달" },
   { key="KEEP_SHEET", test="F13 settings sync preserves F07 search and undo until the sheet is replaced", input="검색과 배치 후 외형·즐겨찾기·최근 방문을 따로 적용하고 마지막에 시트 교체", expected="기존 시트의 검색어·배치·실행 취소를 유지하고 시트 교체 시 초기화" },

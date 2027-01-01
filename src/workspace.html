@@ -203,7 +203,11 @@
           </header>
           <div class="settings-layout">
             <nav role="tablist" aria-label="설정 항목" aria-orientation="vertical">
-              <button role="tab" id="appearance-tab" aria-controls="appearance-panel" aria-selected="true" title="외형">
+              <button role="tab" id="general-tab" aria-controls="general-panel" aria-selected="true" title="일반">
+                <svg class="rg-i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+                <span>일반</span>
+              </button>
+              <button role="tab" id="appearance-tab" aria-controls="appearance-panel" aria-selected="false" tabindex="-1" title="외형">
                 <svg aria-hidden="true" viewBox="0 0 24 24" class="rg-i"><path d="M12 3C6 3 2 7 2 12s4.3 9 9.5 9c2 0 3-1.6 2-3.2s.3-3.8 2.3-3.8H18c5.8 0 5-11-6-11Z"/><circle cx="7" cy="11" r=".7"/><circle cx="11" cy="7.5" r=".7"/><circle cx="16" cy="8.5" r=".7"/></svg>
                 <span>외형</span>
               </button>
@@ -211,8 +215,45 @@
                 <i data-rg-icon="keyboard"></i><span>단축키</span>
               </button>
             </nav>
-            <section id="appearance-panel" role="tabpanel" aria-labelledby="appearance-tab">
-              <div class="appearance-scroll">
+            <section id="preferences">
+              <div class="appearance-scroll" id="general-panel" role="tabpanel" aria-labelledby="general-tab">
+                <section>
+                  <h2>창 동작</h2>
+                  <label class="option">메인 윈도우를 닫으면 트레이로 숨기기<input type="checkbox" role="switch" id="tray"></label>
+                  <label class="option">창 자동 스냅 사용<input type="checkbox" role="switch" id="snapping" checked></label>
+                <div id="snap">
+                  <div class="settings-line">
+                    <h2><label for="snap-distance">창 자동 스냅 거리</label></h2>
+                    <div class="step-controls" role="group" aria-label="창 자동 스냅 거리">
+                      <div class="stepper">
+                        <button id="snap-minus" aria-label="스냅 거리 1px 줄이기"><i data-rg-icon="minus"></i></button>
+                        <label class="step-field">
+                          <input id="snap-distance" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                            role="spinbutton" aria-label="창 자동 스냅 거리" aria-describedby="snap-help"
+                            aria-valuemin="1" aria-valuemax="100" aria-valuenow="12" value="12">
+                          <span aria-hidden="true">px</span>
+                        </label>
+                        <button id="snap-plus" aria-label="스냅 거리 1px 늘리기"><i data-rg-icon="plus"></i></button>
+                      </div>
+                      <button id="snap-reset" title="12px로 복원" aria-label="창 자동 스냅 거리 12px로 복원"><i data-rg-icon="undo"></i></button>
+                    </div>
+                  </div>
+                  <p id="snap-help" aria-live="polite"></p>
+                </div>
+                </section>
+                <section>
+                  <h2>설정 관리</h2>
+                  <div class="option">
+                    <div>
+                      <p id="copy-info"></p>
+                    </div>
+                    <button id="copy-all" disabled aria-describedby="copy-info copy-help">직전 폴더에서 설정 가져오기</button>
+                  </div>
+                  <p id="copy-help">현재 폴더의 일반·외형·단축키 설정을 바로 덮어씁니다. 개인 기록과 작업 공간은 유지됩니다.</p>
+                  <p id="copy-result" role="status"></p>
+                </section>
+              </div>
+              <div class="appearance-scroll" id="appearance-panel" role="tabpanel" aria-labelledby="appearance-tab" hidden>
                 <section>
                   <h2>앱 테마</h2>
                   <div class="themes" role="group" aria-label="앱 테마">
@@ -263,25 +304,7 @@
                   </div>
                   <p id="zoom-help">50~200%에서 10%p씩 조절합니다. 단축키는 즉시, 직접 입력·버튼·휠은 조절기를 벗어나면 적용합니다.</p>
                 </section>
-                <section id="snap">
-                  <div class="settings-line">
-                    <h2><label for="snap-distance">창 자동 스냅 거리</label></h2>
-                    <div class="step-controls" role="group" aria-label="창 자동 스냅 거리">
-                      <div class="stepper">
-                        <button id="snap-minus" aria-label="스냅 거리 1px 줄이기"><i data-rg-icon="minus"></i></button>
-                        <label class="step-field">
-                          <input id="snap-distance" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
-                            role="spinbutton" aria-label="창 자동 스냅 거리" aria-describedby="snap-help"
-                            aria-valuemin="1" aria-valuemax="100" aria-valuenow="12" value="12">
-                          <span aria-hidden="true">px</span>
-                        </label>
-                        <button id="snap-plus" aria-label="스냅 거리 1px 늘리기"><i data-rg-icon="plus"></i></button>
-                      </div>
-                      <button id="snap-reset" title="12px로 복원" aria-label="창 자동 스냅 거리 12px로 복원"><i data-rg-icon="undo"></i></button>
-                    </div>
-                  </div>
-                  <p id="snap-help" aria-live="polite"></p>
-                </section>
+
               </div>
               <div class="ks-bottom">
                 <span id="scope">발전 설비 · 자동 저장</span>
