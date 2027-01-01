@@ -17,7 +17,8 @@ export function installReaderMenu({view,activate,notify,codexAction}){
     if (ev.target.closest("#document-title,#reader-verdict")) ev.stopPropagation();
     context=ctx;
     menu.setAttribute("aria-label",label);
-    const action=codexAction(ev.target);
+    // A navigation link is not an attachment of its enclosing statement.
+    const action=ctx.link ? null : codexAction(ev.target);
     if (action) {
       const [id,title,run,disabled,key]=action;
       ctx.attach=run;

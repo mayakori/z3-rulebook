@@ -105,7 +105,10 @@ test("F16 claim links and menus preserve node identity and the shared warning ic
   expect(turbine.textContent).toBe("증기터빈");
   expect(turbine.title).toContain("130 kW");
   expect(find(".original [data-doc-link=s]").textContent).toBe("증기");
+  context(find("#statement .original"));
+  expect(find("#reader-menu [data-menu=codex]")).toBeTruthy();
   context(turbine);
+  expect([...document.querySelectorAll("#reader-menu button")].map(el=>el.dataset.menu)).toEqual(["current","new"]);
   expect(command("open_article")).toEqual([]);
   find("#reader-menu [data-menu=new]").click();
   expect(command("open_article")).toEqual([{id:"t",project:data.project,node:true}]);
