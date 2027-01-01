@@ -67,7 +67,15 @@ def test_sandbox_verdict():
             "activeAfterDriver": 0,
         },
     }
+    assert s.verdict(result, "abc", "xyz", False) == "BLOCKED"
+    result["hostIsolation"] = {**result["isolation"], "id": "RGTest-abcdef012345"}
     assert s.verdict(result, "abc", "xyz", False) == "PASS"
+    bad = json.loads(json.dumps(result))
+    bad["hostIsolation"]["testInput"] = 1
+    assert s.verdict(bad, "abc", "xyz", False) == "FAIL"
+    bad = json.loads(json.dumps(result))
+    bad["isolation"]["teardownMs"] = 10001
+    assert s.verdict(bad, "abc", "xyz", False) == "FAIL"
     assert s.verdict({**result, "setup": {}}, "abc", "xyz", False) == "BLOCKED"
     for field in ("readyMs", "closeMs", "remaining"):
         bad = json.loads(json.dumps(result))
@@ -99,3 +107,19 @@ def test_sandbox_guest_refuses_host():
         guest.guard("main", Path("C:/D13"))
     with pytest.raises(RuntimeError):
         guest.guard("WDAGUtilityAccount", Path("C:/host"))
+
+
+def test_sandbox_webview(tmp_path):
+    from .guest import runtime_path
+
+    versions = ["159.0.4402.72", "159.0.4402.78"]
+    assert runtime_path(tmp_path, versions[0]) is None
+    for version in reversed(versions):
+        path = tmp_path / version
+        path.mkdir()
+        (path / "msedgewebview2.exe").touch()
+        (path / "msedge.dll").touch()
+    assert runtime_path(tmp_path, versions[0]).name == versions[0]
+    (tmp_path / versions[0] / "msedge.dll").unlink()
+    assert runtime_path(tmp_path, versions[0]).name == versions[1]
+    assert runtime_path(tmp_path, "../../outside") is None

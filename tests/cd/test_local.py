@@ -23,6 +23,17 @@ def test_installer_commands():
         local.check_installer("", "")
 
 
+def test_clean_windows_runtime(tmp_path):
+    path = tmp_path / "app.exe"
+    header = b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0\x64\x86"
+    path.write_bytes(header + b"KERNEL32.dll\0")
+    local.check_pe(path)
+    for dll in (b"VCRUNTIME140.dll", b"vcruntime140_1.DLL"):
+        path.write_bytes(header + dll + b"\0")
+        with pytest.raises(ValueError, match="runtime"):
+            local.check_pe(path)
+
+
 def test_package_inventory(tmp_path):
     root = tmp_path / "package"
     root.mkdir()

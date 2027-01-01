@@ -1965,6 +1965,7 @@ cases = [
   { key="GATE", test="test_local_gate", input="시간 경계·잔존·누락", expected="실패와 미검증 구분" },
   { key="MARKER", test="test_nsis_marker", input="Tauri 패키지 표시 0·1·2개", expected="단일 표시의 정해진 변경만 인정" },
   { key="HOOKS", test="test_installer_commands", input="설치·제거 명령 없음", expected="메뉴 명령 누락 거부" },
+  { key="RUNTIME", test="test_clean_windows_runtime", input="VC 런타임 DLL 의존 실행 파일", expected="깨끗한 Windows에서 실행 불가능한 후보 차단" },
 ]
 
 [[behavior]]
@@ -1981,4 +1982,5 @@ cases = [
   { key="STOP", test="test_sandbox_ownership", input="시작 제한 시간 초과", expected="실행 전용 ID만 종료" },
   { key="EVIDENCE", test="test_sandbox_verdict", input="다른 후보·결과 누락·프로세스 잔존", expected="잘못된 통과 차단" },
   { key="HOST", test="test_sandbox_guest_refuses_host", input="일반 계정 또는 경로", expected="게스트 검사 실행 거부" },
+  { key="WEBVIEW", test="test_sandbox_webview", input="Sandbox WebView2 등록과 실제 버전 불일치", expected="등록 버전 우선, 단일 유효 설치본 외의 모호한 경로 거부" },
 ]

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -100,6 +101,7 @@ def stage(src, run_id, current, previous):
     dll = f"python{sys.version_info.major}{sys.version_info.minor}"
     for name in (
         "python.exe",
+        "pythonw.exe",
         "python3.dll",
         dll + ".dll",
         "vcruntime140.dll",
@@ -134,6 +136,37 @@ def stage(src, run_id, current, previous):
     write(src / "manifest.json", manifest)
 
 
+def connect(root, run_id):
+    from tests.ci import desktop
+
+    # The CLI starts the VM without a logged-in user. Launch the installed
+    # Microsoft client directly on our private desktop, never via shell activation.
+    location = (
+        subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                (
+                    "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                    "(Get-AppxPackage MicrosoftWindows.WindowsSandbox).InstallLocation"
+                ),
+            ],
+            check=True,
+            capture_output=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=30,
+        )
+        .stdout.decode("utf-8-sig")
+        .strip()
+    )
+    if not Path(location).is_absolute():
+        raise FileNotFoundError("Sandbox Store package missing")
+    client = Path(location) / "WindowsSandboxRemoteSession.exe"
+    return desktop.run(root, root / "host", "sandbox-client", (client, run_id))
+
+
 def session(wsb, src, out, run_id, cli=subprocess.run):
     def invoke(*args):
         cli(
@@ -144,10 +177,13 @@ def session(wsb, src, out, run_id, cli=subprocess.run):
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
 
-    row = None
+    row = client = None
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
         invoke("start", "--id", run_id, "--config", config(src, out))
-        deadline = time.monotonic() + 420
+        client = pool.submit(connect, src.parent, run_id)
+        # Allow two installations and two app checks for an upgrade, plus removal.
+        deadline = time.monotonic() + 450
         while time.monotonic() < deadline:
             path = out / "result.json"
             if path.exists():
@@ -155,11 +191,16 @@ def session(wsb, src, out, run_id, cli=subprocess.run):
                     path.resolve() == path and path.stat().st_size < 65536,
                     "Invalid result file",
                 )
-                row = read(path)
-                need(isinstance(row, dict), "Expected JSON object")
+                result = read(path)
+                need(isinstance(result, dict), "Expected JSON object")
+                row = result
+                row.pop("hostIsolation", None)
                 return row
+            if client.done():
+                client.result()
+                raise OSError("Sandbox connection ended before guest reported")
             time.sleep(1)
-        raise TimeoutError("No guest result within 420 seconds")
+        raise TimeoutError("No guest result within 280 seconds")
     finally:
         try:
             invoke("stop", "--id", run_id)
@@ -168,14 +209,19 @@ def session(wsb, src, out, run_id, cli=subprocess.run):
                 row["stopError"] = type(exc).__name__
             else:
                 print(f"Check wsb stop --id {run_id}: {type(exc).__name__}")
+        finally:
+            pool.shutdown()
+            if client is not None and row is not None:
+                row["hostIsolation"] = client.result()
 
 
 def verdict(row, run_id, sha, upgrade):
     if row.get("run") != run_id or row.get("sha256") != sha:
         return "BLOCKED"
-    state = row.get("isolation", {})
+    states = [row.get(k, {}) for k in ("hostIsolation", "isolation")]
     if row.get("status") == "FAIL" or any(
         state.get(k)
+        for state in states
         for k in ("activeAfterDriver", "testInput", "testPidsForeground", "aborted")
     ):
         return "FAIL"
@@ -194,6 +240,15 @@ def verdict(row, run_id, sha, upgrade):
         for key in (*REQUIRED, *(("upgrade",) if upgrade else ()))
     ):
         return "BLOCKED"
+    if any(
+        isinstance(st.get("teardownMs"), (int, float)) and st["teardownMs"] > 10000
+        for st in states
+    ):
+        return "FAIL"
+    return "PASS" if all(isolated(state) for state in states) else "BLOCKED"
+
+
+def isolated(state):
     if not (
         re.fullmatch(r"RGTest-[a-f0-9]{12}", state.get("id", ""))
         and state.get("before")
@@ -213,11 +268,9 @@ def verdict(row, run_id, sha, upgrade):
             )
         )
     ):
-        return "BLOCKED"
+        return False
     ms = state.get("teardownMs")
-    if type(ms) not in (float, int) or not math.isfinite(ms) or ms < 0:
-        return "BLOCKED"
-    return "PASS" if ms <= 10000 else "FAIL"
+    return type(ms) in (float, int) and math.isfinite(ms) and 0 <= ms <= 10000
 
 
 def main():
@@ -250,7 +303,7 @@ def main():
             raise FileNotFoundError(
                 "Windows Sandbox CLI wsb.exe unavailable. Check restart and installation."
             )
-        with tempfile.TemporaryDirectory(dir=BUILD, prefix="wsb-") as temp:
+        with tempfile.TemporaryDirectory(dir=BUILD, prefix="win-dev-wsb-") as temp:
             src, out = Path(temp) / "in", Path(temp) / "out"
             src.mkdir()
             out.mkdir()

@@ -132,6 +132,13 @@ def check_pe(path):
         f.seek(60)
         f.seek(struct.unpack("<I", f.read(4))[0])
         need(f.read(6) == b"PE\0\0\x64\x86", "x64 executable required")
+        data = f.read().lower()
+        need(
+            not any(
+                lib in data for lib in (b"vcruntime140.dll\0", b"vcruntime140_1.dll\0")
+            ),
+            "External Visual C++ runtime dependency",
+        )
 
 
 def prepare(project):
@@ -168,11 +175,16 @@ def prepare(project):
 
 def build(work, out, version, report):
     target = BUILD / "cd-target"
+    triple = "x86_64-pc-windows-msvc"
+    binaries = target / triple / "release"
+    flags = "-Ctarget-feature=+crt-static"
     args = [
         "cargo",
         "build",
         "--locked",
         "--release",
+        "--target",
+        triple,
         "--bins",
         "--jobs",
         "4",
@@ -181,7 +193,12 @@ def build(work, out, version, report):
         "--manifest-path",
         "src-tauri/Cargo.toml",
     ]
-    report["build"] = {"command": args, "target": "windows-x64", "signed": False}
+    report["build"] = {
+        "command": args,
+        "target": "windows-x64",
+        "signed": False,
+        "rustflags": flags,
+    }
     for key in (
         "TAURI_CONFIG",
         "RUSTFLAGS",
@@ -208,13 +225,13 @@ def build(work, out, version, report):
                 ),
                 f"test hook in {name}",
             )
-    run(args)
+    run(args, env=dict(os.environ, RUSTFLAGS=flags))
     project = work / "project"
     payload = prepare(project)
     release = project / "target/release"
     release.mkdir(parents=True)
     for name in BINS:
-        shutil.copy2(target / "release" / name, release)
+        shutil.copy2(binaries / name, release)
         check_pe(release / name)
     config = {
         "productName": "Z3 Rulebook",
@@ -254,7 +271,7 @@ def build(work, out, version, report):
     for name in BINS:
         shutil.copy2(release / name, payload)
     nsis = inventory(payload)
-    nsis[GUI] = nsis_gui_digest((target / "release" / GUI).read_bytes())
+    nsis[GUI] = nsis_gui_digest((binaries / GUI).read_bytes())
     (payload / "portable.flag").write_bytes(b"1\n")
     portable = inventory(payload)
     with ZipFile(archive, "x", ZIP_DEFLATED) as z:

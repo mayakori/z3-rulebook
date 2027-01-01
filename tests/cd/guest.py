@@ -55,14 +55,31 @@ def value(key, field="", hive=winreg.HKEY_CURRENT_USER):
 
 def runtime():
     client = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-    return any(
-        value(prefix + client, "pv", hive)
-        for prefix, hive in (
-            ("SOFTWARE\\WOW6432Node\\", winreg.HKEY_LOCAL_MACHINE),
-            ("SOFTWARE\\", winreg.HKEY_LOCAL_MACHINE),
-            ("SOFTWARE\\", winreg.HKEY_CURRENT_USER),
-        )
-    )
+    for prefix, hive in (
+        ("SOFTWARE\\WOW6432Node\\", winreg.HKEY_LOCAL_MACHINE),
+        ("SOFTWARE\\", winreg.HKEY_LOCAL_MACHINE),
+        ("SOFTWARE\\", winreg.HKEY_CURRENT_USER),
+    ):
+        registered = value(prefix + client, "pv", hive)
+        if registered:
+            return registered
+    return ""
+
+
+def runtime_path(root, registered):
+    pattern = r"[0-9]+(?:\.[0-9]+){3}"
+    if not re.fullmatch(pattern, registered) or not root.is_dir():
+        return None
+    versions = [
+        p
+        for p in root.iterdir()
+        if re.fullmatch(pattern, p.name)
+        and p.resolve() == p
+        and all((p / f).is_file() for f in ("msedgewebview2.exe", "msedge.dll"))
+    ]
+    if root / registered in versions:
+        return root / registered
+    return versions[0] if len(versions) == 1 else None
 
 
 def wait_for(check, seconds, reason):
@@ -104,14 +121,27 @@ def active_children(desktop):
     return counts[10] - 1
 
 
-def app_test(desktop, tag, exe, data, restore):
+def app_test(desktop, tag, exe, data, restore, webview):
     # Exercise the exact registered action without launching the Explorer shell.
     private_desktop(desktop, tag)
     start = time.monotonic()
-    proc = subprocess.Popen([exe] if restore else [exe, "--open-folder", data])
+    # Turn missing-DLL dialogs into immediate loader errors on the private desktop.
+    c.windll.kernel32.SetErrorMode(3)
+    env = os.environ.copy()
+    if webview:
+        env["WEBVIEW2_BROWSER_EXECUTABLE_FOLDER"] = str(webview)
+    proc = subprocess.Popen(
+        [exe] if restore else [exe, "--open-folder", data], cwd=exe.parent, env=env
+    )
     state = Path(os.environ["LOCALAPPDATA"]) / "GameRules"
     directory = state / "control-v2"
-    wait_for(lambda: any(directory.glob("*.json")), 25, "App did not start")
+
+    def available():
+        if proc.poll() is not None:
+            raise ValueError(f"App exited before startup: 0x{proc.returncode:08X}")
+        return any(directory.glob("*.json"))
+
+    wait_for(available, 29, "App did not start")
     (meta,) = [read(p) for p in directory.glob("*.json") if read(p)["pid"] == proc.pid]
     request = {
         "v": 2,
@@ -124,6 +154,7 @@ def app_test(desktop, tag, exe, data, restore):
         [exe.parent / "gamerules.exe", "call", "--stdin"],
         input=(json.dumps(request) + "\n").encode(),
         stdout=subprocess.PIPE,
+        creationflags=subprocess.CREATE_NO_WINDOW,
         check=True,
         timeout=10,
     )
@@ -144,6 +175,7 @@ def app_test(desktop, tag, exe, data, restore):
         desktop.u, "FindWindowExW", w.HWND, w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR
     )
     visible = desktop.win(desktop.u, "IsWindowVisible", w.BOOL, w.HWND)
+    cls = desktop.win(desktop.u, "GetClassNameW", c.c_int, w.HWND, w.LPWSTR, c.c_int)
     post = desktop.win(
         desktop.u, "PostMessageW", w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM
     )
@@ -153,7 +185,9 @@ def app_test(desktop, tag, exe, data, restore):
         require(hwnd, "No visible application window")
         pid = w.DWORD()
         thread = desktop.pidof(hwnd, c.byref(pid))
-        if pid.value == proc.pid and visible(hwnd):
+        name = c.create_unicode_buffer(128)
+        cls(hwnd, name, len(name))
+        if pid.value == proc.pid and visible(hwnd) and name.value == "Tauri Window":
             private_desktop(desktop, tag, thread)
             break
     ready = time.monotonic() - start
@@ -169,6 +203,7 @@ def app_test(desktop, tag, exe, data, restore):
 def install(desktop, tag, manifest, row):
     checks = row["checks"]
     private_desktop(desktop, tag)
+    require(active_children(desktop) == 0, "Unexpected driver children")
     checks["privateDesktop"] = True
     folder = Path(os.environ["LOCALAPPDATA"]) / "Z3 Rulebook"
     exe = folder / "rulegraph-preview.exe"
@@ -193,11 +228,22 @@ def install(desktop, tag, manifest, row):
 
     require(clean() and not folder.exists(), "Guest is not clean")
     checks["pristine"] = True
-    if not runtime():
+    registered = runtime()
+    webview = runtime_path(
+        Path("C:/Program Files (x86)/Microsoft/EdgeWebView/Application"), registered
+    )
+    if not webview:
         row.update(
             status="BLOCKED", reason="Guest WebView2 unavailable; networking disabled"
         )
         return
+    override = webview.name != registered
+    row["defaultRuntimeLaunch"] = "BLOCKED" if override else "NOT_RUN"
+    row["webview"] = {
+        "registered": registered,
+        "installed": webview.name,
+        "override": override,
+    }
     original = {}
     for key in ("previous", "setup"):
         if key not in manifest:
@@ -228,7 +274,9 @@ def install(desktop, tag, manifest, row):
             all(sha(p) == expected for p, expected in original.items()),
             "Upgrade data lost",
         )
-        row[key] = app_test(desktop, tag, exe, data, restore)
+        row[key] = app_test(
+            desktop, tag, exe, data, restore, webview if override else None
+        )
     checks.update(setup=True, registration=True, files=True)
     if "previous" in manifest:
         checks["upgrade"] = True
@@ -241,6 +289,8 @@ def install(desktop, tag, manifest, row):
     )
     checks["folderCommand"] = True
     checks["app"] = True
+    if not override:
+        row["defaultRuntimeLaunch"] = "PASS"
     private_desktop(desktop, tag)
     subprocess.run([uninstaller, "/S"], timeout=60, check=True)
     wait_for(clean, 30, "Uninstall did not remove registered files or menus")
@@ -259,8 +309,10 @@ def install(desktop, tag, manifest, row):
 
 def main():
     guard(os.environ.get("USERNAME", ""), Path(__file__).resolve().parent)
+    driver = len(sys.argv) == 3
     require(
-        Path(sys.executable) == BASE / "python.exe" and OUT.is_dir(),
+        Path(sys.executable) == BASE / ("pythonw.exe" if driver else "python.exe")
+        and OUT.is_dir(),
         "Missing guest paths",
     )
     from ci import desktop
@@ -272,7 +324,6 @@ def main():
         "sha256": manifest["setup"]["sha256"],
         "checks": {},
     }
-    driver = len(sys.argv) == 3
     dest = BASE / ".harness/win-dev-install/evidence"
     try:
         if driver:
